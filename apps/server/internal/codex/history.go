@@ -34,7 +34,14 @@ func verifyCodexHistory(ctx context.Context, cliPath, project, home string, env 
 }
 
 func historyHome() (string, error) {
-	home := os.Getenv("CODEX_HOME")
+	return resolveHistoryHome("")
+}
+
+func resolveHistoryHome(override string) (string, error) {
+	home := override
+	if home == "" {
+		home = os.Getenv("CODEX_HOME")
+	}
 	if home == "" {
 		user, err := os.UserHomeDir()
 		if err != nil {
@@ -138,6 +145,9 @@ func (m *Manager) prepareRunner(info Info, session storage.CodexSession) ([]stri
 		return nil, err
 	}
 	manifest := runner.Manifest{SessionID: session.ID, RunID: session.RunID, ProjectPath: session.ProjectPath, CodexPath: info.CodexPath, HistoryHome: session.HistoryHome, SocketRoot: socketRoot, OwnershipPath: ownershipPath, Mode: session.RunMode(), FullAuto: m.settings.DefaultFullAuto}
+	if m.settings.ExtraConfig != nil {
+		manifest.ExtraConfig = m.settings.ExtraConfig()
+	}
 	if session.RunMode() == "resume" {
 		manifest.ThreadID = session.ConversationID
 	}

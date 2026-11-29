@@ -2,10 +2,26 @@
 
 package guest
 
-import "context"
+import (
+	"context"
+
+	"github.com/cofy-x/axv/apps/server/internal/codex/vmproxy"
+)
 
 type guestProxyBridge struct{}
 
-func (b *guestProxyBridge) probe(context.Context) bool   { return false }
-func (b *guestProxyBridge) env(context.Context) []string { return nil }
-func (b *guestProxyBridge) close()                       {}
+type proxySessionSettings struct {
+	env         []string
+	config      []string
+	historyHome string
+}
+
+func (b *guestProxyBridge) probeInfo(context.Context) (vmproxy.HealthInfo, bool) {
+	return vmproxy.HealthInfo{}, false
+}
+
+func (b *guestProxyBridge) sessionSettings(context.Context, string) proxySessionSettings {
+	return proxySessionSettings{}
+}
+
+func (b *guestProxyBridge) close() {}

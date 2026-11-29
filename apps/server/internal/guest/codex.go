@@ -32,6 +32,7 @@ type guestCodexInfo struct {
 	codex.Info
 	AuthMode           string             `json:"authMode"`
 	HostProxyAvailable bool               `json:"hostProxyAvailable"`
+	HostProxyMode      string             `json:"hostProxyMode,omitempty"`
 	FullAutoDefault    bool               `json:"fullAutoDefault"`
 	Install            codexInstallStatus `json:"install"`
 }
@@ -102,6 +103,12 @@ func (g *guestCodex) ensure() (*codex.Manager, *http.ServeMux, error) {
 		_ = store.Close()
 		return nil, nil, err
 	}
+	proxySettings := func() proxySessionSettings {
+		if detectLocalCodexAuth() != "none" {
+			return proxySessionSettings{}
+		}
+		return g.proxy.sessionSettings(g.service.ctx, profileHome)
+	}
 	manager, err := codex.New(store, codex.Options{
 		DataDir:          dataDir,
 		ProfileHome:      profileHome,
@@ -110,12 +117,13 @@ func (g *guestCodex) ensure() (*codex.Manager, *http.ServeMux, error) {
 		RunnerSubcommand: "codex-runner",
 		DefaultFullAuto:  true,
 		ExtraEnv: func() []string {
-			// Only inject zero-credential host proxy when no local OAuth/API key is active,
-			// or when the host proxy is reachable and preferred.
-			if detectLocalCodexAuth() != "none" {
-				return nil
-			}
-			return g.proxy.env(g.service.ctx)
+			return proxySettings().env
+		},
+		ExtraConfig: func() []string {
+			return proxySettings().config
+		},
+		HistoryHome: func() string {
+			return proxySettings().historyHome
 		},
 	})
 	if err != nil {
@@ -158,7 +166,7 @@ func (g *guestCodex) handleInfo(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "codex_unavailable", err)
 		return
 	}
-	hostProxy := g.proxy.probe(r.Context())
+	proxyHealth, hostProxy := g.proxy.probeInfo(r.Context())
 	authMode := detectLocalCodexAuth()
 	if authMode == "none" && hostProxy {
 		authMode = "proxy"
@@ -170,6 +178,7 @@ func (g *guestCodex) handleInfo(w http.ResponseWriter, r *http.Request) {
 		Info:               info,
 		AuthMode:           authMode,
 		HostProxyAvailable: hostProxy,
+		HostProxyMode:      proxyHealth.Mode,
 		FullAutoDefault:    true,
 		Install:            install,
 	})

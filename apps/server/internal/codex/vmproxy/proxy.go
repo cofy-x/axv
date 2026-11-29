@@ -1,11 +1,12 @@
 // Package vmproxy implements a zero-credential host-side LLM API reverse proxy
-// for isolated guest VMs. Real API keys remain on the host and are never
-// written into VM disks, environment variables, or logs.
+// for isolated guest VMs. Real API keys and ChatGPT OAuth tokens remain on the
+// host and are never written into VM disks, environment variables, or logs.
 package vmproxy
 
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -18,15 +19,20 @@ import (
 )
 
 const (
-	// ProxyToken is the placeholder bearer credential used inside the guest VM.
+	// ProxyToken is the placeholder bearer credential used inside the guest VM in API-key mode.
 	ProxyToken     = "axv-vm-proxy"
 	DefaultBaseURL = "https://api.openai.com/v1"
 )
 
 // Config controls the host-side upstream LLM endpoint and credential injection.
 type Config struct {
+	Mode                  string
 	APIKey                string
 	BaseURL               string
+	AuthFile              string
+	ChatGPTBaseURL        string
+	OAuthTokenURL         string
+	ProxyURL              string
 	Source                string
 	AllowLoopbackUpstream bool
 }
@@ -34,45 +40,107 @@ type Config struct {
 // Status reports non-sensitive proxy configuration for UI and diagnostics.
 type Status struct {
 	Enabled bool   `json:"enabled"`
+	Mode    string `json:"mode,omitempty"`
 	BaseURL string `json:"baseUrl,omitempty"`
 	Source  string `json:"source"`
 }
 
-// FromEnvironment resolves optional host API proxy settings without exposing secrets.
+func resolveOutboundProxyURL() string {
+	for _, key := range []string{"AXV_VM_CODEX_PROXY_URL", "CODEX_MY_PROXY_URL"} {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+// FromEnvironment resolves host API proxy settings without exposing secrets.
+// Precedence: AXV_VM_CODEX_API_KEY > OPENAI_API_KEY > host ~/.codex/auth.json (ChatGPT OAuth).
 func FromEnvironment() Config {
+	proxyURL := resolveOutboundProxyURL()
 	apiKey := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_API_KEY"))
 	source := "axv_env"
 	if apiKey == "" {
 		apiKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
 		source = "openai_env"
 	}
-	if apiKey == "" {
-		return Config{Source: "none"}
+	if apiKey != "" {
+		baseURL := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_BASE_URL"))
+		if baseURL == "" {
+			baseURL = strings.TrimSpace(os.Getenv("OPENAI_BASE_URL"))
+		}
+		if baseURL == "" {
+			baseURL = DefaultBaseURL
+		}
+		return Config{
+			Mode:     ModeAPIKey,
+			APIKey:   apiKey,
+			BaseURL:  baseURL,
+			ProxyURL: proxyURL,
+			Source:   source,
+		}
 	}
-	baseURL := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_BASE_URL"))
-	if baseURL == "" {
-		baseURL = strings.TrimSpace(os.Getenv("OPENAI_BASE_URL"))
+
+	if authFile := DiscoverHostAuthFile(); authFile != "" {
+		if _, err := readOAuthFile(authFile); err == nil {
+			chatGPTBase := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_CHATGPT_BASE_URL"))
+			if chatGPTBase == "" {
+				chatGPTBase = DefaultChatGPTBaseURL
+			}
+			tokenURL := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_OAUTH_TOKEN_URL"))
+			if tokenURL == "" {
+				tokenURL = DefaultOAuthTokenURL
+			}
+			return Config{
+				Mode:           ModeOAuth,
+				AuthFile:       authFile,
+				ChatGPTBaseURL: chatGPTBase,
+				OAuthTokenURL:  tokenURL,
+				ProxyURL:       proxyURL,
+				Source:         "host_oauth",
+			}
+		}
 	}
-	if baseURL == "" {
-		baseURL = DefaultBaseURL
+
+	return Config{Source: "none"}
+}
+
+func (c Config) effectiveMode() string {
+	if c.Mode != "" {
+		return c.Mode
 	}
-	return Config{
-		APIKey:  apiKey,
-		BaseURL: baseURL,
-		Source:  source,
+	if strings.TrimSpace(c.APIKey) != "" {
+		return ModeAPIKey
 	}
+	if strings.TrimSpace(c.AuthFile) != "" {
+		return ModeOAuth
+	}
+	return ""
 }
 
 func (c Config) Enabled() bool {
-	return strings.TrimSpace(c.APIKey) != ""
+	switch c.effectiveMode() {
+	case ModeAPIKey:
+		return strings.TrimSpace(c.APIKey) != ""
+	case ModeOAuth:
+		return strings.TrimSpace(c.AuthFile) != ""
+	default:
+		return false
+	}
 }
 
 func (c Config) Status() Status {
+	mode := c.effectiveMode()
 	if !c.Enabled() {
 		return Status{Enabled: false, Source: "none"}
 	}
 	base := strings.TrimSpace(c.BaseURL)
-	if base == "" {
+	if mode == ModeOAuth {
+		base = strings.TrimSpace(c.ChatGPTBaseURL)
+		if base == "" {
+			base = DefaultChatGPTBaseURL
+		}
+	} else if base == "" {
 		base = DefaultBaseURL
 	}
 	parsed, err := url.Parse(base)
@@ -82,14 +150,18 @@ func (c Config) Status() Status {
 	}
 	source := c.Source
 	if source == "" {
-		source = "environment"
+		if mode == ModeOAuth {
+			source = "host_oauth"
+		} else {
+			source = "environment"
+		}
 	}
-	return Status{Enabled: true, BaseURL: redacted, Source: source}
+	return Status{Enabled: true, Mode: mode, BaseURL: redacted, Source: source}
 }
 
-func validateUpstream(raw string, allowLoopback bool) (*url.URL, error) {
+func validateUpstream(raw, fallback string, allowLoopback bool) (*url.URL, error) {
 	if strings.TrimSpace(raw) == "" {
-		raw = DefaultBaseURL
+		raw = fallback
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" {
@@ -110,18 +182,51 @@ func validateUpstream(raw string, allowLoopback bool) (*url.URL, error) {
 	return parsed, nil
 }
 
-// NewHandler creates an HTTP handler that verifies the guest proxy token,
-// strips guest auth/cookies, injects the host API key, and streams responses.
+func buildTransport(proxyRaw string) (*http.Transport, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = http.ProxyFromEnvironment
+	if strings.TrimSpace(proxyRaw) != "" {
+		parsed, err := url.Parse(strings.TrimSpace(proxyRaw))
+		if err != nil || parsed.Host == "" {
+			return nil, fmt.Errorf("invalid VM Codex outbound proxy URL")
+		}
+		transport.Proxy = http.ProxyURL(parsed)
+	}
+	return transport, nil
+}
+
+func writeHealthJSON(w http.ResponseWriter, info HealthInfo) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(info)
+}
+
+// NewHandler creates an HTTP handler that verifies the guest placeholder token,
+// strips guest auth/cookies, injects host credentials (API key or OAuth),
+// and streams HTTP/SSE and WebSocket responses.
 func NewHandler(cfg Config) (http.Handler, error) {
 	if !cfg.Enabled() {
 		return nil, errors.New("VM Codex API proxy is not configured")
 	}
-	upstream, err := validateUpstream(cfg.BaseURL, cfg.AllowLoopbackUpstream)
+	transport, err := buildTransport(cfg.ProxyURL)
+	if err != nil {
+		return nil, err
+	}
+	mode := cfg.effectiveMode()
+	if mode == ModeOAuth {
+		return newOAuthHandler(cfg, transport)
+	}
+	return newAPIKeyHandler(cfg, transport)
+}
+
+func newAPIKeyHandler(cfg Config, transport *http.Transport) (http.Handler, error) {
+	upstream, err := validateUpstream(cfg.BaseURL, DefaultBaseURL, cfg.AllowLoopbackUpstream)
 	if err != nil {
 		return nil, err
 	}
 	basePath := strings.TrimRight(upstream.Path, "/")
 	proxy := &httputil.ReverseProxy{
+		Transport:     transport,
 		FlushInterval: -1,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme = upstream.Scheme
@@ -145,8 +250,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("ok\n"))
+			writeHealthJSON(w, HealthInfo{OK: true, Mode: ModeAPIKey})
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), expectedAuth) != 1 {
@@ -154,6 +258,87 @@ func NewHandler(cfg Config) (http.Handler, error) {
 			return
 		}
 		proxy.ServeHTTP(w, r)
+	}), nil
+}
+
+type oauthCredsCtxKey struct{}
+
+func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error) {
+	upstream, err := validateUpstream(cfg.ChatGPTBaseURL, DefaultChatGPTBaseURL, cfg.AllowLoopbackUpstream)
+	if err != nil {
+		return nil, err
+	}
+	tokenURL, err := validateUpstream(cfg.OAuthTokenURL, DefaultOAuthTokenURL, cfg.AllowLoopbackUpstream)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := readOAuthFile(cfg.AuthFile); err != nil {
+		return nil, fmt.Errorf("read host Codex OAuth credentials: %w", err)
+	}
+	store := newOAuthStore(cfg.AuthFile, tokenURL.String(), &http.Client{
+		Transport: transport,
+		Timeout:   20 * time.Second,
+	})
+	basePath := strings.TrimRight(upstream.Path, "/")
+	proxy := &httputil.ReverseProxy{
+		Transport:     transport,
+		FlushInterval: -1,
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			creds, _ := pr.In.Context().Value(oauthCredsCtxKey{}).(OAuthCredentials)
+			pr.Out.URL.Scheme = upstream.Scheme
+			pr.Out.URL.Host = upstream.Host
+			pr.Out.Host = upstream.Host
+			inPath := pr.In.URL.Path
+			if basePath != "" && strings.HasPrefix(inPath, basePath+"/") {
+				inPath = strings.TrimPrefix(inPath, basePath)
+			} else if basePath != "" && inPath == basePath {
+				inPath = ""
+			}
+			pr.Out.URL.Path = basePath + inPath
+			pr.Out.URL.RawPath = ""
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("X-Forwarded-For")
+			pr.Out.Header.Del("ChatGPT-Account-Id")
+			pr.Out.Header.Set("Authorization", "Bearer "+creds.AccessToken)
+			if creds.AccountID != "" {
+				pr.Out.Header.Set("ChatGPT-Account-Id", creds.AccountID)
+			}
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			if resp.StatusCode == http.StatusUnauthorized {
+				go func() {
+					refreshCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+					defer cancel()
+					_, _ = store.Credentials(refreshCtx, true)
+				}()
+			}
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			http.Error(w, `{"error":{"message":"Host OAuth proxy could not reach ChatGPT backend upstream."}}`, http.StatusBadGateway)
+		},
+	}
+	expectedOAuth := []byte("Bearer " + OAuthProxyToken)
+	expectedLegacy := []byte("Bearer " + ProxyToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+			writeHealthJSON(w, HealthInfo{OK: true, Mode: ModeOAuth, PlanType: store.PlanType()})
+			return
+		}
+		authHeader := []byte(r.Header.Get("Authorization"))
+		if subtle.ConstantTimeCompare(authHeader, expectedOAuth) != 1 &&
+			subtle.ConstantTimeCompare(authHeader, expectedLegacy) != 1 {
+			http.Error(w, `{"error":{"message":"Guest OAuth proxy authentication failed."}}`, http.StatusForbidden)
+			return
+		}
+		creds, err := store.Credentials(r.Context(), false)
+		if err != nil {
+			http.Error(w, `{"error":{"message":"Host Codex OAuth credentials are unavailable or expired. Sign in again on the host."}}`, http.StatusBadGateway)
+			return
+		}
+		ctx := context.WithValue(r.Context(), oauthCredsCtxKey{}, creds)
+		proxy.ServeHTTP(w, r.WithContext(ctx))
 	}), nil
 }
 
