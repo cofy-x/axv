@@ -41,11 +41,13 @@ export function CodexEnvironment() {
       )}
       {info.vmProxy && (
         <>
-          <dt>VM API proxy</dt>
+          <dt>VM auth proxy</dt>
           <dd>
             {info.vmProxy.enabled
-              ? 'Enabled (zero-credential host proxy for VMs)'
-              : 'Not configured (VMs use local OAuth or AXV_VM_CODEX_API_KEY)'}
+              ? info.vmProxy.mode === 'oauth'
+                ? 'Enabled (zero-credential host OAuth proxy for VMs)'
+                : 'Enabled (zero-credential host API proxy for VMs)'
+              : 'Not configured (sign in to Codex on host or set AXV_VM_CODEX_API_KEY)'}
             {info.vmProxy.baseUrl && <code>{info.vmProxy.baseUrl}</code>}
           </dd>
         </>

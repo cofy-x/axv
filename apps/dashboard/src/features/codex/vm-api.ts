@@ -17,6 +17,13 @@ export interface GuestCodexInstallStatus {
 export interface GuestCodexInfo extends CodexInfo {
   authMode: 'oauth' | 'api_key' | 'proxy' | 'none';
   hostProxyAvailable: boolean;
+  hostProxyMode?: 'oauth' | 'api_key';
+  codexSha256?: string;
+  codexSource?: 'tools_disk' | 'local_bin' | 'system';
+  hostBinaryAvailable?: boolean;
+  hostCodexVersion?: string;
+  hostCodexSha256?: string;
+  updateAvailable?: boolean;
   fullAutoDefault: boolean;
   install: GuestCodexInstallStatus;
 }
@@ -65,6 +72,11 @@ export const vmCodexAPI = {
     }),
   install: (target: VMTarget) =>
     request<GuestCodexInstallStatus>(`${basePath(target.machineId)}/install`, {
+      method: 'POST',
+      headers: hostHeaders(target.hostId),
+    }),
+  sync: (target: VMTarget) =>
+    request<GuestCodexInstallStatus>(`${basePath(target.machineId)}/sync`, {
       method: 'POST',
       headers: hostHeaders(target.hostId),
     }),

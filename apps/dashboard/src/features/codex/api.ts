@@ -19,6 +19,7 @@ export interface CodexInfo {
   };
   vmProxy?: {
     enabled: boolean;
+    mode?: 'oauth' | 'api_key';
     baseUrl?: string;
     source: string;
   };

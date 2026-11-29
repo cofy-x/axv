@@ -413,3 +413,169 @@ test('New in VM panel stays stable without re-fetching or disabling VM Project o
     picker.getByRole('button', { name: 'Re-check VM' }),
   ).toBeEnabled();
 });
+
+test('New in VM surfaces Host OAuth Zero-Credential Proxy, auto-syncs CLI on Start in VM, and supports Update CLI', async ({
+  page,
+}) => {
+  const callOrder: string[] = [];
+  let synced = false;
+
+  await page.route('**/api/host/codex/info', (route) =>
+    route.fulfill({
+      json: {
+        supported: true,
+        installed: true,
+        ready: true,
+        codexVersion: 'codex-cli 0.172.0',
+        tmuxVersion: 'tmux 3.4',
+        guidance: [],
+        defaultProjectPath: '/tmp/host-repo',
+        configPath: '/tmp/axv.json',
+        network: { proxySource: 'direct' },
+        vmProxy: {
+          enabled: true,
+          mode: 'oauth',
+          baseUrl: 'https://chatgpt.com/backend-api',
+          source: 'host_oauth',
+        },
+      },
+    }),
+  );
+  await page.route('**/api/host/codex/sessions', (route) =>
+    route.fulfill({ json: { sessions: [] } }),
+  );
+  await page.route('**/api/host/codex/projects', (route) =>
+    route.fulfill({ json: { projects: [] } }),
+  );
+  await page.route('**/api/compute/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          {
+            id: machineId,
+            hostId,
+            spec: {
+              name: 'dev-box',
+              provider: 'firecracker',
+              imageId: 'axv-base',
+              kind: 'development',
+              resources: { cpus: 2, memoryMiB: 2048, diskGiB: 10 },
+              projectGiB: 10,
+              volumeId: 'vol-demo',
+              retainVolume: true,
+            },
+            revision: 1,
+            desired: 'running',
+            status: 'running',
+            ready: true,
+            guestState: 'ready',
+            guestCapabilities: ['exec', 'terminals', 'project-files', 'codex'],
+            reserved: false,
+            createdAt: '2026-11-27T09:00:00Z',
+            updatedAt: '2026-11-27T09:00:00Z',
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/compute/projects', (route) =>
+    route.fulfill({ json: { projects: [] } }),
+  );
+  await page.route(
+    `**/api/compute/machines/${machineId}/guest/codex/info`,
+    (route) =>
+      route.fulfill({
+        json: {
+          supported: true,
+          installed: synced,
+          ready: synced,
+          codexVersion: synced ? 'codex-cli 0.172.0' : '',
+          codexSource: synced ? 'tools_disk' : undefined,
+          hostBinaryAvailable: true,
+          hostCodexVersion: 'codex-cli 0.172.0',
+          updateAvailable: synced,
+          tmuxVersion: 'tmux 3.4',
+          reason: synced ? '' : 'The official Codex CLI is not installed.',
+          guidance: [],
+          defaultProjectPath: '/projects',
+          configPath: '',
+          network: { proxySource: 'direct' },
+          authMode: 'proxy',
+          hostProxyAvailable: true,
+          hostProxyMode: 'oauth',
+          fullAutoDefault: true,
+          install: { state: 'idle', message: '' },
+        },
+      }),
+  );
+  await page.route(
+    `**/api/compute/machines/${machineId}/guest/codex/sync`,
+    (route) => {
+      callOrder.push('sync');
+      synced = true;
+      return route.fulfill({
+        json: {
+          state: 'succeeded',
+          message: 'Codex CLI synced from host cache to ~/.local/bin/codex.',
+        },
+      });
+    },
+  );
+  const createdSession = mockSession({
+    id: 'sess-vm-autosync',
+    runId: 'run-vm-autosync1',
+    title: 'projects',
+  });
+  await page.route(
+    `**/api/compute/machines/${machineId}/guest/codex/sessions`,
+    (route) => {
+      if (route.request().method() === 'POST') {
+        callOrder.push('create');
+        return route.fulfill({
+          status: 201,
+          json: { session: createdSession },
+        });
+      }
+      return route.fulfill({ json: { sessions: [] } });
+    },
+  );
+  await page.route(
+    `**/api/compute/machines/${machineId}/guest/codex/sessions/sess-vm-autosync/runs/run-vm-autosync1`,
+    (route) => route.fulfill({ json: { session: createdSession } }),
+  );
+
+  await page.goto('/');
+  await launch(page, 'codex');
+  const manager = page.locator('.ns-window', {
+    has: page.getByTestId('codex-manager'),
+  });
+  await manager.getByRole('button', { name: 'New in VM' }).click();
+  const picker = manager.getByTestId('codex-vm-picker');
+  await expect(picker).toContainText(
+    'Zero-credential Host OAuth Proxy (no tokens in VM)',
+  );
+  await expect(picker).toContainText('Auto-sync from host (codex-cli 0.172.0)');
+
+  // Start in VM is enabled immediately when host cache can auto-sync.
+  const startBtn = picker.getByRole('button', { name: 'Start in VM' });
+  await expect(startBtn).toBeEnabled();
+  await startBtn.click();
+
+  await expect.poll(() => callOrder).toEqual(['sync', 'create']);
+  const sessionWin = page.locator('.ns-window', {
+    has: page.locator(
+      '[data-testid="codex-session"][data-session-id="sess-vm-autosync"]',
+    ),
+  });
+  await expect(sessionWin).toBeVisible();
+  await sessionWin.getByRole('button', { name: /^Close / }).click();
+  await expect(sessionWin).toHaveCount(0);
+
+  // Re-opening New in VM shows shared read-only disk badge and optional Update CLI action.
+  await manager.getByRole('button', { name: 'New in VM' }).click();
+  await expect(picker).toContainText('Shared read-only disk');
+  const updateBtn = picker.getByRole('button', { name: 'Update CLI' });
+  await expect(updateBtn).toBeVisible();
+  await updateBtn.click();
+  await expect.poll(() => callOrder).toEqual(['sync', 'create', 'sync']);
+});

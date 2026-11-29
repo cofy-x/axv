@@ -71,10 +71,14 @@ export function VMNewSessionPanel({
   const [projects, setProjects] = useState<VMProject[]>([]);
   const [projectPath, setProjectPath] = useState(initialProjectPath || '');
   const [installing, setInstalling] = useState(false);
-  const [starting, setStarting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [startingStage, setStartingStage] = useState<
+    null | 'syncing' | 'starting'
+  >(null);
   const [openingTerminal, setOpeningTerminal] = useState(false);
   const [panelError, setPanelError] = useState('');
   const requestController = useRef<AbortController | null>(null);
+  const starting = startingStage !== null;
 
   useEffect(() => {
     if (
@@ -206,13 +210,39 @@ export function VMNewSessionPanel({
     );
   };
 
+  const syncHostCLI = async () => {
+    if (!selected || !selectedKey || syncing || installing || starting) return;
+    setSyncing(true);
+    setPanelError('');
+    try {
+      const status = await vmCodexAPI.sync(vmTargetFor(selected));
+      setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
+      await loadVMDetails(selected, selectedKey, undefined, true);
+    } catch (error) {
+      setPanelError(
+        error instanceof Error
+          ? error.message
+          : 'Could not sync Codex CLI from host to VM.',
+      );
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const startInstall = async () => {
-    if (!selected || installing) return;
+    if (!selected || !selectedKey || installing || syncing) return;
     setInstalling(true);
     setPanelError('');
     try {
       const status = await vmCodexAPI.install(vmTargetFor(selected));
       setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
+      if (status.state === 'succeeded') {
+        setInstalling(false);
+        await loadVMDetails(selected, selectedKey, undefined, true);
+      } else if (status.state === 'failed') {
+        setInstalling(false);
+        if (status.message) setPanelError(status.message);
+      }
     } catch (error) {
       setInstalling(false);
       setPanelError(
@@ -243,12 +273,23 @@ export function VMNewSessionPanel({
     }
   };
 
+  const canAutoSync = Boolean(
+    vmInfo && !vmInfo.ready && vmInfo.hostBinaryAvailable,
+  );
+  const canStart = Boolean(
+    hasCodexCap && selected && (vmInfo?.ready || canAutoSync),
+  );
+
   const startVMSession = async () => {
-    if (!selected || !vmInfo?.ready || starting) return;
-    setStarting(true);
+    if (!selected || !canStart || starting) return;
     setPanelError('');
+    const target = vmTargetFor(selected);
     try {
-      const target = vmTargetFor(selected);
+      if (!vmInfo?.ready && canAutoSync) {
+        setStartingStage('syncing');
+        await vmCodexAPI.sync(target);
+      }
+      setStartingStage('starting');
       const resolvedPath = projectPath
         ? projectPath.startsWith('/')
           ? projectPath
@@ -267,18 +308,28 @@ export function VMNewSessionPanel({
           : 'Could not start Codex in this VM.',
       );
     } finally {
-      setStarting(false);
+      setStartingStage(null);
     }
   };
 
   const authBadge =
     vmInfo?.authMode === 'proxy'
-      ? 'Zero-credential Host API Proxy (no keys in VM)'
+      ? vmInfo.hostProxyMode === 'oauth'
+        ? 'Zero-credential Host OAuth Proxy (no tokens in VM)'
+        : 'Zero-credential Host API Proxy (no keys in VM)'
       : vmInfo?.authMode === 'oauth'
         ? 'VM OAuth signed in (~/.codex/auth.json)'
         : vmInfo?.authMode === 'api_key'
           ? 'VM API key configured'
-          : 'Sign in required — run codex login in VM Terminal or set AXV_VM_CODEX_API_KEY on host';
+          : 'Sign in required — sign in to Codex on host, run codex login in VM Terminal, or set AXV_VM_CODEX_API_KEY';
+
+  const cliSourceSuffix =
+    vmInfo?.codexSource === 'tools_disk'
+      ? ' · Shared read-only disk'
+      : vmInfo?.codexSource === 'local_bin'
+        ? ' · Synced in VM'
+        : '';
+
   const initialLoading = loadingInfo && loadedKey !== selectedKey;
 
   return (
@@ -365,14 +416,24 @@ export function VMNewSessionPanel({
                 <span>Codex CLI</span>
                 <strong>
                   {vmInfo.ready
-                    ? vmInfo.codexVersion || 'Ready'
-                    : vmInfo.installed
-                      ? `Update needed (${vmInfo.codexVersion || 'installed'})`
-                      : 'Not installed in VM'}
+                    ? `${vmInfo.codexVersion || 'Ready'}${cliSourceSuffix}`
+                    : canAutoSync
+                      ? `Auto-sync from host (${vmInfo.hostCodexVersion || 'cached CLI'})`
+                      : vmInfo.installed
+                        ? `Update needed (${vmInfo.codexVersion || 'installed'})`
+                        : 'Not installed in VM'}
                 </strong>
-                {(!vmInfo.ready || installing) && (
+                {vmInfo.ready && vmInfo.updateAvailable && (
                   <Button
-                    disabled={installing}
+                    disabled={syncing || starting}
+                    onClick={() => void syncHostCLI()}
+                  >
+                    {syncing ? 'Updating…' : 'Update CLI'}
+                  </Button>
+                )}
+                {!vmInfo.ready && !canAutoSync && (
+                  <Button
+                    disabled={installing || starting}
                     onClick={() => void startInstall()}
                   >
                     {installing
@@ -380,6 +441,14 @@ export function VMNewSessionPanel({
                       : vmInfo.installed
                         ? 'Update Codex CLI'
                         : 'Install Codex CLI in VM'}
+                  </Button>
+                )}
+                {!vmInfo.ready && canAutoSync && (
+                  <Button
+                    disabled={syncing || starting}
+                    onClick={() => void syncHostCLI()}
+                  >
+                    {syncing ? 'Syncing…' : 'Sync CLI now'}
                   </Button>
                 )}
               </div>
@@ -402,7 +471,7 @@ export function VMNewSessionPanel({
                   </Button>
                 )}
               </div>
-              {vmInfo.reason && !vmInfo.ready && (
+              {vmInfo.reason && !vmInfo.ready && !canAutoSync && (
                 <p className="codex-note">{vmInfo.reason}</p>
               )}
             </div>
@@ -427,10 +496,14 @@ export function VMNewSessionPanel({
             )}
             <Button
               primary
-              disabled={!hasCodexCap || !vmInfo?.ready || starting}
+              disabled={!canStart || starting}
               onClick={() => void startVMSession()}
             >
-              {starting ? 'Starting in VM…' : 'Start in VM'}
+              {startingStage === 'syncing'
+                ? 'Syncing CLI…'
+                : startingStage === 'starting'
+                  ? 'Starting in VM…'
+                  : 'Start in VM'}
             </Button>
           </div>
         </>
