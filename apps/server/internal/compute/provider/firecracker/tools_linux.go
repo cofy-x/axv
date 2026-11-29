@@ -1,0 +1,103 @@
+//go:build linux
+
+package firecracker
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/cofy-x/axv/apps/server/internal/codex/toolcache"
+	"github.com/cofy-x/axv/apps/server/internal/compute"
+)
+
+const toolsDiskMinSize int64 = 32 << 20
+
+// ensureToolsDisk builds (once per Codex binary SHA-256) a shared read-only ext4
+// image containing /bin/codex and /manifest.json. Multiple Firecracker VMs
+// hard-link and mount this image read-only at /opt/axv-tools with zero per-VM
+// root disk duplication.
+func (d *Driver) ensureToolsDisk(ctx context.Context) (string, error) {
+	toolsRoot := filepath.Join(d.root, "codex-tools")
+	store := toolcache.New(toolsRoot)
+	art, ok := store.Info(ctx, runtime.GOARCH)
+	if !ok {
+		return "", nil
+	}
+
+	d.toolsMu.Lock()
+	defer d.toolsMu.Unlock()
+
+	shortHash := art.SHA256
+	if len(shortHash) > 16 {
+		shortHash = shortHash[:16]
+	}
+	imagePath := filepath.Join(toolsRoot, "tools-"+shortHash+".ext4")
+	if info, err := os.Stat(imagePath); err == nil && info.Mode().IsRegular() && info.Size() >= toolsDiskMinSize {
+		_ = os.Chmod(imagePath, 0444)
+		return imagePath, nil
+	}
+
+	stageDir, err := os.MkdirTemp(toolsRoot, ".tools-stage-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(stageDir)
+
+	binDir := filepath.Join(stageDir, "bin")
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(art.Path)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "codex"), raw, 0755); err != nil {
+		return "", err
+	}
+	manifest, err := json.MarshalIndent(map[string]any{
+		"arch":    art.Arch,
+		"sha256":  art.SHA256,
+		"version": art.Version,
+		"source":  art.Source,
+	}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, "manifest.json"), append(manifest, '\n'), 0644); err != nil {
+		return "", err
+	}
+
+	diskSize := art.Size + (24 << 20)
+	if diskSize < toolsDiskMinSize {
+		diskSize = toolsDiskMinSize
+	}
+	// Round up to 4 MiB boundary for ext4 alignment.
+	const align = 4 << 20
+	diskSize = ((diskSize + align - 1) / align) * align
+
+	if err := disk(ctx, imagePath, diskSize, "axv-tools", stageDir); err != nil {
+		return "", err
+	}
+	// World-readable read-only image so any non-root Firecracker jailer UID can
+	// attach it read-only via hard link without modifying the host copy.
+	if err := os.Chmod(imagePath, 0444); err != nil {
+		return "", err
+	}
+	return imagePath, nil
+}
+
+func (d *Driver) linkToolsDiskIntoJail(ctx context.Context, m compute.Machine) (bool, error) {
+	imagePath, err := d.ensureToolsDisk(ctx)
+	if err != nil || imagePath == "" {
+		return false, err
+	}
+	target := filepath.Join(d.jail(m), "tools.ext4")
+	_ = os.Remove(target)
+	if err := os.Link(imagePath, target); err != nil {
+		return false, err
+	}
+	return true, nil
+}

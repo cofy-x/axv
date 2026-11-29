@@ -57,6 +57,7 @@ func (s *service) handler() http.Handler {
 	mux.HandleFunc("GET /v1/codex/info", s.codex.handleInfo)
 	mux.HandleFunc("GET /v1/codex/install", s.codex.handleInstallStatus)
 	mux.HandleFunc("POST /v1/codex/install", s.codex.handleInstallStart)
+	mux.HandleFunc("PUT /v1/codex/binary", s.codex.handlePushBinary)
 	mux.HandleFunc("POST /v1/codex/sessions", s.codex.handleCreateSession)
 	mux.HandleFunc("GET /v1/codex/notifications", s.codex.handleNotifications)
 	mux.HandleFunc("POST /v1/codex/notifications/resolve", s.codex.handleResolveNotification)

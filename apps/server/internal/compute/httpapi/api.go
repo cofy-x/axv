@@ -212,7 +212,7 @@ func failure(w http.ResponseWriter, err error) {
 }
 
 var terminalPath = regexp.MustCompile(`^terminals/[a-f0-9]{32}(/attach)?$`)
-var codexGuestPath = regexp.MustCompile(`^codex/(info|install|projects|notifications|sessions(/[a-zA-Z0-9_-]+(/(resume|runs/[a-zA-Z0-9_-]+(/(activity/review|end|terminal))?))?)?)$`)
+var codexGuestPath = regexp.MustCompile(`^codex/(info|install|sync|projects|notifications|sessions(/[a-zA-Z0-9_-]+(/(resume|runs/[a-zA-Z0-9_-]+(/(activity/review|end|terminal))?))?)?)$`)
 
 func proxyGuest(service *control.Service, w http.ResponseWriter, r *http.Request) {
 	path := r.PathValue("path")
@@ -242,6 +242,24 @@ func proxyGuest(service *control.Service, w http.ResponseWriter, r *http.Request
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if path == "codex/info" && r.Method == http.MethodGet {
+		handleGuestCodexInfo(service, access, token, w, r)
+		return
+	}
+	if path == "codex/sync" && r.Method == http.MethodPost {
+		handleGuestCodexSync(service, access, token, w, r)
+		return
+	}
+	if path == "codex/install" && r.Method == http.MethodPost {
+		if status, body, pushErr := pushCodexBinaryToGuest(r.Context(), service, access, token); pushErr == nil && status == http.StatusOK {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(body)
+			return
+		}
+		// Fall back to guest-side installation if the guest image predates PUT /v1/codex/binary
+		// or the host cache could not resolve a static binary.
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	transport := compute.GuestTransport(m, d)
