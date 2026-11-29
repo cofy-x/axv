@@ -91,7 +91,11 @@ func (m *Manager) Create(ctx context.Context, request StartInput) (Session, erro
 	if !info.Ready {
 		return Session{}, failure(Unavailable, "codex_unavailable", info.Reason)
 	}
-	in.HistoryHome, err = historyHome()
+	overrideHome := ""
+	if m.settings.HistoryHome != nil {
+		overrideHome = m.settings.HistoryHome()
+	}
+	in.HistoryHome, err = resolveHistoryHome(overrideHome)
 	if err != nil {
 		return Session{}, failure(Unavailable, "history_unavailable", "The Codex history directory could not be resolved.")
 	}

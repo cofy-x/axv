@@ -39,9 +39,10 @@ type Manifest struct {
 	HistoryHome   string `json:"historyHome"`
 	SocketRoot    string `json:"socketRoot"`
 	OwnershipPath string `json:"ownershipPath"`
-	Mode          string `json:"mode"`
-	ThreadID      string `json:"threadId,omitempty"`
-	FullAuto      bool   `json:"fullAuto,omitempty"`
+	Mode          string   `json:"mode"`
+	ThreadID      string   `json:"threadId,omitempty"`
+	FullAuto      bool     `json:"fullAuto,omitempty"`
+	ExtraConfig   []string `json:"extraConfig,omitempty"`
 }
 
 // State publishes provider readiness separately from the final Exit proof.

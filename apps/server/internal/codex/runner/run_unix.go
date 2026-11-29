@@ -93,7 +93,7 @@ func runOwned(manifestPath string, manifest Manifest) error {
 	if os.Chmod(socketPath, 0o600) != nil {
 		return fail("codex_start_failed")
 	}
-	server, err := startServer(manifest.CodexPath, manifest.ProjectPath, manifest.HistoryHome, os.Environ(), manifest.FullAuto)
+	server, err := startServer(manifest.CodexPath, manifest.ProjectPath, manifest.HistoryHome, os.Environ(), manifest.FullAuto, manifest.ExtraConfig)
 	if err != nil {
 		return fail("codex_start_failed")
 	}

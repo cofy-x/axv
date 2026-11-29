@@ -15,5 +15,7 @@ type Options struct {
 	RunnerSubcommand string
 	DefaultFullAuto  bool
 	ExtraEnv         func() []string
+	ExtraConfig      func() []string
+	HistoryHome      func() string
 	Logger           *diagnostics.Logger
 }

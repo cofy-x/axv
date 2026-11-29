@@ -4,11 +4,14 @@ package guest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,13 +20,19 @@ import (
 	"github.com/mdlayher/vsock"
 )
 
-// guestProxyBridge forwards guest loopback HTTP requests to the host-side
-// zero-credential LLM proxy over vsock (Firecracker) or a Unix socket (Lima/tests).
+// guestProxyBridge forwards guest loopback HTTP/WebSocket requests to the
+// host-side zero-credential LLM proxy over vsock (Firecracker) or a Unix socket (Lima/tests).
 type guestProxyBridge struct {
 	mu       sync.Mutex
 	listener net.Listener
 	addr     string
 	closed   bool
+}
+
+type proxySessionSettings struct {
+	env         []string
+	config      []string
+	historyHome string
 }
 
 func dialHostProxy(ctx context.Context) (net.Conn, error) {
@@ -33,7 +42,7 @@ func dialHostProxy(ctx context.Context) (net.Conn, error) {
 	return vsock.Dial(vsock.Host, protocol.ProxyPort, nil)
 }
 
-func (b *guestProxyBridge) probe(ctx context.Context) bool {
+func (b *guestProxyBridge) probeInfo(ctx context.Context) (vmproxy.HealthInfo, bool) {
 	probeCtx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
 	defer cancel()
 	transport := &http.Transport{
@@ -44,15 +53,28 @@ func (b *guestProxyBridge) probe(ctx context.Context) bool {
 	defer transport.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, "http://host-proxy/healthz", nil)
 	if err != nil {
-		return false
+		return vmproxy.HealthInfo{}, false
 	}
 	resp, err := (&http.Client{Transport: transport}).Do(req)
 	if err != nil {
-		return false
+		return vmproxy.HealthInfo{}, false
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 256))
-	return resp.StatusCode == http.StatusOK
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	if resp.StatusCode != http.StatusOK {
+		return vmproxy.HealthInfo{}, false
+	}
+	var info vmproxy.HealthInfo
+	if err := json.Unmarshal(body, &info); err == nil && info.OK {
+		if info.Mode == "" {
+			info.Mode = vmproxy.ModeAPIKey
+		}
+		return info, true
+	}
+	if strings.HasPrefix(strings.TrimSpace(string(body)), "ok") {
+		return vmproxy.HealthInfo{OK: true, Mode: vmproxy.ModeAPIKey}, true
+	}
+	return vmproxy.HealthInfo{}, false
 }
 
 func (b *guestProxyBridge) ensure(ctx context.Context) (string, error) {
@@ -97,17 +119,77 @@ func (b *guestProxyBridge) ensure(ctx context.Context) (string, error) {
 	return b.addr, nil
 }
 
-func (b *guestProxyBridge) env(ctx context.Context) []string {
-	if !b.probe(ctx) {
-		return nil
+func materializeSyntheticOAuthHome(profileHome, planType string) (string, error) {
+	proxyHome := filepath.Join(profileHome, "proxy-home")
+	if err := os.MkdirAll(proxyHome, 0700); err != nil {
+		return "", err
+	}
+	data, err := vmproxy.SyntheticAuthJSON(planType)
+	if err != nil {
+		return "", err
+	}
+	target := filepath.Join(proxyHome, "auth.json")
+	tmp, err := os.CreateTemp(proxyHome, ".auth-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		return "", err
+	}
+	cleanup = false
+	return proxyHome, nil
+}
+
+func (b *guestProxyBridge) sessionSettings(ctx context.Context, profileHome string) proxySessionSettings {
+	health, ok := b.probeInfo(ctx)
+	if !ok {
+		return proxySessionSettings{}
 	}
 	addr, err := b.ensure(ctx)
 	if err != nil {
-		return nil
+		return proxySessionSettings{}
 	}
-	return []string{
-		"OPENAI_BASE_URL=http://" + addr + "/v1",
-		"OPENAI_API_KEY=" + vmproxy.ProxyToken,
+	if health.Mode == vmproxy.ModeOAuth {
+		proxyHome, err := materializeSyntheticOAuthHome(profileHome, health.PlanType)
+		if err != nil {
+			return proxySessionSettings{}
+		}
+		chatGPTURL := "http://" + addr + "/backend-api/"
+		openAIURL := "http://" + addr + "/backend-api/codex"
+		return proxySessionSettings{
+			historyHome: proxyHome,
+			env: []string{
+				"OPENAI_BASE_URL=" + openAIURL,
+			},
+			config: []string{
+				fmt.Sprintf("chatgpt_base_url=%q", chatGPTURL),
+				fmt.Sprintf("openai_base_url=%q", openAIURL),
+			},
+		}
+	}
+	return proxySessionSettings{
+		env: []string{
+			"OPENAI_BASE_URL=http://" + addr + "/v1",
+			"OPENAI_API_KEY=" + vmproxy.ProxyToken,
+		},
 	}
 }
 

@@ -18,8 +18,8 @@ func (d *Driver) proxySocketPath(m compute.Machine) string {
 }
 
 // startVMProxy exposes the host-side zero-credential LLM proxy on Firecracker's
-// vsock port 1025 socket (<jail>/vsock.sock_1025) when an API key is configured
-// on the compute host. Secrets never enter the VM.
+// vsock port 1025 socket (<jail>/vsock.sock_1025) when an API key or host Codex
+// OAuth session is configured on the compute host. Secrets never enter the VM.
 func (d *Driver) startVMProxy(m compute.Machine) error {
 	cfg := vmproxy.FromEnvironment()
 	if !cfg.Enabled() {

@@ -131,10 +131,15 @@ func historyEnvironment(environment []string, home string) []string {
 	return append(out, "CODEX_HOME="+home)
 }
 
-func startServer(cliPath, project, home string, environment []string, fullAuto bool) (*ownedProcess, error) {
+func startServer(cliPath, project, home string, environment []string, fullAuto bool, extraConfig []string) (*ownedProcess, error) {
 	args := []string{}
 	if fullAuto {
 		args = append(args, "-c", `approval_policy="never"`, "-c", `sandbox_mode="danger-full-access"`)
+	}
+	for _, entry := range extraConfig {
+		if strings.TrimSpace(entry) != "" {
+			args = append(args, "-c", entry)
+		}
 	}
 	args = append(args, "app-server", "--listen", "stdio://")
 	command := exec.Command(cliPath, args...)
@@ -174,7 +179,7 @@ func VerifyHistory(ctx context.Context, cliPath, project, home string, environme
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	process, err := startServer(cliPath, project, home, environment, false)
+	process, err := startServer(cliPath, project, home, environment, false, nil)
 	if err != nil {
 		return err
 	}
