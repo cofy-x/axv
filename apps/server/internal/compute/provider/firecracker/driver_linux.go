@@ -35,6 +35,7 @@ type Driver struct {
 	subnet              netip.Prefix
 	verifier            filedigest.Verifier
 	networkMu           sync.Mutex
+	toolsMu             sync.Mutex
 	proxyMu             sync.Mutex
 	proxies             map[string]context.CancelFunc
 }
@@ -280,14 +281,18 @@ func (d *Driver) Start(ctx context.Context, m compute.Machine, _ compute.Image, 
 	if runtime.GOARCH == "arm64" {
 		console = "ttyAMA0"
 	}
+	drives := []any{
+		map[string]any{"drive_id": "root", "path_on_host": "/root.ext4", "is_root_device": true, "is_read_only": false},
+		map[string]any{"drive_id": "project", "path_on_host": "/project.ext4", "is_root_device": false, "is_read_only": false},
+		map[string]any{"drive_id": "seed", "path_on_host": "/seed.ext4", "is_root_device": false, "is_read_only": true},
+	}
+	if hasTools, toolsErr := d.linkToolsDiskIntoJail(ctx, m); toolsErr == nil && hasTools {
+		drives = append(drives, map[string]any{"drive_id": "tools", "path_on_host": "/tools.ext4", "is_root_device": false, "is_read_only": true})
+	}
 	config := map[string]any{
-		"boot-source":    map[string]any{"kernel_image_path": "/kernel", "boot_args": fmt.Sprintf("console=%s reboot=k panic=1 pci=off root=/dev/vda rw rootfstype=ext4 ip=%s::%s:255.255.255.252:%s:eth0:off", console, address, gateway, m.ID)},
-		"machine-config": map[string]any{"vcpu_count": m.Spec.Resources.CPUs, "mem_size_mib": m.Spec.Resources.MemoryMiB},
-		"drives": []any{
-			map[string]any{"drive_id": "root", "path_on_host": "/root.ext4", "is_root_device": true, "is_read_only": false},
-			map[string]any{"drive_id": "project", "path_on_host": "/project.ext4", "is_root_device": false, "is_read_only": false},
-			map[string]any{"drive_id": "seed", "path_on_host": "/seed.ext4", "is_root_device": false, "is_read_only": true},
-		},
+		"boot-source":        map[string]any{"kernel_image_path": "/kernel", "boot_args": fmt.Sprintf("console=%s reboot=k panic=1 pci=off root=/dev/vda rw rootfstype=ext4 ip=%s::%s:255.255.255.252:%s:eth0:off", console, address, gateway, m.ID)},
+		"machine-config":     map[string]any{"vcpu_count": m.Spec.Resources.CPUs, "mem_size_mib": m.Spec.Resources.MemoryMiB},
+		"drives":             drives,
 		"network-interfaces": []any{map[string]any{"iface_id": "eth0", "host_dev_name": d.tap(m), "guest_mac": fmt.Sprintf("06:00:ac:10:00:%02x", m.Slot)}},
 		"vsock":              map[string]any{"guest_cid": m.Slot + 3, "uds_path": "/vsock.sock"},
 	}

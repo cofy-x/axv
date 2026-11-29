@@ -2,6 +2,8 @@ package guest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -210,5 +212,56 @@ func TestGuestCodexCreateSessionConfinesProjectPath(t *testing.T) {
 	w := guestRequest(s, http.MethodPost, "/v1/codex/sessions", `{"projectPath":"../../etc"}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_directory") {
 		t.Fatalf("expected invalid_directory 400 for path traversal, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGuestCodexBinaryPushVerifiesELFAndDigest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s := testService(t, "exec", "terminals", "codex")
+	defer s.codex.close()
+
+	payload := make([]byte, 128)
+	copy(payload[0:4], []byte{0x7f, 'E', 'L', 'F'})
+	sum := sha256.Sum256(payload)
+	hexSum := hex.EncodeToString(sum[:])
+
+	// Missing digest is rejected.
+	req := httptest.NewRequest(http.MethodPut, "/v1/codex/binary", strings.NewReader(string(payload)))
+	req.Header.Set("Authorization", "Bearer "+s.config.Token)
+	w := httptest.NewRecorder()
+	s.handler().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_digest") {
+		t.Fatalf("expected invalid_digest 400, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Non-ELF payload is rejected.
+	bad := []byte("#!/bin/sh\necho nope\n" + strings.Repeat("x", 64))
+	badSum := sha256.Sum256(bad)
+	req = httptest.NewRequest(http.MethodPut, "/v1/codex/binary", strings.NewReader(string(bad)))
+	req.Header.Set("Authorization", "Bearer "+s.config.Token)
+	req.Header.Set("X-AXV-Codex-SHA256", hex.EncodeToString(badSum[:]))
+	w = httptest.NewRecorder()
+	s.handler().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_binary") {
+		t.Fatalf("expected invalid_binary 400, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Valid ELF with matching SHA-256 installs atomically into ~/.local/bin/codex.
+	req = httptest.NewRequest(http.MethodPut, "/v1/codex/binary", strings.NewReader(string(payload)))
+	req.Header.Set("Authorization", "Bearer "+s.config.Token)
+	req.Header.Set("X-AXV-Codex-SHA256", hexSum)
+	w = httptest.NewRecorder()
+	s.handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PUT /v1/codex/binary = %d: %s", w.Code, w.Body.String())
+	}
+	installedPath := filepath.Join(home, ".local", "bin", "codex")
+	got, err := os.ReadFile(installedPath)
+	if err != nil {
+		t.Fatalf("read installed binary: %v", err)
+	}
+	if string(got) != string(payload) {
+		t.Fatalf("installed binary contents mismatch")
 	}
 }

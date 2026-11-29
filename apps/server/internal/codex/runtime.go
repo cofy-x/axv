@@ -70,7 +70,7 @@ func hostEnvironment(bin ...string) []string { return tmux.Environment(bin...) }
 
 func executableCandidates(name string) []string {
 	home, _ := os.UserHomeDir()
-	dirs := append(filepath.SplitList(os.Getenv("PATH")), []string{os.Getenv("NVM_BIN"), filepath.Join(home, ".local", "bin"), filepath.Join(home, ".npm-global", "bin"), filepath.Join(home, ".volta", "bin"), filepath.Join(home, ".asdf", "shims"), filepath.Join(home, ".local", "share", "mise", "shims"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}...)
+	dirs := append(filepath.SplitList(os.Getenv("PATH")), []string{os.Getenv("NVM_BIN"), filepath.Join(home, ".local", "bin"), "/opt/axv-tools/bin", filepath.Join(home, ".npm-global", "bin"), filepath.Join(home, ".volta", "bin"), filepath.Join(home, ".asdf", "shims"), filepath.Join(home, ".local", "share", "mise", "shims"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}...)
 	nvm, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin"))
 	sort.Sort(sort.Reverse(sort.StringSlice(nvm)))
 	dirs = append(dirs, nvm...)
