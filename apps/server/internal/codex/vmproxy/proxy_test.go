@@ -136,6 +136,21 @@ func TestOAuthHandlerInjectsHostTokenRefreshesAndProxiesWebSockets(t *testing.T)
 		gotAuth = r.Header.Get("Authorization")
 		gotAccount = r.Header.Get("ChatGPT-Account-Id")
 		gotPath = r.URL.Path
+		if r.URL.Path == "/backend-api/wham/accounts/check" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"accounts": []map[string]any{
+					{
+						"id":              "acct-real-host-123",
+						"account_user_id": "user-real-host-secret",
+						"email":           "owner@example.com",
+						"plan_type":       "pro",
+					},
+				},
+				"default_account_id": "acct-real-host-123",
+			})
+			return
+		}
 		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 			conn, err := websocket.Accept(w, r, nil)
 			if err != nil {
@@ -212,13 +227,32 @@ func TestOAuthHandlerInjectsHostTokenRefreshesAndProxiesWebSockets(t *testing.T)
 		t.Fatalf("expected deduplicated path /backend-api/codex/models, got %q", gotPath)
 	}
 
-	// Verify refreshed token persisted back to host auth.json with mode 0600
+	// Verify persisted rotated tokens
 	persisted, err := readOAuthFile(authPath)
 	if err != nil {
 		t.Fatalf("readOAuthFile after refresh: %v", err)
 	}
 	if persisted.AccessToken != freshAccess || persisted.RefreshToken != "rt-rotated-refresh" {
 		t.Fatalf("expected persisted rotated tokens, got %+v", persisted)
+	}
+
+	// Verify /backend-api/wham/accounts/check sanitizes real account IDs & user PII
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/backend-api/wham/accounts/check", nil)
+	req.Header.Set("Authorization", "Bearer "+OAuthProxyToken)
+	req.Header.Set("ChatGPT-Account-Id", OAuthProxyAccountID)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on accounts/check, got %d: %s", rec.Code, rec.Body.String())
+	}
+	acctBody := rec.Body.String()
+	for _, secret := range []string{"acct-real-host-123", "user-real-host-secret", "owner@example.com"} {
+		if strings.Contains(acctBody, secret) {
+			t.Fatalf("accounts/check leaked host identity %q: %s", secret, acctBody)
+		}
+	}
+	if !strings.Contains(acctBody, OAuthProxyAccountID) || !strings.Contains(acctBody, "NO_CONSTRAINT") {
+		t.Fatalf("expected anonymized proxy account in accounts/check response: %s", acctBody)
 	}
 
 	// Verify WebSocket upgrade works end-to-end through the OAuth proxy
