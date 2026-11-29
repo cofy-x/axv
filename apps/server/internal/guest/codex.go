@@ -178,7 +178,7 @@ func codexBinaryMetadata(codexPath string) (shaHex, source string) {
 	}
 	defer file.Close()
 	hasher := sha256.New()
-	if _, err := io.Copy(hasher, io.LimitReader(file, 256<<20)); err != nil {
+	if _, err := io.Copy(hasher, io.LimitReader(file, maxPushedCodexBytes)); err != nil {
 		return "", source
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), source
@@ -216,7 +216,7 @@ func (g *guestCodex) handleInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const maxPushedCodexBytes = 256 << 20
+const maxPushedCodexBytes = 1 << 30
 
 // handlePushBinary receives a verified static Linux Codex binary streamed by
 // the AXV host over vsock/guest transport and installs it atomically into

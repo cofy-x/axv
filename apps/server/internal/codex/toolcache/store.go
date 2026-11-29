@@ -29,8 +29,8 @@ import (
 const (
 	// DefaultReleaseBaseURL points to official OpenAI Codex GitHub release assets.
 	DefaultReleaseBaseURL = "https://github.com/openai/codex/releases/latest/download"
-	maxArchiveBytes       = 256 << 20
-	maxBinaryBytes        = 256 << 20
+	maxArchiveBytes       = 512 << 20
+	maxBinaryBytes        = 1 << 30
 )
 
 // Artifact describes a verified static Linux Codex binary cached on the host.
@@ -134,7 +134,7 @@ func hashFile(path string) (string, int64, error) {
 		return "", 0, err
 	}
 	if n > maxBinaryBytes {
-		return "", 0, errors.New("Codex binary exceeds 256 MiB limit")
+		return "", 0, errors.New("Codex binary exceeds 1 GiB limit")
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), n, nil
 }
@@ -310,7 +310,7 @@ func atomicCopyFile(src, dst string, mode os.FileMode) (string, int64, error) {
 	}
 	if n > maxBinaryBytes {
 		_ = tmp.Close()
-		return "", 0, errors.New("Codex binary exceeds 256 MiB limit")
+		return "", 0, errors.New("Codex binary exceeds 1 GiB limit")
 	}
 	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
@@ -507,7 +507,7 @@ func (s *Store) downloadLocked(ctx context.Context, arch string) (Artifact, erro
 		}
 		if n > maxBinaryBytes {
 			_ = tmp.Close()
-			return Artifact{}, errors.New("extracted Codex binary exceeds 256 MiB limit")
+			return Artifact{}, errors.New("extracted Codex binary exceeds 1 GiB limit")
 		}
 		written = n
 		found = true

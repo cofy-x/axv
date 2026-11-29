@@ -5,6 +5,7 @@ package firecracker
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,7 +14,28 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 )
 
-const toolsDiskMinSize int64 = 32 << 20
+const toolsDiskMinSize int64 = 64 << 20
+
+func copyExecutableFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Chmod(0755); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
 
 // ensureToolsDisk builds (once per Codex binary SHA-256) a shared read-only ext4
 // image containing /bin/codex and /manifest.json. Multiple Firecracker VMs
@@ -45,16 +67,21 @@ func (d *Driver) ensureToolsDisk(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(stageDir)
+	// Explicitly set world-readable/executable permissions so a restrictive
+	// service UMask (e.g. 0077) does not block non-root guest users from
+	// executing /opt/axv-tools/bin/codex inside the read-only ext4 image.
+	if err := os.Chmod(stageDir, 0755); err != nil {
+		return "", err
+	}
 
 	binDir := filepath.Join(stageDir, "bin")
 	if err := os.MkdirAll(binDir, 0755); err != nil {
 		return "", err
 	}
-	raw, err := os.ReadFile(art.Path)
-	if err != nil {
+	if err := os.Chmod(binDir, 0755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "codex"), raw, 0755); err != nil {
+	if err := copyExecutableFile(art.Path, filepath.Join(binDir, "codex")); err != nil {
 		return "", err
 	}
 	manifest, err := json.MarshalIndent(map[string]any{
@@ -66,11 +93,19 @@ func (d *Driver) ensureToolsDisk(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(stageDir, "manifest.json"), append(manifest, '\n'), 0644); err != nil {
+	manifestPath := filepath.Join(stageDir, "manifest.json")
+	if err := os.WriteFile(manifestPath, append(manifest, '\n'), 0644); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(manifestPath, 0644); err != nil {
 		return "", err
 	}
 
-	diskSize := art.Size + (24 << 20)
+	headroom := art.Size / 8
+	if headroom < 64<<20 {
+		headroom = 64 << 20
+	}
+	diskSize := art.Size + headroom
 	if diskSize < toolsDiskMinSize {
 		diskSize = toolsDiskMinSize
 	}

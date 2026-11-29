@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -195,10 +196,10 @@ func buildTransport(proxyRaw string) (*http.Transport, error) {
 	return transport, nil
 }
 
-func writeHealthJSON(w http.ResponseWriter, info HealthInfo) {
+func writeProxyJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(info)
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
 }
 
 // NewHandler creates an HTTP handler that verifies the guest placeholder token,
@@ -250,7 +251,7 @@ func newAPIKeyHandler(cfg Config, transport *http.Transport) (http.Handler, erro
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
-			writeHealthJSON(w, HealthInfo{OK: true, Mode: ModeAPIKey})
+			writeProxyJSON(w, http.StatusOK, HealthInfo{OK: true, Mode: ModeAPIKey})
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), expectedAuth) != 1 {
@@ -262,6 +263,120 @@ func newAPIKeyHandler(cfg Config, transport *http.Transport) (http.Handler, erro
 }
 
 type oauthCredsCtxKey struct{}
+
+func isAccountsCheckPath(path string) bool {
+	return path == "/backend-api/wham/accounts/check" || path == "/backend-api/codex/accounts/check"
+}
+
+func extractPlanTypeForAccount(raw []byte, accountID, fallback string) string {
+	var parsed struct {
+		Accounts []struct {
+			ID       string `json:"id"`
+			PlanType string `json:"plan_type"`
+		} `json:"accounts"`
+	}
+	if json.Unmarshal(raw, &parsed) == nil {
+		for _, acct := range parsed.Accounts {
+			if (acct.ID == accountID || accountID == "") && strings.TrimSpace(acct.PlanType) != "" {
+				return strings.TrimSpace(acct.PlanType)
+			}
+		}
+		if len(parsed.Accounts) > 0 && strings.TrimSpace(parsed.Accounts[0].PlanType) != "" {
+			return strings.TrimSpace(parsed.Accounts[0].PlanType)
+		}
+	}
+	if strings.TrimSpace(fallback) != "" {
+		return strings.TrimSpace(fallback)
+	}
+	return "plus"
+}
+
+// handleSanitizedAccountsCheck queries upstream workspace routing with real
+// host credentials (preserving token validation, 401 refresh, and plan_type),
+// then returns a zero-secret synthetic account record matching OAuthProxyAccountID
+// so guest Codex passes workspace routing discovery without ever receiving real
+// host account IDs, user IDs, emails, or workspace names.
+func handleSanitizedAccountsCheck(w http.ResponseWriter, r *http.Request, upstream *url.URL, basePath string, store *oauthStore, client *http.Client) {
+	doCheck := func(creds OAuthCredentials) (int, []byte, error) {
+		inPath := r.URL.Path
+		if basePath != "" && strings.HasPrefix(inPath, basePath+"/") {
+			inPath = strings.TrimPrefix(inPath, basePath)
+		}
+		target := *upstream
+		target.Path = basePath + inPath
+		target.RawQuery = r.URL.RawQuery
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target.String(), nil)
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+creds.AccessToken)
+		if creds.AccountID != "" {
+			req.Header.Set("ChatGPT-Account-Id", creds.AccountID)
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept-Encoding", "identity")
+		if ua := r.Header.Get("User-Agent"); ua != "" {
+			req.Header.Set("User-Agent", ua)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+		if err != nil {
+			return resp.StatusCode, nil, err
+		}
+		return resp.StatusCode, body, nil
+	}
+
+	creds, err := store.Credentials(r.Context(), false)
+	if err != nil {
+		http.Error(w, `{"error":{"message":"Host Codex OAuth credentials are unavailable or expired. Sign in again on the host."}}`, http.StatusBadGateway)
+		return
+	}
+	status, raw, err := doCheck(creds)
+	if err == nil && status == http.StatusUnauthorized {
+		if refreshed, rerr := store.Credentials(r.Context(), true); rerr == nil {
+			creds = refreshed
+			status, raw, err = doCheck(creds)
+		}
+	}
+	if err != nil {
+		http.Error(w, `{"error":{"message":"Host OAuth proxy could not reach ChatGPT backend upstream."}}`, http.StatusBadGateway)
+		return
+	}
+	if status < 200 || status >= 300 {
+		msg := fmt.Sprintf("Upstream workspace routing check returned HTTP %d.", status)
+		if status == http.StatusUnauthorized {
+			msg = "Host Codex OAuth credentials are unavailable or expired. Sign in again on the host."
+		}
+		writeProxyJSON(w, status, map[string]any{"error": map[string]string{"message": msg}})
+		return
+	}
+
+	plan := extractPlanTypeForAccount(raw, creds.AccountID, store.PlanType())
+	writeProxyJSON(w, http.StatusOK, map[string]any{
+		"accounts": []map[string]any{
+			{
+				"id":                             OAuthProxyAccountID,
+				"account_user_role":              "account-owner",
+				"structure":                      "personal",
+				"plan_type":                      plan,
+				"is_zdr":                         false,
+				"is_openai_internal":             false,
+				"can_access_with_session":        true,
+				"enable_account_switching":       false,
+				"is_deactivated":                 false,
+				"is_fedramp_compliant_workspace": false,
+				"workspace_backend_origin":       "NO_CONSTRAINT",
+				"account_routing_override":       "NO_CONSTRAINT",
+			},
+		},
+		"default_account_id": OAuthProxyAccountID,
+		"account_ordering":   []string{OAuthProxyAccountID},
+	})
+}
 
 func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error) {
 	upstream, err := validateUpstream(cfg.ChatGPTBaseURL, DefaultChatGPTBaseURL, cfg.AllowLoopbackUpstream)
@@ -279,6 +394,10 @@ func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error
 		Transport: transport,
 		Timeout:   20 * time.Second,
 	})
+	accountsClient := &http.Client{
+		Transport: transport,
+		Timeout:   15 * time.Second,
+	}
 	basePath := strings.TrimRight(upstream.Path, "/")
 	proxy := &httputil.ReverseProxy{
 		Transport:     transport,
@@ -323,13 +442,17 @@ func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
-			writeHealthJSON(w, HealthInfo{OK: true, Mode: ModeOAuth, PlanType: store.PlanType()})
+			writeProxyJSON(w, http.StatusOK, HealthInfo{OK: true, Mode: ModeOAuth, PlanType: store.PlanType()})
 			return
 		}
 		authHeader := []byte(r.Header.Get("Authorization"))
 		if subtle.ConstantTimeCompare(authHeader, expectedOAuth) != 1 &&
 			subtle.ConstantTimeCompare(authHeader, expectedLegacy) != 1 {
 			http.Error(w, `{"error":{"message":"Guest OAuth proxy authentication failed."}}`, http.StatusForbidden)
+			return
+		}
+		if r.Method == http.MethodGet && isAccountsCheckPath(r.URL.Path) {
+			handleSanitizedAccountsCheck(w, r, upstream, basePath, store, accountsClient)
 			return
 		}
 		creds, err := store.Credentials(r.Context(), false)

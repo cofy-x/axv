@@ -3,6 +3,8 @@ package guest
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -187,9 +189,47 @@ func TestGuestCodexOAuthProxyBridgeMaterializesZeroSecretHome(t *testing.T) {
 
 	profileHome := filepath.Join(home, ".local", "share", "axv", "codex")
 	settings := s.codex.proxy.sessionSettings(ctx, profileHome)
-	if settings.historyHome == "" || len(settings.config) != 2 || len(settings.env) != 1 {
+	if settings.historyHome == "" || len(settings.config) != 2 || len(settings.env) != 2 {
 		t.Fatalf("unexpected oauth proxy sessionSettings: %+v", settings)
 	}
+	var baseURL, caCertPath string
+	for _, entry := range settings.env {
+		if strings.HasPrefix(entry, "OPENAI_BASE_URL=") {
+			baseURL = strings.TrimPrefix(entry, "OPENAI_BASE_URL=")
+		}
+		if strings.HasPrefix(entry, "CODEX_CA_CERTIFICATE=") {
+			caCertPath = strings.TrimPrefix(entry, "CODEX_CA_CERTIFICATE=")
+		}
+	}
+	if !strings.HasPrefix(baseURL, "https://127.0.0.1:") {
+		t.Fatalf("expected HTTPS loopback OPENAI_BASE_URL for workspace routing, got %q", baseURL)
+	}
+	if caCertPath == "" {
+		t.Fatalf("expected CODEX_CA_CERTIFICATE env var in %+v", settings.env)
+	}
+	caPEM, err := os.ReadFile(caCertPath)
+	if err != nil {
+		t.Fatalf("read proxy CA bundle: %v", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(caPEM) {
+		t.Fatalf("failed to parse proxy CA PEM")
+	}
+	tlsClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	probeReq, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/models", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probeReq.Header.Set("Authorization", "Bearer "+vmproxy.OAuthProxyToken)
+	probeResp, err := tlsClient.Do(probeReq)
+	if err != nil {
+		t.Fatalf("HTTPS request through guest loopback bridge failed: %v", err)
+	}
+	_ = probeResp.Body.Close()
+	if probeResp.StatusCode != http.StatusOK {
+		t.Fatalf("HTTPS bridge returned %d, want 200", probeResp.StatusCode)
+	}
+
 	raw, err := os.ReadFile(filepath.Join(settings.historyHome, "auth.json"))
 	if err != nil {
 		t.Fatalf("read synthetic guest auth.json: %v", err)
