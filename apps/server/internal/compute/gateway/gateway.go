@@ -164,6 +164,14 @@ func (g *Gateway) Bind(socket, hostID, fingerprint string) uint64 {
 		p.Out.URL.RawPath = "/v1/" + strings.TrimPrefix(p.In.URL.EscapedPath(), "/api/compute/")
 		p.Out.Header.Del("Authorization")
 		p.Out.Header.Del("Cookie")
+		if strings.EqualFold(p.In.Header.Get("Upgrade"), "websocket") && guestCodexTerminal(p.In.URL.Path) {
+			// The gateway has already validated the browser origin and host binding.
+			query := p.Out.URL.Query()
+			query.Del("hostId")
+			query.Del("generation")
+			p.Out.URL.RawQuery = query.Encode()
+			p.Out.Header.Del("Origin")
+		}
 	}, ModifyResponse: func(_ *http.Response) error {
 		b.errorMu.Lock()
 		b.lastTransportError = ""
@@ -284,6 +292,12 @@ func privateGuestAccess(value string) bool {
 	}
 	parts := strings.Split(strings.TrimPrefix(path.Clean("/"+value), "/"), "/")
 	return len(parts) >= 3 && parts[0] == "machines" && parts[2] == "ssh"
+}
+
+func guestCodexTerminal(value string) bool {
+	parts := strings.Split(strings.TrimPrefix(value, "/api/compute/"), "/")
+	return len(parts) == 9 && parts[0] == "machines" && parts[2] == "guest" &&
+		parts[3] == "codex" && parts[4] == "sessions" && parts[6] == "runs" && parts[8] == "terminal"
 }
 
 func (g *Gateway) cachedHostServiceStatus(ctx context.Context) *hostinstall.ServiceStatus {

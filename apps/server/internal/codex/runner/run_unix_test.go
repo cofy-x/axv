@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -46,6 +47,15 @@ func TestMain(main *testing.M) {
 		}
 	}
 	os.Exit(main.Run())
+}
+
+func TestFullAutoTUIResumesWithAppServerPermissions(t *testing.T) {
+	manifest := Manifest{Mode: ModeResume, ProjectPath: "/projects/test", ThreadID: testThreadID, FullAuto: true}
+	const socket = "/run/axv/codex.sock"
+	want := []string{"--remote", "unix://" + socket, "--no-alt-screen", "--cd", manifest.ProjectPath, "resume", testThreadID}
+	if args := tuiArguments(manifest, socket); !slices.Equal(args, want) {
+		t.Fatalf("resumed TUI arguments = %q, want %q", args, want)
+	}
 }
 
 func fixtureServer() int {
