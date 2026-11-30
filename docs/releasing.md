@@ -1,16 +1,19 @@
 # Releases and distribution
 
-This page owns release preparation, version selection, multi-platform application and Guest candidate artifacts, build provenance and publication checks. [Development](development.md#verification) owns required CI checks; [acceptance](acceptance.md) owns native verification; [project status](../README.md#project-status) owns current availability. An Actions artifact is a candidate for review, not a published release.
+Build, verify and publish AXV application and Guest releases here. See [development](development.md#verification) for CI, [acceptance](acceptance.md) for native checks, and [project status](../README.md#project-status) for supported capabilities.
 
 ## Version and source
 
 - Use `major.minor.patch` with an optional prerelease suffix (`-rc.<n>` for applications, `-guest.<n>` for Guest images). Choose an unused `v<version>` tag after checking [Releases](https://github.com/cofy-x/axv/releases), remote tags and maintainer drafts. Never reuse a published tag or mix Guest assets into an application release.
 - Keep the three private JS manifests aligned on the shared base version (`private: true` stays enabled). Supply the full `VERSION` to build, smoke, E2E and packaging; ordinary source builds report `dev`.
 - Prepare releases only from a reviewed commit on `main` with passing required CI and a clean checkout. Confirm [project status](../README.md#project-status) claims and document breaking [AXV-store baseline changes](storage.md#desktop-database-baseline) in release notes.
+- When changing a default Guest, publish and verify the Guest first. Merge the reviewed [pin update](#update-a-default-guest), then build the application candidate from that commit on `main`.
+
+For a personal deployment, install the verified [application archive](startup.md#install-a-release-archive) and select the matching [local Lima Guest bundle](../images/guest/README.md#lima-cloud-disk) during setup.
 
 ## Build a candidate
 
-The manual [Release candidate workflow](../.github/workflows/release.yml) builds and smoke-tests native **Linux amd64**, **Linux arm64** and **macOS arm64** executables, attests each platform candidate, then runs a `bundle` job that verifies all three, builds one combined `SHA256SUMS`, attests all three archives together with that combined `SHA256SUMS` in a single `provenance.json`, and uploads `axv-<version>-release-bundle`. It does not create tags, GitHub Releases or VM images.
+Run the [Release candidate workflow](../.github/workflows/release.yml) to build and smoke-test native Linux amd64, Linux arm64 and macOS arm64. Use its combined `axv-<version>-release-bundle` artifact for publication.
 
 - [`scripts/package-release.mjs`](../scripts/package-release.mjs) also supports local native packaging (including macOS amd64).
 - [`scripts/render-homebrew-formula.mjs`](../scripts/render-homebrew-formula.mjs) renders a multi-platform Homebrew Formula from published checksums.
@@ -38,14 +41,14 @@ Archives bundle neither Node, VM providers, kernels, Codex nor credentials. Loca
 
 ## Verify build provenance
 
-Both candidate workflows run SHA-pinned [`actions/attest` v4.2.2](https://github.com/actions/attest/tree/1e69f48acb82d1966a394da916b4c1698aa569d6) after final assembly (requiring `cofy-x/axv` and `refs/heads/main`; PR CI has no issuance permissions).
+The candidate workflows attest the final files built on `main` in `cofy-x/axv`.
 
 | Producing workflow | Attested subjects |
 | --- | --- |
 | `.github/workflows/release.yml` | `axv_<version>_<os>_<arch>.tar.gz` (`linux_amd64`, `linux_arm64`, `darwin_arm64`) and combined `SHA256SUMS` |
 | `.github/workflows/guest-images.yml` | `axv_guest_<version>_firecracker_amd64.tar.gz`/`.ext4` or `axv_guest_<version>_lima_arm64.tar.gz`/`.qcow2`, `candidate.json`, `SHA256SUMS` |
 
-`provenance.json` is neither its own subject nor listed in `SHA256SUMS`. Source companion tarballs are outside these subjects and reviewed separately.
+`provenance.json` is neither its own subject nor listed in `SHA256SUMS`. Record a separate SHA-256 digest in the release notes for each source companion.
 
 Set `SOURCE_SHA` independently from the reviewed candidate run's full `head_sha` (not from the bundle or current `main`), and run [`scripts/verify-release-provenance.mjs`](../scripts/verify-release-provenance.mjs) with the pinned Node toolchain and GitHub CLI (`2.102.0` validated):
 
@@ -65,13 +68,11 @@ node scripts/verify-release-provenance.mjs --kind guest --provider lima --arch a
   --version "$VERSION" --source "$SOURCE_SHA" --directory "$DOWNLOAD_DIRECTORY"
 ```
 
-The helper enforces `--repo cofy-x/axv`, the exact signer workflow, `--signer-digest` / `--source-digest "$SOURCE_SHA"`, `--source-ref refs/heads/main`, SLSA provenance v1, `--deny-self-hosted-runners`, and certificate `sourceRepositoryIdentifier == "1424477361"`. Build provenance proves build origin and integrity; it does not replace source review, license review, native acceptance or code signing.
+The verifier checks the signed repository identity, source commit, workflow and artifact digests against the [build provenance](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
 
 ## License review
 
-[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) owns distribution boundaries. [`scripts/release-notices.mjs`](../scripts/release-notices.mjs) inspects linked Go modules from the built binary, verifies cached sources via `go mod verify`, collects Go stdlib notices, dashboard production JS dependencies (`pnpm --filter-prod '{./apps/dashboard}...' licenses list --prod --json --recursive`), Vite/Rolldown helper notices and supplemental embedded-asset notices, and rejects any binary still linking `github.com/tailscale/web-client-prebuilt`.
-
-Review `licenses/manifest.json` and original license texts before publication; missing license files or checksum mismatches abort packaging.
+For application archives, check `licenses/manifest.json` and the included license texts against [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). The [notice collector](../scripts/release-notices.mjs) verifies and packages the Go, dashboard and asset notices during the build.
 
 ## Review and publish
 
@@ -81,8 +82,8 @@ Publication is an explicit maintainer action after candidate review. Keep approv
 
 1. Verify the tag is unused, record the candidate run's `head_sha`, and confirm required CI passed for that exact SHA.
 2. Download the candidate bundle before Actions artifact expiry; extract the outer Actions ZIP wrapper and preserve the inner archives, `SHA256SUMS` and `provenance.json` untouched.
-3. Run `--all-targets` [provenance verification](#verify-build-provenance) and checksum checks, then test [archive installation](startup.md#install-a-release-archive) in a fresh directory and isolated `AXV_HOME` (`axv version`, foreground startup, and native supervision/VM/agent checks for capabilities claimed in notes).
-4. Record source SHA, candidate run/artifact IDs, exact filenames/sizes/SHA-256 digests (including `SHA256SUMS` and `provenance.json`), provenance verification, license review and acceptance evidence in the release PR/notes.
+3. Verify [build provenance](#verify-build-provenance) and checksums for the preserved assets. For an application, use `--all-targets` and test [archive installation](startup.md#install-a-release-archive) in a fresh directory and isolated `AXV_HOME`, including `axv version`, foreground startup and native checks for capabilities claimed in the notes. For a Guest, follow the [image checks](#review-and-publish-the-guest).
+4. Record source SHA, candidate run/artifact IDs, provenance verification and acceptance evidence in the release notes or release PR. Preserve the local asset set for the upload checks below.
 
 ### Prepare the tag, draft and publish
 
@@ -94,7 +95,7 @@ git push origin "refs/tags/$TAG"
 git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}"
 ```
 
-Upload all preserved archives, `SHA256SUMS` and `provenance.json` as a draft prerelease (each file must be strictly `< 2 GiB`):
+Upload the preserved release assets as a draft prerelease. Set `ARCHIVES` to the application archives or to the Guest bundle archive, disk and `candidate.json`. Include any source companions in that array. Each file must be strictly `< 2 GiB`.
 
 ```sh
 gh release create "$TAG" "${ARCHIVES[@]}" "$SUMS" "$PROVENANCE" \
@@ -102,11 +103,16 @@ gh release create "$TAG" "${ARCHIVES[@]}" "$SUMS" "$PROVENANCE" \
   --notes-file "$NOTES"
 ```
 
-Before publishing:
+Before publishing, select the release's numeric ID for `$TAG` and confirm `draft=true` and `prerelease=true`. Compare the [GitHub asset metadata](https://docs.github.com/en/rest/releases/assets#list-release-assets) with the preserved local files. Match the exact set of asset names and check that each asset has state `uploaded` and the expected byte size and SHA-256 digest. Download an asset by ID and compare its bytes if its digest is unavailable.
 
-- List releases (including drafts) via `gh api --paginate repos/cofy-x/axv/releases` and inspect the exact numeric release ID to confirm `draft=true`, `prerelease=true`, `state=uploaded` and exact asset inventory/sizes/digests.
-- Prefer `gh release edit "$TAG" --notes-file "$NOTES"` when editing draft notes (raw REST `PATCH` without `tag_name` can clear the tag).
-- Download every draft asset by ID (`gh api --allow-escape-sequences -H 'Accept: application/octet-stream' "repos/cofy-x/axv/releases/assets/$ASSET_ID" > "$FILE"`), verify byte equality (`cmp`), provenance, checksums and archive smoke, and re-verify the peeled remote tag.
+```sh
+gh api --paginate 'repos/cofy-x/axv/releases?per_page=100' \
+  --jq '.[] | {id, tag_name, draft, prerelease}'
+gh api --paginate "repos/cofy-x/axv/releases/$RELEASE_ID/assets?per_page=100" \
+  --jq '.[] | {id, name, state, size, digest}'
+```
+
+Use `gh release edit "$TAG" --repo cofy-x/axv --notes-file "$NOTES"` for draft note edits. Recheck the peeled remote tag before publishing.
 
 Publish explicitly (include `--tag "$TAG"` so `gh` enforces `--verify-tag`):
 
@@ -115,7 +121,7 @@ gh release edit "$TAG" --repo cofy-x/axv --tag "$TAG" --verify-tag \
   --draft=false --prerelease --latest=false
 ```
 
-After publication, confirm `draft=false` and `immutable=true`, run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset` for every uploaded file, download all public assets into a fresh directory and re-verify `cmp`, provenance, checksums and smoke before updating links. Never move a published tag or replace immutable assets; issue a new version for fixes.
+After publication, confirm `draft=false` and `immutable=true`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. For a Guest, verify a download of the standalone public disk against the recorded digest before updating its pin. Issue a new version for fixes to an immutable release.
 
 ## VM image publication
 
@@ -142,11 +148,13 @@ VERSION="$axv_guest_release_version" node scripts/package-guest-release.mjs --bu
 
 ### Review and publish the Guest
 
-Apply the same candidate preservation, provenance verification (`--kind guest` or `--kind guest --provider lima --arch arm64`), draft asset verification and post-publication checks to all five Guest files. Before approving a Guest draft:
+Follow the [publication procedure](#review-and-publish) for the five Guest candidate files and any source companions. Use `--kind guest` or `--kind guest --provider lima --arch arm64` for build provenance. Before publishing a Guest draft, complete these checks.
 
-1. Confirm clean VCS/build metadata, base digest, image contract **1**, guest protocol **3**, declared capabilities and guest executable digest.
-2. Complete license and corresponding-source review for both Go notices and `distribution/axv-guest/os-distribution/` (resolving `reviewRequired` entries and providing any legally required source companion materials).
+1. Match the build metadata to the reviewed source and base. Verify the image contract, declared capabilities and guest executable digest.
+2. Keep the original Go and OS notices in the bundle. Use `os-distribution/source-review.json` to identify the exact source versions and include the source or other materials required by the applicable [Guest distribution terms](../images/guest/THIRD_PARTY_NOTICES.md).
 3. Directly inspect the disk image for cleared machine IDs and global SSH host keys, with no AXV machine config/token, dedicated SSH keys/clients or initialized task state.
 4. Run native acceptance against the exact downloaded candidate and approved application binary ([Linux Firecracker](acceptance.md#linux-firecracker) or [macOS Lima](acceptance.md#macos-lima)) covering lifecycle, enhanced Guest/SSH, project files, persistent tasks, initialization, previews and backups as applicable.
 
-Updating the default Linux installer pin in [`apps/server/internal/compute/artifacts/firecracker.go`](../apps/server/internal/compute/artifacts/firecracker.go) is a separate reviewed application change after Guest publication.
+### Update a default Guest
+
+Use the verified public asset URL, size and digest and the matching image contract from `candidate.json`. The macOS Lima pin is in [`catalog.go`](../apps/server/internal/compute/artifacts/catalog.go) and the Linux Firecracker installer pin is in [`firecracker.go`](../apps/server/internal/compute/artifacts/firecracker.go). Run [native acceptance](acceptance.md) for the affected default with the application that consumes the pin.
