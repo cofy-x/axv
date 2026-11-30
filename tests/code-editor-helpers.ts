@@ -16,6 +16,24 @@ export async function editVMFile(window: Locator) {
   return editor;
 }
 
+/** Select and paste through the editor to replace the full document verbatim. */
+export async function replaceEditorText(editor: Locator, text: string) {
+  await expect(editor).toBeEditable();
+  await editor.press('ControlOrMeta+a');
+  await editor.evaluate((element, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    const event = new ClipboardEvent('paste', {
+      clipboardData,
+      bubbles: true,
+      cancelable: true,
+    });
+    element.dispatchEvent(event);
+    if (!event.defaultPrevented)
+      throw new Error('The code editor did not handle pasting the text.');
+  }, text);
+}
+
 /** Small fixtures must be fully rendered; retain empty final lines verbatim. */
 export async function expectEditorText(editor: Locator, expected: string) {
   await expect

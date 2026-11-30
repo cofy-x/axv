@@ -117,6 +117,8 @@ E2E_SKIP_BUILD=1 make test-e2e E2E_ARGS="--project=chromium tests/desktop.spec.t
 
 The `chromium-dpr2` and `chromium-touch` projects set both Chromium's native device scale and Playwright's emulated scale to 2 so sandboxed frames align rendering and pointer input.
 
+Use the [editor helpers](../tests/code-editor-helpers.ts) to set up CodeMirror drafts through select-all and paste. Generic `fill()` can retain an original trailing newline, so check complete text with the editor assertions.
+
 ### Focused VM UI review
 
 Run `make test-vm-ui` for VM interface checks tagged `@vm-ui` (desktop and touch Chromium with fixture VM data and screenshot attachments):
@@ -149,7 +151,7 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) is the repository's single advanced CodeQL setup (keep GitHub's default setup disabled). It runs on every push to `main`, Monday at 05:47 UTC and manual dispatch without path filters (keeping PR iteration fast while scanning every merged commit on `main`).
 
-- Uses [`.github/codeql/config.yml`](../.github/codeql/config.yml) (`security-extended`, full analysis with diff-informed queries/overlays disabled) and pinned CodeQL Actions `v4.39.3` (`tools: linked`, CLI/packs **2.27.4**).
+- Uses [`.github/codeql/config.yml`](../.github/codeql/config.yml) (`security-extended`, full analysis with diff-informed queries/overlays disabled) and pinned CodeQL Actions `v4.39.5` (`tools: linked`, CLI/packs **2.27.6**).
 - Targets: `go-linux` (Ubuntu amd64), `go-darwin` (macOS ARM64), `javascript-typescript` and `actions`.
 - Go extraction uses manual builds (`GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `GOFLAGS=-mod=readonly`); [`scripts/codeql-coverage.mjs`](../scripts/codeql-coverage.mjs) rebuilds all workspace packages with `-a` and `production,ts_omit_webclient`, then verifies every selected Go source file appears as a `GoFile` in the finalized database (intentionally excluding `internal/webui/development.go`, tests and unsupported-OS stubs).
 - SARIF and coverage evidence are retained as `codeql-<target>` artifacts for 7 days. Route actionable findings to the affected [feature owner](README.md#read-by-task); do not add broad query exclusions to silence alerts.

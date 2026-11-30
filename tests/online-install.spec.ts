@@ -11,7 +11,7 @@ import {
   persistedLayout,
   test,
 } from './helpers';
-import { expectEditorText } from './code-editor-helpers';
+import { expectEditorText, replaceEditorText } from './code-editor-helpers';
 import { openVMEditorFixture } from './vm-editor-fixture';
 
 async function choose(control: Locator, touch: boolean) {
@@ -241,7 +241,7 @@ test('a replaced desktop database freezes its requests and keeps the original pa
   });
   const originalContent = saved();
   const draft = 'Keep the VM draft open when the desktop database changes.\n';
-  await editor.fill(draft);
+  await replaceEditorText(editor, draft);
   await editor.evaluate((element) => {
     element.dataset.mountProbe = 'original-editor';
   });
@@ -451,7 +451,7 @@ test('a retryable status reserves space without rewriting queued geometry or rem
     touch: hasTouch,
   });
   const draft = 'Keep this local text while retrying layout';
-  await editor.fill(draft);
+  await replaceEditorText(editor, draft);
   await editor.evaluate((element) => {
     element.dataset.mountProbe = 'status-editor';
   });
@@ -528,9 +528,9 @@ test('a VM editor downloads its current offline text and retains its original re
   const { window, editor, binding, filename, saved, writes } =
     await openVMEditorFixture(page, { touch: hasTouch });
   const original = saved();
-  await editor.fill('First VM draft');
+  await replaceEditorText(editor, 'First VM draft');
   const latest = 'const draft = "最新 🐱";\n';
-  await editor.fill(latest);
+  await replaceEditorText(editor, latest);
   await expectEditorText(editor, latest);
   await expect
     .poll(async () => (await storedVMFileDrafts(page)).length)
@@ -584,7 +584,7 @@ test('expired authorization has a recoverable notice and retains editor focus an
   });
   const original = saved();
   const draft = 'Keep typing while authorization is restored';
-  await editor.fill(draft);
+  await replaceEditorText(editor, draft);
   await editor.evaluate((element) => {
     element.dataset.mountProbe = 'authorization-editor';
   });
@@ -739,7 +739,7 @@ test('removing one focused notice restores the editor without reclaiming deliber
   });
   const original = saved();
   const draft = 'Keep this editor and its focus through notice recovery.';
-  await editor.fill(draft);
+  await replaceEditorText(editor, draft);
   const element = await editor.elementHandle();
   await removeClientIdentity(context);
   const notices = page.getByRole('region', { name: 'Desktop notices' });

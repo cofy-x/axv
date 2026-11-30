@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { codeEditor } from './code-editor-helpers';
 import type {
   VMProject,
   VMProjectBinding,
@@ -116,11 +117,7 @@ export async function openVMEditorFixture(
   );
   await choose(window.getByRole('button', { name: filename, exact: true }));
   await choose(window.getByRole('button', { name: 'Edit', exact: true }));
-  const editor = window.getByRole('textbox', {
-    name: 'VM project file text',
-    exact: true,
-    includeHidden: true,
-  });
+  const editor = codeEditor(window);
   await expect(editor).toBeEditable();
   return { window, editor, saved: () => saved, writes, binding, filename };
 }

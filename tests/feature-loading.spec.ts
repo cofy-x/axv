@@ -11,7 +11,11 @@ import {
   test,
 } from './helpers';
 import { openCodexManager, test as codexTest } from './codex-helpers';
-import { codeEditor, expectEditorText } from './code-editor-helpers';
+import {
+  codeEditor,
+  expectEditorText,
+  replaceEditorText,
+} from './code-editor-helpers';
 import { openVMEditorFixture } from './vm-editor-fixture';
 
 interface BundleChunk {
@@ -697,7 +701,7 @@ test('a failed module retries without reloading or replacing an existing VM draf
     touch: hasTouch,
     content: source,
   });
-  await text.fill('Protected draft');
+  await replaceEditorText(text, 'Protected draft');
   await text.press('End');
   await page.keyboard.insertText(' appended');
   const draft = 'Protected draft appended';
@@ -819,7 +823,7 @@ test('persistent module failures retain recovery guidance and let other windows 
     touch: hasTouch,
   });
   const draft = 'Keep this draft until I explicitly save.';
-  await text.fill(draft);
+  await replaceEditorText(text, draft);
   await text.evaluate((element) => {
     element.dataset.mountProbe = 'recovery-editor';
   });

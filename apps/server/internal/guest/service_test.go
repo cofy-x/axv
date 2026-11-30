@@ -55,8 +55,13 @@ func assertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, code 
 
 func TestAuthenticationPrecedesCapabilityAndRouting(t *testing.T) {
 	s := testService(t)
-	for _, path := range []string{"/v1/health", "/v1/exec", "/unknown"} {
-		r := httptest.NewRequest("GET", path, nil)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/v1/health"},
+		{http.MethodGet, "/v1/exec"},
+		{http.MethodPost, "/v1/project-tasks/submit"},
+		{http.MethodGet, "/unknown"},
+	} {
+		r := httptest.NewRequest(route.method, route.path, nil)
 		r.Header.Set("Authorization", "Bearer different-token")
 		w := httptest.NewRecorder()
 		s.handler().ServeHTTP(w, r)

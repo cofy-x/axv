@@ -4,6 +4,7 @@ import {
   codeEditor,
   editVMFile,
   expectEditorText,
+  replaceEditorText,
 } from './code-editor-helpers';
 import type {
   GitHubAssociationState,
@@ -651,8 +652,16 @@ test('GitHub stays bounded on narrow screens and preserves mounted dirty code', 
     .getByRole('button', { name: 'main.ts', exact: true })
     .click();
   const editor = await editVMFile(browser(page));
-  await editor.fill('Unsaved code remains here\n');
+  await replaceEditorText(editor, 'Unsaved code remains here\n');
+  const associationReload = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname ===
+        `/api/compute/projects/${project.id}/github` &&
+      response.request().method() === 'GET' &&
+      response.ok(),
+  );
   await browser(page).getByRole('tab', { name: 'GitHub', exact: true }).click();
+  await associationReload;
   await expect(codeEditor(browser(page))).not.toBeEditable();
   const value = observation();
   value.git.detached = true;
@@ -663,9 +672,11 @@ test('GitHub stays bounded on narrow screens and preserves mounted dirty code', 
     name: 'Refresh GitHub',
     exact: true,
   });
+  await expect(refreshButton).toBeEnabled();
   if (isMobile) await refreshButton.tap();
   else {
     await refreshButton.focus();
+    await expect(refreshButton).toBeFocused();
     await refreshButton.press('Enter');
   }
   await expect(github(page)).toContainText('Detached HEAD');

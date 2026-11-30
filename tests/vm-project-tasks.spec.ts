@@ -2,6 +2,7 @@ import {
   codeEditor,
   editVMFile,
   expectEditorText,
+  replaceEditorText,
 } from './code-editor-helpers';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -365,7 +366,7 @@ async function openTasks(page: Page, { fileDraft = true } = {}) {
       .click();
     await expectEditorText(editor, 'Saved file');
     await editVMFile(filesWindow(page));
-    await editor.fill('Keep unsaved file typing');
+    await replaceEditorText(editor, 'Keep unsaved file typing');
   }
   await filesWindow(page)
     .getByRole('button', { name: 'Tasks', exact: true })

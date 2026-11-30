@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { expect, menuItem, test } from './helpers';
-import { expectEditorText } from './code-editor-helpers';
+import { expectEditorText, replaceEditorText } from './code-editor-helpers';
 import { openVMEditorFixture } from './vm-editor-fixture';
 import type { PushSnapshot } from '../apps/dashboard/src/features/notifications/webpush';
 import type {
@@ -562,7 +562,7 @@ test('a verified push click opens the exact notification without navigation or r
     touch,
     content: 'Saved before notification',
   });
-  await input.fill('Unsaved while work continues');
+  await replaceEditorText(input, 'Unsaved while work continues');
   await input.evaluate((element) =>
     element.setAttribute('data-push-input-witness', 'original'),
   );
