@@ -32,8 +32,10 @@ try:
         raise ValueError('installed guest executable identity does not match selected image')
     if digest:
         with open('/usr/local/bin/axv-guest', 'rb') as executable:
-            actual = hashlib.file_digest(executable, 'sha256').hexdigest()
-        if actual != digest.lower():
+            hasher = hashlib.sha256()
+            while chunk := executable.read(128 * 1024):
+                hasher.update(chunk)
+        if hasher.hexdigest() != digest.lower():
             raise ValueError('preinstalled guest executable changed')
 except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
     sys.exit(f'Incompatible AXV image: {error}. Rebuild/import a compatible Lima image bundle.')

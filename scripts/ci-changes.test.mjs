@@ -9,7 +9,6 @@ describe('classifyChanges', () => {
       'docs/development.md',
     ]);
     expect(result.runtime).toBe(false);
-    expect(result.macosNative).toBe(false);
     expect(result.security).toBe(false);
     expect(result.e2e).toBe(false);
     expect(result.guestScripts).toBe(false);
@@ -20,48 +19,45 @@ describe('classifyChanges', () => {
     const result = classifyChanges([
       '.github/workflows/guest-images.yml',
       '.github/workflows/release.yml',
+      '.github/workflows/release-draft.yml',
       'images/guest/build-lima.sh',
       'images/guest/README.md',
     ]);
     expect(result.runtime).toBe(false);
-    expect(result.macosNative).toBe(false);
     expect(result.security).toBe(false);
     expect(result.e2e).toBe(false);
     expect(result.guestScripts).toBe(true);
     expect(result.browserMatrix.include).toHaveLength(0);
   });
 
-  test('runs Linux verification and macOS native without browser E2E for CLI-only Go PRs', () => {
+  test('runs Linux verification without browser E2E for CLI-only Go PRs', () => {
     const result = classifyChanges([
       'apps/server/internal/cli/cli.go',
       'apps/server/internal/daemon/host.go',
       'apps/server/internal/compute/hostinstall/install.go',
     ]);
     expect(result.runtime).toBe(true);
-    expect(result.macosNative).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(false);
     expect(result.browserMatrix.include).toHaveLength(0);
   });
 
-  test('runs Linux verification without macOS native or browser E2E for installer script PRs', () => {
+  test('runs Linux verification without browser E2E for installer script PRs', () => {
     const result = classifyChanges([
       'scripts/install.sh',
       'scripts/install-sh.test.mjs',
     ]);
     expect(result.runtime).toBe(true);
-    expect(result.macosNative).toBe(false);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(false);
   });
 
-  test('runs Chromium 3-shard E2E without macOS native for dashboard-only PRs', () => {
+  test('runs Chromium 3-shard E2E for dashboard-only PRs', () => {
     const result = classifyChanges([
       'apps/dashboard/src/features/machines/MachineActions.tsx',
       'packages/nextstep/src/Button.tsx',
     ]);
     expect(result.runtime).toBe(true);
-    expect(result.macosNative).toBe(false);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
     expect(result.fullE2E).toBe(false);
@@ -72,13 +68,12 @@ describe('classifyChanges', () => {
     ]);
   });
 
-  test('runs macOS native and Chromium E2E for server API or embedded asset PRs', () => {
+  test('runs Linux verification and Chromium E2E for server API or embedded asset PRs', () => {
     const result = classifyChanges([
       'apps/server/internal/server/routes.go',
       'apps/server/internal/storage/migrations/0001_initial.sql',
     ]);
     expect(result.runtime).toBe(true);
-    expect(result.macosNative).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
     expect(result.browserMatrix.include).toHaveLength(3);
@@ -88,7 +83,6 @@ describe('classifyChanges', () => {
     for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
       const result = classifyChanges([], { eventName });
       expect(result.runtime).toBe(true);
-      expect(result.macosNative).toBe(true);
       expect(result.security).toBe(true);
       expect(result.e2e).toBe(true);
       expect(result.fullE2E).toBe(true);
@@ -99,7 +93,6 @@ describe('classifyChanges', () => {
   test('fails safe to full PR checks when changed file list is empty on pull_request', () => {
     const result = classifyChanges([], { eventName: 'pull_request' });
     expect(result.runtime).toBe(true);
-    expect(result.macosNative).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
     expect(result.fullE2E).toBe(false);

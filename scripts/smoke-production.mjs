@@ -2,7 +2,7 @@ import { initializeTestTemp } from './test-temp.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { createCodexFixture } from './codex-fixture.mjs';
 import { createShellEnvironment } from './shell-fixture.mjs';
 import { verifyProfileLog } from './profile-log-check.mjs';
@@ -18,6 +18,7 @@ import {
 
 initializeTestTemp({ isolatedCache: true });
 
+const executable = resolve(process.env.AXV_SMOKE_BINARY || binary);
 const dir = await scratch();
 let cleaning;
 let codex;
@@ -81,6 +82,7 @@ async function start(options = {}) {
     profileHome: codex?.env.AXV_HOME || join(dir, 'axv-home'),
     dataDir: join(dir, 'data'),
     ...settings,
+    executable,
     env: {
       ...shellEnvironment,
       AXV_WORKSPACE_DIR: join(dir, 'axv-home', 'workspace'),
@@ -102,7 +104,7 @@ async function start(options = {}) {
 }
 
 function invoke(args, env = {}) {
-  return captureCommand(binary, args, {
+  return captureCommand(executable, args, {
     cwd: dir,
     env: {
       ...process.env,

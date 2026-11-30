@@ -21,17 +21,6 @@ const NON_RUNTIME_EXACT = new Set([
   '.github/workflows/release.yml',
 ]);
 
-const MACOS_NATIVE_EXACT = new Set([
-  '.github/workflows/ci.yml',
-  '.go-version',
-  'Makefile',
-  'go.work',
-  'go.work.sum',
-  'scripts/ci-changes.mjs',
-  'scripts/lib.mjs',
-  'scripts/test-go.mjs',
-]);
-
 const E2E_EXACT = new Set([
   '.github/workflows/ci.yml',
   '.go-version',
@@ -83,10 +72,6 @@ export function isNonRuntimePath(file) {
   return false;
 }
 
-export function isMacOSNativePath(file) {
-  return file.startsWith('apps/server/') || MACOS_NATIVE_EXACT.has(file);
-}
-
 export function isE2EPath(file) {
   if (E2E_EXACT.has(file)) return true;
   if (
@@ -131,7 +116,6 @@ export function classifyChanges(
     const fullE2E = fullBrowserMatrix !== false;
     return {
       runtime: true,
-      macosNative: true,
       security: true,
       e2e: true,
       fullE2E,
@@ -144,7 +128,6 @@ export function classifyChanges(
   if (normalized.length === 0) {
     return {
       runtime: true,
-      macosNative: true,
       security: true,
       e2e: true,
       fullE2E: false,
@@ -154,14 +137,12 @@ export function classifyChanges(
   }
 
   const runtime = normalized.some((file) => !isNonRuntimePath(file));
-  const macosNative = runtime && normalized.some(isMacOSNativePath);
   const security = runtime;
   const e2e = runtime && normalized.some(isE2EPath);
   const fullE2E = false;
 
   return {
     runtime,
-    macosNative,
     security,
     e2e,
     fullE2E,
@@ -194,7 +175,6 @@ function main() {
 
   const outputs = [
     `runtime=${result.runtime}`,
-    `macos_native=${result.macosNative}`,
     `security=${result.security}`,
     `e2e=${result.e2e}`,
     `full_e2e=${result.fullE2E}`,

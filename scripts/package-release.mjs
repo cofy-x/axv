@@ -136,6 +136,23 @@ export function resolveNativeTarget(
   return target;
 }
 
+export function resolveReleaseTarget(
+  goos,
+  goarch,
+  native = resolveNativeTarget(),
+) {
+  const target = SUPPORTED_RELEASE_TARGETS.find(
+    (entry) =>
+      entry.goos === (goos || native.goos) &&
+      entry.goarch === (goarch || native.goarch),
+  );
+  if (!target)
+    throw new Error(
+      `Unsupported release target: ${goos || native.goos}/${goarch || native.goarch}.`,
+    );
+  return target;
+}
+
 export function validateReleaseBuildInfo(
   buildInfo,
   expectedGo,
@@ -155,31 +172,53 @@ export function validateReleaseBuildInfo(
     })
   )
     throw new Error(
-      `Build with the pinned Go toolchain and VERSION=<version> make build on native ${target.label || `${target.goos} ${target.goarch}`} (required tags: ${productionTags}).`,
+      `Build with the pinned Go toolchain and GOOS=${target.goos} GOARCH=${target.goarch} VERSION=<version> make build (required tags: ${productionTags}).`,
+    );
+}
+
+export function validateReleaseBuildReceipt(receipt, version, sha256) {
+  if (receipt?.version !== version || receipt?.sha256 !== sha256)
+    throw new Error(
+      'The cross-built executable must match the VERSION and SHA-256 recorded by make build.',
     );
 }
 
 async function packageRelease(version) {
-  const target = resolveNativeTarget();
+  const native = resolveNativeTarget();
+  const target = resolveReleaseTarget(
+    process.env.GOOS,
+    process.env.GOARCH,
+    native,
+  );
   const temporary = initializeTestTemp();
+  const name = `axv_${version}_${target.goos}_${target.goarch}`;
+  const directory = join(temporary.directory, name);
+  const executable = join(directory, 'axv');
+  await mkdir(directory);
+  await copyFile(binary, executable);
   const buildInfo = JSON.parse(
-    (await captureCommand(go, ['version', '-m', '-json', binary])).stdout,
+    (await captureCommand(go, ['version', '-m', '-json', executable])).stdout,
   );
   validateReleaseSource(buildInfo, await readReleaseSource());
   const expectedGo = `go${(await readFile(join(root, '.go-version'), 'utf8')).trim()}`;
   validateReleaseBuildInfo(buildInfo, expectedGo, target);
-  const reported = (
-    await captureCommand(binary, ['version'], { cwd: temporary.directory })
-  ).stdout;
-  if (reported !== `axv ${version}\n`)
-    throw new Error(
-      'The binary version does not match VERSION. Rebuild and smoke-test this version.',
-    );
-
-  const name = `axv_${version}_${target.goos}_${target.goarch}`;
-  const directory = join(temporary.directory, name);
-  await mkdir(directory);
-  await copyFile(binary, join(directory, 'axv'));
+  if (target === native) {
+    const reported = (
+      await captureCommand(executable, ['version'], {
+        cwd: temporary.directory,
+      })
+    ).stdout;
+    if (reported !== `axv ${version}\n`)
+      throw new Error(
+        'The binary version does not match VERSION. Rebuild and smoke-test this version.',
+      );
+  } else {
+    const receipt = JSON.parse(await readFile(`${binary}.build.json`, 'utf8'));
+    const sha256 = createHash('sha256')
+      .update(await readFile(executable))
+      .digest('hex');
+    validateReleaseBuildReceipt(receipt, version, sha256);
+  }
   await copyFile(join(root, 'LICENSE'), join(directory, 'LICENSE'));
   await mkdir(join(directory, 'licenses'));
   const inventory = await writeReleaseNotices(

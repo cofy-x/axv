@@ -6,7 +6,9 @@ import { captureCommand } from './lib.mjs';
 import {
   readReleaseSource,
   resolveNativeTarget,
+  resolveReleaseTarget,
   validateReleaseBuildInfo,
+  validateReleaseBuildReceipt,
   validateReleaseSource,
   validateReleaseVersion,
 } from './package-release.mjs';
@@ -81,7 +83,35 @@ test('release builds support native Linux and macOS targets on amd64 and arm64',
   ).not.toThrow();
 });
 
-test('release builds require the pinned native target and complete production tags', () => {
+test('release packaging can explicitly select a different target from its host', () => {
+  const linux = resolveNativeTarget('linux', 'x64');
+  expect(resolveReleaseTarget(undefined, undefined, linux)).toBe(linux);
+  expect(resolveReleaseTarget('darwin', 'arm64', linux)).toMatchObject({
+    goos: 'darwin',
+    goarch: 'arm64',
+  });
+  expect(() => resolveReleaseTarget('darwin', 'x64', linux)).toThrow(
+    /unsupported release target/i,
+  );
+});
+
+test('cross-built executables must match the version and digest recorded by the build', () => {
+  const sha256 = 'a'.repeat(64);
+  const receipt = { version, sha256 };
+  expect(() =>
+    validateReleaseBuildReceipt(receipt, version, sha256),
+  ).not.toThrow();
+  for (const invalid of [
+    undefined,
+    { ...receipt, version: `${version}-rc.1` },
+    { ...receipt, sha256: 'b'.repeat(64) },
+  ])
+    expect(() => validateReleaseBuildReceipt(invalid, version, sha256)).toThrow(
+      /VERSION and SHA-256/,
+    );
+});
+
+test('release builds require the pinned target and complete production tags', () => {
   expect(() =>
     validateReleaseBuildInfo(releaseBuildInfo, pinnedGo),
   ).not.toThrow();

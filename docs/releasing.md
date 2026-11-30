@@ -13,7 +13,13 @@ For a personal deployment, install the verified [application archive](startup.md
 
 ## Build a candidate
 
-Run the [Release candidate workflow](../.github/workflows/release.yml) to build and smoke-test native Linux amd64, Linux arm64 and macOS arm64. Use its combined `axv-<version>-release-bundle` artifact for publication.
+Run the [Release candidate workflow](../.github/workflows/release.yml) to build and smoke-test Linux amd64 and Linux arm64 and cross-build macOS arm64. Use its signed `axv-<version>-release-bundle` artifact for publication.
+
+After [verifying provenance](#verify-build-provenance), extract the macOS archive on Apple Silicon and run the production smoke against the extracted binary. Use the [native acceptance checks](acceptance.md) for the capabilities claimed in the release.
+
+```sh
+VERSION='<candidate-version>' AXV_SMOKE_BINARY='/absolute/extracted/axv' make smoke-production
+```
 
 - [`scripts/package-release.mjs`](../scripts/package-release.mjs) also supports local native packaging (including macOS amd64).
 - [`scripts/render-homebrew-formula.mjs`](../scripts/render-homebrew-formula.mjs) renders a multi-platform Homebrew Formula from published checksums.
@@ -29,7 +35,7 @@ VERSION="$axv_candidate_version" make smoke-production
 VERSION="$axv_candidate_version" node scripts/package-release.mjs
 ```
 
-The packager verifies the binary's version, production build tags (`production,ts_omit_webclient`), target, `CGO_ENABLED=0`, pinned Go version and clean VCS metadata (`vcs.modified=false`), writes `dist/release/<version>/` (refusing to overwrite an existing candidate directory), and checks checkout cleanliness again afterward.
+The packager checks build settings and clean VCS metadata before writing `dist/release/<version>/`. For cross-builds, set `GOOS` and `GOARCH` for both the build and packager. Packaging checks the version and binary digest recorded by the build.
 
 | Bundle output | Contents |
 | --- | --- |
