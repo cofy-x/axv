@@ -93,14 +93,17 @@ Publication is an explicit maintainer action after candidate review. Keep approv
 
 ### Prepare the tag, draft and publish
 
-Confirm [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled. Run [Prepare release draft](../.github/workflows/release-draft.yml) with the approved candidate run ID and version. It verifies the original assets, creates an annotated tag at `SOURCE_SHA`, and stages those assets on GitHub.
+Confirm [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled. Push an annotated tag at the approved candidate's `SOURCE_SHA` using maintainer credentials. [Prepare release draft](../.github/workflows/release-draft.yml) checks the tag, verifies the original assets and stages them on GitHub.
 
 ```sh
+TAG="v$VERSION"
+git tag -a "$TAG" "$SOURCE_SHA" -m "AXV $TAG"
+git push origin "refs/tags/$TAG"
 gh workflow run release-draft.yml --repo cofy-x/axv --ref main \
   -f run_id="$CANDIDATE_RUN_ID" -f version="$VERSION"
 ```
 
-Use `TAG="v$VERSION"` for the draft. Add any source companions with `gh release upload "$TAG" "$SOURCE_COMPANION" --repo cofy-x/axv` and set final notes with `gh release edit "$TAG" --repo cofy-x/axv --notes-file "$NOTES"`. Fix a partial upload on the existing draft using the preserved original file. Each file must be strictly `< 2 GiB`.
+Reuse the same annotated tag when retrying. Add any source companions with `gh release upload "$TAG" "$SOURCE_COMPANION" --repo cofy-x/axv` and set final notes with `gh release edit "$TAG" --repo cofy-x/axv --notes-file "$NOTES"`. Fix a partial upload on the existing draft using the preserved original file. Each file must be strictly `< 2 GiB`.
 
 Before publishing, confirm `isDraft=true`, `isPrerelease=true`, and that the annotated remote tag peels to `SOURCE_SHA`. Compare the [GitHub asset metadata](https://docs.github.com/en/rest/releases/assets#list-release-assets) with the exact local asset set for names, `uploaded` state, byte sizes and SHA-256 digests. Download and compare bytes for any asset missing a digest.
 
