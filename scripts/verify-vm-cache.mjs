@@ -164,6 +164,8 @@ try {
     console.log(`Preparing profile ${label}: ${home}; Lima state ${limaHome}`);
     const prepared = await cli(profile, [
       'setup',
+      '--image-source',
+      'ubuntu-base',
       '--lima-home',
       limaHome,
       '--cpus',
@@ -311,8 +313,6 @@ try {
           'verified shared artifacts; second preparation made two warm hits',
         basicVMs:
           'two independent profiles created, started and stopped VMs; restart and source maintenance preserved the other profile',
-        enhancedGuest:
-          'not verified: official AXV image publication is pending',
         cacheHome: first.cacheHome,
       },
       null,
