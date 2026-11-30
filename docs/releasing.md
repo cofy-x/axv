@@ -87,41 +87,31 @@ Publication is an explicit maintainer action after candidate review. Keep approv
 
 ### Prepare the tag, draft and publish
 
-Ensure repository [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled **before creating the draft**. Create and push an annotated tag at the exact `SOURCE_SHA`, then verify `^{}` peels to `SOURCE_SHA`:
+Confirm [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled. Run [Prepare release draft](../.github/workflows/release-draft.yml) with the approved candidate run ID and version. It verifies the original assets, creates an annotated tag at `SOURCE_SHA`, and stages those assets on GitHub.
 
 ```sh
-git tag -a "$TAG" "$SOURCE_SHA" -m "AXV $TAG"
-git push origin "refs/tags/$TAG"
-git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}"
+gh workflow run release-draft.yml --repo cofy-x/axv --ref main \
+  -f run_id="$CANDIDATE_RUN_ID" -f version="$VERSION"
 ```
 
-Upload the preserved release assets as a draft prerelease. Set `ARCHIVES` to the application archives or to the Guest bundle archive, disk and `candidate.json`. Include any source companions in that array. Each file must be strictly `< 2 GiB`.
+Use `TAG="v$VERSION"` for the draft. Add any source companions with `gh release upload "$TAG" "$SOURCE_COMPANION" --repo cofy-x/axv` and set final notes with `gh release edit "$TAG" --repo cofy-x/axv --notes-file "$NOTES"`. Fix a partial upload on the existing draft using the preserved original file. Each file must be strictly `< 2 GiB`.
+
+Before publishing, confirm `isDraft=true`, `isPrerelease=true`, and that the annotated remote tag peels to `SOURCE_SHA`. Compare the [GitHub asset metadata](https://docs.github.com/en/rest/releases/assets#list-release-assets) with the exact local asset set for names, `uploaded` state, byte sizes and SHA-256 digests. Download and compare bytes for any asset missing a digest.
 
 ```sh
-gh release create "$TAG" "${ARCHIVES[@]}" "$SUMS" "$PROVENANCE" \
-  --repo cofy-x/axv --verify-tag --draft --prerelease --latest=false \
-  --notes-file "$NOTES"
+git ls-remote origin "refs/tags/$TAG^{}"
+gh release view "$TAG" --repo cofy-x/axv --json isDraft,isPrerelease,assets \
+  --jq '{isDraft, isPrerelease, assets: [.assets[] | {name, state, size, digest}]}'
 ```
 
-Before publishing, select the release's numeric ID for `$TAG` and confirm `draft=true` and `prerelease=true`. Compare the [GitHub asset metadata](https://docs.github.com/en/rest/releases/assets#list-release-assets) with the preserved local files. Match the exact set of asset names and check that each asset has state `uploaded` and the expected byte size and SHA-256 digest. Download an asset by ID and compare its bytes if its digest is unavailable.
-
-```sh
-gh api --paginate 'repos/cofy-x/axv/releases?per_page=100' \
-  --jq '.[] | {id, tag_name, draft, prerelease}'
-gh api --paginate "repos/cofy-x/axv/releases/$RELEASE_ID/assets?per_page=100" \
-  --jq '.[] | {id, name, state, size, digest}'
-```
-
-Use `gh release edit "$TAG" --repo cofy-x/axv --notes-file "$NOTES"` for draft note edits. Recheck the peeled remote tag before publishing.
-
-Publish explicitly (include `--tag "$TAG"` so `gh` enforces `--verify-tag`):
+Publish the reviewed draft:
 
 ```sh
 gh release edit "$TAG" --repo cofy-x/axv --tag "$TAG" --verify-tag \
   --draft=false --prerelease --latest=false
 ```
 
-After publication, confirm `draft=false` and `immutable=true`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. For a Guest, verify a download of the standalone public disk against the recorded digest before updating its pin. Issue a new version for fixes to an immutable release.
+After publication, confirm `isDraft=false` and `isImmutable=true` with `gh release view`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. For a Guest, verify a download of the standalone public disk against the recorded digest before updating its pin. Issue a new version for fixes to an immutable release.
 
 ## VM image publication
 
