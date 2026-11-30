@@ -125,6 +125,51 @@ func TestReplacingSocketCannotRetargetAnExistingBinding(t *testing.T) {
 	}
 }
 
+func TestGuestCodexTerminalForwardsHandshakeAfterValidatingBrowser(t *testing.T) {
+	const terminal = "/machines/vm-test/guest/codex/sessions/session-test/runs/run-test/terminal"
+	socket := filepath.Join(shortSocketDirectory(t), "control.sock")
+	var forwarded atomic.Int32
+	bindingHost(t, socket, "test-host", func(w http.ResponseWriter, r *http.Request) {
+		forwarded.Add(1)
+		if r.URL.Path != "/v1"+terminal || r.URL.RawQuery != "cols=115&rows=36" {
+			t.Errorf("guest handshake target = %s", r.URL.RequestURI())
+		}
+		if r.Header.Get("Origin") != "" || r.Header.Get("Upgrade") != "websocket" {
+			t.Errorf("guest handshake headers = %v", r.Header)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	gateway := NewGateway("", GatewayOptions{})
+	defer gateway.Close()
+	generation := gateway.Bind(socket, "test-host", "test-host-config")
+	for _, tc := range []struct {
+		name, hostID, origin string
+		generation           uint64
+		status               int
+	}{
+		{"bound", "test-host", "http://localhost:3001", generation, http.StatusNoContent},
+		{"stale host", "other-host", "http://localhost:3001", generation, http.StatusConflict},
+		{"stale generation", "test-host", "http://localhost:3001", generation + 1, http.StatusConflict},
+		{"foreign origin", "test-host", "https://other.example", generation, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fmt.Sprintf("/api/compute%s?hostId=%s&generation=%d&cols=115&rows=36", terminal, tc.hostID, tc.generation)
+			r := gatewayRequest(http.MethodGet, target)
+			r.Header.Set("Origin", tc.origin)
+			r.Header.Set("Connection", "Upgrade")
+			r.Header.Set("Upgrade", "websocket")
+			w := httptest.NewRecorder()
+			gateway.ServeHTTP(w, r)
+			if w.Code != tc.status {
+				t.Fatalf("response = %d %s, want %d", w.Code, w.Body.String(), tc.status)
+			}
+		})
+	}
+	if forwarded.Load() != 1 {
+		t.Fatalf("forwarded %d requests, want 1", forwarded.Load())
+	}
+}
+
 func TestBindingWithoutHostIdentityRetainsDirectProxyBehavior(t *testing.T) {
 	socket := filepath.Join(shortSocketDirectory(t), "direct.sock")
 	listener, err := net.Listen("unix", socket)

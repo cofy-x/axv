@@ -117,14 +117,7 @@ func runOwned(manifestPath string, manifest Manifest) error {
 	httpServer := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 	defer httpServer.Close()
 	go func() { _ = httpServer.Serve(listener) }()
-	arguments := []string{"--remote", "unix://" + socketPath, "--no-alt-screen", "--cd", manifest.ProjectPath}
-	if manifest.FullAuto {
-		arguments = append([]string{"--dangerously-bypass-approvals-and-sandbox"}, arguments...)
-	}
-	if manifest.Mode == ModeResume {
-		arguments = append(arguments, "resume", manifest.ThreadID)
-	}
-	command := exec.Command(manifest.CodexPath, arguments...)
+	command := exec.Command(manifest.CodexPath, tuiArguments(manifest, socketPath)...)
 	command.Dir = manifest.ProjectPath
 	command.Env = historyEnvironment(os.Environ(), manifest.HistoryHome)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -169,4 +162,16 @@ func runOwned(manifestPath string, manifest Manifest) error {
 			return fail("codex_runtime_failed")
 		}
 	}
+}
+
+func tuiArguments(manifest Manifest, socketPath string) []string {
+	arguments := []string{"--remote", "unix://" + socketPath, "--no-alt-screen", "--cd", manifest.ProjectPath}
+	if manifest.Mode == ModeResume {
+		// The app-server already owns permissions when the remote TUI resumes a thread.
+		return append(arguments, "resume", manifest.ThreadID)
+	}
+	if manifest.FullAuto {
+		return append([]string{"--dangerously-bypass-approvals-and-sandbox"}, arguments...)
+	}
+	return arguments
 }
