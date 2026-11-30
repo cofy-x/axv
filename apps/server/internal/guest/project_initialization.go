@@ -3,7 +3,6 @@ package guest
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -58,31 +57,27 @@ func (s *service) verifyInitializedRoot(record *guestTaskRecord) error {
 	return err
 }
 
-func initializationCommand(intent *protocol.ProjectInitialization) ([]string, []string) {
+func initializationCommand(intent *protocol.ProjectInitialization) *exec.Cmd {
 	if intent.Repository == "" {
-		return []string{"/bin/true"}, nil
+		return exec.Command("/bin/true")
 	}
-	argv := []string{"git", "-c", "core.hooksPath=/dev/null", "-c", "core.worktree=.", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "clone", "--", intent.Repository, "."}
-	environment := []string{}
+	cmd := exec.Command("git",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "core.worktree=.",
+		"-c", "protocol.allow=never",
+		"-c", "protocol.https.allow=always",
+		"-c", "protocol.ssh.allow=always",
+		"clone", "--", intent.Repository, ".",
+	)
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
 		if key == "GIT_DIR" || key == "GIT_WORK_TREE" || key == "GIT_COMMON_DIR" || key == "GIT_INDEX_FILE" || key == "GIT_OBJECT_DIRECTORY" || key == "GIT_ALTERNATE_OBJECT_DIRECTORIES" || strings.HasPrefix(key, "GIT_CONFIG_") || key == "GIT_TERMINAL_PROMPT" || key == "GCM_INTERACTIVE" || key == "GIT_SSH_COMMAND" {
 			continue
 		}
-		environment = append(environment, entry)
+		cmd.Env = append(cmd.Env, entry)
 	}
-	environment = append(environment, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never", "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes")
-	return argv, environment
-}
-
-func configureInitializationCommand(cmd *exec.Cmd, intent *protocol.ProjectInitialization) {
-	_, environment := initializationCommand(intent)
-	if environment != nil {
-		cmd.Env = environment
-	}
-	// Git diagnostics can contain credentials returned by a remote server.
-	// The durable typed outcome and a bounded safe reason replace raw output.
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never", "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes")
+	return cmd
 }
 
 func validateInitializationResult(record *guestTaskRecord) error {

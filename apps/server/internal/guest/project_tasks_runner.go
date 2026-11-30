@@ -128,17 +128,20 @@ func (t *projectTasks) run(record *guestTaskRecord, runtime *guestTaskRuntime) {
 		runErr = err
 		return
 	}
-	writer := &guestTaskLogWriter{tasks: t, record: record, file: log}
-	argv := record.Spec.Argv
-	if record.Spec.Initialization != nil {
-		argv, _ = initializationCommand(record.Spec.Initialization)
+	if intent := record.Spec.Initialization; intent != nil {
+		cmd = initializationCommand(intent)
+		// Git diagnostics can contain credentials returned by a remote server.
+		// The durable typed outcome and a bounded safe reason replace raw output.
+		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	} else {
+		argv := record.Spec.Argv
+		// Authenticated task submission intentionally chooses the guest command.
+		// Execute its literal argv in the verified project directory.
+		cmd = exec.Command(argv[0], argv[1:]...)
+		writer := &guestTaskLogWriter{tasks: t, record: record, file: log}
+		cmd.Stdout, cmd.Stderr = writer, writer
 	}
-	cmd = exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = taskCommandDirectory(cwd)
-	cmd.Stdout, cmd.Stderr = writer, writer
-	if record.Spec.Initialization != nil {
-		configureInitializationCommand(cmd, record.Spec.Initialization)
-	}
 	cmd.WaitDelay = 2 * time.Second
 	if err = group.Configure(cmd); err != nil {
 		runErr = err

@@ -3,6 +3,7 @@ import {
   copyEditorText,
   editVMFile,
   expectEditorText,
+  replaceEditorText,
 } from './code-editor-helpers';
 import type { Locator, Page, Route } from '@playwright/test';
 import {
@@ -425,7 +426,7 @@ test('VM code observes agent changes read-only before explicit manual editing', 
 
   await editVMFile(browser(page));
   const manualResult = 'export const result = "manual adjustment";\n';
-  await text.fill(manualResult);
+  await replaceEditorText(text, manualResult);
   await browser(page)
     .getByRole('button', { name: 'Cancel', exact: true })
     .click();
@@ -448,7 +449,7 @@ test('VM code observes agent changes read-only before explicit manual editing', 
   ).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
   await editVMFile(browser(page));
-  await text.fill(manualResult);
+  await replaceEditorText(text, manualResult);
   await browser(page)
     .getByRole('button', { name: 'Save', exact: true })
     .click();
@@ -501,7 +502,7 @@ test('development previews retain the reviewed environment and editor draft', as
   });
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Unsaved work before preview');
+  await replaceEditorText(text, 'Unsaved work before preview');
   const panel = browser(page).locator('.vm-project-previews');
   await browser(page)
     .getByRole('tab', { name: 'Previews', exact: true })
@@ -536,7 +537,7 @@ test('VM project actions reopen Projects without closing the draft', async ({
   await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Keep this project draft');
+  await replaceEditorText(text, 'Keep this project draft');
   const location = browser(page).locator('details.project-location');
   const details = location.locator('summary').filter({
     hasText: 'VM · Project root · Details',
@@ -588,7 +589,7 @@ test('narrow VM project Back returns focus to the selected file', async ({
   await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Keep the selected file draft');
+  await replaceEditorText(text, 'Keep the selected file draft');
   await browser(page)
     .getByRole('button', { name: 'Back', exact: true })
     .click();
@@ -826,7 +827,7 @@ test('a late new-file response cannot replace the file while its save is still i
     .click();
   await creation.pending;
   await editVMFile(browser(page));
-  await text.fill('The explicitly captured save\n');
+  await replaceEditorText(text, 'The explicitly captured save\n');
   await expect(
     browser(page).getByRole('button', { name: 'Save', exact: true }),
   ).toBeEnabled();
@@ -834,7 +835,7 @@ test('a late new-file response cannot replace the file while its save is still i
   await text.press('ControlOrMeta+s');
   await save.pending;
   // Returning to the old baseline clears dirty, but does not cancel the save.
-  await text.fill('Original VM file\n');
+  await replaceEditorText(text, 'Original VM file\n');
   creation.release();
   await expect(
     browser(page)
@@ -1020,7 +1021,7 @@ test('a restored shaded VM project protects its draft before loading the editor'
   const text = await openProject(page);
   await editVMFile(browser(page));
   const draft = 'Keep this draft while the project is shaded.';
-  await text.fill(draft);
+  await replaceEditorText(text, draft);
   await expectEditorText(text, draft);
   const hasDraft = () =>
     page.evaluate(
@@ -1074,7 +1075,7 @@ test('unreadable VM draft recovery is retained until explicit discard', async ({
   await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Recoverable text');
+  await replaceEditorText(text, 'Recoverable text');
   const corrupt = '{"editor":{"text":"Keep this unknown record"}';
   const key = await page.evaluate((replacement) => {
     const key = Object.keys(sessionStorage).find((name) =>
@@ -1125,7 +1126,7 @@ test('unreadable VM draft recovery is retained until explicit discard', async ({
     await page.evaluate((key) => sessionStorage.getItem(key), key),
   ).toBeNull();
   await editVMFile(browser(page));
-  await text.fill('New draft after explicit discard');
+  await replaceEditorText(text, 'New draft after explicit discard');
   expect(
     await page.evaluate((key) => sessionStorage.getItem(key), key),
   ).toContain('New draft after explicit discard');
@@ -1143,13 +1144,13 @@ test('VM saves capture a snapshot and preserve newer typing and recovery after r
   const state = await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Snapshot to save');
+  await replaceEditorText(text, 'Snapshot to save');
   const delayed = state.delayWrite();
   await browser(page)
     .getByRole('button', { name: 'Save', exact: true })
     .click();
   await delayed.pending;
-  await text.fill('Newer unsaved typing');
+  await replaceEditorText(text, 'Newer unsaved typing');
   delayed.release();
   await expect(
     browser(page)
@@ -1201,7 +1202,7 @@ test('stale VM bindings and conflicts keep drafts until an explicit reconnect', 
   const state = await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Keep this draft');
+  await replaceEditorText(text, 'Keep this draft');
   const editorImage = testInfo.outputPath('vm-project-editor.png');
   await browser(page).screenshot({ path: editorImage });
   await testInfo.attach('VM project editor', {
@@ -1259,7 +1260,7 @@ test('stale VM bindings and conflicts keep drafts until an explicit reconnect', 
   await expectEditorText(text, 'Original VM file\n');
   await expect.poll(() => state.bindingRequests).toBe(2);
   await editVMFile(browser(page));
-  await text.fill('Replacement VM edit');
+  await replaceEditorText(text, 'Replacement VM edit');
   await browser(page)
     .getByRole('button', { name: 'Save', exact: true })
     .click();
@@ -1692,7 +1693,7 @@ test('observing an external change preserves the draft recovery and original sav
   const state = await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('Keep this exact manual draft\n');
+  await replaceEditorText(text, 'Keep this exact manual draft\n');
   const recovery = await page.evaluate(() =>
     Object.entries(sessionStorage).find(([key]) =>
       key.includes('axv-vm-project-draft'),
@@ -1790,7 +1791,7 @@ test('a delayed observation cannot overwrite typing that began after the read st
     await page.waitForTimeout(2300);
     expect(state.reads).toHaveLength(reads);
     await editVMFile(browser(page));
-    await text.fill('Typing while the old read was pending\n');
+    await replaceEditorText(text, 'Typing while the old read was pending\n');
     delayed.release();
     await expect(fileUpdates(page)).toContainText(
       'File changed in VM. Draft kept.',
@@ -1818,7 +1819,7 @@ test('an observation started before saving cannot replace the acknowledged bytes
   const state = await fixture(page);
   const text = await openProject(page);
   await editVMFile(browser(page));
-  await text.fill('The snapshot being saved\n');
+  await replaceEditorText(text, 'The snapshot being saved\n');
   const delayed = state.delayRead();
   try {
     await delayed.pending;
@@ -1834,7 +1835,7 @@ test('an observation started before saving cannot replace the acknowledged bytes
     const reads = state.reads.length;
     await expect.poll(() => state.reads.length).toBeGreaterThan(reads);
     await expectEditorText(text, 'The snapshot being saved\n');
-    await text.fill('A later manual adjustment\n');
+    await replaceEditorText(text, 'A later manual adjustment\n');
     await expect(
       browser(page).getByRole('button', { name: 'Save', exact: true }),
     ).toBeEnabled();
@@ -2035,7 +2036,7 @@ test('a clean manual editor accepts a new external baseline without restoring ob
   const state = await fixture(page, true, 'export const initial = 1;\n');
   const text = await openProject(page, 'export const initial = 1;\n');
   await editVMFile(browser(page));
-  await text.fill('export const initial = 2;\n');
+  await replaceEditorText(text, 'export const initial = 2;\n');
   await expect(
     browser(page).getByRole('button', { name: 'Save', exact: true }),
   ).toBeEnabled();
