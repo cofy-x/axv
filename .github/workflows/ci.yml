@@ -32,7 +32,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       runtime: ${{ steps.classify.outputs.runtime }}
-      macos_native: ${{ steps.classify.outputs.macos_native }}
       security: ${{ steps.classify.outputs.security }}
       e2e: ${{ steps.classify.outputs.e2e }}
       full_e2e: ${{ steps.classify.outputs.full_e2e }}
@@ -144,59 +143,11 @@ jobs:
         run: make smoke-production PNPM=pnpm
       - name: Check production installation
         run: AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/install.test.mjs
-
-  native:
-    name: macOS native
-    needs: changes
-    if: needs.changes.outputs.macos_native == 'true'
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: .go-version
-          cache-dependency-path: |
-            go.work
-            apps/server/go.mod
-            apps/server/go.sum
-      - name: Install host test prerequisite
-        run: |
-          if ! command -v tmux >/dev/null; then
-            brew install tmux
-          fi
-          tmux -V
-      - name: Download Go modules
-        working-directory: apps/server
-        run: GOWORK=off go mod download
-      - name: Check committed dependency files
-        run: |
-          dependency_status="$(git status --porcelain=v1 --untracked-files=all -- \
-            .go-version .node-version .nvmrc .npmrc Makefile \
-            package.json pnpm-lock.yaml pnpm-workspace.yaml go.work go.work.sum \
-            ':(glob)**/package.json' ':(glob)**/go.mod' ':(glob)**/go.sum')"
-          if [ -n "$dependency_status" ]; then
-            printf '%s\n' "$dependency_status"
-            exit 1
-          fi
-      - name: Check native host adapters
-        run: |
-          node scripts/test-go.mjs -race \
-            ./apps/server/internal/profile/... \
-            ./apps/server/internal/terminal/... \
-            ./apps/server/internal/codex/... \
-            ./apps/server/internal/compute/provider/lima
-      - name: Build native server
-        run: make build-go
+      - name: Compile the macOS arm64 production application
+        env:
+          GOOS: darwin
+          GOARCH: arm64
+        run: make build PNPM=pnpm
 
   security:
     name: Security
@@ -206,7 +157,7 @@ jobs:
 
   checks:
     name: checks
-    needs: [changes, format, verification, native, security]
+    needs: [changes, format, verification, security]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 1
@@ -215,11 +166,9 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           NEED_RUNTIME: ${{ needs.changes.outputs.runtime }}
-          NEED_MACOS: ${{ needs.changes.outputs.macos_native }}
           NEED_SECURITY: ${{ needs.changes.outputs.security }}
           FORMAT_RESULT: ${{ needs.format.result }}
           VERIFICATION_RESULT: ${{ needs.verification.result }}
-          NATIVE_RESULT: ${{ needs.native.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
         run: |
           test "$CHANGES_RESULT" = success
@@ -228,11 +177,6 @@ jobs:
           else
             test "$FORMAT_RESULT" = success
             test "$VERIFICATION_RESULT" = skipped
-          fi
-          if [ "$NEED_MACOS" = "true" ]; then
-            test "$NATIVE_RESULT" = success
-          else
-            test "$NATIVE_RESULT" = skipped
           fi
           if [ "$NEED_SECURITY" = "true" ]; then
             test "$SECURITY_RESULT" = success

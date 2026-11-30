@@ -1,0 +1,103 @@
+name: Prepare release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful application or Guest candidate run ID on main
+        required: true
+        type: string
+      version:
+        description: Candidate version without the leading v
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-draft-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Verify and stage original release assets
+    if: github.repository == 'cofy-x/axv' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Verify and prepare release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          node scripts/package-release.mjs --check-version
+          repository="repos/$GITHUB_REPOSITORY"
+          run="$(gh api "$repository/actions/runs/$RUN_ID")"
+          source="$(jq -er 'select(.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch") | .head_sha' <<< "$run")"
+          [[ "$source" =~ ^[a-f0-9]{40}$ ]]
+          live_artifacts="$(gh api "$repository/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.expired == false)]')"
+          tag="v$VERSION"
+          title="AXV $tag"
+          case "$(jq -r .path <<< "$run")" in
+            .github/workflows/release.yml)
+              artifact="axv-$VERSION-release-bundle"
+              policy=(--kind app --all-targets)
+              assets=("axv_${VERSION}"_{linux_amd64,linux_arm64,darwin_arm64}.tar.gz)
+              ;;
+            .github/workflows/guest-images.yml)
+              target="$(jq -er --arg prefix "axv-guest-$VERSION-" '
+                .[].name | select(startswith($prefix) and endswith("-candidate"))
+                | ltrimstr($prefix) | rtrimstr("-candidate")
+              ' <<< "$live_artifacts")"
+              case "$target" in
+                lima-arm64) extension=qcow2 ;;
+                firecracker-amd64) extension=ext4 ;;
+                *) echo "Unsupported Guest candidate target: $target" >&2; exit 1 ;;
+              esac
+              provider="${target%-*}"
+              arch="${target##*-}"
+              artifact="axv-guest-$VERSION-$target-candidate"
+              title="AXV Guest $VERSION ($target)"
+              policy=(--kind guest --provider "$provider" --arch "$arch")
+              assets=("axv_guest_${VERSION}_${provider}_${arch}".{tar.gz,"$extension"} candidate.json)
+              ;;
+            *) echo 'Select an application or Guest candidate run.' >&2; exit 1 ;;
+          esac
+          artifact_id="$(jq -er --arg name "$artifact" '.[] | select(.name == $name) | .id' <<< "$live_artifacts")"
+          [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]]
+          gh run download "$RUN_ID" --name "$artifact" --dir dist/publish
+          (cd dist/publish && sha256sum --check --strict SHA256SUMS)
+          node scripts/verify-release-provenance.mjs "${policy[@]}" \
+            --version "$VERSION" --source "$source" --directory dist/publish
+
+          # Create the tag only after verification. A retry may reuse this exact annotated tag.
+          existing_tag="$(git ls-remote origin "refs/tags/$tag")"
+          if [[ -z "$existing_tag" ]]; then
+            tag_object="$(gh api --method POST "$repository/git/tags" \
+              -f tag="$tag" -f message="AXV $tag" -f object="$source" -f type=commit --jq .sha)"
+            gh api --method POST "$repository/git/refs" -f ref="refs/tags/$tag" -f sha="$tag_object" --silent
+          fi
+          tagged_source="$(git ls-remote --exit-code origin "refs/tags/$tag^{}" | cut -f1)"
+          test "$tagged_source" = "$source"
+
+          notes="$RUNNER_TEMP/axv-release-notes.md"
+          printf 'Source commit %s. [Candidate run %s](%s/%s/actions/runs/%s), artifact %s. Build provenance verified.\n' \
+            "$source" "$RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN_ID" "$artifact_id" > "$notes"
+          cd dist/publish || exit 1
+          gh release create "$tag" "${assets[@]}" SHA256SUMS provenance.json \
+            --verify-tag --draft --prerelease --latest=false --title "$title" --notes-file "$notes"

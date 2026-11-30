@@ -17,7 +17,7 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -28,25 +28,27 @@ jobs:
         include:
           - target: go-linux
             language: go
-            os: ubuntu-24.04
+            goos: linux
+            goarch: amd64
             build-mode: manual
           - target: go-darwin
             language: go
-            os: macos-15
+            goos: darwin
+            goarch: arm64
             build-mode: manual
           - target: javascript-typescript
             language: javascript-typescript
-            os: ubuntu-24.04
             build-mode: none
           - target: actions
             language: actions
-            os: ubuntu-24.04
             build-mode: none
     env:
       CI: 'true'
       GOTOOLCHAIN: local
       GOFLAGS: -mod=readonly
       CGO_ENABLED: '0'
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
       # Full scans keep baseline triage and the extracted-file inventory complete.
       CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
       CODEQL_OVERLAY_DATABASE_MODE: none

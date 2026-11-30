@@ -79,6 +79,8 @@ make smoke-production
 
 For desktop or cross-layer changes, also run `make test-e2e` and complete visual/interaction acceptance. For live-provider, physical-device, or native hypervisor changes, run the applicable checks in [acceptance](acceptance.md).
 
+On macOS, run `make test-macos` with the pinned Go toolchain and `tmux` for profile, terminal, Codex and Lima adapter changes. For application releases, smoke-test the exact macOS candidate on Apple Silicon as described in [releasing](releasing.md#build-a-candidate).
+
 ### Documentation review
 
 Follow [content ownership](README.md#content-ownership): verify changed claims, defaults, limits and commands against linked code or manifests, check relative links and heading anchors (including inbound links to moved sections), and report any code-vs-rule discrepancy rather than silently rewriting rules. Documentation-only changes do not require runtime suites; changes to scripts, configs or generated runtime inputs are not documentation-only.
@@ -139,11 +141,10 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 | Required gate | Coverage |
 | --- | --- |
-| `checks` | `changes` plus applicable jobs: `format` (non-runtime PRs, plus shell syntax checks for guest recipes), or `Linux verification` + `Security` (runtime changes) and `macOS native` (when Go server/toolchain paths change) |
+| `checks` | `changes` plus applicable jobs: `format` (non-runtime PRs, plus shell syntax checks for guest recipes), or `Linux verification` + `Security` (runtime changes) |
 | `e2e` | `changes` plus applicable Playwright shards: 3 `chromium` shards on browser/server PRs, or all 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 3 shards on `main` pushes, daily schedules and manual dispatch |
 
-- **Linux verification (Ubuntu 24.04):** Frozen `deps`, `format-check`, Go/Vitest tests, `typecheck`, `lint`, `build`, `smoke-production` and temporary production install; rejects any dirty or generated dependency/toolchain files after install. Ubuntu jobs use [`scripts/ci-ubuntu-mirrors.mjs`](../scripts/ci-ubuntu-mirrors.mjs) (keeping TLS and Ubuntu APT signature verification enforced).
-- **macOS native (macOS 15 ARM64):** Native server build plus focused Go race tests for profile storage, Host Terminal, Codex and Lima adapters (fixture-based, no real VMs/launchd).
+- **Linux verification (Ubuntu 24.04)** runs frozen dependency installation, formatting, Go/Vitest tests, typecheck, lint, production smoke and a temporary production install. It also cross-builds the macOS arm64 application. Ubuntu jobs use [HTTPS APT mirrors](../scripts/ci-ubuntu-mirrors.mjs) with Ubuntu signature checks.
 - **Branch protection:** Require `checks` and `e2e` plus resolved review conversations on `main`; disable force pushes/deletion; allow admin bypass (`enforce_admins: false`) and non-strict updates (`strict: false`), with auto-merge and auto-delete head branches enabled.
 - **Security audits:** [`.github/workflows/security.yml`](../.github/workflows/security.yml) runs in runtime CI, on `main` pushes, weekly on Monday and on manual dispatch. Run locally with `make security` (`make audit-js` runs pnpm audit + verifies the scoped development glob patch; `make audit-go` builds production assets and runs pinned `govulncheck -test -tags production,ts_omit_webclient ./...` with `CGO_ENABLED=0`).
 
@@ -152,7 +153,7 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) is the repository's single advanced CodeQL setup (keep GitHub's default setup disabled). It runs on every push to `main`, Monday at 05:47 UTC and manual dispatch without path filters (keeping PR iteration fast while scanning every merged commit on `main`).
 
 - Uses [`.github/codeql/config.yml`](../.github/codeql/config.yml) (`security-extended`, full analysis with diff-informed queries/overlays disabled) and pinned CodeQL Actions `v4.39.5` (`tools: linked`, CLI/packs **2.27.6**).
-- Targets: `go-linux` (Ubuntu amd64), `go-darwin` (macOS ARM64), `javascript-typescript` and `actions`.
+- Ubuntu runners analyze `go-linux` (linux/amd64), `go-darwin` (darwin/arm64), `javascript-typescript` and `actions`.
 - Go extraction uses manual builds (`GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `GOFLAGS=-mod=readonly`); [`scripts/codeql-coverage.mjs`](../scripts/codeql-coverage.mjs) rebuilds all workspace packages with `-a` and `production,ts_omit_webclient`, then verifies every selected Go source file appears as a `GoFile` in the finalized database (intentionally excluding `internal/webui/development.go`, tests and unsupported-OS stubs).
 - SARIF and coverage evidence are retained as `codeql-<target>` artifacts for 7 days. Route actionable findings to the affected [feature owner](README.md#read-by-task); do not add broad query exclusions to silence alerts.
 

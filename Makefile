@@ -2,10 +2,10 @@ PNPM ?= npx --yes pnpm@12.11.2
 GO ?= go
 E2E_ARGS ?=
 
-.PHONY: help deps install dev build build-dashboard build-go test test-go typecheck format format-check check-docs lint lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
+.PHONY: help deps install dev build build-dashboard build-go test test-go test-macos typecheck format format-check check-docs lint lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
 
 help:
-	@echo "make deps | install | dev | build | test | typecheck | format | format-check | check-docs | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
+	@echo "make deps | install | dev | build | test | test-macos | typecheck | format | format-check | check-docs | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
 
 deps:
 	$(PNPM) install --frozen-lockfile
@@ -32,6 +32,13 @@ test: test-go
 
 test-go:
 	GO="$(GO)" node scripts/test-go.mjs
+
+test-macos:
+	GO="$(GO)" node scripts/test-go.mjs -race \
+		./apps/server/internal/profile/... \
+		./apps/server/internal/terminal/... \
+		./apps/server/internal/codex/... \
+		./apps/server/internal/compute/provider/lima
 
 typecheck:
 	$(PNPM) run typecheck

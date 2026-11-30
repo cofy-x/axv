@@ -1,4 +1,13 @@
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   binary,
@@ -52,21 +61,34 @@ try {
   await cp(join(root, 'apps/dashboard/dist'), destination, { recursive: true });
   await mkdir(join(root, 'dist'), { recursive: true });
 
-  await command(
-    go,
-    [
-      'build',
-      '-trimpath',
-      '-tags',
-      productionTags,
-      '-ldflags',
-      `-X main.version=${version}`,
-      '-o',
-      binary,
-      './apps/server/cmd/server',
-    ],
-    { ownProcessGroup: true, env: { ...process.env, CGO_ENABLED: '0' } },
-  );
+  const output = await mkdtemp(join(root, 'dist', '.axv-build-'));
+  try {
+    const executable = join(output, 'axv');
+    const receipt = join(output, 'build.json');
+    await command(
+      go,
+      [
+        'build',
+        '-trimpath',
+        '-tags',
+        productionTags,
+        '-ldflags',
+        `-X main.version=${version}`,
+        '-o',
+        executable,
+        './apps/server/cmd/server',
+      ],
+      { ownProcessGroup: true, env: { ...process.env, CGO_ENABLED: '0' } },
+    );
+    const sha256 = createHash('sha256')
+      .update(await readFile(executable))
+      .digest('hex');
+    await writeFile(receipt, JSON.stringify({ version, sha256 }));
+    await rename(executable, binary);
+    await rename(receipt, `${binary}.build.json`);
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
   console.log(`Built ${binary}`);
 } catch (error) {
   if (!stopping) console.error(error);

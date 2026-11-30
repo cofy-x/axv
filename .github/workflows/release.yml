@@ -32,7 +32,7 @@ jobs:
             goos: linux
             goarch: arm64
           - label: macOS arm64
-            runner: macos-15
+            runner: ubuntu-24.04
             goos: darwin
             goarch: arm64
     runs-on: ${{ matrix.runner }}
@@ -66,9 +66,6 @@ jobs:
           sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
           sudo apt-get update
           sudo apt-get install --yes tmux
-      - name: Install host test prerequisite (macOS)
-        if: matrix.goos == 'darwin'
-        run: brew install tmux
       - name: Install locked dependencies
         run: make deps PNPM=pnpm
       - name: Check source after dependency installation
@@ -78,11 +75,18 @@ jobs:
             printf '%s\n' "$source_status"
             exit 1
           fi
-      - name: Build and smoke-test candidate
-        run: |
-          make build PNPM=pnpm
-          make smoke-production PNPM=pnpm
+      - name: Build candidate
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: make build PNPM=pnpm
+      - name: Smoke-test native Linux candidate
+        if: matrix.goos == 'linux'
+        run: make smoke-production PNPM=pnpm
       - name: Assemble archive and original license texts
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
         run: node scripts/package-release.mjs
       - name: Attest the final archive and checksum manifest
         id: provenance
