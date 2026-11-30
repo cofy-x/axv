@@ -50,8 +50,13 @@ jobs:
           run="$(gh api "$repository/actions/runs/$RUN_ID")"
           source="$(jq -er 'select(.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch") | .head_sha' <<< "$run")"
           [[ "$source" =~ ^[a-f0-9]{40}$ ]]
-          live_artifacts="$(gh api "$repository/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.expired == false)]')"
           tag="v$VERSION"
+          tagged_source="$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)"
+          if [[ "$tagged_source" != "$source" ]]; then
+            printf 'Push an annotated tag %s at candidate source %s before staging the release.\n' "$tag" "$source" >&2
+            exit 1
+          fi
+          live_artifacts="$(gh api "$repository/actions/runs/$RUN_ID/artifacts" --jq '[.artifacts[] | select(.expired == false)]')"
           title="AXV $tag"
           case "$(jq -r .path <<< "$run")" in
             .github/workflows/release.yml)
@@ -84,16 +89,6 @@ jobs:
           (cd dist/publish && sha256sum --check --strict SHA256SUMS)
           node scripts/verify-release-provenance.mjs "${policy[@]}" \
             --version "$VERSION" --source "$source" --directory dist/publish
-
-          # Create the tag only after verification. A retry may reuse this exact annotated tag.
-          existing_tag="$(git ls-remote origin "refs/tags/$tag")"
-          if [[ -z "$existing_tag" ]]; then
-            tag_object="$(gh api --method POST "$repository/git/tags" \
-              -f tag="$tag" -f message="AXV $tag" -f object="$source" -f type=commit --jq .sha)"
-            gh api --method POST "$repository/git/refs" -f ref="refs/tags/$tag" -f sha="$tag_object" --silent
-          fi
-          tagged_source="$(git ls-remote --exit-code origin "refs/tags/$tag^{}" | cut -f1)"
-          test "$tagged_source" = "$source"
 
           notes="$RUNNER_TEMP/axv-release-notes.md"
           printf 'Source commit %s. [Candidate run %s](%s/%s/actions/runs/%s), artifact %s. Build provenance verified.\n' \
