@@ -160,7 +160,7 @@ node scripts/verify-vm-firecracker.mjs --yes \
   --version 1.17.0 --subnet <unused-private-/22>
 ```
 
-For [Guest candidate acceptance](releasing.md#review-and-publish-the-guest), `--executable` must point to the independently verified published application binary approved for that candidate; omit `--executable` during source development to build an isolated current-source binary. On Docker hosts with a restrictive iptables forwarding policy, add `--docker-uplink <interface>` to install and clean up two scoped `DOCKER-USER` rules. Set `AXV_VM_VERIFY_KEEP_FAILURE=1` to retain state on failure.
+For [Guest candidate acceptance](releasing.md#review-and-publish-the-guest), use the independently verified published application binary with `--executable`. Omit the flag during source development to build an isolated current-source binary. On Docker hosts with a restrictive iptables forwarding policy, add `--docker-uplink <interface>` to install and clean up two scoped `DOCKER-USER` rules. Set `AXV_VM_VERIFY_KEEP_FAILURE=1` to retain state on failure.
 
 Reviewed Linux amd64 candidate acceptance input set (independently fetched and verified before running):
 

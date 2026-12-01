@@ -7,7 +7,6 @@ Build, verify and publish AXV application and Guest releases here. See [developm
 - Use `major.minor.patch` with an optional prerelease suffix (`-rc.<n>` for applications, `-guest.<n>` for Guest images). Choose an unused `v<version>` tag after checking [Releases](https://github.com/cofy-x/axv/releases), remote tags and maintainer drafts. Never reuse a published tag or mix Guest assets into an application release.
 - Keep the three private JS manifests aligned on the shared base version (`private: true` stays enabled). Supply the full `VERSION` to build, smoke, E2E and packaging; ordinary source builds report `dev`.
 - Prepare releases only from a reviewed commit on `main` with passing required CI and a clean checkout. Confirm [project status](../README.md#project-status) claims and document breaking [AXV-store baseline changes](storage.md#desktop-database-baseline) in release notes.
-- Guest and application releases are independent. Verify [Guest discovery and installation](#verify-guest-discovery) on the compatible application after publishing a Guest.
 
 For a personal deployment, install the verified [application archive](startup.md#install-a-release-archive) and select the matching [local Lima Guest bundle](../images/guest/README.md#lima-cloud-disk) during setup.
 
@@ -82,18 +81,18 @@ For application archives, check `licenses/manifest.json` and the included licens
 
 ## Review and publish
 
-Publication is an explicit maintainer action after candidate review. Keep approved originals untouched (never rebuild, recompress, edit or re-attest during promotion).
+When the maintainer requests publication, complete the pre-publication checks below and publish the original verified assets.
 
-### Preserve and approve the candidate
+### Preserve and verify the candidate
 
 1. Verify the tag is unused, record the candidate run's `head_sha`, and confirm required CI passed for that exact SHA.
-2. Download the candidate bundle before Actions artifact expiry; extract the outer Actions ZIP wrapper and preserve the inner archives, `SHA256SUMS` and `provenance.json` untouched.
-3. Verify [build provenance](#verify-build-provenance) and checksums for the preserved assets. For an application, use `--all-targets` and test [archive installation](startup.md#install-a-release-archive) in a fresh directory and isolated `AXV_HOME`, including `axv version`, foreground startup and native checks for capabilities claimed in the notes. For a Guest, follow the [image checks](#review-and-publish-the-guest).
-4. Record source SHA, candidate run/artifact IDs, provenance verification and acceptance evidence in the release notes or release PR. Preserve the local asset set for the upload checks below.
+2. Download and extract the Actions artifact before it expires. Retain the original release assets for staging and verification.
+3. Verify [build provenance](#verify-build-provenance) and checksums. For an application, use `--all-targets` and verify [archive installation](startup.md#install-a-release-archive) and foreground startup in a fresh directory with an isolated `AXV_HOME`. For a Guest, follow the [image checks](#review-and-publish-the-guest).
+4. Record the source SHA, candidate run and artifact IDs, provenance verification and acceptance evidence in the release notes or release PR.
 
 ### Prepare the tag, draft and publish
 
-Confirm [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled. Push an annotated tag at the approved candidate's `SOURCE_SHA` using maintainer credentials. [Prepare release draft](../.github/workflows/release-draft.yml) checks the tag, verifies the original assets and stages them on GitHub.
+Confirm [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) is enabled. Push an annotated tag at the verified candidate's `SOURCE_SHA` using maintainer credentials. [Prepare release draft](../.github/workflows/release-draft.yml) checks the tag, verifies the original assets and stages them on GitHub.
 
 ```sh
 TAG="v$VERSION"
@@ -120,7 +119,7 @@ gh release edit "$TAG" --repo cofy-x/axv --tag "$TAG" --verify-tag \
   --draft=false --prerelease --latest=false
 ```
 
-After publication, confirm `isDraft=false` and `isImmutable=true` with `gh release view`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. Issue a new version for fixes to an immutable release.
+After publication, confirm `isDraft=false` and `isImmutable=true` with `gh release view`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test public [application installation](startup.md#installation-and-updates) or [Guest discovery and installation](#verify-guest-discovery) before updating release links. Issue a new version for fixes to an immutable release.
 
 ## VM image publication
 
@@ -147,13 +146,15 @@ VERSION="$axv_guest_release_version" node scripts/package-guest-release.mjs --bu
 
 ### Review and publish the Guest
 
-Follow the [publication procedure](#review-and-publish) for the five Guest candidate files and any source companions. Use `--kind guest` or `--kind guest --provider lima --arch arm64` for build provenance. Before publishing a Guest draft, complete these checks.
+Follow the [publication procedure](#review-and-publish) for the Guest candidate and any source companions. Complete these image checks before publication.
 
 1. Match the build metadata to the reviewed source and base. Verify the image contract, declared capabilities and guest executable digest.
-2. Keep the original Go and OS notices in the bundle. Use `os-distribution/source-review.json` to identify the exact source versions and include the source or other materials required by the applicable [Guest distribution terms](../images/guest/THIRD_PARTY_NOTICES.md).
+2. Keep the original Go and OS notices in the bundle. Match the source materials required by the bundled licenses to the package versions in `os-distribution/source-review.json` and include them with the release.
 3. Directly inspect the disk image for cleared machine IDs and global SSH host keys, with no AXV machine config/token, dedicated SSH keys/clients or initialized task state.
-4. Run native acceptance against the exact downloaded candidate and approved application binary ([Linux Firecracker](acceptance.md#linux-firecracker) or [macOS Lima](acceptance.md#macos-lima)) covering lifecycle, enhanced Guest/SSH, project files, persistent tasks, initialization, previews and backups as applicable.
+4. Run native acceptance against the exact candidate image and verified application binary ([Linux Firecracker](acceptance.md#linux-firecracker) or [macOS Lima](acceptance.md#macos-lima)). Cover the capabilities claimed in the release.
 
 ### Verify Guest discovery
 
-Lima reads the [official release catalog](vm-platform.md#environment-preparation) from public immutable releases. Verify that the release appears in the version picker and the reviewed plan shows its exact standalone disk digest. Run [native acceptance](acceptance.md) using that version. For the Linux Firecracker installer, update the reviewed [Guest and kernel pairing](../apps/server/internal/compute/artifacts/firecracker.go) together when changing its default.
+For Lima, use the application build from candidate acceptance with a fresh profile. Confirm the release appears in the [official version picker](vm-platform.md#environment-preparation) and the setup plan shows its published disk SHA-256. When it is the newest compatible version, confirm the official source selects it by default. Install the public image and boot a VM to check Guest readiness.
+
+For Firecracker, smoke-test the published [Guest bundle installation](startup.md#linux-guest-bundle-installation) and boot a VM. Update the reviewed [Guest and kernel pairing](../apps/server/internal/compute/artifacts/firecracker.go) together when changing the installer default.
