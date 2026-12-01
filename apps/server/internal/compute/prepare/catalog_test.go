@@ -16,8 +16,70 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
+
+func TestLocalBundlePlan(t *testing.T) {
+	e, _ := testEngine(t, nil)
+	e.platform = "darwin"
+	dir := t.TempDir()
+	data := []byte("local bundle disk")
+	sum := sha256.Sum256(data)
+	digest := hex.EncodeToString(sum[:])
+	disk := filepath.Join(dir, "disk.qcow2")
+	if err := os.WriteFile(disk, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, digest, status string
+	}{
+		{"verified", digest, "ready"},
+		{"wrong digest", strings.Repeat("0", 64), "blocked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bundle := guestimage.Bundle{
+				Version: guestimage.Version, ID: "local-image", Name: "Local image", Provider: "lima", Arch: e.arch,
+				Rootfs: guestimage.Artifact{File: filepath.Base(disk), SHA256: tc.digest},
+			}
+			manifest := filepath.Join(dir, "manifest.json")
+			if err := jsonfile.Write(manifest, bundle, 0600); err != nil {
+				t.Fatal(err)
+			}
+			plan, err := e.Plan(t.Context(), Request{ImageBundle: manifest})
+			if err != nil {
+				t.Fatal(err)
+			}
+			bundleCheck := Requirement{}
+			for _, check := range plan.Checks {
+				if check.ID == "image_bundle" {
+					bundleCheck = check
+				}
+			}
+			if plan.Request.ImageSource != "bundle" || bundleCheck.Status != tc.status {
+				t.Fatalf("local bundle selection = %+v, check = %+v", plan.Request, bundleCheck)
+			}
+			for _, download := range plan.Downloads {
+				if download.ID != e.catalog.Lima[e.arch].ID {
+					t.Fatalf("local bundle planned a remote image download: %+v", download)
+				}
+			}
+			saved, err := e.store.plan(t.Context(), plan.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.status == "blocked" {
+				if plan.CanStart || !strings.Contains(bundleCheck.Detail, "SHA-256 mismatch") || saved.ImageSource != "" || saved.ImageArtifact.SHA256 != "" {
+					t.Fatalf("bundle checksum failure = %+v, source = %q, artifact = %+v", bundleCheck, saved.ImageSource, saved.ImageArtifact)
+				}
+				return
+			}
+			if saved.ImageShared || saved.ImageSource != disk || saved.ImageBundle.ID != bundle.ID || saved.ImageArtifact.SHA256 != digest {
+				t.Fatalf("frozen bundle source = %q, shared = %t, image = %+v, artifact = %+v", saved.ImageSource, saved.ImageShared, saved.ImageBundle, saved.ImageArtifact)
+			}
+		})
+	}
+}
 
 func TestUbuntuTransitionDefaultAndExplicitOfficialPublicationBlocker(t *testing.T) {
 	e, _ := testEngine(t, nil)

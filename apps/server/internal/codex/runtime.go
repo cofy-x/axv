@@ -299,7 +299,6 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 	if len(fields) != 3 || fields[0] != session.TmuxSession || fields[1] != "0" {
 		return session, failure(Unavailable, "session_unavailable", "The tmux session identity could not be verified. Try again.")
 	}
-	output = fields[2]
 	if session.Status == "stopping" {
 		if _, err := m.sessionTmux(ctx, path, session, "kill-session", "-t", target(session)); err != nil {
 			return session, failure(Unavailable, "session_unavailable", "The interrupted end operation could not be completed. Try again.")
@@ -309,52 +308,10 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 		}
 		return m.store.UpdateCodexRun(ctx, session.RunID, "ended", "Session ended.")
 	}
-	if strings.HasPrefix(output, "1:") {
-		exit, signal := strings.TrimPrefix(output, "1:"), ""
-		if !confirmedExitOutcome(exit, signal) {
-			missingOutcome := exit == ""
-			// tmux closes the pane PTY before waitpid necessarily publishes
-			// its outcome. An empty status alone is not evidence of failure.
-			for attempt := 0; attempt < 5; attempt++ {
-				detail, inspectErr := m.sessionTmux(ctx, path, session, "display-message", "-p", "-t", runtimeTarget(session).PaneTarget(), "#{pane_dead_status}:#{pane_dead_signal}")
-				if inspectErr != nil {
-					return session, failure(Unavailable, "session_unavailable", "The tmux exit status could not be inspected. Try again.")
-				}
-				status, cause, ok := strings.Cut(detail, ":")
-				if ok && confirmedExitOutcome(status, cause) {
-					exit, signal = status, cause
-					break
-				}
-				if !ok || status != "" || cause != "" {
-					missingOutcome = false
-				}
-				if attempt < 4 {
-					select {
-					case <-ctx.Done():
-						return session, ctx.Err()
-					case <-time.After(20 * time.Millisecond):
-					}
-				}
-			}
-			if !confirmedExitOutcome(exit, signal) && missingOutcome {
-				// Some tmux builds lose SIGCHLD while updating utmp and leave
-				// a dead pane without a wait result. Only the exact runner's
-				// durable result can replace that completely missing outcome.
-				proof, err := runner.ReadExit(m.runDirectory(session.RunID), session.RunID)
-				if err != nil {
-					return session, failure(Unavailable, "session_exit_unconfirmed", "The terminal closed, but its Codex runner exit record could not be verified. Check the AXV data directory or choose End Session.")
-				}
-				if proof != nil {
-					if err := m.awaitRunnerCleanup(ctx, session.ID); err != nil {
-						return session, err
-					}
-					exit = strconv.Itoa(proof.ExitCode)
-				}
-			}
-			if !confirmedExitOutcome(exit, signal) {
-				// Keep uncertainty explicit and leave exact-run End available.
-				return session, failure(Unavailable, "session_exit_unconfirmed", "The terminal closed, but tmux has not confirmed its exit status. Try again or choose End Session.")
-			}
+	if initialStatus, dead := strings.CutPrefix(fields[2], "1:"); dead {
+		exit, signal, err := m.deadPaneExit(ctx, path, session, initialStatus)
+		if err != nil {
+			return session, err
 		}
 		status, reason := "ended", "Codex exited."
 		if exit != "0" || signal != "" {
@@ -390,6 +347,49 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 		return m.store.StartCodexRun(ctx, session.RunID)
 	}
 	return session, nil
+}
+
+func (m *Manager) deadPaneExit(ctx context.Context, path string, session storage.CodexSession, initialStatus string) (status, signal string, err error) {
+	if confirmedExitOutcome(initialStatus, "") {
+		return initialStatus, "", nil
+	}
+	// tmux may close the pane before waitpid publishes the exit status.
+	missingOutcome := initialStatus == ""
+	for attempt := 0; attempt < 5; attempt++ {
+		detail, err := m.sessionTmux(ctx, path, session, "display-message", "-p", "-t", runtimeTarget(session).PaneTarget(), "#{pane_dead_status}:#{pane_dead_signal}")
+		if err != nil {
+			return "", "", failure(Unavailable, "session_unavailable", "The tmux exit status could not be inspected. Try again.")
+		}
+		status, signal, ok := strings.Cut(detail, ":")
+		if ok && confirmedExitOutcome(status, signal) {
+			return status, signal, nil
+		}
+		if !ok || status != "" || signal != "" {
+			missingOutcome = false
+		}
+		if attempt < 4 {
+			select {
+			case <-ctx.Done():
+				return "", "", ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+	if missingOutcome {
+		// Some tmux builds lose SIGCHLD while updating utmp. A verified runner
+		// record can supply the missing outcome once ownership is released.
+		proof, err := runner.ReadExit(m.runDirectory(session.RunID), session.RunID)
+		if err != nil {
+			return "", "", failure(Unavailable, "session_exit_unconfirmed", "The terminal closed, but its Codex runner exit record could not be verified. Check the AXV data directory or choose End Session.")
+		}
+		if proof != nil {
+			if err := m.awaitRunnerCleanup(ctx, session.ID); err != nil {
+				return "", "", err
+			}
+			return strconv.Itoa(proof.ExitCode), "", nil
+		}
+	}
+	return "", "", failure(Unavailable, "session_exit_unconfirmed", "The terminal closed, but tmux has not confirmed its exit status. Try again or choose End Session.")
 }
 
 func confirmedExitOutcome(status, signal string) bool {

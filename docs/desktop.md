@@ -58,7 +58,7 @@ Key registration invariants:
 
 ## Terminal sessions
 
-- `features/terminal` owns one xterm.js instance, FitAddon, resize observer and WebSocket per window. Availability is checked alongside module loading; the socket opens only after fitting initial dimensions. `interactive` blurs and suspends input when hidden.
+- Host and Guest Terminal each own their window's connection and use [`shell-terminal.ts`](../apps/dashboard/src/shared/terminal/shell-terminal.ts) to create and fit a per-window xterm.js instance. Both wait for a visible terminal area and set the initial dimensions before connecting. Host Terminal checks availability alongside module loading. Hidden terminals blur and suspend input.
 - Connection loss, close confirmation or desktop shutdown ends the shell explicitly (`http.Server.Shutdown` does not close hijacked WebSockets); reloading or **New Session** always starts a fresh shell.
 - Server [`terminal.Manager`](../apps/server/internal/terminal) validates local/origin access, enforces capacity and bridges WebSockets to platform PTY adapters. Shared [`nativepty`](../apps/server/internal/nativepty) provides pollable nonblocking PTY masters for Host Terminal, Codex attachments and Guest Terminal. Exit metadata logs to sanitized diagnostics after publishing completion.
 
