@@ -3,6 +3,8 @@ package control
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"runtime"
@@ -11,6 +13,9 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
+	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
+	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
 type apiProbeDriver struct {
@@ -18,6 +23,44 @@ type apiProbeDriver struct {
 	provider string
 	probed   *[]string
 	t        *testing.T
+}
+
+func TestOfficialGuestImportReplaysTheResolvedDisk(t *testing.T) {
+	store, config, _ := configurationFixture(t)
+	release := artifacts.Official().AXV["lima/arm64"]
+	release.Version = "0.1.0-guest.10"
+	release.Bundle.Arch = runtime.GOARCH
+	release.Bundle.Guest = &guestimage.Contract{ImageVersion: guestimage.Version, ProtocolVersion: protocol.Version}
+	release.Artifact.Bytes, release.Artifact.MaxBytes = 1<<20, 1<<20
+	release.Artifact.URL = "https://github.com/cofy-x/axv/releases/download/v0.1.0-guest.10/disk.qcow2"
+	release.Artifact.SHA256 = strings.Repeat("a", 64)
+	release.Bundle.Rootfs.SHA256 = release.Artifact.SHA256
+	service := &Service{store: store, config: config, drivers: map[string]compute.Driver{"lima": apiProbeDriver{}}}
+	calls := 0
+	service.publishedGuests = func(_ context.Context, arch, version string) ([]artifacts.Release, error) {
+		calls++
+		if calls > 1 || arch != runtime.GOARCH || version != release.Version {
+			return nil, fmt.Errorf("catalog should only resolve the original request")
+		}
+		return []artifacts.Release{release}, nil
+	}
+	req := compute.ImageRequest{RequestID: "install-guest-release", GuestVersion: release.Version}
+	first, err := service.CreateImage(t.Context(), req, "")
+	if err != nil || first.Image.GuestVersion != release.Version || first.Image.SHA256 != release.Artifact.SHA256 {
+		t.Fatalf("import = %+v, %v", first, err)
+	}
+	op, err := store.Operation(t.Context(), first.Operation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var change imageChange
+	if err := json.Unmarshal(op.Payload, &change); err != nil || change.URL != release.Artifact.URL || change.Bytes != release.Artifact.Bytes {
+		t.Fatalf("durable import source = %+v, %v", change, err)
+	}
+	repeated, err := service.CreateImage(t.Context(), req, "")
+	if err != nil || calls != 1 || repeated.Image.ID != first.Image.ID || repeated.Operation.ID != first.Operation.ID {
+		t.Fatalf("import replay = %+v, %v, %d catalog calls", repeated, err, calls)
+	}
 }
 
 func (d apiProbeDriver) Probe(ctx context.Context) compute.Capability {

@@ -35,6 +35,9 @@ func (e *Engine) Plan(ctx context.Context, request Request) (Plan, error) {
 	}
 	r := mergeRequest(check.Defaults, request)
 	p := Plan{CacheHome: e.cache.Home, ID: compute.NewID("plan"), CreatedAt: now(), ExpiresAt: time.Now().UTC().Add(30 * time.Minute).Format(time.RFC3339Nano), Platform: e.platform, Arch: e.arch, Request: r, Actions: []string{}, Downloads: []Download{}, Checks: append([]Requirement{}, check.Checks...), CanStart: true, ConfigPath: filepath.Join(e.options.Home, "config.json"), HostConfigPath: filepath.Join(e.options.Home, "host.json"), Activation: "configured"}
+	if r.GuestVersion != "" && (e.platform != "darwin" || r.ImageSource != "official" || r.ImageBundle != "" || r.HostConfig != "" || r.Socket != "") {
+		p.Checks = append(p.Checks, blocked("guest_version", "Guest version", "Select an official Guest image to request a version."))
+	}
 	// Plans perform fresh dependency checks; cached status must not preserve a
 	// blocker that the user has already resolved since the previous poll.
 	filteredChecks := p.Checks[:0]
@@ -176,16 +179,7 @@ func (e *Engine) Plan(ctx context.Context, request Request) (Plan, error) {
 			}
 			switch p.Request.ImageSource {
 			case "", "official":
-				release, published := e.catalog.AXV["lima/"+e.arch]
-				if !published {
-					p.Checks = append(p.Checks, blocked("release_pending", "Official AXV image", "Official AXV image publication is incomplete. No download URL is available. Advanced custom preparation is available explicitly."))
-				} else if releaseErr := release.Validate("lima", e.arch); releaseErr != nil {
-					p.Checks = append(p.Checks, blocked("release_invalid", "Official AXV image", releaseErr.Error()))
-				} else {
-					spec.ImageBundle, spec.ImageArtifact, spec.ImageShared = release.Bundle, release.Artifact, true
-					p.Checks = append(p.Checks, ready("official_image", "Official AXV image", "Release "+release.Version+" for "+e.arch+"; artifact digest and capability contract are bound to this plan."))
-					p.Downloads = append(p.Downloads, Download{ID: release.Artifact.ID, Name: release.Artifact.Name, URL: release.Artifact.URL, SHA256: release.Artifact.SHA256, Bytes: release.Artifact.Bytes})
-				}
+				e.planOfficialGuest(ctx, &p, &spec)
 			case "ubuntu-base":
 				base, exists := e.catalog.Ubuntu[e.arch]
 				if !exists {
@@ -276,6 +270,9 @@ func mergeRequest(defaults, request Request) Request {
 	r.HostConfig = request.HostConfig
 	if request.ImageSource != "" {
 		r.ImageSource = request.ImageSource
+		if r.ImageSource != "bundle" {
+			r.ImageBundle = ""
+		}
 	}
 	if request.ImageBundle != "" {
 		if request.ImageSource == "" {
@@ -283,12 +280,18 @@ func mergeRequest(defaults, request Request) Request {
 		}
 		r.ImageBundle = request.ImageBundle
 	}
+	if request.GuestVersion != "" {
+		if request.ImageSource == "" && request.ImageBundle == "" {
+			r.ImageSource, r.ImageBundle = "official", ""
+		}
+		r.GuestVersion = request.GuestVersion
+	}
 	return r
 }
 
 func sameExistingRequest(defaults, request Request) bool {
 	r := mergeRequest(defaults, request)
-	return r.StorageRoot == defaults.StorageRoot && r.LimaHome == defaults.LimaHome && r.CPUs == defaults.CPUs && r.MemoryMiB == defaults.MemoryMiB && r.DiskGiB == defaults.DiskGiB && r.Machines == defaults.Machines && r.Socket == defaults.Socket && r.HostConfig == "" && r.ImageSource == defaults.ImageSource && r.ImageBundle == defaults.ImageBundle
+	return r.StorageRoot == defaults.StorageRoot && r.LimaHome == defaults.LimaHome && r.CPUs == defaults.CPUs && r.MemoryMiB == defaults.MemoryMiB && r.DiskGiB == defaults.DiskGiB && r.Machines == defaults.Machines && r.Socket == defaults.Socket && r.HostConfig == "" && r.ImageSource == defaults.ImageSource && r.ImageBundle == defaults.ImageBundle && r.GuestVersion == defaults.GuestVersion
 }
 
 func validateCapacity(r Request) error {

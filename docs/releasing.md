@@ -7,7 +7,7 @@ Build, verify and publish AXV application and Guest releases here. See [developm
 - Use `major.minor.patch` with an optional prerelease suffix (`-rc.<n>` for applications, `-guest.<n>` for Guest images). Choose an unused `v<version>` tag after checking [Releases](https://github.com/cofy-x/axv/releases), remote tags and maintainer drafts. Never reuse a published tag or mix Guest assets into an application release.
 - Keep the three private JS manifests aligned on the shared base version (`private: true` stays enabled). Supply the full `VERSION` to build, smoke, E2E and packaging; ordinary source builds report `dev`.
 - Prepare releases only from a reviewed commit on `main` with passing required CI and a clean checkout. Confirm [project status](../README.md#project-status) claims and document breaking [AXV-store baseline changes](storage.md#desktop-database-baseline) in release notes.
-- When changing a default Guest, publish and verify the Guest first. Merge the reviewed [pin update](#update-a-default-guest), then build the application candidate from that commit on `main`.
+- Guest and application releases are independent. Verify [Guest discovery and installation](#verify-guest-discovery) on the compatible application after publishing a Guest.
 
 For a personal deployment, install the verified [application archive](startup.md#install-a-release-archive) and select the matching [local Lima Guest bundle](../images/guest/README.md#lima-cloud-disk) during setup.
 
@@ -120,7 +120,7 @@ gh release edit "$TAG" --repo cofy-x/axv --tag "$TAG" --verify-tag \
   --draft=false --prerelease --latest=false
 ```
 
-After publication, confirm `isDraft=false` and `isImmutable=true` with `gh release view`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. For a Guest, verify a download of the standalone public disk against the recorded digest before updating its pin. Issue a new version for fixes to an immutable release.
+After publication, confirm `isDraft=false` and `isImmutable=true` with `gh release view`. Run `gh release verify "$TAG" --repo cofy-x/axv` and `gh release verify-asset "$TAG" "$FILE" --repo cofy-x/axv` against each preserved local file. Smoke-test the public installation path on a supported host before updating release links. Issue a new version for fixes to an immutable release.
 
 ## VM image publication
 
@@ -154,6 +154,6 @@ Follow the [publication procedure](#review-and-publish) for the five Guest candi
 3. Directly inspect the disk image for cleared machine IDs and global SSH host keys, with no AXV machine config/token, dedicated SSH keys/clients or initialized task state.
 4. Run native acceptance against the exact downloaded candidate and approved application binary ([Linux Firecracker](acceptance.md#linux-firecracker) or [macOS Lima](acceptance.md#macos-lima)) covering lifecycle, enhanced Guest/SSH, project files, persistent tasks, initialization, previews and backups as applicable.
 
-### Update a default Guest
+### Verify Guest discovery
 
-Use the verified public asset URL, size and digest and the matching image contract from `candidate.json`. The macOS Lima pin is in [`catalog.go`](../apps/server/internal/compute/artifacts/catalog.go) and the Linux Firecracker installer pin is in [`firecracker.go`](../apps/server/internal/compute/artifacts/firecracker.go). Run [native acceptance](acceptance.md) for the affected default with the application that consumes the pin.
+Lima reads the [official release catalog](vm-platform.md#environment-preparation) from public immutable releases. Verify that the release appears in the version picker and the reviewed plan shows its exact standalone disk digest. Run [native acceptance](acceptance.md) using that version. For the Linux Firecracker installer, update the reviewed [Guest and kernel pairing](../apps/server/internal/compute/artifacts/firecracker.go) together when changing its default.

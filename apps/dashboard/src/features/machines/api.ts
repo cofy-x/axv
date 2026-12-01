@@ -3,6 +3,7 @@ import type {
   ComputeBinding,
   ComputeEnvironment,
   DoctorReport,
+  GuestRelease,
   GuestTerminal,
   HostInfo,
   ImageImport,
@@ -38,6 +39,13 @@ export const machinesApi = {
     request<DoctorReport>('/doctor', { signal }),
   preparationCheck: (signal?: AbortSignal) =>
     request<PreparationCheck>(`${base}/preparation/check`, { signal }),
+  guestVersions: (signal: AbortSignal) =>
+    request<{ versions: GuestRelease[] }>(
+      `${base}/preparation/guest-versions`,
+      {
+        signal,
+      },
+    ),
   preparationPlan: (
     spec: PreparationRequest,
     instanceId: string,
@@ -111,7 +119,7 @@ export const machinesApi = {
       headers: bindingHeaders(binding),
     }),
   downloadImage: (
-    spec: ImageImport,
+    spec: ImageImport | { guestVersion: string },
     requestId: string,
     binding?: ComputeBinding,
   ) =>
@@ -119,7 +127,7 @@ export const machinesApi = {
       method: 'POST',
       body: JSON.stringify({ ...spec, requestId }),
       headers: bindingHeaders(binding),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout('guestVersion' in spec ? 25000 : 15000),
     }),
   importImage: (
     file: File,

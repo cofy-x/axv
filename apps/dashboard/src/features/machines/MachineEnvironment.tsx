@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useGuestVersions } from './useGuestVersions';
 import { Button, Field, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { PreparationPlan } from './api';
@@ -67,6 +68,12 @@ export function MachineEnvironment({
   const configured =
     launcherConnection ||
     (check?.configured ?? environment?.configured ?? info?.configured ?? false);
+  const guestVersions = useGuestVersions(
+    !!check &&
+      platform === 'darwin' &&
+      !configured &&
+      draft.imageSource === 'official',
+  );
   const linux = platform === 'linux';
   const linuxSetup = linux && !configured;
   const service = check?.localService;
@@ -733,6 +740,37 @@ export function MachineEnvironment({
                             : 'Ubuntu base (default; basic VM)'}
                         </option>
                       </Select>
+                      {draft.imageSource === 'official' && (
+                        <>
+                          <Select
+                            label="Guest version"
+                            value={draft.guestVersion}
+                            onChange={(event) =>
+                              change('guestVersion', event.target.value)
+                            }
+                          >
+                            <option value="latest">Latest compatible</option>
+                            {draft.guestVersion !== 'latest' &&
+                              !guestVersions.versions.some(
+                                ({ version }) => version === draft.guestVersion,
+                              ) && (
+                                <option value={draft.guestVersion}>
+                                  {draft.guestVersion}
+                                </option>
+                              )}
+                            {guestVersions.versions.map(({ version }) => (
+                              <option key={version} value={version}>
+                                {version}
+                              </option>
+                            ))}
+                          </Select>
+                          {guestVersions.error && (
+                            <p role="status" className="machines-warning">
+                              {guestVersions.error}
+                            </p>
+                          )}
+                        </>
+                      )}
                       {draft.imageSource === 'bundle' && (
                         <Field
                           label="Custom bundle manifest"

@@ -142,7 +142,8 @@ Submit the clean HTTPS/SSH URL in **Clone Repository**, wait for task completion
 
 - **Connect the VM host:** On macOS, review storage/limits/downloads in **VM Host** before starting preparation (runs in background; cancelable before config commit). On Linux, choose **Connect** for a detected `axv-host.service`, or copy and run the displayed `sudo ... host install-service` command in Host Terminal ([Linux setup](startup.md#linux-privilege-boundary)).
 - **Create & manage VMs:** Choose **New VM**, set a unique name, VM type (**Development** retains project volumes on delete; **Task** expires by TTL and defaults to disposable storage), optional **After creation** handoff (**Open VM Inspector**, **Create a new project**, or **Clone a Git repository**) and optional resource limits under **Advanced**. VM deletion removes only the root disk; retained volumes survive independently.
-- **Volumes, Images & Activity:** Manage detached/retained volumes (**Attach** requires a stopped VM; **Delete** is permanent), inspect image compatibility/checksums, and track durable operations in **Activity** (acceptance is not completion).
+- **Images.** On a local Lima host, choose **Images → Add Image → Official AXV Guest**. Install the suggested version or choose an earlier one. After the image is ready, **New VM** offers it alongside the other installed images. Use **Activity** to follow the download and verification.
+- **Volumes.** Manage detached or retained volumes. **Attach** requires a stopped VM and **Delete** removes the volume permanently.
 
 ### Guest Terminal
 

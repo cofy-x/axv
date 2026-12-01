@@ -147,7 +147,7 @@ func fingerprint(v any) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func replay(ctx context.Context, tx *sql.Tx, requestID, hash string) (operationRecord, bool, error) {
+func replay(ctx context.Context, tx querier, requestID, hash string) (operationRecord, bool, error) {
 	var projectRequest bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM project_requests WHERE request_id=? UNION ALL SELECT 1 FROM task_requests WHERE request_id=?)", requestID, requestID).Scan(&projectRequest); err != nil {
 		return operationRecord{}, false, err

@@ -142,6 +142,11 @@ export interface ComputeEnvironment {
   };
 }
 
+export interface GuestRelease {
+  version: string;
+  sha256: string;
+}
+
 export interface PreparationRequest {
   storageRoot?: string;
   limaHome?: string;
@@ -152,6 +157,7 @@ export interface PreparationRequest {
   socket?: string;
   hostConfig?: string;
   imageSource?: 'official' | 'bundle' | 'ubuntu-base';
+  guestVersion?: string;
   imageBundle?: string;
 }
 
@@ -285,6 +291,7 @@ export interface HostInfo {
 }
 
 export interface ImageInfo {
+  guestVersion?: string;
   id: string;
   name: string;
   provider: string;

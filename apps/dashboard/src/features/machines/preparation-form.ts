@@ -5,6 +5,7 @@ export const defaultFirecrackerSocket = '/run/axv-host/control.sock';
 
 export interface PreparationDraft {
   imageSource: 'official' | 'bundle' | 'ubuntu-base';
+  guestVersion: string;
   imageBundle: string;
   storageRoot: string;
   limaHome: string;
@@ -23,6 +24,7 @@ export function preparationDraft(
   return {
     imageSource:
       defaults.imageSource || (defaults.imageBundle ? 'bundle' : 'ubuntu-base'),
+    guestVersion: defaults.guestVersion || 'latest',
     imageBundle: defaults.imageBundle || '',
     storageRoot: defaults.storageRoot || '',
     limaHome: defaults.limaHome || '',
@@ -84,6 +86,9 @@ export function preparationRequest(
       : { hostConfig: draft.hostConfig };
   return {
     imageSource: draft.imageSource,
+    ...(draft.imageSource === 'official' && draft.guestVersion !== 'latest'
+      ? { guestVersion: draft.guestVersion }
+      : {}),
     ...(draft.imageSource === 'bundle'
       ? { imageBundle: draft.imageBundle }
       : {}),

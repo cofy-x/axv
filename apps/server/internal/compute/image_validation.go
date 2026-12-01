@@ -55,6 +55,15 @@ func ValidateImageRequest(req ImageRequest, upload bool) error {
 	if err := ValidateRequestID(req.RequestID); err != nil {
 		return err
 	}
+	if req.GuestVersion != "" {
+		if _, ok := guestimage.ParseReleaseVersion(req.GuestVersion); !ok {
+			return Problem("invalid_request", "Select a published Guest version.")
+		}
+		if upload || req.Name != "" || req.Arch != "" || req.URL != "" || req.SHA256 != "" || req.Guest != nil {
+			return Problem("invalid_request", "A Guest release install accepts its version and requestId.")
+		}
+		return nil
+	}
 	if err := ValidateResourceName(req.Name); err != nil {
 		return err
 	}
