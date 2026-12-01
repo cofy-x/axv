@@ -42,6 +42,9 @@ func copyExecutableFile(src, dst string) error {
 // hard-link and mount this image read-only at /opt/axv-tools with zero per-VM
 // root disk duplication.
 func (d *Driver) ensureToolsDisk(ctx context.Context) (string, error) {
+	if os.Getenv("AXV_VM_CODEX_BINARY") == "" {
+		return "", nil
+	}
 	toolsRoot := filepath.Join(d.root, "codex-tools")
 	store := toolcache.New(toolsRoot)
 	art, ok := store.Info(ctx, runtime.GOARCH)

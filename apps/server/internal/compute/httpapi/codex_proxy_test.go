@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -35,7 +36,7 @@ func TestComputeProxiesGuestCodexRoutesWhenCapabilityDeclared(t *testing.T) {
 	}
 
 	capabilities := []string{"exec", "terminals", "codex"}
-	var gotPath string
+	var gotPath, packageDigest string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/health" {
 			_ = json.NewEncoder(w).Encode(guestproto.Health{
@@ -48,6 +49,12 @@ func TestComputeProxiesGuestCodexRoutesWhenCapabilityDeclared(t *testing.T) {
 			return
 		}
 		gotPath = r.URL.Path
+		if r.Method == http.MethodHead && gotPath == "/v1/codex/package" && packageDigest != "" {
+			w.Header().Set("X-AXV-Codex-Package", "1")
+			w.Header().Set("X-AXV-Codex-SHA256", packageDigest)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ready": true, "authMode": "proxy", "fullAutoDefault": true})
 	}))
 	t.Cleanup(server.Close)
@@ -63,6 +70,26 @@ func TestComputeProxiesGuestCodexRoutesWhenCapabilityDeclared(t *testing.T) {
 		t.Fatalf("expected 200 and forwarded /v1/codex/info, got %d (path=%q): %s", res.Code, gotPath, res.Body.String())
 	}
 
+	// Old guests and already-installed packages are handled before a download.
+	t.Setenv("AXV_VM_CODEX_BINARY", "")
+	arch := service.MachineArch(t.Context(), created.Machine.Spec.ImageID, created.Machine.Spec.Provider)
+	pkg, err := artifacts.CodexPackage(arch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		digest string
+		status int
+	}{{"", http.StatusBadGateway}, {pkg.SHA256, http.StatusOK}} {
+		packageDigest = tc.digest
+		req := httptest.NewRequest(http.MethodPost, "/v1/machines/"+created.Machine.ID+"/guest/codex/sync", nil)
+		req.Header.Set("X-AXV-Host-ID", service.Store.HostID)
+		res := httptest.NewRecorder()
+		Handler(service.Service).ServeHTTP(res, req)
+		if res.Code != tc.status || gotPath != "/v1/codex/package" {
+			t.Fatalf("package probe: %d %s %s", res.Code, gotPath, res.Body.String())
+		}
+	}
 	// Rejected with 503 unsupported when "codex" capability is absent.
 	capabilities = []string{"exec", "terminals"}
 	gotPath = ""

@@ -15,7 +15,7 @@ import (
 
 func TestVMCodexNotificationSourcesAndResolution(t *testing.T) {
 	observed := time.Date(2026, 11, 28, 1, 0, 0, 0, time.UTC)
-	socket := filepath.Join(shortSocketDirectory(t), "vm-codex-notif.sock")
+	socket := filepath.Join(shortSocketDirectory(t), "n.sock")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)

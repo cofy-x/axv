@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -19,7 +18,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
 	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
@@ -37,6 +36,7 @@ type guestCodexInfo struct {
 	HostProxyMode      string             `json:"hostProxyMode,omitempty"`
 	CodexSHA256        string             `json:"codexSha256,omitempty"`
 	CodexSource        string             `json:"codexSource,omitempty"`
+	PackageSHA         string             `json:"packageSha256"`
 	FullAutoDefault    bool               `json:"fullAutoDefault"`
 	Install            codexInstallStatus `json:"install"`
 }
@@ -201,11 +201,14 @@ func (g *guestCodex) handleInfo(w http.ResponseWriter, r *http.Request) {
 		authMode = "proxy"
 	}
 	codexSHA, codexSource := codexBinaryMetadata(info.CodexPath)
+	home, _ := os.UserHomeDir()
+	packageSHA := runtimepkg.InstalledDigest(home, info.CodexPath)
 	g.installMu.Lock()
 	install := g.install
 	g.installMu.Unlock()
 	respond(w, http.StatusOK, guestCodexInfo{
 		Info:               info,
+		PackageSHA:         packageSHA,
 		AuthMode:           authMode,
 		HostProxyAvailable: hostProxy,
 		HostProxyMode:      proxyHealth.Mode,
@@ -335,6 +338,31 @@ func (g *guestCodex) handlePushBinary(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (g *guestCodex) handlePackageStatus(w http.ResponseWriter, r *http.Request) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "home_unavailable", err)
+		return
+	}
+	w.Header().Set("X-AXV-Codex-Package", "1")
+	if digest := runtimepkg.InstalledDigest(home, filepath.Join(home, ".local", "bin", "codex")); digest != "" {
+		w.Header().Set("X-AXV-Codex-SHA256", digest)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (g *guestCodex) handlePackage(w http.ResponseWriter, r *http.Request) {
+	home, err := os.UserHomeDir()
+	if err == nil {
+		err = runtimepkg.Receive(r.Context(), home, runtime.GOARCH, r.Header.Get("X-AXV-Codex-SHA256"), r.Body)
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "codex_package_failed", err)
+		return
+	}
+	respond(w, http.StatusOK, map[string]string{"state": "succeeded", "source": "host_package"})
+}
+
 func (g *guestCodex) handleInstallStatus(w http.ResponseWriter, _ *http.Request) {
 	g.installMu.Lock()
 	status := g.install
@@ -379,48 +407,11 @@ func (g *guestCodex) runInstall() {
 		finish("failed", "Guest home directory is unavailable.")
 		return
 	}
-	binDir := filepath.Join(home, ".local", "bin")
-	if err := os.MkdirAll(binDir, 0755); err != nil {
-		finish("failed", fmt.Sprintf("Create ~/.local/bin: %v", err))
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(g.service.ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(g.service.ctx, 10*time.Minute)
 	defer cancel()
-
-	// Prefer npm if available inside the VM; otherwise install the official standalone GitHub release binary.
-	var cmd *exec.Cmd
-	if npmPath, err := exec.LookPath("npm"); err == nil {
-		prefix := filepath.Join(home, ".local")
-		cmd = exec.CommandContext(ctx, npmPath, "install", "--no-audit", "--no-fund", "--prefix", prefix, "@openai/codex@latest")
-	} else {
-		arch := "x86_64"
-		if runtime.GOARCH == "arm64" {
-			arch = "aarch64"
-		}
-		script := fmt.Sprintf(`set -euo pipefail
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-ASSET="codex-%s-unknown-linux-musl.tar.gz"
-URL="https://github.com/openai/codex/releases/latest/download/$ASSET"
-curl -fsSL "$URL" -o "$TMP/$ASSET"
-tar -xzf "$TMP/$ASSET" -C "$TMP"
-BIN="$(find "$TMP" -maxdepth 2 -type f -name 'codex*' | head -n 1)"
-test -n "$BIN"
-install -m 0755 "$BIN" %q
-`, arch, filepath.Join(binDir, "codex"))
-		cmd = exec.CommandContext(ctx, "/bin/bash", "-lc", script)
-	}
-	var out limitedbuffer.Buffer
-	out.Limit = 32 << 10
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
-		detail := strings.TrimSpace(string(out.Data))
-		if detail != "" {
-			finish("failed", fmt.Sprintf("Codex install failed: %s", detail))
-		} else {
-			finish("failed", fmt.Sprintf("Codex install failed: %v", err))
-		}
+	err = runtimepkg.InstallCached(ctx, home, runtime.GOARCH)
+	if err != nil {
+		finish("failed", err.Error())
 		return
 	}
 	finish("succeeded", "Official Codex CLI installed in ~/.local/bin/codex.")

@@ -87,7 +87,7 @@ func newCache() *cobra.Command {
 			name, usage, argc = "import", " <artifact-id> <existing-file>", 2
 		}
 		var output string
-		command := &cobra.Command{Use: name + usage, Short: "Cache a pinned public artifact (lima-arm64, lima-amd64, ubuntu-arm64, ubuntu-amd64)", Args: arguments(cobra.ExactArgs(argc)), RunE: func(cmd *cobra.Command, args []string) error {
+		command := &cobra.Command{Use: name + usage, Short: "Cache a pinned public artifact (lima-arm64, lima-amd64, ubuntu-arm64, ubuntu-amd64, codex-arm64, codex-amd64)", Args: arguments(cobra.ExactArgs(argc)), RunE: func(cmd *cobra.Command, args []string) error {
 			a, ok := artifacts.Lookup(args[0])
 			if !ok {
 				return usageError(fmt.Errorf("select a reviewed official artifact ID"))
