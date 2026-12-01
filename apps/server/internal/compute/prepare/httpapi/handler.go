@@ -20,6 +20,7 @@ const prefix = "/api/compute/preparation/"
 
 type preparation interface {
 	CheckWithLocalService(context.Context) (prepare.Check, error)
+	GuestVersions(context.Context) ([]prepare.GuestRelease, error)
 	Plan(context.Context, prepare.Request) (prepare.Plan, error)
 	Start(context.Context, prepare.StartRequest) (prepare.Job, error)
 	Job(context.Context, string) (prepare.Job, error)
@@ -48,6 +49,10 @@ func New(service preparation, instanceID string) http.Handler {
 			}{check, instanceID}
 		case path == "lima-shell" && r.Method == http.MethodGet:
 			value, err = service.LimaShell(r.Context(), r.URL.Query().Get("machineId"))
+		case path == "guest-versions" && r.Method == http.MethodGet:
+			var versions []prepare.GuestRelease
+			versions, err = service.GuestVersions(r.Context())
+			value = map[string][]prepare.GuestRelease{"versions": versions}
 		case path == "plan" && r.Method == http.MethodPost:
 			var request prepare.Request
 			if err = decode(r, &request); err == nil {

@@ -43,7 +43,8 @@ Implementation: [`compute/gateway`](../../apps/server/internal/compute/gateway),
 
 Local-only, `no-store`. Mutations require exact Origin and `X-AXV-Instance-ID` (`409 instance_changed` on stale instance). Never accepts arbitrary shell commands.
 
-- `POST /preparation/plan` freezes `storageRoot`, `limaHome`, capacity budgets, `imageSource` (`official|ubuntu-base|bundle`; defaults to `official` where a reviewed official AXV Lima image is published such as Apple Silicon `darwin/arm64`, otherwise `ubuntu-base`, and unpublished official targets report `release_pending`), `socket`/`hostConfig`, pinned digests and mirror URLs (no auto-fallback). Reviewing never mutates state.
+- `GET /preparation/guest-versions` lists compatible published Lima Guest versions and disk SHA-256 digests for the desktop architecture.
+- `POST /preparation/plan` freezes storage, resource budgets, image source, digests and mirror URLs. With `imageSource: "official"`, `guestVersion` accepts an exact version or `latest`. The resulting plan records the resolved version. See the [preparation contract](../vm-platform.md#environment-preparation).
 - `GET /preparation/lima-shell?machineId=<id>` (local-only, `no-store`) resolves the exact profile-managed `limactl` executable, `LIMA_HOME`, and instance identifier for a running local Lima VM without exposing host paths to remote transports.
 - `POST /preparation/jobs` (`{ requestId, planId, confirmed: true }`) is idempotent per `requestId` (`409 request_conflict` on payload mismatch; max 1 active job per profile; persisted in `AXV_HOME/preparation/preparation.sqlite`).
 - `retry` and `cancel` take `{ requestId, expectedRevision }`. Cancel is valid only before config commit; retry resumes the exact original plan without deleting existing storage.
@@ -116,7 +117,7 @@ Runs direct `argv` (1–128 args, ≤ 32 KiB total, 256 KiB JSON envelope, no sh
 
 ## Images
 
-`POST /images` (HTTPS URL, no credentials) and `POST /images/import` (multipart `metadata` + `file`) import immutable Lima native-arch raw/self-contained qcow2 cloud images (≤ **8 GiB**, SHA-256 verified) with optional `guest` capability contract. Referenced images cannot be deleted.
+For a published native Lima Guest, `POST /images` accepts `{ requestId, guestVersion }` and queues the resolved disk and digest. For custom images, use `POST /images` with a credential-free HTTPS URL or `POST /images/import` with multipart `metadata` and `file`. Raw and self-contained qcow2 disks are limited to **8 GiB**, verified by SHA-256 and can carry a `guest` contract. Referenced images cannot be deleted.
 
 ## State and failures
 

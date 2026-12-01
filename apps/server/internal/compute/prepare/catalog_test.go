@@ -145,6 +145,39 @@ func TestAppleSiliconDefaultsToPublishedOfficialLimaImage(t *testing.T) {
 	}
 }
 
+func TestPreparationFreezesResolvedGuestVersion(t *testing.T) {
+	e, _ := testEngine(t, nil)
+	e.platform, e.arch = "darwin", "arm64"
+	baseline := e.catalog.AXV["lima/arm64"]
+	current := baseline
+	current.Version = "0.1.0-guest.10"
+	current.Artifact.URL = "https://github.com/cofy-x/axv/releases/download/v0.1.0-guest.10/disk.qcow2"
+	e.publishedGuests = func(_ context.Context, arch, version string) ([]artifacts.Release, error) {
+		if arch != e.arch {
+			t.Fatalf("selected architecture = %s", arch)
+		}
+		if version == baseline.Version {
+			return []artifacts.Release{baseline}, nil
+		}
+		return []artifacts.Release{current}, nil
+	}
+	plan, err := e.Plan(t.Context(), Request{})
+	if err != nil || plan.GuestVersion != current.Version {
+		t.Fatalf("default plan = %+v, %v", plan, err)
+	}
+	diskURL := current.Artifact.URL
+	current.Version = "0.1.0-guest.11"
+	current.Artifact.URL = "https://github.com/cofy-x/axv/releases/download/v0.1.0-guest.11/disk.qcow2"
+	saved, err := e.store.plan(t.Context(), plan.ID)
+	if err != nil || saved.Plan.GuestVersion != "0.1.0-guest.10" || saved.ImageArtifact.URL != diskURL {
+		t.Fatalf("frozen plan changed when a new release appeared: %+v, %v", saved, err)
+	}
+	pinned, err := e.Plan(t.Context(), Request{GuestVersion: baseline.Version})
+	if err != nil || pinned.GuestVersion != baseline.Version {
+		t.Fatalf("explicit version = %+v, %v", pinned, err)
+	}
+}
+
 func TestPreparationNeverWritesProfileRuntimeInsideCache(t *testing.T) {
 	cacheHome := filepath.Join(t.TempDir(), "shared-cache")
 	profileHome := filepath.Join(cacheHome, "profile")

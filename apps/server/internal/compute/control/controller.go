@@ -11,17 +11,19 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 )
 
 type Service struct {
-	Logger  *diagnostics.Logger
-	config  compute.Config
-	store   *Store
-	drivers map[string]compute.Driver
-	onReady func()
-	ready   atomic.Bool
+	Logger          *diagnostics.Logger
+	config          compute.Config
+	store           *Store
+	drivers         map[string]compute.Driver
+	onReady         func()
+	ready           atomic.Bool
+	publishedGuests func(context.Context, string, string) ([]artifacts.Release, error)
 }
 
 // Ready reports completed recovery, independently of provider probing.

@@ -48,6 +48,7 @@ func testEngine(t *testing.T, activate Activator) (*Engine, string) {
 		t.Fatal(err)
 	}
 	engine.platform = "linux"
+	engine.publishedGuests = nil
 	t.Cleanup(func() { _ = engine.Close() })
 	return engine, home
 }

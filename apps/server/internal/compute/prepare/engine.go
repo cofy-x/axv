@@ -40,6 +40,8 @@ type Engine struct {
 	// Tests supply small pinned artifacts and deterministic process boundaries.
 	cache             *artifactcache.Cache
 	catalog           artifactCatalog
+	mirrors           string
+	publishedGuests   func(context.Context, string, string) ([]artifacts.Release, error)
 	beforeCommit      func() error
 	dependencyMu      sync.Mutex
 	dependencyChecks  []Requirement
@@ -95,8 +97,8 @@ func New(options Options) (*Engine, error) {
 	if options.ImageBundle == "" {
 		options.ImageBundle = os.Getenv("AXV_IMAGE_BUNDLE")
 	}
-	e := &Engine{cache: cache, options: options, dir: filepath.Join(options.Home, "preparation"), owner: profile.Identity(options.Home), platform: runtime.GOOS, arch: runtime.GOARCH, runners: map[string]*runnerControl{}, catalog: productionCatalog()}
-	e.catalog, err = artifacts.WithMirrors(e.catalog, os.Getenv("AXV_ARTIFACT_MIRRORS"))
+	e := &Engine{cache: cache, options: options, dir: filepath.Join(options.Home, "preparation"), owner: profile.Identity(options.Home), platform: runtime.GOOS, arch: runtime.GOARCH, runners: map[string]*runnerControl{}, catalog: productionCatalog(), mirrors: os.Getenv("AXV_ARTIFACT_MIRRORS"), publishedGuests: artifacts.PublishedLimaReleases}
+	e.catalog, err = artifacts.WithMirrors(e.catalog, e.mirrors)
 	if err != nil {
 		return nil, err
 	}

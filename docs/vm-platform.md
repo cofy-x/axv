@@ -28,6 +28,7 @@ Start regression work with [`recovery_test.go`](../apps/server/internal/compute/
 ## Environment preparation
 
 - Runtime coordinator activates after desktop readiness so missing VM dependencies never block desktop startup. Status reads return cached checks without installing or probing repeatedly.
+- The Lima [Guest catalog](../apps/server/internal/compute/artifacts/guest_releases.go) is read on review or version selection. It admits public immutable AXV releases for the host architecture and compares the candidate manifest and disk against GitHub's recorded SHA-256 values and the supported Guest contract. Automatic discovery selects the highest compatible version by version number. Fresh Apple Silicon preparation can use its bundled verified baseline when discovery is unreachable.
 - Preparation resolves a concrete, frozen plan (paths, budgets, digests, mirror URLs) before execution. Confirmed jobs persist in `preparation.sqlite` (one active job per profile), survive browser disconnects, use task-owned staging + full SHA-256 verification, and record config-commit intent before writing `host.json` / `config.json`.
 - [`artifactcache`](../apps/server/internal/artifactcache) owns immutable public downloads and per-digest cross-process locks independently of profiles; profiles receive independent copies. Failed or cancelled jobs never delete existing VM storage.
 - Activation verifies host identity, protocol, effective config, provider availability and usable images before publishing a gateway binding generation (never silently retargeting live Guest Terminals).
@@ -40,7 +41,7 @@ Start regression work with [`recovery_test.go`](../apps/server/internal/compute/
 
 ## Storage and providers
 
-- **Volumes & images:** Each VM has a root disk and at most one project volume; provider capabilities gate resize/attach/copy independently. Images are immutable catalog entries validated by SHA-256 and self-contained raw/qcow2 checks; referenced images cannot be deleted. Cleanup touches only verified AXV-owned resources.
+- **Volumes & images:** Each VM has a root disk and at most one project volume. Installed images are immutable catalog entries validated by SHA-256 and self-contained raw/qcow2 checks. New VM defaults prefer the newest ready compatible official version installed on the host. Created VMs keep their recorded image identity and referenced images cannot be deleted. Cleanup touches only verified AXV-owned resources.
 - **Lima / VZ (macOS):** Invokes supported `limactl` commands with private `LIMA_HOME`, disabling host mounts, containerd, SSH-agent forwarding and automatic port forwarding. Never edits internal Lima state or adopts personal instances. First-use project-disk init never reformats existing/ambiguous signatures.
 - **Firecracker / KVM (Linux):** Independently supervised privileged host (`axv-host.service`) using jailer, delegated cgroup v2 (`cgroupParent`) and per-host TAP/nftables state ([Linux setup](startup.md#linux-privilege-boundary)). Durable root/project/seed/kernel files stay in the owned machine dir; each stopped-to-running transition rebuilds only the runtime jail and links durable files into it (never reconstructing missing durable files or adopting unknown layouts). Project disks must link to the verified global volume.
 

@@ -222,7 +222,7 @@ func newCreate() *cobra.Command {
 	f.Int64Var(&values.Resources.MemoryMiB, "memory", 0, "memory in MiB (host default: 1024)")
 	f.Int64Var(&values.Resources.DiskGiB, "disk", 0, "root disk in GiB (default: max of 8 and image minimum)")
 	f.Int64Var(&values.ProjectGiB, "project-disk", 0, "project disk in GiB (host default: 4)")
-	f.StringVar(&values.ImageID, "image", "", "compatible image ID; required if more than one is available")
+	f.StringVar(&values.ImageID, "image", "", "compatible image ID; defaults to the latest installed official Guest")
 	f.StringVar(&values.Kind, "kind", "", "development or task (default: development)")
 	f.DurationVar(&ttl, "ttl", time.Hour, "task lease duration")
 	f.BoolVar(&values.RetainVolume, "retain-volume", false, "retain the project volume (default: true for development, false for task)")
@@ -252,6 +252,9 @@ func selectImage(info compute.Info, id string) (compute.ImageInfo, error) {
 	}
 	ids := make([]string, 0, len(choices))
 	for _, image := range choices {
+		if image.ID == info.Defaults.Spec.ImageID && image.GuestVersion != "" {
+			return image, nil
+		}
 		ids = append(ids, image.ID)
 	}
 	if len(ids) == 0 {

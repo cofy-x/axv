@@ -147,7 +147,7 @@ func (e *Engine) execute(ctx context.Context, id string, r record) error {
 				return err
 			}
 			request := spec.Plan.Request
-			host := compute.Config{DataDir: filepath.Join(request.StorageRoot, "compute"), Socket: filepath.Join(e.options.Home, "host", "control.sock"), Capacity: compute.Capacity{Resources: compute.Resources{CPUs: request.CPUs, MemoryMiB: request.MemoryMiB, DiskGiB: request.DiskGiB}, Machines: request.Machines, Workers: 2}, Lima: &compute.LimaConfig{Binary: binary, Version: compute.SupportedLimaVersion, Home: request.LimaHome}, Images: []compute.Image{{ID: spec.ImageBundle.ID, Name: spec.ImageBundle.Name, Provider: "lima", Arch: spec.Plan.Arch, Rootfs: rootfs, RootfsSHA256: image.SHA256, Guest: spec.ImageBundle.Guest}}}
+			host := compute.Config{DataDir: filepath.Join(request.StorageRoot, "compute"), Socket: filepath.Join(e.options.Home, "host", "control.sock"), Capacity: compute.Capacity{Resources: compute.Resources{CPUs: request.CPUs, MemoryMiB: request.MemoryMiB, DiskGiB: request.DiskGiB}, Machines: request.Machines, Workers: 2}, Lima: &compute.LimaConfig{Binary: binary, Version: compute.SupportedLimaVersion, Home: request.LimaHome}, Images: []compute.Image{{ID: spec.ImageBundle.ID, Name: spec.ImageBundle.Name, Provider: "lima", Arch: spec.Plan.Arch, Rootfs: rootfs, RootfsSHA256: image.SHA256, Guest: spec.ImageBundle.Guest, GuestVersion: spec.Plan.GuestVersion}}}
 			intent.HostJSON, _ = json.Marshal(host)
 			intent.HostPath = spec.Plan.HostConfigPath
 			intent.ComputeJSON, _ = json.Marshal(profile.Compute{Mode: "managed", HostConfig: intent.HostPath})

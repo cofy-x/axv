@@ -20,7 +20,7 @@ func newSetup() *cobra.Command {
 	o := setup.Options{}
 	var applySysctl bool
 	cmd := &cobra.Command{Use: "setup", Short: "Review and prepare VM hosting", Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
-		if err := nonemptyFlags(cmd, "socket", "host-config", "image-bundle", "image-source", "storage-root", "lima-home", "retry"); err != nil {
+		if err := nonemptyFlags(cmd, "socket", "host-config", "image-bundle", "image-source", "guest-version", "storage-root", "lima-home", "retry"); err != nil {
 			return err
 		}
 		for name, minimum := range map[string]int64{"cpus": 1, "memory-mib": 256, "disk-gib": 1, "machines": 1} {
@@ -76,6 +76,7 @@ func newSetup() *cobra.Command {
 	f.StringVar(&o.Request.Socket, "socket", "", "local Unix socket for an independently managed VM service")
 	f.StringVar(&o.Request.HostConfig, "host-config", "", "existing host configuration on this computer")
 	f.StringVar(&o.Request.ImageSource, "image-source", "", "official (recommended when available), ubuntu-base (basic VM), or bundle")
+	f.StringVar(&o.Request.GuestVersion, "guest-version", "", "official Lima Guest version; defaults to latest compatible")
 	f.StringVar(&o.Request.ImageBundle, "image-bundle", "", "local AXV image bundle manifest with verified immutable rootfs")
 	f.StringVar(&o.Request.StorageRoot, "storage-root", "", "dedicated directory for new VM storage and images")
 	f.StringVar(&o.Request.LimaHome, "lima-home", "", "short dedicated Lima state directory")

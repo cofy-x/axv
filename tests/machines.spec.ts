@@ -3,6 +3,7 @@ import { creationDefaultsFixture } from './machines-creation-fixture';
 import type { Locator, Page, TestInfo, WebSocketRoute } from '@playwright/test';
 import type {
   GuestTerminal,
+  ImageInfo,
   Machine,
   Operation,
   Volume,
@@ -17,6 +18,8 @@ import {
 } from './helpers';
 import { expectShellToolbar, output } from './terminal-helpers';
 import { applicationMenu } from './desktop-application-helpers';
+
+const legacyGuestSHA256 = 'b'.repeat(64);
 
 async function capture(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(`${name}.png`);
@@ -62,6 +65,7 @@ function fixture() {
     machine,
     volume,
     additionalVolumes: [] as Volume[],
+    additionalImages: [] as ImageInfo[],
     operations: [] as Operation[],
     terminalReads: 0,
   };
@@ -86,6 +90,14 @@ async function host(page: Page, state: ReturnType<typeof fixture>) {
       return;
     }
     if (path === '/preparation/check') value = preparationCheckFixture();
+    else if (path === '/preparation/guest-versions')
+      value = {
+        versions: [
+          { version: '0.1.0-guest.11', sha256: legacyGuestSHA256 },
+          { version: '0.1.0-guest.10', sha256: 'a'.repeat(64) },
+          { version: '0.1.0-guest.3', sha256: 'c'.repeat(64) },
+        ],
+      };
     else if (path === '/environment')
       value = {
         platform: 'darwin',
@@ -127,6 +139,7 @@ async function host(page: Page, state: ReturnType<typeof fixture>) {
             arch: 'arm64',
             status: 'configured',
           },
+          ...state.additionalImages,
         ],
       };
     else if (path === '/machines') value = { machines: [state.machine] };
@@ -143,6 +156,7 @@ async function host(page: Page, state: ReturnType<typeof fixture>) {
             arch: 'arm64',
             status: 'configured',
           },
+          ...state.additionalImages,
         ],
       };
     else if (path === '/projects') value = { projects: [] };
@@ -351,7 +365,16 @@ test('volume and image forms remain usable with pointer and touch at review size
   page,
   hasTouch,
 }, info) => {
-  const manager = await host(page, fixture());
+  const state = fixture();
+  state.additionalImages.push({
+    id: 'legacy-guest',
+    name: 'AXV Lima arm64',
+    provider: 'lima',
+    arch: 'arm64',
+    status: 'configured',
+    sha256: legacyGuestSHA256,
+  });
+  const manager = await host(page, state);
   const press = async (control: Locator) => {
     if (hasTouch) await control.tap();
     else await control.click();
@@ -412,6 +435,20 @@ test('volume and image forms remain usable with pointer and touch at review size
   await press(manager.getByRole('button', { name: 'Cancel', exact: true }));
   await press(manager.getByRole('button', { name: 'Images', exact: true }));
   await press(manager.getByRole('button', { name: 'Add Image', exact: true }));
+  const source = manager.getByRole('combobox', { name: 'Source', exact: true });
+  const version = manager.getByRole('combobox', {
+    name: 'Guest version',
+    exact: true,
+  });
+  await source.selectOption('guest');
+  await expect(version).toHaveValue('0.1.0-guest.10');
+  await expect(
+    version.getByRole('option', { name: '0.1.0-guest.11' }),
+  ).toHaveCount(0);
+  await version.selectOption('0.1.0-guest.3');
+  await expect(version).toHaveValue('0.1.0-guest.3');
+  await capture(page, info, 'guest-version-form-390');
+  await source.selectOption('url');
   await manager.getByLabel('Image name', { exact: true }).fill('Draft image');
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({

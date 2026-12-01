@@ -41,6 +41,11 @@ func (f *fakePreparation) CheckWithLocalService(ctx context.Context) (prepare.Ch
 	return f.check, f.err
 }
 
+func (f *fakePreparation) GuestVersions(ctx context.Context) ([]prepare.GuestRelease, error) {
+	f.record(ctx, "guest-versions", "", nil)
+	return []prepare.GuestRelease{{Version: "0.1.0-guest.3", SHA256: strings.Repeat("a", 64)}}, f.err
+}
+
 func (f *fakePreparation) Plan(ctx context.Context, request prepare.Request) (prepare.Plan, error) {
 	f.record(ctx, "plan", "", request)
 	return f.plan, f.err

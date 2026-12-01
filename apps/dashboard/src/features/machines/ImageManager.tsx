@@ -9,9 +9,11 @@ import { computeStore } from './compute-store';
 import { OperationRequest, operationError } from './operation-requests';
 import { humanize, linuxVMSetupGuide } from './presentation';
 import type { useCompute } from './useCompute';
+import { useGuestVersions } from './useGuestVersions';
 
 type ImageInput = { binding: ComputeBinding } & (
   | { kind: 'import'; spec: ImageImport; file?: File }
+  | { kind: 'guest'; version: string }
   | { kind: 'delete'; image: ImageInfo }
 );
 
@@ -38,7 +40,9 @@ export function ImageManager({
   const [editing, setEditing] = useState(false);
   const [editingHost, setEditingHost] = useState('');
   const [editingArch, setEditingArch] = useState('');
-  const [mode, setMode] = useState<'url' | 'file'>('url');
+  const [mode, setMode] = useState<'guest' | 'url' | 'file'>('url');
+  const [guestVersion, setGuestVersion] = useState('');
+  const guestVersions = useGuestVersions(editing && mode === 'guest');
   const [name, setName] = useState('Linux development');
   const [url, setURL] = useState('');
   const [sha256, setSHA256] = useState('');
@@ -65,6 +69,12 @@ export function ImageManager({
               input.binding,
             ),
           };
+        if (input.kind === 'guest')
+          return machinesApi.downloadImage(
+            { guestVersion: input.version },
+            id,
+            input.binding,
+          );
         if (input.file) {
           upload.current = new AbortController();
           setUploading(true);
@@ -86,6 +96,19 @@ export function ImageManager({
       : undefined;
   const hostArch = data.info?.hostArch || data.info?.images?.[0]?.arch || '';
   const arch = editing ? editingArch : hostArch;
+  const availableVersions = guestVersions.versions
+    .filter(
+      ({ version, sha256 }) =>
+        !data.images.some(
+          (image) =>
+            image.provider === 'lima' &&
+            image.arch === arch &&
+            image.status !== 'deleted' &&
+            (image.guestVersion === version || image.sha256 === sha256),
+        ),
+    )
+    .map(({ version }) => version);
+  const selectedVersion = guestVersion || availableVersions[0] || '';
   const providers = data.info?.providers || [];
   const available = providers.some(
     (provider) => provider.available && provider.images,
@@ -114,17 +137,24 @@ export function ImageManager({
     (editing && editingHost !== hostId
       ? 'This draft belongs to another VM host. Cancel it and open a new form for the current host.'
       : '') ||
-    nameError(name) ||
-    (!arch
-      ? 'The host architecture is not available yet.'
-      : !/^[a-fA-F0-9]{64}$/.test(sha256)
-        ? 'Enter the 64-character SHA-256 supplied by the image publisher.'
-        : mode === 'url' && !validImageURL(url)
-          ? 'Enter an HTTPS image URL without embedded credentials.'
-          : mode === 'file' &&
-              (!file || !file.size || file.size > 8 * 1024 ** 3)
-            ? 'Select a non-empty Linux cloud image file no larger than 8 GiB.'
-            : '');
+    (mode === 'guest'
+      ? guestVersions.error ||
+        (guestVersions.loading
+          ? 'Checking published Guest versions…'
+          : availableVersions.includes(selectedVersion)
+            ? ''
+            : 'No new compatible Guest versions are available.')
+      : nameError(name) ||
+        (!arch
+          ? 'The host architecture is not available yet.'
+          : !/^[a-fA-F0-9]{64}$/.test(sha256)
+            ? 'Enter the 64-character SHA-256 supplied by the image publisher.'
+            : mode === 'url' && !validImageURL(url)
+              ? 'Enter an HTTPS image URL without embedded credentials.'
+              : mode === 'file' &&
+                  (!file || !file.size || file.size > 8 * 1024 ** 3)
+                ? 'Select a non-empty Linux cloud image file no larger than 8 GiB.'
+                : ''));
 
   function begin(version = false) {
     setName(
@@ -133,7 +163,8 @@ export function ImageManager({
     setURL('');
     setSHA256('');
     setFile(null);
-    setMode('url');
+    setMode(version && selected?.guestVersion ? 'guest' : 'url');
+    setGuestVersion('');
     setError('');
     setEditingHost(hostId);
     setEditingArch(hostArch);
@@ -181,6 +212,17 @@ export function ImageManager({
 
   function submit() {
     if (validation || data.error || !available) return;
+    if (mode === 'guest') {
+      void run(
+        {
+          kind: 'guest',
+          binding: { hostId: editingHost },
+          version: selectedVersion,
+        },
+        `Install Guest ${selectedVersion}`,
+      );
+      return;
+    }
     void run(
       {
         kind: 'import',
@@ -420,55 +462,84 @@ export function ImageManager({
         >
           <fieldset disabled={locked}>
             <legend>New image version · {arch}</legend>
-            <Field
-              label="Image name"
-              value={name}
-              maxLength={80}
-              required
-              onChange={(event) => setName(event.target.value)}
-            />
             <Select
               label="Source"
               value={mode}
               onChange={(event) => {
-                setMode(event.target.value as 'url' | 'file');
+                setMode(event.target.value as typeof mode);
                 setFile(null);
               }}
             >
+              <option value="guest">Official AXV Guest</option>
               <option value="url">HTTPS download</option>
               <option value="file">Local image file</option>
             </Select>
-            {mode === 'url' ? (
-              <Field
-                label="Image URL"
-                type="url"
-                value={url}
-                required
-                onChange={(event) => setURL(event.target.value)}
-              />
+            {mode === 'guest' ? (
+              <Select
+                label="Guest version"
+                value={selectedVersion}
+                onChange={(event) => setGuestVersion(event.target.value)}
+              >
+                {!selectedVersion && (
+                  <option value="">No versions available</option>
+                )}
+                {selectedVersion &&
+                  !availableVersions.includes(selectedVersion) && (
+                    <option value={selectedVersion}>
+                      {selectedVersion} (unavailable)
+                    </option>
+                  )}
+                {availableVersions.map((version) => (
+                  <option key={version} value={version}>
+                    {version}
+                  </option>
+                ))}
+              </Select>
             ) : (
-              <Field
-                label="Linux cloud image"
-                type="file"
-                accept=".img,.qcow2,.raw"
-                required
-                onChange={(event) => setFile(event.target.files?.[0] || null)}
-              />
+              <>
+                <Field
+                  label="Image name"
+                  value={name}
+                  maxLength={80}
+                  required
+                  onChange={(event) => setName(event.target.value)}
+                />
+                {mode === 'url' ? (
+                  <Field
+                    label="Image URL"
+                    type="url"
+                    value={url}
+                    required
+                    onChange={(event) => setURL(event.target.value)}
+                  />
+                ) : (
+                  <Field
+                    label="Linux cloud image"
+                    type="file"
+                    accept=".img,.qcow2,.raw"
+                    required
+                    onChange={(event) =>
+                      setFile(event.target.files?.[0] || null)
+                    }
+                  />
+                )}
+                <Field
+                  label="Expected SHA-256"
+                  value={sha256}
+                  minLength={64}
+                  maxLength={64}
+                  pattern="[a-fA-F0-9]{64}"
+                  required
+                  onChange={(event) => setSHA256(event.target.value.trim())}
+                />
+                <p className="machines-form-help">
+                  Use a native {arch} Linux cloud image with cloud-init, systemd
+                  and apt. Files are limited to 8 GiB. Compare the checksum with
+                  the publisher’s value. Existing VMs keep their current image
+                  version.
+                </p>
+              </>
             )}
-            <Field
-              label="Expected SHA-256"
-              value={sha256}
-              minLength={64}
-              maxLength={64}
-              pattern="[a-fA-F0-9]{64}"
-              required
-              onChange={(event) => setSHA256(event.target.value.trim())}
-            />
-            <p className="machines-form-help">
-              Use a native {arch} Linux cloud image with cloud-init, systemd and
-              apt. Files are limited to 8 GiB. Compare the checksum with the
-              publisher’s value. Existing VMs keep their current image version.
-            </p>
             {validation && <p className="machines-warning">{validation}</p>}
             <div className="machines-form-actions">
               <Button
@@ -546,6 +617,7 @@ export function ImageManager({
                     </button>
                   )}
                   <small>
+                    {image.guestVersion ? `${image.guestVersion} · ` : ''}
                     {humanize(image.provider)} · {image.arch}
                   </small>
                 </td>

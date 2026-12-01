@@ -37,16 +37,22 @@ type Options struct {
 }
 
 type Request struct {
-	ImageSource string `json:"imageSource,omitempty"`
-	StorageRoot string `json:"storageRoot,omitempty"`
-	LimaHome    string `json:"limaHome,omitempty"`
-	CPUs        int    `json:"cpus,omitempty"`
-	MemoryMiB   int64  `json:"memoryMiB,omitempty"`
-	DiskGiB     int64  `json:"diskGiB,omitempty"`
-	Machines    int    `json:"machines,omitempty"`
-	Socket      string `json:"socket,omitempty"`
-	HostConfig  string `json:"hostConfig,omitempty"`
-	ImageBundle string `json:"imageBundle,omitempty"`
+	ImageSource  string `json:"imageSource,omitempty"`
+	GuestVersion string `json:"guestVersion,omitempty"`
+	StorageRoot  string `json:"storageRoot,omitempty"`
+	LimaHome     string `json:"limaHome,omitempty"`
+	CPUs         int    `json:"cpus,omitempty"`
+	MemoryMiB    int64  `json:"memoryMiB,omitempty"`
+	DiskGiB      int64  `json:"diskGiB,omitempty"`
+	Machines     int    `json:"machines,omitempty"`
+	Socket       string `json:"socket,omitempty"`
+	HostConfig   string `json:"hostConfig,omitempty"`
+	ImageBundle  string `json:"imageBundle,omitempty"`
+}
+
+type GuestRelease struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
 }
 
 type Requirement struct {
@@ -108,6 +114,7 @@ type Plan struct {
 	Platform       string        `json:"platform"`
 	Arch           string        `json:"arch"`
 	Provider       string        `json:"provider"`
+	GuestVersion   string        `json:"guestVersion,omitempty"`
 	Request        Request       `json:"request"`
 	Actions        []string      `json:"actions"`
 	Downloads      []Download    `json:"downloads"`

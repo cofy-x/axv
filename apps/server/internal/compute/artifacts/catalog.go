@@ -1,5 +1,5 @@
-// Package artifacts owns reviewed public release pins. Empty AXV entries mean
-// publication has not happened; callers must never invent a download URL.
+// Package artifacts owns official release discovery and the verified baselines
+// used for provider prerequisites and offline preparation.
 package artifacts
 
 import (

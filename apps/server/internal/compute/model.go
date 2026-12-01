@@ -65,23 +65,25 @@ type Image struct {
 	Kernel       string               `json:"kernel,omitempty"`
 	KernelSHA256 string               `json:"kernelSHA256,omitempty"`
 	Guest        *guestimage.Contract `json:"guest,omitempty"`
+	GuestVersion string               `json:"guestVersion,omitempty"`
 	MinRootGiB   int64                `json:"minRootGiB,omitempty"`
 }
 
 type ImageInfo struct {
-	ID         string               `json:"id"`
-	Name       string               `json:"name"`
-	Provider   string               `json:"provider"`
-	Arch       string               `json:"arch"`
-	Status     string               `json:"status,omitempty"`
-	Guest      *guestimage.Contract `json:"guest,omitempty"`
-	Managed    bool                 `json:"managed"`
-	Revision   int64                `json:"revision"`
-	SHA256     string               `json:"sha256,omitempty"`
-	SizeBytes  int64                `json:"sizeBytes,omitempty"`
-	MinRootGiB int64                `json:"minRootGiB,omitempty"`
-	Reason     string               `json:"reason,omitempty"`
-	Source     string               `json:"source,omitempty"`
+	ID           string               `json:"id"`
+	Name         string               `json:"name"`
+	Provider     string               `json:"provider"`
+	Arch         string               `json:"arch"`
+	Status       string               `json:"status,omitempty"`
+	Guest        *guestimage.Contract `json:"guest,omitempty"`
+	GuestVersion string               `json:"guestVersion,omitempty"`
+	Managed      bool                 `json:"managed"`
+	Revision     int64                `json:"revision"`
+	SHA256       string               `json:"sha256,omitempty"`
+	SizeBytes    int64                `json:"sizeBytes,omitempty"`
+	MinRootGiB   int64                `json:"minRootGiB,omitempty"`
+	Reason       string               `json:"reason,omitempty"`
+	Source       string               `json:"source,omitempty"`
 }
 
 type Spec struct {
@@ -221,12 +223,13 @@ type ImageRecord struct {
 }
 
 type ImageRequest struct {
-	RequestID string               `json:"requestId"`
-	Name      string               `json:"name"`
-	Arch      string               `json:"arch"`
-	URL       string               `json:"url,omitempty"`
-	SHA256    string               `json:"sha256"`
-	Guest     *guestimage.Contract `json:"guest,omitempty"`
+	RequestID    string               `json:"requestId"`
+	GuestVersion string               `json:"guestVersion,omitempty"`
+	Name         string               `json:"name"`
+	Arch         string               `json:"arch"`
+	URL          string               `json:"url,omitempty"`
+	SHA256       string               `json:"sha256"`
+	Guest        *guestimage.Contract `json:"guest,omitempty"`
 }
 
 type ImageResult struct {
@@ -260,5 +263,5 @@ type VolumeResult struct {
 }
 
 func (record ImageRecord) Info() ImageInfo {
-	return ImageInfo{ID: record.Image.ID, Name: record.Image.Name, Provider: record.Image.Provider, Arch: record.Image.Arch, Status: record.Status, Managed: record.Managed, Revision: record.Revision, SHA256: record.Image.RootfsSHA256, SizeBytes: record.SizeBytes, MinRootGiB: record.Image.MinRootGiB, Guest: record.Image.Guest, Reason: record.Reason, Source: record.Source}
+	return ImageInfo{ID: record.Image.ID, Name: record.Image.Name, Provider: record.Image.Provider, Arch: record.Image.Arch, Status: record.Status, Managed: record.Managed, Revision: record.Revision, SHA256: record.Image.RootfsSHA256, SizeBytes: record.SizeBytes, MinRootGiB: record.Image.MinRootGiB, Guest: record.Image.Guest, GuestVersion: record.Image.GuestVersion, Reason: record.Reason, Source: record.Source}
 }

@@ -269,7 +269,9 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                 )}
                 {images.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name || item.id} · {item.provider} · {item.arch}
+                    {item.name || item.id}
+                    {item.guestVersion ? ` · ${item.guestVersion}` : ''} ·{' '}
+                    {item.provider} · {item.arch}
                   </option>
                 ))}
               </Select>

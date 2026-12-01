@@ -1,5 +1,11 @@
 package compute
 
+import (
+	"slices"
+
+	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
+)
+
 // CreationDefaults is shared by interactive and command-line machine creation.
 // Callers apply the selected image's minimum root size and validate capacity.
 type CreationDefaults struct {
@@ -28,14 +34,21 @@ func DefaultCreationSpec(images []ImageInfo, providers []Capability, arch string
 		Spec:  Spec{Name: "my-vm", Kind: "development", Resources: Resources{CPUs: 2, MemoryMiB: 1024, DiskGiB: 8}, ProjectGiB: 4, RetainVolume: true},
 		Start: true, TaskTTLSeconds: 3600,
 	}
+	var newest [4]uint64
+	var versioned bool
 	for _, image := range images {
 		if image.Arch != arch || (image.Status != "configured" && image.Status != "ready") {
 			continue
 		}
 		for _, provider := range providers {
 			if provider.Provider == image.Provider && provider.Available {
-				defaults.Spec.Provider, defaults.Spec.ImageID = image.Provider, image.ID
-				return defaults
+				version, official := guestimage.ParseReleaseVersion(image.GuestVersion)
+				official = official && image.Guest != nil && image.Guest.Compatible() == nil
+				if defaults.Spec.ImageID == "" || (official && (!versioned || slices.Compare(version[:], newest[:]) > 0)) {
+					defaults.Spec.Provider, defaults.Spec.ImageID = image.Provider, image.ID
+					newest, versioned = version, official
+				}
+				break
 			}
 		}
 	}
