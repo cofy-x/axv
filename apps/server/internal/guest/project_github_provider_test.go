@@ -287,13 +287,13 @@ func TestProjectGitHubProviderCredentialNeverAppearsInFailure(t *testing.T) {
 }
 
 func TestProjectGitHubProviderUsesAndRemovesEmptyExecutionProfile(t *testing.T) {
-	for _, mode := range []string{"success", "failure", "timeout", "output-limit"} {
+	for _, mode := range []string{"success", "failure", "cancel", "output-limit"} {
 		t.Run(mode, func(t *testing.T) {
 			extra := ""
 			switch mode {
 			case "failure":
 				extra = "printf 'offline\\n' >&2\nexit 1"
-			case "timeout":
+			case "cancel":
 				extra = "sleep 30"
 			case "output-limit":
 				extra = "head -c 2097153 /dev/zero\nexit 0"
@@ -308,9 +308,25 @@ func TestProjectGitHubProviderUsesAndRemovesEmptyExecutionProfile(t *testing.T) 
 				t.Fatal(err)
 			}
 			ctx := t.Context()
-			if mode == "timeout" {
+			if mode == "cancel" {
 				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, 250*time.Millisecond)
+				ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+				// Exercise cleanup after the CLI has entered the isolated profile.
+				go func() {
+					ticker := time.NewTicker(10 * time.Millisecond)
+					defer ticker.Stop()
+					for {
+						select {
+						case <-ctx.Done():
+							return
+						case <-ticker.C:
+							if info, err := os.Stat(filepath.Join(home, "github-config-dir")); err == nil && info.Size() > 0 {
+								cancel()
+								return
+							}
+						}
+					}
+				}()
 				defer cancel()
 			}
 			_, err := githubProviderService().readProjectGitHub(ctx, protocol.ProjectGitHubRequest{Repository: "octo/work"}, githubProviderGit())

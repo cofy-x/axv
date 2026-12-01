@@ -365,6 +365,7 @@ AXV_HOME="$PWD/.preview/profile" ADDR=127.0.0.1:0 /absolute/path/to/axv serve
 ```sh
 axv cache list
 axv cache verify --json
+axv cache fetch codex-arm64           # prefetch VM Codex before creating an Apple Silicon VM
 axv cache fetch ubuntu-arm64          # or ubuntu-amd64 / lima-arm64 / lima-amd64
 axv cache import lima-arm64 /absolute/file.tar.gz
 axv cache remove <full-sha256>

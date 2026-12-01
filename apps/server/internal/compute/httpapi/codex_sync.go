@@ -11,8 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
 	"github.com/cofy-x/axv/apps/server/internal/codex/toolcache"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
@@ -70,6 +72,23 @@ func handleGuestCodexInfo(service *control.Service, access control.GuestAccess, 
 	}
 
 	arch := service.MachineArch(r.Context(), access.Machine.Spec.ImageID, access.Machine.Spec.Provider)
+	if os.Getenv("AXV_VM_CODEX_BINARY") == "" {
+		a, err := artifacts.CodexPackage(arch)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		_, supportsPackage := payload["packageSha256"].(string)
+		payload["hostBinaryAvailable"] = supportsPackage
+		if !supportsPackage && payload["ready"] != true {
+			payload["reason"] = "Update the Guest image to install a complete Codex runtime."
+		}
+		payload["hostCodexVersion"] = artifacts.CodexVersion
+		installed, _ := payload["installed"].(bool)
+		payload["updateAvailable"] = installed && supportsPackage && payload["packageSha256"] != a.SHA256
+		write(w, http.StatusOK, payload)
+		return
+	}
 	store := hostCodexToolStore(service)
 	if art, ok := store.Info(r.Context(), arch); ok {
 		payload["hostBinaryAvailable"] = true
@@ -88,26 +107,58 @@ func handleGuestCodexInfo(service *control.Service, access control.GuestAccess, 
 	write(w, http.StatusOK, payload)
 }
 
-// pushCodexBinaryToGuest resolves the host-cached static Linux Codex binary and
-// streams it over the machine's authenticated guest transport (PUT /v1/codex/binary).
-func pushCodexBinaryToGuest(ctx context.Context, service *control.Service, access control.GuestAccess, token string) (int, []byte, error) {
+func pushCodexToGuest(ctx context.Context, service *control.Service, access control.GuestAccess, token string) (int, []byte, error) {
 	arch := service.MachineArch(ctx, access.Machine.Spec.ImageID, access.Machine.Spec.Provider)
-	store := hostCodexToolStore(service)
-	art, err := store.Resolve(ctx, arch, true)
-	if err != nil {
-		return 0, nil, err
-	}
+	transport := compute.GuestTransport(access.Machine, access.Driver)
+	defer transport.CloseIdleConnections()
 
+	endpoint := "binary"
+	var art toolcache.Artifact
+	if os.Getenv("AXV_VM_CODEX_BINARY") != "" {
+		var err error
+		art, err = hostCodexToolStore(service).Resolve(ctx, arch, false)
+		if err != nil {
+			return 0, nil, err
+		}
+	} else {
+		pkg, err := artifacts.CodexPackage(arch)
+		if err != nil {
+			return 0, nil, err
+		}
+		probe, err := http.NewRequestWithContext(ctx, http.MethodHead, "http://guest/v1/codex/package", nil)
+		if err != nil {
+			return 0, nil, err
+		}
+		probe.Header.Set("Authorization", "Bearer "+token)
+		response, err := (&http.Client{Transport: transport, Timeout: 15 * time.Second}).Do(probe)
+		if err != nil {
+			return 0, nil, err
+		}
+		response.Body.Close()
+		if response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusMethodNotAllowed || (response.StatusCode < 300 && response.Header.Get("X-AXV-Codex-Package") != "1") {
+			return 0, nil, fmt.Errorf("update the Guest image to install a complete Codex runtime")
+		}
+		if response.StatusCode != http.StatusNoContent {
+			return 0, nil, fmt.Errorf("Guest package availability check returned HTTP %d", response.StatusCode)
+		}
+		if response.Header.Get("X-AXV-Codex-SHA256") == pkg.SHA256 {
+			body, err := json.Marshal(map[string]string{"state": "succeeded", "version": artifacts.CodexVersion, "source": "host_package"})
+			return http.StatusOK, body, err
+		}
+		path, err := runtimepkg.Cached(ctx, pkg)
+		if err != nil {
+			return 0, nil, err
+		}
+		art = toolcache.Artifact{Path: path, Size: pkg.Bytes, SHA256: pkg.SHA256, Version: artifacts.CodexVersion, Source: "host_package"}
+		endpoint = "package"
+	}
 	file, err := os.Open(art.Path)
 	if err != nil {
 		return 0, nil, fmt.Errorf("open cached Codex binary: %w", err)
 	}
 	defer file.Close()
 
-	transport := compute.GuestTransport(access.Machine, access.Driver)
-	defer transport.CloseIdleConnections()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://guest/v1/codex/binary", file)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://guest/v1/codex/"+endpoint, file)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -121,6 +172,9 @@ func pushCodexBinaryToGuest(ctx context.Context, service *control.Service, acces
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound && endpoint == "package" {
+		return 0, nil, fmt.Errorf("this Guest image requires an update to support complete Codex packages")
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
 		return resp.StatusCode, nil, err
@@ -141,7 +195,7 @@ func pushCodexBinaryToGuest(ctx context.Context, service *control.Service, acces
 }
 
 func handleGuestCodexSync(service *control.Service, access control.GuestAccess, token string, w http.ResponseWriter, r *http.Request) {
-	status, body, err := pushCodexBinaryToGuest(r.Context(), service, access, token)
+	status, body, err := pushCodexToGuest(r.Context(), service, access, token)
 	if err != nil {
 		service.Logger.Error("guest.codex_sync_failed", err, "machineId", access.Machine.ID)
 		write(w, http.StatusBadGateway, map[string]string{
