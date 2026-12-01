@@ -321,6 +321,38 @@ func TestRuntimeWaitsForConfirmedExitOutcome(t *testing.T) {
 	}
 }
 
+func TestRuntimeCancelDuringExitInspectionLeavesRunActive(t *testing.T) {
+	if executable("tmux") == "" {
+		t.Skip("requires tmux discovery; native commands are injected")
+	}
+	manager := testManager(t)
+	run := serviceRunningRun(t, manager, "cancel-exit-inspection")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inspections := 0
+	manager.run = func(_ context.Context, _ string, args ...string) (string, error) {
+		switch {
+		case slices.Contains(args, "list-panes"):
+			return run.TmuxSession + "\t0\t1:", nil
+		case slices.Contains(args, "display-message"):
+			inspections++
+			cancel()
+			return ":", nil
+		default:
+			t.Fatalf("unexpected runtime command: %q", args)
+			return "", nil
+		}
+	}
+	current, err := manager.reconcile(ctx, run)
+	if !errors.Is(err, context.Canceled) || inspections != 1 || current.Status != "running" {
+		t.Fatalf("exit inspection cancellation: session=%+v err=%v inspections=%d", current, err, inspections)
+	}
+	stored, err := manager.store.CodexRunByID(context.Background(), run.RunID)
+	if err != nil || stored.Status != "running" {
+		t.Fatalf("canceled inspection changed the stored run: %+v %v", stored, err)
+	}
+}
+
 func writeRuntimeExitProof(t *testing.T, manager *Manager, run storage.CodexSession, record string) {
 	t.Helper()
 	directory := manager.runDirectory(run.RunID)

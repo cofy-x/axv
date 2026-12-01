@@ -59,7 +59,6 @@ func (e *Engine) planOfficialGuest(ctx context.Context, plan *Plan, spec *specif
 		detail = "GitHub release discovery is unavailable. This plan uses the bundled release " + release.Version + " for " + e.arch + "."
 	}
 	plan.Checks = append(plan.Checks, ready("official_image", "Official AXV image", detail))
-	plan.Downloads = append(plan.Downloads, Download{ID: release.Artifact.ID, Name: release.Artifact.Name, URL: release.Artifact.URL, SHA256: release.Artifact.SHA256, Bytes: release.Artifact.Bytes})
 }
 
 // The bundled release is a known-good offline baseline. Fresh discovery owns

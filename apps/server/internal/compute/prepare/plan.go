@@ -18,7 +18,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	"github.com/cofy-x/axv/apps/server/internal/compute/internal/providerutil"
-	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/owneddir"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
@@ -177,31 +176,7 @@ func (e *Engine) Plan(ctx context.Context, request Request) (Plan, error) {
 			} else {
 				p.Actions = append(p.Actions, "Reuse the verified Lima 2.2.1 installation at "+spec.LimaBinary+".")
 			}
-			switch p.Request.ImageSource {
-			case "", "official":
-				e.planOfficialGuest(ctx, &p, &spec)
-			case "ubuntu-base":
-				base, exists := e.catalog.Ubuntu[e.arch]
-				if !exists {
-					p.Checks = append(p.Checks, blocked("architecture", "Ubuntu base", "No reviewed Ubuntu artifact exists for this architecture."))
-				} else {
-					spec.ImageArtifact, spec.ImageShared = base, true
-					spec.ImageBundle = guestimage.Bundle{Version: guestimage.Version, ID: "ubuntu-base", Name: base.Name, Provider: "lima", Arch: e.arch, Rootfs: guestimage.Artifact{SHA256: base.SHA256}}
-					p.Downloads = append(p.Downloads, Download{ID: base.ID, Name: base.Name, URL: base.URL, SHA256: base.SHA256, Bytes: base.Bytes})
-					p.Checks = append(p.Checks, ready("base_image", "Ubuntu base (basic VM)", "Pinned official Ubuntu base: create, start, stop, restart and delete are available without AXV guest enhancements or browser terminals."))
-				}
-			case "bundle":
-				bundle, bundleErr := guestimage.LoadBundle(ctx, p.Request.ImageBundle, "lima", e.arch)
-				if bundleErr != nil {
-					p.Checks = append(p.Checks, blocked("image_bundle", "Custom image bundle", bundleErr.Error()))
-				} else {
-					spec.ImageBundle, spec.ImageSource = bundle, bundle.RootfsPath
-					spec.ImageArtifact = artifact{ID: "image", Name: bundle.Name, SHA256: bundle.Rootfs.SHA256, MaxBytes: compute.MaxImageBytes}
-					p.Checks = append(p.Checks, ready("image_bundle", "Custom image bundle", "Local rootfs checksum verified. Enhanced guest capabilities require a compatible runtime handshake."))
-				}
-			default:
-				p.Checks = append(p.Checks, blocked("image_source", "Image source", "Select official, bundle or ubuntu-base."))
-			}
+			e.planLimaImage(ctx, &p, &spec)
 		}
 		p.Actions = append(p.Actions, "Verify and copy the selected immutable VM image into "+filepath.Join(p.Request.StorageRoot, "images")+".", "Create VM storage in "+filepath.Join(p.Request.StorageRoot, "compute")+" and Lima state in "+p.Request.LimaHome+".", "Save the reviewed VM capacity and local service configuration.")
 		if e.options.Activator != nil {
