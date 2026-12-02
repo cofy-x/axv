@@ -26,23 +26,13 @@ import { VMProjectFileHeader } from './VMProjectFileHeader';
 import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
 import { VMProjectToolbar } from './VMProjectToolbar';
 import { useVMFileObserver } from './useVMFileObserver';
+import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
+import type { VMFileEditorState } from './vm-file-draft';
 import {
   vmFileBindingError,
   vmFileBindingKey,
   vmFileTargetKey,
 } from './vm-file-observer';
-
-interface Editor {
-  path: string;
-  text: string;
-  saved: string;
-  sha256: string;
-}
-
-interface Recovery {
-  binding: VMProjectBinding;
-  editor: Editor;
-}
 
 interface Feedback {
   kind: 'automatic' | 'action';
@@ -115,31 +105,7 @@ export function VMProjectFiles({
   );
   const [recovery] = useState(() => {
     try {
-      const raw = sessionStorage.getItem(recoveryKey);
-      const value = raw ? (JSON.parse(raw) as Recovery) : null;
-      if (
-        raw !== null &&
-        (!value ||
-          typeof value !== 'object' ||
-          !value.binding ||
-          !value.editor ||
-          value.binding.hostId !== hostId ||
-          value.binding.projectId !== id ||
-          typeof value.binding.volumeId !== 'string' ||
-          typeof value.binding.machineId !== 'string' ||
-          typeof value.binding.bootId !== 'string' ||
-          typeof value.binding.instanceId !== 'string' ||
-          !Number.isSafeInteger(value.binding.projectRevision) ||
-          !Number.isSafeInteger(value.binding.volumeRevision) ||
-          typeof value.editor.text !== 'string' ||
-          typeof value.editor.saved !== 'string' ||
-          typeof value.editor.sha256 !== 'string' ||
-          typeof value.editor.path !== 'string')
-      )
-        throw new Error(
-          'The VM project recovery record is invalid. Keep this tab open and copy your draft before clearing browser data.',
-        );
-      return { value, error: '' };
+      return { value: readVMFileDraft(recoveryKey, hostId, id), error: '' };
     } catch (error) {
       return { value: null, error: message(error) };
     }
@@ -150,7 +116,7 @@ export function VMProjectFiles({
   const [reconnect, setReconnect] = useState(0);
   const [originalBinding, setOriginalBinding] =
     useState<VMProjectBinding | null>(null);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<VMFileEditorState | null>(null);
   const [manualFile, setManualFile] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
@@ -384,14 +350,9 @@ export function VMProjectFiles({
   }
 
   const persist = useCallback(
-    (next: Editor | null, nextBinding = latest.current.binding) => {
+    (next: VMFileEditorState | null, nextBinding = latest.current.binding) => {
       try {
-        if (next && nextBinding && next.text !== next.saved)
-          sessionStorage.setItem(
-            recoveryKey,
-            JSON.stringify({ binding: nextBinding, editor: next }),
-          );
-        else sessionStorage.removeItem(recoveryKey);
+        writeVMFileDraft(recoveryKey, nextBinding, next);
         setDraftError('');
         return true;
       } catch {

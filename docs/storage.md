@@ -10,7 +10,7 @@ This guide owns the experimental storage baseline policy, the shared SQLite migr
 | Installed extensions (`extensions.sqlite`) | [`internal/extensions`](../apps/server/internal/extensions) (`store.go`, `migrations/0001_initial.sql`) |
 | Shared migration runner | [`internal/sqlitemigrate/migrations.go`](../apps/server/internal/sqlitemigrate/migrations.go) |
 | Host project files | [`internal/projectfiles`](../apps/server/internal/projectfiles) & [`projectfiles/httpapi`](../apps/server/internal/projectfiles/httpapi) ([API](api/project-files.md)) |
-| Browser client identity & drafts | [`client-identity.ts`](../apps/dashboard/src/app/client-identity.ts), [`VMProjectFiles.tsx`](../apps/dashboard/src/features/project-files/VMProjectFiles.tsx), [`shared/drafts/session.ts`](../apps/dashboard/src/shared/drafts/session.ts) |
+| Browser client identity & drafts | [`client-identity.ts`](../apps/dashboard/src/app/client-identity.ts), [`vm-file-draft.ts`](../apps/dashboard/src/features/project-files/vm-file-draft.ts), [`shared/drafts/session.ts`](../apps/dashboard/src/shared/drafts/session.ts) |
 
 ## AXV-owned store baselines
 
