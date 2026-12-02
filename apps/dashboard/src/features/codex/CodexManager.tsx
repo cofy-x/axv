@@ -24,12 +24,15 @@ import {
   sessionCanEnd,
 } from './api';
 import type { CodexProject, CodexSessionRecord } from './api';
-import { vmCodexAPI } from './vm-api';
+import {
+  loadSessionSources,
+  mergeSessionList,
+  sessionsByCreationTime,
+} from './session-list';
 import { CodexFolderPicker } from './CodexFolderPicker';
 import { CodexSessionRow } from './CodexSessionRow';
 import type { SessionContinuationRecovery } from './CodexSessionRow';
 import { VMNewSessionPanel } from './VMNewSessionPanel';
-import { machinesApi } from '../machines/api';
 import type { Machine } from '../machines/types';
 import { useCodexAvailability } from './CodexContext';
 import { openCodexEnvironment, openCodexSession } from './definition';
@@ -208,57 +211,19 @@ export function CodexManager({
     const controller = new AbortController();
     listing.current = controller;
     try {
-      const [hostResult, machinesResult] = await Promise.all([
-        codexAPI.list(controller.signal),
-        machinesApi
-          .machines(controller.signal)
-          .catch(() => ({ machines: [] as Machine[] })),
-      ]);
-      desktopDatabase.assertUnchanged();
-      const machines = Array.isArray(machinesResult.machines)
-        ? machinesResult.machines
-        : [];
-      const codexRunning = machines.filter(
-        (machine) =>
-          machine.status === 'running' &&
-          machine.ready &&
-          machine.guestCapabilities?.includes('codex'),
-      );
-      const vmSessionBatches = await Promise.all(
-        codexRunning.map((machine) =>
-          vmCodexAPI
-            .list(
-              {
-                hostId: machine.hostId,
-                machineId: machine.id,
-                machineName: machine.spec.name || machine.id,
-              },
-              controller.signal,
-            )
-            .then((result) => result.sessions)
-            .catch(() => [] as CodexSessionRecord[]),
-        ),
+      const { machines, host, vmSessions } = await loadSessionSources(
+        controller.signal,
       );
       desktopDatabase.assertUnchanged();
       if (!controller.signal.aborted && mounted.current) {
+        // The VM picker can use the inventory even if a guest's sessions are malformed.
         setVmMachines((current) =>
           sameMachinesSummary(current, machines) ? current : machines,
         );
-        const combined = [
-          ...hostResult.sessions,
-          ...vmSessionBatches.flat(),
-        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        const snapshots = combined.map((session) =>
-          publishSessionActivity(session),
-        );
-        setSessions((current) =>
-          snapshots.map((session) => {
-            const key = sessionKey(session);
-            const previous = current.find((item) => sessionKey(item) === key);
-            return previous ? mergeSessionSnapshot(previous, session) : session;
-          }),
-        );
-        for (const session of combined) {
+        const sessions = sessionsByCreationTime(host.sessions, vmSessions);
+        const snapshots = sessions.map(publishSessionActivity);
+        setSessions((current) => mergeSessionList(current, snapshots));
+        for (const session of sessions) {
           publishSessionMetadata(session);
         }
         setSessionsLoaded(true);
