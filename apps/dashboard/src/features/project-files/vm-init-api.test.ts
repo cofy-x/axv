@@ -67,6 +67,23 @@ describe('VM initialization recovery identity', () => {
       name: '',
     },
   };
+  it('measures pending request IDs in bytes and submitted IDs in UTF-16 code units', () => {
+    const requestId = 'éééé';
+    expect(
+      validPendingInitialization({
+        ...pending,
+        requestId,
+        submission: undefined,
+      }),
+    ).toBe(true);
+    expect(
+      validPendingInitialization({
+        ...pending,
+        requestId,
+        submission: { ...pending.submission, requestId },
+      }),
+    ).toBe(false);
+  });
   it('rejects changed environment and payloads rather than reconstructing submissions', () => {
     expect(validPendingInitialization(pending)).toBe(true);
     for (const submission of [

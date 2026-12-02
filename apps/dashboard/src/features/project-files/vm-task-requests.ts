@@ -1,6 +1,6 @@
 import { APIError } from '../../shared/api/http';
 import { RequestIdentity } from '../../shared/api/request-identity';
-import { sameProjectBinding } from './vm-init-api';
+import { sameProjectBinding } from './vm-project-binding';
 import { validVMTaskSubmission, vmTasksAPI } from './vm-task-api';
 import type {
   VMTaskAttempt,

@@ -1,5 +1,6 @@
 import { request } from '../../shared/api/http';
-import type { VMProjectBinding } from './vm-api';
+import { validBoundProjectRequest } from './vm-project-binding';
+import type { VMProjectBinding } from './vm-project-binding';
 
 export interface VMTaskLimits {
   timeoutSeconds: number;
@@ -67,25 +68,7 @@ export function validVMTaskSubmission(
 ): value is VMTaskSubmission {
   if (!value || typeof value !== 'object') return false;
   const saved = value as VMTaskSubmission;
-  const binding = saved.binding;
-  if (
-    typeof saved.requestId !== 'string' ||
-    saved.requestId.length < 8 ||
-    saved.requestId.length > 128 ||
-    !binding ||
-    binding.hostId !== hostId ||
-    binding.projectId !== projectId ||
-    !['volumeId', 'machineId', 'bootId', 'instanceId'].every(
-      (key) =>
-        typeof binding[key as keyof VMProjectBinding] === 'string' &&
-        !!binding[key as keyof VMProjectBinding],
-    ) ||
-    !Number.isSafeInteger(binding.projectRevision) ||
-    binding.projectRevision < 1 ||
-    !Number.isSafeInteger(binding.volumeRevision) ||
-    binding.volumeRevision < 1
-  )
-    return false;
+  if (!validBoundProjectRequest(saved, hostId, projectId)) return false;
   if (saved.taskId !== undefined)
     return (
       typeof saved.taskId === 'string' &&

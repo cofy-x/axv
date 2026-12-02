@@ -1,7 +1,9 @@
 import { request } from '../../shared/api/http';
-import type { VMProjectBinding } from './vm-api';
-import { sameProjectBinding } from './vm-init-api';
-import { validVMTaskSubmission } from './vm-task-api';
+import {
+  sameProjectBinding,
+  validBoundProjectRequest,
+} from './vm-project-binding';
+import type { VMProjectBinding } from './vm-project-binding';
 
 export interface VMProjectPreview {
   id: string;
@@ -49,15 +51,7 @@ export function validPendingPreview(
     Number.isInteger(registration.port) &&
     registration.port >= 1024 &&
     registration.port <= 65535 &&
-    validVMTaskSubmission(
-      {
-        requestId: registration.requestId,
-        binding: registration.binding,
-        taskId: 'preview',
-      },
-      hostId,
-      projectId,
-    )
+    validBoundProjectRequest(registration, hostId, projectId)
   );
 }
 

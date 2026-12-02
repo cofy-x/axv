@@ -116,7 +116,7 @@ func pushCodexToGuest(ctx context.Context, service *control.Service, access cont
 	var art toolcache.Artifact
 	if os.Getenv("AXV_VM_CODEX_BINARY") != "" {
 		var err error
-		art, err = hostCodexToolStore(service).Resolve(ctx, arch, false)
+		art, err = hostCodexToolStore(service).Resolve(ctx, arch)
 		if err != nil {
 			return 0, nil, err
 		}

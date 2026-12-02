@@ -1,7 +1,11 @@
 import { request } from '../../shared/api/http';
-import type { VMProject, VMProjectBinding } from './vm-api';
+import type { VMProject } from './vm-api';
+import {
+  sameProjectBinding,
+  validBoundProjectRequest,
+} from './vm-project-binding';
+import type { VMProjectBinding } from './vm-project-binding';
 import type { VMTaskResult } from './vm-task-api';
-import { validVMTaskSubmission } from './vm-task-api';
 
 export interface VMProjectInitialization {
   requestId: string;
@@ -55,21 +59,6 @@ export function initializationNameAllowed(name: string, directory: string) {
     bytes(value) <= 80 &&
     !/\p{Cc}/u.test(value)
   );
-}
-
-export function sameProjectBinding(a: VMProjectBinding, b: VMProjectBinding) {
-  return (
-    [
-      'hostId',
-      'projectId',
-      'projectRevision',
-      'volumeId',
-      'volumeRevision',
-      'machineId',
-      'bootId',
-      'instanceId',
-    ] as const
-  ).every((key) => a?.[key] === b?.[key]);
 }
 
 export function verifyInitializationReceipt(
@@ -145,12 +134,8 @@ export function validPendingInitialization(
       submission.directory === pending.directory &&
       submission.repository === pending.repository &&
       submission.name === pending.name &&
-      validVMTaskSubmission(
-        {
-          requestId: submission.requestId,
-          binding: submission.binding,
-          taskId: 'initialization',
-        },
+      validBoundProjectRequest(
+        submission,
         pending.hostId,
         submission.binding?.projectId || '',
       ) &&

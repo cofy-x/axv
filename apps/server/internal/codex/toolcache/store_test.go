@@ -1,14 +1,10 @@
 package toolcache
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
-	"context"
+	"crypto/sha256"
 	"debug/elf"
 	"encoding/binary"
-	"net/http"
-	"net/http/httptest"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,30 +40,6 @@ func minimalELF64(machine elf.Machine, dynamic bool) []byte {
 	return buf
 }
 
-func makeTarGz(t *testing.T, name string, data []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	if err := tw.WriteHeader(&tar.Header{
-		Name: name,
-		Mode: 0755,
-		Size: int64(len(data)),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
 func TestVerifyStaticELF(t *testing.T) {
 	dir := t.TempDir()
 	staticAMD64 := filepath.Join(dir, "codex-amd64")
@@ -97,64 +69,64 @@ func TestVerifyStaticELF(t *testing.T) {
 	}
 }
 
-func TestStoreDownloadsCachesAndReusesHostBinary(t *testing.T) {
-	arm64Binary := minimalELF64(elf.EM_AARCH64, false)
-	archive := makeTarGz(t, "codex-aarch64-unknown-linux-musl", arm64Binary)
-
-	hits := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		if r.URL.Path != "/codex-aarch64-unknown-linux-musl.tar.gz" {
-			http.NotFound(w, r)
-			return
-		}
-		_, _ = w.Write(archive)
-	}))
-	defer server.Close()
-
-	t.Setenv("AXV_VM_CODEX_RELEASE_URL", server.URL)
-	t.Setenv("AXV_VM_CODEX_BINARY", "")
-	t.Setenv("CODEX_REAL", "")
-
-	store := New(filepath.Join(t.TempDir(), "codex-tools"))
-	if _, ok := store.Info(context.Background(), "arm64"); ok {
-		t.Fatalf("expected empty cache before download")
+func TestStoreResolvesExistingCache(t *testing.T) {
+	// A different architecture keeps the host's installed Codex out of this test.
+	arch, machine := "arm64", elf.EM_AARCH64
+	if runtime.GOARCH == "arm64" {
+		arch, machine = "amd64", elf.EM_X86_64
+	}
+	root := t.TempDir()
+	store := New(root)
+	if _, err := store.Resolve(t.Context(), arch); err == nil || err.Error() != "no cached host Codex binary is available" {
+		t.Fatalf("empty cache: got %v", err)
 	}
 
-	art, err := store.Resolve(context.Background(), "arm64", true)
+	dir := filepath.Join(root, arch)
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	binary := minimalELF64(machine, false)
+	path := filepath.Join(dir, "codex")
+	if err := os.WriteFile(path, binary, 0755); err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(binary))
+	manifest := fmt.Sprintf(`{"arch":%q,"path":"/previous/cache/codex","sha256":%q,"size":%d,"version":"codex-cli 1.0","source":"github"}`, arch, digest, len(binary))
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+	want := Artifact{Arch: arch, Path: path, SHA256: digest, Size: int64(len(binary)), Version: "codex-cli 1.0", Source: "github"}
+	if got, ok := store.Info(t.Context(), arch); !ok || got != want {
+		t.Fatalf("existing cache: got %+v, available=%t; want %+v", got, ok, want)
+	}
+	if err := os.WriteFile(path, make([]byte, len(binary)), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.Info(t.Context(), arch); ok {
+		t.Fatal("accepted a cached binary with an invalid ELF header")
+	}
+}
+
+func TestStoreReusesExplicitHostBinary(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires a Linux host")
+	}
+	machine := elf.EM_X86_64
+	if runtime.GOARCH == "arm64" {
+		machine = elf.EM_AARCH64
+	}
+	hostBin := filepath.Join(t.TempDir(), "host-codex")
+	binary := minimalELF64(machine, false)
+	if err := os.WriteFile(hostBin, binary, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AXV_VM_CODEX_BINARY", hostBin)
+	store := New(t.TempDir())
+	got, err := store.Resolve(t.Context(), runtime.GOARCH)
 	if err != nil {
-		t.Fatalf("Resolve(download): %v", err)
+		t.Fatal(err)
 	}
-	if art.Source != "github" || art.Arch != "arm64" || art.Size != int64(len(arm64Binary)) || hits != 1 {
-		t.Fatalf("unexpected downloaded artifact: %+v (hits=%d)", art, hits)
-	}
-
-	// Second resolve uses local cache without hitting upstream again.
-	cached, err := store.Resolve(context.Background(), "arm64", true)
-	if err != nil {
-		t.Fatalf("Resolve(cached): %v", err)
-	}
-	if cached.SHA256 != art.SHA256 || hits != 1 {
-		t.Fatalf("expected cache hit without re-download, hits=%d", hits)
-	}
-
-	// On Linux, explicit host static binary is reused directly.
-	if runtime.GOOS == "linux" {
-		machine := elf.EM_X86_64
-		if runtime.GOARCH == "arm64" {
-			machine = elf.EM_AARCH64
-		}
-		hostBin := filepath.Join(t.TempDir(), "host-codex")
-		if err := os.WriteFile(hostBin, minimalELF64(machine, false), 0755); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("AXV_VM_CODEX_BINARY", hostBin)
-		reused, err := store.Resolve(context.Background(), runtime.GOARCH, false)
-		if err != nil {
-			t.Fatalf("Resolve(host binary): %v", err)
-		}
-		if reused.Source != "host_binary" || reused.SHA256 == "" {
-			t.Fatalf("expected host_binary reuse, got %+v", reused)
-		}
+	if got.Source != "host_binary" || got.SHA256 != fmt.Sprintf("%x", sha256.Sum256(binary)) {
+		t.Fatalf("unexpected host binary: %+v", got)
 	}
 }
