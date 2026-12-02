@@ -1132,6 +1132,45 @@ test('unreadable VM draft recovery is retained until explicit discard', async ({
   ).toContain('New draft after explicit discard');
 });
 
+test('Keep Draft leaves the VM editor open when tab storage cannot save newer typing', async ({
+  page,
+}) => {
+  const state = await fixture(page, true, '');
+  const text = await openProject(page, '');
+  const projectWindow = browser(page);
+  await editVMFile(projectWindow);
+  await text.pressSequentially('First draft');
+  const [key, previous] = await page.evaluate(() => {
+    const record = Object.entries(sessionStorage).find(([key]) =>
+      key.includes('axv-vm-project-draft'),
+    );
+    if (!record) throw new Error('Expected a VM file draft.');
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage && key === record[0])
+        throw new DOMException('Fixture storage full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+    return record;
+  });
+  expect(JSON.parse(previous).editor.text).toBe('First draft');
+  await text.pressSequentially(' and newer typing');
+  await expect(projectWindow.getByRole('alert')).toContainText(
+    'Local draft recovery is unavailable.',
+  );
+  await projectWindow.getByRole('button', { name: /^Close / }).click();
+  await page
+    .getByRole('dialog', { name: 'Close VM project?' })
+    .getByRole('button', { name: 'Keep Draft', exact: true })
+    .click();
+  await expectEditorText(text, 'First draft and newer typing');
+  expect(await blocksTabClose(page)).toBe(true);
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), key)).toBe(
+    previous,
+  );
+  expect(state.writes).toEqual([]);
+});
+
 test('VM saves capture a snapshot and preserve newer typing and recovery after reload', async ({
   page,
   request,
