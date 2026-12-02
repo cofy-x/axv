@@ -579,3 +579,60 @@ test('New in VM surfaces Host OAuth Zero-Credential Proxy, auto-syncs CLI on Sta
   await updateBtn.click();
   await expect.poll(() => callOrder).toEqual(['sync', 'create', 'sync']);
 });
+
+test('a failed session sort keeps the VM picker available and recovers on refresh', async ({
+  page,
+}) => {
+  let valid = false;
+  const session = mockSession({ title: 'VM conversation' });
+  await page.route('**/api/host/codex/sessions', (route) =>
+    route.fulfill({ json: { sessions: [] } }),
+  );
+  await page.route('**/api/compute/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          {
+            id: machineId,
+            hostId,
+            spec: { name: 'dev-box' },
+            status: 'running',
+            ready: true,
+            guestCapabilities: ['codex'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    `**/api/compute/machines/${machineId}/guest/codex/sessions`,
+    (route) =>
+      route.fulfill({
+        json: {
+          sessions: valid
+            ? [session]
+            : [
+                { ...session, createdAt: null },
+                { ...session, id: 'second', createdAt: null },
+              ],
+        },
+      }),
+  );
+  await page.goto('/');
+  await launch(page, 'codex');
+  const manager = page.getByTestId('codex-manager');
+  const error = manager
+    .getByRole('alert')
+    .filter({ hasText: 'Session activity may be outdated.' });
+  await expect(error).toBeVisible();
+  await expect(
+    manager.getByRole('button', { name: 'New in VM' }),
+  ).toBeEnabled();
+
+  valid = true;
+  await manager.getByRole('button', { name: 'Refresh' }).click();
+  await expect(
+    manager.getByText('VM conversation', { exact: true }),
+  ).toBeVisible();
+  await expect(error).toHaveCount(0);
+});

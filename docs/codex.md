@@ -6,7 +6,8 @@ This reference owns Codex provider integration, process/run ownership, reconcili
 
 | Change | Start here |
 | --- | --- |
-| Dashboard manager, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`CodexManager.tsx`](../apps/dashboard/src/features/codex/CodexManager.tsx), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/features/codex/vm-api.ts), [`continuation.tsx`](../apps/dashboard/src/features/codex/continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
+| Dashboard manager and Host/VM session list | [`CodexManager.tsx`](../apps/dashboard/src/features/codex/CodexManager.tsx), [`session-list.ts`](../apps/dashboard/src/features/codex/session-list.ts), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/features/codex/vm-api.ts) |
+| Dashboard windows, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`continuation.tsx`](../apps/dashboard/src/features/codex/continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
 | HTTP & WebSocket adapter | [`codex/httpapi`](../apps/server/internal/codex/httpapi) |
 | Zero-credential host VM LLM proxy | [`codex/vmproxy`](../apps/server/internal/codex/vmproxy), [`vmproxy_linux.go`](../apps/server/internal/compute/provider/firecracker/vmproxy_linux.go) |
 | Guest-embedded Codex service | [`guest/codex.go`](../apps/server/internal/guest/codex.go), [`guest/codex_proxy_linux.go`](../apps/server/internal/guest/codex_proxy_linux.go) |
