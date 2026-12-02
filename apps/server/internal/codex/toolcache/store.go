@@ -1,12 +1,9 @@
-// Package toolcache manages a single host-side cache of official static Linux
-// Codex CLI binaries per target architecture for Firecracker read-only tool
-// disks and vsock hot-push delivery into isolated guest VMs.
+// Package toolcache resolves local static Linux Codex binaries for Guest sync
+// and Firecracker read-only tool disks.
 package toolcache
 
 import (
-	"archive/tar"
 	"bufio"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"debug/elf"
@@ -15,8 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,12 +21,7 @@ import (
 	"time"
 )
 
-const (
-	// DefaultReleaseBaseURL points to official OpenAI Codex GitHub release assets.
-	DefaultReleaseBaseURL = "https://github.com/openai/codex/releases/latest/download"
-	maxArchiveBytes       = 512 << 20
-	maxBinaryBytes        = 1 << 30
-)
+const maxBinaryBytes = 1 << 30
 
 // Artifact describes a verified static Linux Codex binary cached on the host.
 type Artifact struct {
@@ -45,28 +35,13 @@ type Artifact struct {
 
 // Store resolves and caches static Linux Codex binaries on the host.
 type Store struct {
-	rootDir        string
-	releaseBaseURL string
-	proxyURL       string
-
-	mu sync.Mutex
+	rootDir string
+	mu      sync.Mutex
 }
 
 // New creates a host Codex tool cache rooted at rootDir.
 func New(rootDir string) *Store {
-	baseURL := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_RELEASE_URL"))
-	if baseURL == "" {
-		baseURL = DefaultReleaseBaseURL
-	}
-	proxyURL := strings.TrimSpace(os.Getenv("AXV_VM_CODEX_PROXY_URL"))
-	if proxyURL == "" {
-		proxyURL = strings.TrimSpace(os.Getenv("CODEX_MY_PROXY_URL"))
-	}
-	return &Store{
-		rootDir:        rootDir,
-		releaseBaseURL: strings.TrimRight(baseURL, "/"),
-		proxyURL:       proxyURL,
-	}
+	return &Store{rootDir: rootDir}
 }
 
 // NormalizeArch maps Go/Linux architecture identifiers onto amd64 or arm64.
@@ -79,17 +54,6 @@ func NormalizeArch(arch string) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported target architecture %q", arch)
 	}
-}
-
-func assetName(arch string) (string, error) {
-	norm, err := NormalizeArch(arch)
-	if err != nil {
-		return "", err
-	}
-	if norm == "arm64" {
-		return "codex-aarch64-unknown-linux-musl.tar.gz", nil
-	}
-	return "codex-x86_64-unknown-linux-musl.tar.gz", nil
 }
 
 // VerifyStaticELF ensures path is a statically linked 64-bit Linux ELF binary
@@ -369,18 +333,16 @@ func (s *Store) writeManifest(arch string, art Artifact) error {
 // Info inspects whether a ready host Codex binary or cached artifact is available
 // without performing any network download.
 func (s *Store) Info(ctx context.Context, targetArch string) (Artifact, bool) {
-	art, err := s.Resolve(ctx, targetArch, false)
+	art, err := s.Resolve(ctx, targetArch)
 	if err != nil {
 		return Artifact{}, false
 	}
 	return art, true
 }
 
-// Resolve ensures a verified static Linux Codex binary is cached on the host for
-// targetArch. On matching Linux hosts it prefers reusing the host's static binary;
-// otherwise it reuses the local cache or (when allowDownload is true) downloads
-// the official release asset once on the host.
-func (s *Store) Resolve(ctx context.Context, targetArch string, allowDownload bool) (Artifact, error) {
+// Resolve prefers a matching static Codex binary installed on the host, then
+// falls back to a verified binary in the local cache for targetArch.
+func (s *Store) Resolve(ctx context.Context, targetArch string) (Artifact, error) {
 	arch, err := NormalizeArch(targetArch)
 	if err != nil {
 		return Artifact{}, err
@@ -390,7 +352,6 @@ func (s *Store) Resolve(ctx context.Context, targetArch string, allowDownload bo
 
 	cached, hasCached := s.readCached(arch)
 
-	// 1. Prefer reusing an installed host static Linux Codex binary when arch matches.
 	if hostBin := discoverHostStaticBinary(arch); hostBin != "" {
 		sum, size, err := hashFile(hostBin)
 		if err == nil {
@@ -417,135 +378,8 @@ func (s *Store) Resolve(ctx context.Context, targetArch string, allowDownload bo
 		}
 	}
 
-	// 2. Reuse verified cached artifact on disk.
-	if hasCached {
-		if VerifyStaticELF(cached.Path, arch) == nil {
-			return cached, nil
-		}
+	if hasCached && VerifyStaticELF(cached.Path, arch) == nil {
+		return cached, nil
 	}
-
-	if !allowDownload {
-		return Artifact{}, errors.New("no cached host Codex binary is available")
-	}
-
-	// 3. Download once on the host using host network / proxy settings.
-	return s.downloadLocked(ctx, arch)
-}
-
-func (s *Store) downloadLocked(ctx context.Context, arch string) (Artifact, error) {
-	asset, err := assetName(arch)
-	if err != nil {
-		return Artifact{}, err
-	}
-	downloadURL := s.releaseBaseURL + "/" + asset
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = http.ProxyFromEnvironment
-	if s.proxyURL != "" {
-		if parsed, err := url.Parse(s.proxyURL); err == nil && parsed.Host != "" {
-			transport.Proxy = http.ProxyURL(parsed)
-		}
-	}
-	client := &http.Client{Transport: transport, Timeout: 5 * time.Minute}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
-	if err != nil {
-		return Artifact{}, err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return Artifact{}, fmt.Errorf("download official Codex binary on host: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return Artifact{}, fmt.Errorf("download official Codex binary returned HTTP %d", resp.StatusCode)
-	}
-
-	if err := os.MkdirAll(s.archDir(arch), 0755); err != nil {
-		return Artifact{}, err
-	}
-	gz, err := gzip.NewReader(io.LimitReader(resp.Body, maxArchiveBytes))
-	if err != nil {
-		return Artifact{}, fmt.Errorf("decompress Codex release archive: %w", err)
-	}
-	defer gz.Close()
-
-	tr := tar.NewReader(gz)
-	tmp, err := os.CreateTemp(s.archDir(arch), ".codex-dl-*.tmp")
-	if err != nil {
-		return Artifact{}, err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-
-	found := false
-	hasher := sha256.New()
-	var written int64
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			_ = tmp.Close()
-			return Artifact{}, fmt.Errorf("read Codex release archive: %w", err)
-		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		base := filepath.Base(hdr.Name)
-		if !strings.HasPrefix(base, "codex") {
-			continue
-		}
-		n, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(tr, maxBinaryBytes+1))
-		if err != nil {
-			_ = tmp.Close()
-			return Artifact{}, fmt.Errorf("extract Codex binary: %w", err)
-		}
-		if n > maxBinaryBytes {
-			_ = tmp.Close()
-			return Artifact{}, errors.New("extracted Codex binary exceeds 1 GiB limit")
-		}
-		written = n
-		found = true
-		break
-	}
-	if !found {
-		_ = tmp.Close()
-		return Artifact{}, errors.New("official Codex release archive did not contain a codex binary")
-	}
-	if err := tmp.Chmod(0755); err != nil {
-		_ = tmp.Close()
-		return Artifact{}, err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return Artifact{}, err
-	}
-	if err := tmp.Close(); err != nil {
-		return Artifact{}, err
-	}
-	if err := VerifyStaticELF(tmpPath, arch); err != nil {
-		return Artifact{}, fmt.Errorf("downloaded Codex binary failed verification: %w", err)
-	}
-	dst := s.binaryPath(arch)
-	if err := os.Rename(tmpPath, dst); err != nil {
-		return Artifact{}, err
-	}
-	cleanup = false
-	art := Artifact{
-		Arch:    arch,
-		Path:    dst,
-		SHA256:  hex.EncodeToString(hasher.Sum(nil)),
-		Version: probeVersion(ctx, dst, arch),
-		Size:    written,
-		Source:  "github",
-	}
-	if err := s.writeManifest(arch, art); err != nil {
-		return Artifact{}, err
-	}
-	return art, nil
+	return Artifact{}, errors.New("no cached host Codex binary is available")
 }

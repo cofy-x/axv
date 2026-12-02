@@ -1,5 +1,8 @@
 import { request } from '../../shared/api/http';
 import type { ProjectFile } from './api';
+import type { VMProjectBinding } from './vm-project-binding';
+
+export type { VMProjectBinding } from './vm-project-binding';
 
 export interface VMProject {
   id: string;
@@ -11,17 +14,6 @@ export interface VMProject {
   rootIdentity: string;
   revision: number;
   createdAt: string;
-}
-
-export interface VMProjectBinding {
-  hostId: string;
-  projectId: string;
-  projectRevision: number;
-  volumeId: string;
-  volumeRevision: number;
-  machineId: string;
-  bootId: string;
-  instanceId: string;
 }
 
 export interface VMProjectContent {

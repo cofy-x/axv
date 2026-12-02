@@ -417,7 +417,9 @@ test('closing the host launcher keeps a completed registration without reopening
     'Host projects require the isolated POSIX workspace.',
   );
   const welcome = page.locator('[data-app-id="welcome"]');
-  const codex = welcome.getByRole('button', { name: 'Codex', exact: true });
+  const codex = welcome
+    .getByRole('group', { name: 'Work applications' })
+    .getByRole('button', { name: 'Codex', exact: true });
   const launcher = await openLauncher(page);
   await launcher
     .getByLabel('Host project directory', { exact: true })

@@ -1,4 +1,4 @@
-import { sameProjectBinding } from '../project-files/vm-init-api';
+import { sameProjectBinding } from '../project-files/vm-project-binding';
 import type { CloudflarePublication, CloudflarePublishRequest } from './types';
 
 export function publicationName(value: string) {

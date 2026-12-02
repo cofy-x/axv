@@ -720,10 +720,11 @@ for (const viewport of [
     );
     const welcome = page.locator('[data-window-id="welcome:main"]');
     await activate(page, welcome);
+    const workApps = welcome.getByRole('group', { name: 'Work applications' });
     await expect(
-      welcome.getByRole('button', { name: 'Codex', exact: true }),
+      workApps.getByRole('button', { name: 'Codex', exact: true }),
     ).toBeVisible();
-    const machinesLink = welcome.getByRole('button', {
+    const machinesLink = workApps.getByRole('button', {
       name: 'Virtual Machines',
       exact: true,
     });
