@@ -91,7 +91,10 @@ func githubProviderJSON(t *testing.T, value any) []byte {
 // test root. The fixture has no network access or real credentials.
 func githubProviderFixture(t *testing.T, payload []byte, extra string) string {
 	t.Helper()
-	home := t.TempDir()
+	home := filepath.Join(t.TempDir(), "home")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	for _, relative := range []string{".local/bin", ".config/axv/github"} {
 		if err := os.MkdirAll(filepath.Join(home, relative), 0700); err != nil {
