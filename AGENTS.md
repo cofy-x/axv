@@ -7,7 +7,7 @@ AXV is a personal cloud workstation for VM management and coding-agent sessions.
 - `apps/dashboard`: React browser desktop and feature views.
 - `apps/server`: Go desktop service, Codex runner, compute host controller, guest service and CLI.
 - `packages/nextstep`: Generic NEXTSTEP / Window Maker desktop shell (no dashboard imports or AXV app IDs).
-- `images/guest`, `recipes`, `scripts`, `tests`: Guest image builders, optional VM/service recipes, build/verification launchers and Playwright E2E suites.
+- `images/guest`, `recipes`, `scripts`, `tests`: Guest image builders, optional VM/service recipes, scripts (`scripts/install.sh` at top level for published curl URLs; all others under `scripts/{lib,build,ci,release,verify}/`), and Playwright E2E suites.
 
 Before editing, follow the [context workflow](docs/README.md#choose-context) to pick the single owning document, implementation entry points and required checks. Limit reading to the affected boundaries.
 
@@ -26,8 +26,16 @@ Before editing, follow the [context workflow](docs/README.md#choose-context) to 
 - **Host ownership:** Preserve recorded tmux routing, user configuration and unrelated sessions. Never change global tmux options/environment or use `kill-server` in application code. Host projects and provider-owned history/configuration are outside AXV-owned store resets.
 - **VM project edits and tasks:** Save explicit snapshots; preserve newer typing, original environment binding, hash checks and failed writes as dirty state. Draft replacement, conflict rebasing and environment rebinding require an explicit user choice. See [VM project files](docs/usage.md#project-files) and [VM architecture](docs/vm-platform.md#vm-projects).
 - **Extensions and GitHub Review:** Installed extensions stay in opaque sandbox origins with private app data only ([Extensions API](docs/api/extensions.md)). GitHub Review keeps its own `reviews.sqlite`, local candidate drafts and dedicated VM test bindings ([GitHub Review API](docs/api/github-review.md)).
-- **Persistence:** AXV has no stable release: consolidate the current experimental baseline instead of adding compatibility paths for obsolete development data. Stop affected writers and runs before an explicit reset of their AXV-owned store. Never silently reset invalid databases or unknown layouts; seed only on initial creation. Follow the [baseline policy](docs/storage.md#desktop-database-baseline).
+- **Persistence:** AXV has no stable release: consolidate the current experimental baseline in `data/axv.sqlite` (extensions share it via `extensions.OpenShared`) instead of adding compatibility paths for obsolete development data, while keeping offline `preparation/preparation.sqlite`, independent `compute/compute.sqlite`, and isolated `data/github-review/reviews.sqlite` separate. Stop affected writers and runs before an explicit reset of their AXV-owned store. Never silently reset invalid databases or unknown layouts; seed only on initial creation. Follow the [baseline policy](docs/storage.md#desktop-database-baseline).
 - **Access and remote transports:** Host-directory metadata and target-scoped project-file access have separate contracts. Preserve [local access checks](docs/api/README.md#access-and-identity-boundaries); remote setup, VM preparation and extension administration stay machine-local, and remote transports (Tailscale, Cloudflare) enforce explicit owner authorization and isolated browser origins for published services.
+
+## Engineering conventions
+
+- **Go HTTP & server lifecycle:** Use `apps/server/internal/httpx` (`WriteJSON` / `WriteError`) for HTTP JSON responses instead of per-package helpers. Register startup resources on `lifecycleStack` in `apps/server/internal/server/server.go` so teardown runs in reverse acquisition order.
+- **CLI & host/guest boundaries:** Keep `cmd/axv` decoupled from `internal/guest` (build the standalone Linux guest agent from `cmd/guest`). Keep remote access management under `axv remote` (`tailscale`, `cloudflare`) and hide platform-inapplicable flags or subcommands with build tags rather than runtime errors.
+- **Dashboard modularity & UX layout:** Decompose oversized feature views (>500 LOC) into focused presentational subcomponents (`*Form`, `*Section`, `*Table`) and custom hooks (`use*`). Pin primary submit/review actions in a sticky bottom bar inside scrollable forms so actions stay visible without scrolling at standard and narrow desktop viewports.
+- **Bundle budgets & platform copy:** Import curated dependency subsets explicitly (e.g., `apps/dashboard/src/shared/code-editor/languages.ts`) rather than wildcard packs like `@codemirror/language-data`. Never hardcode Linux-only runtime names (e.g., "Firecracker") in cross-platform UI copy.
+- **Install & build alignment:** Keep `make install` default destination aligned with `scripts/install.sh` (`~/.local/bin/axv`), honoring only explicit `BINDIR` / `GOBIN` environment variables (never silently redirecting via `go env GOBIN`). Strip production binaries (`-s -w`) and embed git version metadata automatically.
 
 ## Verify and finish
 
