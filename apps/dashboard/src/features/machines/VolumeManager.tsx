@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Button, Checkbox, IconButton, Select } from '@cofy-x/axv-nextstep';
+import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { machinesApi } from './api';
 import type { ComputeBinding, Operation, Volume } from './api';
@@ -8,14 +8,15 @@ import { OperationFeedback, RequestDetails } from './OperationFeedback';
 import { computeStore } from './compute-store';
 import { OperationRequest, operationError } from './operation-requests';
 import type { useCompute } from './useCompute';
-import { isProjectBackup, volumeActionAllowed } from './volume-policy';
+import { volumeActionAllowed } from './volume-policy';
 import type { VolumePolicyAction } from './volume-policy';
 import { VolumeEditorForm } from './VolumeEditorForm';
 import type { VolumeEditor } from './VolumeEditorForm';
 import { VolumeInventoryTable } from './VolumeInventoryTable';
+import { VolumeSelectionPanel } from './VolumeSelectionPanel';
+import type { VolumeMenuAction } from './VolumeSelectionPanel';
 
 type VolumeChange = Parameters<typeof machinesApi.volumeAction>[1];
-type VolumeMenuAction = 'rename' | 'resize' | 'detach' | 'delete';
 
 type VolumeInput = { binding: ComputeBinding } & (
   | { kind: 'create'; spec: Parameters<typeof machinesApi.createVolume>[0] }
@@ -518,204 +519,59 @@ export function VolumeManager({
     </>
   );
   const selection = selected && !createsVolumesWithVMs && (
-    <>
-      <div className="machines-volume-controls">
-        {showAttach && (
-          <Button
-            aria-label={
-              attachOpen
-                ? `Close attachment picker for ${selected.name || selected.id}`
-                : `Attach ${selected.name || selected.id}`
-            }
-            aria-expanded={attachOpen}
-            aria-controls={attachOpen ? attachmentId : undefined}
-            disabled={!attachOpen && !canAction('attach')}
-            onClick={() => {
-              setAttach('');
-              setAttachment(attachOpen ? '' : resourceKey(selected.id));
-            }}
-          >
-            {attachOpen ? 'Close' : 'Attach'}
-          </Button>
-        )}
-        <Button
-          disabled={
-            disabled ||
-            !supported ||
-            !volumeActionAllowed(selected, 'copy') ||
-            selected.status !== 'ready' ||
-            !stopped ||
-            !!selected.pendingSizeGiB
-          }
-          onClick={() => openEditor('copy')}
-        >
-          Copy
-        </Button>
-        <IconButton
-          icon="more"
-          label="More volume actions"
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const targetHost = hostId;
-            const targetId = selected.id;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const invoke = (action: VolumeMenuAction) => {
-              const latest = current.current;
-              if (
-                latest.hostId !== targetHost ||
-                latest.selected?.id !== targetId ||
-                !latest.menuEnabled(action)
-              )
-                return;
-              if (action === 'delete' || action === 'detach')
-                void latest.confirmAction(action, latest.selected);
-              else latest.openEditor(action);
-            };
-            desktop.contextMenu(
-              [
-                {
-                  label: 'Rename',
-                  disabled: !menuEnabled('rename'),
-                  action: () => invoke('rename'),
-                },
-                {
-                  label: 'Grow',
-                  disabled: !menuEnabled('resize'),
-                  action: () => invoke('resize'),
-                },
-                {
-                  label: 'Detach',
-                  disabled: !menuEnabled('detach'),
-                  action: () => invoke('detach'),
-                },
-                { separator: true },
-                {
-                  label: 'Delete',
-                  disabled: !menuEnabled('delete'),
-                  action: () => invoke('delete'),
-                },
-              ],
-              { x: rect.left, y: rect.bottom },
-              {
-                ownerWindowId: windowId,
-                title: selected.name || selected.id,
-              },
-            );
-          }}
-        />
-      </div>
-      {volumeFeedback}
-      {!supported && (
-        <p className="machines-warning">
-          {provider?.reason ||
-            'This provider is unavailable or does not support volume changes.'}
-        </p>
-      )}
-      {!stopped && (
-        <p className="machines-form-help">
-          Stop the attached VM and finish its pending configuration before
-          copying, growing or detaching this volume.
-        </p>
-      )}
-      {isProjectBackup(selected) && (
-        <p className="machines-form-help">
-          Restore this backup in Project Files to use its files in a VM.
-        </p>
-      )}
-      {selected.restoredFrom && (
-        <p className="machines-form-help">
-          Use Project Files to back up this working volume.
-        </p>
-      )}
-      {selected.status === 'failed' && (
-        <p className="machines-warning">
-          {selected.pendingAction === 'create-volume' ||
-          selected.pendingAction === 'copy-volume'
-            ? 'Remove this incomplete detached volume, then create a new volume or copy.'
-            : `Retry the failed ${selected.pendingAction?.replace('-volume', '') || 'volume'} action. Other changes remain unavailable until it is resolved.`}
-        </p>
-      )}
-      <div className="machines-volume-retention">
-        <Checkbox
-          label="Keep this volume after VM deletion"
-          checked={selected.retain}
-          disabled={
-            !canAction('retain') || attached?.spec.kind === 'development'
-          }
-          onChange={(event) => openEditor('retain', event.target.checked)}
-        />
-        {selected.status === 'failed' &&
-          selected.pendingAction === 'retain-volume' && (
-            <Button
-              disabled={!canAction('retain')}
-              onClick={() => openEditor('retain')}
-            >
-              Retry Retention
-            </Button>
-          )}
-      </div>
-      {showAttach && attachOpen && (
-        <div
-          className="machines-form machines-volume-attachment"
-          id={attachmentId}
-          ref={revealAttachment}
-        >
-          {!eligible.length && !targetId ? (
-            <p className="machines-form-help">
-              No compatible stopped VM without a project volume.
-            </p>
-          ) : (
-            <fieldset disabled={!canAction('attach')}>
-              <legend>Attach to a stopped VM</legend>
-              <Select
-                label="VM without a project volume"
-                value={targetId}
-                disabled={!!selected.pendingMachineId}
-                onChange={(event) => setAttach(event.target.value)}
-              >
-                <option value="">Choose a compatible stopped VM</option>
-                {targetId && !attachTarget && (
-                  <option value={targetId}>Selected VM unavailable</option>
-                )}
-                {eligible.map((machine) => (
-                  <option key={machine.id} value={machine.id}>
-                    {machine.spec.name}
-                  </option>
-                ))}
-              </Select>
-              {targetId && !attachTarget && (
-                <p className="machines-warning">
-                  The selected VM is no longer eligible. A pending attachment
-                  must be retried against its original VM after that VM is
-                  stopped and available.
-                </p>
-              )}
-              <Button
-                disabled={!attachTarget}
-                onClick={() => {
-                  if (attachTarget)
-                    void run(
-                      {
-                        kind: 'action',
-                        binding: { hostId },
-                        volume: selected,
-                        change: {
-                          action: 'attach',
-                          machineId: attachTarget.id,
-                          machineRevision: attachTarget.revision,
-                        },
-                      },
-                      `Attach “${selected.name}” to “${attachTarget.spec.name}”`,
-                    );
-                }}
-              >
-                Attach
-              </Button>
-            </fieldset>
-          )}
-        </div>
-      )}
-    </>
+    <VolumeSelectionPanel
+      desktop={desktop}
+      windowId={windowId}
+      selected={selected}
+      attached={attached}
+      provider={provider}
+      supported={supported}
+      stopped={stopped}
+      disabled={disabled}
+      showAttach={!!showAttach}
+      attachOpen={attachOpen}
+      attachmentId={attachmentId}
+      targetId={targetId}
+      eligible={eligible}
+      attachTarget={attachTarget}
+      volumeFeedback={volumeFeedback}
+      revealAttachment={revealAttachment}
+      canAction={canAction}
+      menuEnabled={menuEnabled}
+      onToggleAttach={() => {
+        setAttach('');
+        setAttachment(attachOpen ? '' : resourceKey(selected.id));
+      }}
+      onAttachTargetChange={setAttach}
+      onAttachSubmit={(machine) =>
+        void run(
+          {
+            kind: 'action',
+            binding: { hostId },
+            volume: selected,
+            change: {
+              action: 'attach',
+              machineId: machine.id,
+              machineRevision: machine.revision,
+            },
+          },
+          `Attach “${selected.name}” to “${machine.spec.name}”`,
+        )
+      }
+      onOpenEditor={openEditor}
+      onInvokeMenuAction={(action) => {
+        const latest = current.current;
+        if (
+          latest.hostId !== hostId ||
+          latest.selected?.id !== selected.id ||
+          !latest.menuEnabled(action)
+        )
+          return;
+        if (action === 'delete' || action === 'detach')
+          void latest.confirmAction(action, latest.selected);
+        else latest.openEditor(action);
+      }}
+    />
   );
 
   return (

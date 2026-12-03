@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Button, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
+import { StatusBar } from '@cofy-x/axv-nextstep';
 import type { VMProjectTaskProps } from './VMProjectWindows';
 import { vmProjectsAPI } from './vm-api';
 import type { VMProject, VMProjectBinding } from './vm-api';
@@ -20,6 +20,9 @@ import type { VMTaskAttempt, VMTaskResult } from './vm-task-api';
 import { createVMTaskRequests } from './vm-task-requests';
 import { VMTaskComposeForm } from './VMTaskComposeForm';
 import { VMTaskDetailPane } from './VMTaskDetailPane';
+import { VMTaskHistoryNav } from './VMTaskHistoryNav';
+import { VMTaskNotices } from './VMTaskNotices';
+import { VMTaskToolbar } from './VMTaskToolbar';
 
 const describe = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -31,12 +34,6 @@ const commandLabel = (result: VMTaskResult) =>
   result.task.spec.initialization
     ? `${result.task.spec.initialization.repository ? 'Clone Repository' : 'Create Project'} · ${result.task.spec.initialization.directory}`
     : shellLabel(result.task.spec.argv);
-const timeLabel = (value: string) =>
-  new Date(value).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 
 function replaceTask(items: VMTaskResult[], result: VMTaskResult) {
   return items.some((item) => item.task.id === result.task.id)
@@ -502,248 +499,78 @@ export function VMProjectTasks({
 
   return (
     <div className="vm-project-tasks">
-      <div className="app-toolbar">
-        {(composing || (selectedId && !browsing)) && (
-          <IconButton
-            className="vm-task-back"
-            icon="back"
-            label="Back to Tasks"
-            disabled={!interactive}
-            onClick={browse}
-          />
-        )}
-        <Button
-          primary={composing}
-          aria-expanded={composing}
-          disabled={!interactive}
-          onClick={() => {
-            setFocusRequest(0);
-            setComposing((value) => !value);
-            if (!composing)
-              requestAnimationFrame(() => {
-                if (
-                  mounted.current &&
-                  focusState.current.interactive &&
-                  focusState.current.composing
-                )
-                  composer.current?.querySelector('textarea')?.focus();
-              });
-          }}
-        >
-          New Task
-        </Button>
-        <IconButton
-          icon="refresh"
-          label="Refresh"
-          disabled={!interactive}
-          onClick={() => setRefresh((value) => value + 1)}
-        />
-        <IconButton
-          icon="more"
-          label="More task actions"
-          aria-haspopup="menu"
-          className="vm-task-more"
-          disabled={!interactive}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            desktop.contextMenu(
-              [
-                { label: 'Project Files', action: openFiles },
-                {
-                  label: 'Reconnect VM',
-                  disabled: busy || !!pending || !!recoveryError,
-                  action: () => void connect(),
-                },
-                { separator: true },
-                {
-                  label: 'Task Help',
-                  action: () => {
-                    if (mounted.current)
-                      void desktop.dialog({
-                        title: 'Task Help',
-                        message: (
-                          <>
-                            <p>
-                              Commands use /bin/sh -lc inside the selected VM
-                              and project directory. Save file edits before
-                              running.
-                            </p>
-                            <p>
-                              Accepted tasks continue after this window or
-                              browser closes. Cancel stops only the displayed
-                              attempt in its original VM. Retry creates a new
-                              attempt after a final outcome.
-                            </p>
-                            <p>
-                              Execution options control timeout, CPU, memory,
-                              processes and log capacity. Unsupported
-                              enforcement rejects a task; reaching the log limit
-                              stops it. Per-task disk, I/O and network controls
-                              are unavailable.
-                            </p>
-                          </>
-                        ),
-                        buttons: [
-                          {
-                            label: 'Close',
-                            value: 'close',
-                            cancel: true,
-                            default: true,
-                          },
-                        ],
-                      });
-                  },
-                },
-              ],
-              { x: rect.left, y: rect.bottom },
-              { title: 'Task actions' },
+      <VMTaskToolbar
+        desktop={desktop}
+        mounted={mounted}
+        interactive={!!interactive}
+        composing={composing}
+        selectedId={selectedId}
+        browsing={browsing}
+        busy={busy}
+        hasPending={!!pending}
+        hasRecoveryError={!!recoveryError}
+        onBrowse={browse}
+        onToggleCompose={() => {
+          setFocusRequest(0);
+          setComposing((value) => !value);
+          if (!composing)
+            requestAnimationFrame(() => {
+              if (
+                mounted.current &&
+                focusState.current.interactive &&
+                focusState.current.composing
+              )
+                composer.current?.querySelector('textarea')?.focus();
+            });
+        }}
+        onRefresh={() => setRefresh((value) => value + 1)}
+        onOpenFiles={openFiles}
+        onReconnect={() => void connect()}
+      />
+      <VMTaskNotices
+        interactive={!!interactive}
+        busy={busy}
+        action={action}
+        hasPending={!!pending}
+        error={error}
+        pollError={pollError}
+        connectionError={connectionError}
+        recoveryError={recoveryError}
+        stale={stale}
+        recovery={recovery}
+        onReconnect={() => void connect()}
+        onReadRecovery={requests.readRecovery}
+        onDismissRecovery={dismissRecovery}
+        onRecoverPending={(pendingRecovery) => {
+          void requests.recover(pendingRecovery, (result) => {
+            show(result);
+            setFeedback(
+              `Recovered attempt ${result.attempt.number} · ${result.attempt.status}`,
             );
-          }}
-        />
-      </div>
-      <div className="vm-task-notices">
-        {(error || pollError || connectionError || recoveryError) && (
-          <p className="project-error" role="alert">
-            {[error, pollError, connectionError, recoveryError]
-              .filter(Boolean)
-              .join(' ')}
-          </p>
-        )}
-        {stale && (
-          <p role="status">
-            Last known task data. The current state could not be checked.
-          </p>
-        )}
-        {connectionError && (
-          <Button
-            disabled={!interactive || busy || !!pending || !!recoveryError}
-            onClick={() => void connect()}
-          >
-            Reconnect VM
-          </Button>
-        )}
-        {recovery.kind === 'unavailable' && (
-          <Button
-            disabled={!interactive || busy}
-            onClick={requests.readRecovery}
-          >
-            Check Recovery
-          </Button>
-        )}
-        {recovery.kind === 'invalid' && (
-          <Button
-            disabled={!interactive || busy}
-            onClick={() => dismissRecovery(recovery.raw, true)}
-          >
-            Discard Recovery
-          </Button>
-        )}
-        {recovery.kind === 'pending' && action !== 'submit' && (
-          <section aria-label="Unconfirmed task submission">
-            <p>Recover the original submission and its VM binding.</p>
-            <div className="app-actions">
-              <Button
-                disabled={!interactive || busy}
-                onClick={() => {
-                  if (!interactive) return;
-                  void requests.recover(recovery, (result) => {
-                    show(result);
-                    setFeedback(
-                      `Recovered attempt ${result.attempt.number} · ${result.attempt.status}`,
-                    );
-                  });
-                }}
-              >
-                {action === 'recover' ? 'Recovering…' : 'Recover Submission'}
-              </Button>
-              <Button
-                disabled={!interactive || busy}
-                onClick={() => dismissRecovery(recovery.raw, false)}
-              >
-                Dismiss Recovery
-              </Button>
-            </div>
-            <details>
-              <summary>Submission details</summary>
-              <dl className="info-list">
-                <dt>VM</dt>
-                <dd>
-                  <code>{recovery.submission.binding.machineId}</code>
-                </dd>
-                <dt>Request ID</dt>
-                <dd>
-                  <code>{recovery.submission.requestId}</code>
-                </dd>
-                {recovery.submission.taskId ? (
-                  <>
-                    <dt>Task</dt>
-                    <dd>
-                      <code>{recovery.submission.taskId}</code>
-                    </dd>
-                  </>
-                ) : (
-                  <>
-                    <dt>Command</dt>
-                    <dd>
-                      <code>
-                        {shellLabel(recovery.submission.spec?.argv ?? [])}
-                      </code>
-                    </dd>
-                  </>
-                )}
-              </dl>
-            </details>
-          </section>
-        )}
-      </div>
+          });
+        }}
+      />
       <div
         className={`vm-task-workspace${composing ? ' is-composing' : ''}${selectedId && !browsing ? ' is-reading' : ''}`}
       >
-        <nav
-          aria-label="Project tasks"
-          className="vm-task-list"
-          ref={taskList}
-          tabIndex={-1}
-        >
-          <h2>Task history</h2>
-          {!loaded && !pollError && <p role="status">Loading tasks…</p>}
-          {loaded && !results.length && <p>No project tasks yet.</p>}
-          {results.map((result) => {
-            const current = currentTaskAttempt(result);
-            return (
-              <button
-                key={result.task.id}
-                title={commandLabel(result)}
-                disabled={!interactive}
-                aria-current={
-                  selectedId === result.task.id ? 'true' : undefined
-                }
-                onClick={() => {
-                  setFocusRequest((value) => value + 1);
-                  setComposing(false);
-                  setBrowsing(false);
-                  desktop.updateWindowState(window.id, {
-                    taskId: result.task.id,
-                    attemptId: result.task.currentAttemptId,
-                  });
-                }}
-              >
-                <strong>{commandLabel(result)}</strong>
-                <span>
-                  {current
-                    ? `${current.status} · Attempt ${current.number}`
-                    : 'Current attempt unavailable'}
-                </span>
-                <small>
-                  <time dateTime={result.task.createdAt}>
-                    {timeLabel(result.task.createdAt)}
-                  </time>{' '}
-                  · {result.task.id.slice(-8)}
-                </small>
-              </button>
-            );
-          })}
-        </nav>
+        <VMTaskHistoryNav
+          taskListRef={taskList}
+          loaded={loaded}
+          pollError={pollError}
+          results={results}
+          selectedId={selectedId}
+          interactive={!!interactive}
+          commandLabel={commandLabel}
+          onSelectTask={(result) => {
+            setFocusRequest((value) => value + 1);
+            setComposing(false);
+            setBrowsing(false);
+            desktop.updateWindowState(window.id, {
+              taskId: result.task.id,
+              attemptId: result.task.currentAttemptId,
+            });
+          }}
+        />
         <VMTaskComposeForm
           composerRef={composer}
           executionOptionsRef={executionOptions}

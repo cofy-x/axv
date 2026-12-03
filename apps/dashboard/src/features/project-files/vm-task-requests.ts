@@ -18,7 +18,7 @@ type PendingSubmission = {
   submission: VMTaskSubmission;
 };
 
-type RecoveryRecord =
+export type RecoveryRecord =
   | { kind: 'empty'; raw: null }
   | PendingSubmission
   | { kind: 'invalid'; raw: string; error: string }
