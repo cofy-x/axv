@@ -12,6 +12,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 func Handler(service *control.Service) http.Handler {
@@ -148,9 +149,7 @@ func Handler(service *control.Service) http.Handler {
 }
 
 func write(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) error {

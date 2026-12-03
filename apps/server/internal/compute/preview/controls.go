@@ -15,6 +15,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
@@ -38,14 +39,10 @@ func allowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 func reply(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 func fail(w http.ResponseWriter, status int, code, message string) {
-	reply(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func decodeControl(w http.ResponseWriter, r *http.Request, result any) error {

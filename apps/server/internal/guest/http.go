@@ -12,6 +12,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 func (s *service) handler() http.Handler {
@@ -111,13 +112,11 @@ func (s *service) handler() http.Handler {
 }
 
 func respond(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 
 func fail(w http.ResponseWriter, status int, code string, err error) {
-	respond(w, status, map[string]string{"code": code, "error": err.Error()})
+	httpx.WriteError(w, status, code, err.Error())
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) error {

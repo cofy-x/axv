@@ -10,18 +10,16 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 func DesktopStatus(instanceID string, status func() desktop.Snapshot) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !httpaccess.LocalRequest(r, false) {
 			WriteError(w, http.StatusForbidden, "cloudflare_local_only", "Check Cloudflare access on the computer running AXV.")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(struct {
+		httpx.WriteJSON(w, http.StatusOK, struct {
 			InstanceID string `json:"instanceId"`
 			desktop.Snapshot
 		}{InstanceID: instanceID, Snapshot: status()})
@@ -30,9 +28,6 @@ func DesktopStatus(instanceID string, status func() desktop.Snapshot) http.Handl
 
 func DesktopSettings(controller DesktopController) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !httpaccess.LocalRequest(r, true) {
 			WriteError(w, http.StatusForbidden, "cloudflare_local_only", "Change Cloudflare access on the computer running AXV.")
 			return
@@ -55,7 +50,7 @@ func DesktopSettings(controller DesktopController) http.Handler {
 			}
 			return
 		}
-		_ = json.NewEncoder(w).Encode(Connection(controller.Status()))
+		httpx.WriteJSON(w, http.StatusOK, Connection(controller.Status()))
 	})
 }
 

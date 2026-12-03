@@ -8,19 +8,16 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
 func write(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Printf("write response: %v", err)
-	}
+	httpx.WriteJSON(w, status, value)
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	write(w, status, map[string]string{"error": message, "code": code})
+	httpx.WriteError(w, status, code, message)
 }
 
 func fail(w http.ResponseWriter, err error) {

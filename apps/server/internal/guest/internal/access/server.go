@@ -20,6 +20,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/guest/sshkey"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/sshstream"
 	"golang.org/x/crypto/ssh"
 )
@@ -211,12 +212,9 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 }
 
 func reply(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 
 func problem(w http.ResponseWriter, status int, code, message string) {
-	reply(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }

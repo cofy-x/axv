@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 const (
@@ -197,9 +199,7 @@ func buildTransport(proxyRaw string) (*http.Transport, error) {
 }
 
 func writeProxyJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 
 // NewHandler creates an HTTP handler that verifies the guest placeholder token,

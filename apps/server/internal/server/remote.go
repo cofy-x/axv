@@ -11,6 +11,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet/access"
@@ -54,15 +55,11 @@ func startRemote(ctx context.Context, home string, settings profile.Remote, hand
 
 func remoteStatusHandler(instanceID string, status func() remoteSnapshot) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !httpaccess.LocalRequest(r, false) {
-			w.WriteHeader(http.StatusForbidden)
-			_ = json.NewEncoder(w).Encode(map[string]string{"code": "remote_local_only", "error": "Check remote access on the computer running AXV."})
+			httpx.WriteError(w, http.StatusForbidden, "remote_local_only", "Check remote access on the computer running AXV.")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(struct {
+		httpx.WriteJSON(w, http.StatusOK, struct {
 			InstanceID string `json:"instanceId"`
 			remoteSnapshot
 		}{InstanceID: instanceID, remoteSnapshot: status()})
@@ -71,11 +68,8 @@ func remoteStatusHandler(instanceID string, status func() remoteSnapshot) http.H
 
 func remoteSettingsHandler(controller *remoteController) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !httpaccess.LocalRequest(r, true) {
-			remoteWriteError(w, http.StatusForbidden, "remote_local_only", "Change remote access on the computer running AXV.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_local_only", "Change remote access on the computer running AXV.")
 			return
 		}
 		var input struct {
@@ -84,25 +78,20 @@ func remoteSettingsHandler(controller *remoteController) http.Handler {
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil || input.Enabled == nil || decoder.Decode(new(any)) != io.EOF {
-			remoteWriteError(w, http.StatusBadRequest, "invalid_remote_request", "Provide only an enabled boolean to change remote access.")
+			httpx.WriteError(w, http.StatusBadRequest, "invalid_remote_request", "Provide only an enabled boolean to change remote access.")
 			return
 		}
 		if err := controller.SetEnabled(r.Context(), *input.Enabled); err != nil {
 			var failure *remoteControlError
 			if errors.As(err, &failure) {
-				remoteWriteError(w, failure.status, failure.code, failure.message)
+				httpx.WriteError(w, failure.status, failure.code, failure.message)
 			} else {
-				remoteWriteError(w, http.StatusServiceUnavailable, "remote_stopping", "The remote access change could not complete. Refresh its status.")
+				httpx.WriteError(w, http.StatusServiceUnavailable, "remote_stopping", "The remote access change could not complete. Refresh its status.")
 			}
 			return
 		}
-		_ = json.NewEncoder(w).Encode(remoteConnection(controller.Status()))
+		httpx.WriteJSON(w, http.StatusOK, remoteConnection(controller.Status()))
 	})
-}
-
-func remoteWriteError(w http.ResponseWriter, status int, code, message string) {
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": message})
 }
 
 func remoteLocalOnlyRoute(r *http.Request) bool {

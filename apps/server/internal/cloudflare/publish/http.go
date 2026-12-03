@@ -12,6 +12,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/access"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
@@ -23,15 +24,11 @@ func (m *Manager) Register(mux *http.ServeMux) {
 }
 
 func controlReply(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 
 func controlError(w http.ResponseWriter, status int, code, message string) {
-	controlReply(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func writeFailure(w http.ResponseWriter, err error) {

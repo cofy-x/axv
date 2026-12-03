@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/hostdir"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 // Register adds the local host-directory endpoint independently of any agent.
@@ -55,9 +55,5 @@ func respond(w http.ResponseWriter, value any, err error) {
 }
 
 func write(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }

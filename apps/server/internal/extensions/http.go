@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 const ContentPolicy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
@@ -70,8 +71,7 @@ func (m *Manager) guard(localOnly bool, next http.HandlerFunc) http.Handler {
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }
 func writeError(w http.ResponseWriter, err error) {
 	status, code, message := http.StatusInternalServerError, "extension_unavailable", "The extension operation could not complete. Try again."
@@ -91,7 +91,7 @@ func writeError(w http.ResponseWriter, err error) {
 			status = http.StatusBadRequest
 		}
 	}
-	writeJSON(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, limit int64, into any) error {

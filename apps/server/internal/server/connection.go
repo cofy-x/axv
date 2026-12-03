@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,6 +8,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet"
 )
 
@@ -54,15 +54,11 @@ func remoteConnection(status remoteSnapshot) remoteConnectionStatus {
 
 func connectionHandler(remoteStatus func() remoteSnapshot, cloudflareStatus func() desktop.Snapshot) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !httpaccess.AllowRequest(r, false) {
-			w.WriteHeader(http.StatusForbidden)
-			_ = json.NewEncoder(w).Encode(map[string]string{"code": "forbidden", "error": "Connection status requires local or authorized remote access."})
+			httpx.WriteError(w, http.StatusForbidden, "forbidden", "Connection status requires local or authorized remote access.")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(struct {
+		httpx.WriteJSON(w, http.StatusOK, struct {
 			Local      bool                       `json:"local"`
 			Remote     remoteConnectionStatus     `json:"remote"`
 			Cloudflare cfhttpapi.ConnectionStatus `json:"cloudflare"`

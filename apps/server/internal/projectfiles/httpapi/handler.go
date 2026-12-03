@@ -11,6 +11,7 @@ import (
 	"net/url"
 
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/projectfiles"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
@@ -51,11 +52,7 @@ func Register(mux *http.ServeMux, store *storage.Store) {
 func problem(code, message string) error { return &storage.Error{Code: code, Message: message} }
 
 func write(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Printf("project files response: %v", err)
-	}
+	httpx.WriteJSON(w, status, value)
 }
 func fail(w http.ResponseWriter, err error) {
 	var e *storage.Error

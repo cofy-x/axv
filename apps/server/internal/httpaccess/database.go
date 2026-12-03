@@ -1,11 +1,12 @@
 package httpaccess
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 const DatabaseIdentityHeader = "X-AXV-Database-ID"
@@ -15,10 +16,7 @@ const DatabaseIdentityHeader = "X-AXV-Database-ID"
 // Only the Codex WebSocket upgrade allows query identity.
 func RequireDatabaseIdentity(w http.ResponseWriter, r *http.Request, current string, allowQuery bool) bool {
 	fail := func(status int, code, message string) bool {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": message})
+		httpx.WriteError(w, status, code, message)
 		return false
 	}
 	invalid := func() bool {
