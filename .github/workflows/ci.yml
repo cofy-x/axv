@@ -78,7 +78,7 @@ jobs:
       - name: Install locked JavaScript dependencies
         run: pnpm install --frozen-lockfile
       - name: Check formatting and documentation links
-        run: make format-check check-docs PNPM=pnpm
+        run: make format-check check-docs check-arch PNPM=pnpm
       - name: Check guest shell scripts
         if: needs.changes.outputs.guest_scripts == 'true'
         run: |
@@ -138,7 +138,7 @@ jobs:
             exit 1
           fi
       - name: Check formatting, docs, unit tests, types, lint and production build
-        run: make format-check check-docs test typecheck lint build PNPM=pnpm
+        run: make format-check check-docs check-arch test typecheck lint build PNPM=pnpm
       - name: Check production behavior
         run: make smoke-production PNPM=pnpm
       - name: Check production installation

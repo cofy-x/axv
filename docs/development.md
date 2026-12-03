@@ -73,7 +73,7 @@ Each run writes a report directory under `.data/test` (`--binary` compares retai
 
 ```bash
 make format
-make format-check check-docs test typecheck lint build
+make format-check check-docs check-arch test typecheck lint build
 make smoke-production
 ```
 
