@@ -242,7 +242,7 @@ try {
     (await readFile(browserLog, 'utf8')).trim().split('\n').length,
     3,
   );
-  await access(join(environment.AXV_HOME, 'data', 'desktop.sqlite'));
+  await access(join(environment.AXV_HOME, 'data', 'axv.sqlite'));
   await daemon('start');
   assert.equal((await runtimeState()).instanceId, first.instanceId);
   await writeFile(fixture.configPath, '{invalid configuration', {

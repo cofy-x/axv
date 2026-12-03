@@ -26,7 +26,7 @@ Start regression work with [`codex_runs_test.go`](../apps/server/internal/storag
 flowchart TB
     UI["features/codex"] <-->|HTTP / WebSocket| API["codex/httpapi"]
     API <-->|Go ops / lease| Service["internal/codex"]
-    Service <--> DB["internal/storage (desktop.sqlite)"]
+    Service <--> DB["internal/storage (axv.sqlite)"]
     Service -->|launch target| Runner
     Service --> Backend["codex/internal/tmux"]
     Backend <-->|PTY / tmux attach| TUI

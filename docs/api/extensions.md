@@ -2,7 +2,7 @@
 
 [API index](README.md)
 
-Manages self-contained sandboxed HTML extensions and revision-checked private JSON storage, owned by [`internal/extensions`](../../apps/server/internal/extensions) (`extensions.sqlite`, format **AXE2**) and [`features/extensions`](../../apps/dashboard/src/features/extensions). See [extension storage](../storage.md#installed-application-storage) and [desktop host integration](../desktop.md#installed-extensions).
+Manages self-contained sandboxed HTML extensions and revision-checked private JSON storage, owned by [`internal/extensions`](../../apps/server/internal/extensions) (shared `axv.sqlite` tables with an independent store UUID) and [`features/extensions`](../../apps/dashboard/src/features/extensions). See [extension storage](../storage.md#installed-application-storage) and [desktop host integration](../desktop.md#installed-extensions).
 
 ## Access
 

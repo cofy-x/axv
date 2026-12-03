@@ -39,6 +39,9 @@ func Open(filename string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// DB exposes the underlying single-writer SQLite handle for colocated desktop adapters.
+func (s *Store) DB() *sql.DB { return s.db }
+
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -59,4 +62,14 @@ func id() string {
 		panic(err)
 	}
 	return hex.EncodeToString(b[:])
+}
+
+func randomUUID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }

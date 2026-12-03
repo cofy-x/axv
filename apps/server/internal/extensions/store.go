@@ -24,8 +24,22 @@ var migrationFiles embed.FS
 const databaseApplicationID = 0x41584532 // AXE2; independent of desktop.sqlite.
 
 type Store struct {
-	db *sql.DB
-	id string
+	db     *sql.DB
+	id     string
+	ownsDB bool
+}
+
+// OpenShared attaches the extension store to an already-opened desktop SQLite
+// handle (axv.sqlite) without opening a second database file or pool.
+func OpenShared(db *sql.DB) (*Store, error) {
+	if db == nil {
+		return nil, fmt.Errorf("open extension database: shared SQLite handle is required")
+	}
+	s := &Store{db: db, ownsDB: false}
+	if err := s.validate(context.Background(), true); err != nil {
+		return nil, fmt.Errorf("open extension database: %w", err)
+	}
+	return s, nil
 }
 
 func Open(filename string) (*Store, error) {
@@ -44,7 +58,7 @@ func Open(filename string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, ownsDB: true}
 	err = func() error {
 		if _, err := db.Exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"); err != nil {
 			return err
@@ -71,7 +85,7 @@ func Open(filename string) (*Store, error) {
 		}); err != nil {
 			return err
 		}
-		if err := s.validate(context.Background()); err != nil {
+		if err := s.validate(context.Background(), false); err != nil {
 			return err
 		}
 		_, err := db.Exec("PRAGMA journal_mode=WAL;")
@@ -94,14 +108,19 @@ func randomUUID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
-func (s *Store) ID() string   { return s.id }
+func (s *Store) Close() error {
+	if !s.ownsDB {
+		return nil
+	}
+	return s.db.Close()
+}
+func (s *Store) ID() string { return s.id }
 
 // validateSchema compares SQLite's complete schema catalog against a pristine
 // database produced by the same embedded migration runner. This includes column
 // types, keys, defaults, CHECKs, references, indexes and triggers, without a
 // separate hand-maintained schema list or permissive SQL normalization.
-func (s *Store) validateSchema(ctx context.Context) error {
+func (s *Store) validateSchema(ctx context.Context, shared bool) error {
 	baseline, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		return err
@@ -111,11 +130,11 @@ func (s *Store) validateSchema(ctx context.Context) error {
 	if err = sqlitemigrate.Apply(ctx, baseline, migrationFiles, databaseApplicationID, nil); err != nil {
 		return err
 	}
-	expected, err := schemaFingerprint(ctx, baseline)
+	expected, err := schemaFingerprint(ctx, baseline, shared)
 	if err != nil {
 		return err
 	}
-	actual, err := schemaFingerprint(ctx, s.db)
+	actual, err := schemaFingerprint(ctx, s.db, shared)
 	if err != nil {
 		return err
 	}
@@ -125,8 +144,12 @@ func (s *Store) validateSchema(ctx context.Context) error {
 	return nil
 }
 
-func schemaFingerprint(ctx context.Context, db *sql.DB) ([32]byte, error) {
-	rows, err := db.QueryContext(ctx, "SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name")
+func schemaFingerprint(ctx context.Context, db *sql.DB, onlyExtensions bool) ([32]byte, error) {
+	query := "SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name"
+	if onlyExtensions {
+		query = "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE tbl_name LIKE 'extension_%' ORDER BY type,name"
+	}
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return [32]byte{}, err
 	}
@@ -151,7 +174,7 @@ func schemaFingerprint(ctx context.Context, db *sql.DB) ([32]byte, error) {
 	return digest, nil
 }
 
-func (s *Store) validate(ctx context.Context) error {
+func (s *Store) validate(ctx context.Context, shared bool) error {
 	var check string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
 		return fmt.Errorf("invalid extension database integrity: %s: %w", check, err)
@@ -162,7 +185,7 @@ func (s *Store) validate(ctx context.Context) error {
 	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(s.id) {
 		return fmt.Errorf("invalid extension store identity")
 	}
-	if err := s.validateSchema(ctx); err != nil {
+	if err := s.validateSchema(ctx, shared); err != nil {
 		return err
 	}
 	rows, err := s.db.QueryContext(ctx, "PRAGMA foreign_key_check")

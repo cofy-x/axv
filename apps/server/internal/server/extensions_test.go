@@ -17,7 +17,7 @@ import (
 
 func TestOpaqueExtensionRequestsCannotReachAnyDesktopAPI(t *testing.T) {
 	reached := false
-	s, err := storage.Open(filepath.Join(t.TempDir(), "desktop.sqlite"))
+	s, err := storage.Open(filepath.Join(t.TempDir(), "axv.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestOpaqueExtensionRequestsCannotReachAnyDesktopAPI(t *testing.T) {
 	defer terminals.Close()
 	app := http.NewServeMux()
 	app.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reached = true; w.WriteHeader(200) }))
-	extensionsStore, err := extensions.Open(filepath.Join(t.TempDir(), "extensions.sqlite"))
+	extensionsStore, err := extensions.OpenShared(s.DB())
 	if err != nil {
 		t.Fatal(err)
 	}

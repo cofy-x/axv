@@ -1,5 +1,5 @@
--- AXV6 identifies this development baseline independently of migration versions.
-PRAGMA application_id = 0x41585636;
+-- AXV7 identifies this consolidated desktop baseline independently of migration versions.
+PRAGMA application_id = 0x41585637;
 
 -- Desktop state and the persistent identity used for browser recovery.
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -60,4 +60,31 @@ CREATE TABLE projects (
     root_identity TEXT NOT NULL,
     created_at TEXT NOT NULL,
     UNIQUE (root_path, root_identity)
+);
+
+-- Installed extension packages and private app JSON share axv.sqlite with an independent store identity.
+CREATE TABLE extension_identity (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    store_id TEXT NOT NULL CHECK (length(store_id) = 36)
+);
+
+-- Code is immutable and retained independently of installation and user data.
+CREATE TABLE extension_code (
+    digest TEXT PRIMARY KEY NOT NULL CHECK (length(digest) = 64),
+    package_json TEXT NOT NULL CHECK (json_valid(package_json))
+);
+
+CREATE TABLE extension_apps (
+    id TEXT PRIMARY KEY NOT NULL,
+    digest TEXT NOT NULL REFERENCES extension_code(digest),
+    generation INTEGER NOT NULL CHECK (typeof(generation) = 'integer' AND generation > 0),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    installed INTEGER NOT NULL CHECK (installed IN (0, 1)),
+    CHECK (installed = 1 OR enabled = 0)
+);
+
+CREATE TABLE extension_data (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES extension_apps(id),
+    value TEXT NOT NULL DEFAULT 'null' CHECK (json_valid(value)),
+    revision INTEGER NOT NULL DEFAULT 0 CHECK (typeof(revision) = 'integer' AND revision >= 0)
 );

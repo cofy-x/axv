@@ -91,12 +91,12 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	if err := os.MkdirAll(settings.DataDir, 0700); err != nil {
 		return err
 	}
-	store, err := storage.Open(filepath.Join(settings.DataDir, "desktop.sqlite"))
+	store, err := storage.Open(filepath.Join(settings.DataDir, "axv.sqlite"))
 	if err != nil {
 		return err
 	}
 	lifecycle.add("", store.Close, nil)
-	extensionStore, err := extensions.Open(filepath.Join(settings.DataDir, "extensions.sqlite"))
+	extensionStore, err := extensions.OpenShared(store.DB())
 	if err != nil {
 		return err
 	}

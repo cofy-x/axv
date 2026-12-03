@@ -192,12 +192,16 @@ func TestInitialSchemaContainsOnlyCurrentDesktopModel(t *testing.T) {
 		t.Fatalf("expected WAL for the accepted baseline, got %q: %v", journalMode, err)
 	}
 	tables := map[string][]string{
-		"settings":       {"key", "value"},
-		"layouts":        {"client_id", "value"},
-		"projects":       {"id", "kind", "name", "root_path", "root_identity", "created_at"},
-		"codex_sessions": {"id", "project_path", "title", "archived_at", "metadata_revision", "created_at", "conversation_id", "history_home", "latest_run_id"},
-		"codex_runs":     {"id", "session_id", "request_id", "previous_run_id", "request_cols", "request_rows", "status", "created_at", "ended_at", "reason", "tmux_session", "tmux_socket"},
-		"codex_projects": {"path", "last_used_at"},
+		"settings":           {"key", "value"},
+		"layouts":            {"client_id", "value"},
+		"projects":           {"id", "kind", "name", "root_path", "root_identity", "created_at"},
+		"codex_sessions":     {"id", "project_path", "title", "archived_at", "metadata_revision", "created_at", "conversation_id", "history_home", "latest_run_id"},
+		"codex_runs":         {"id", "session_id", "request_id", "previous_run_id", "request_cols", "request_rows", "status", "created_at", "ended_at", "reason", "tmux_session", "tmux_socket"},
+		"codex_projects":     {"path", "last_used_at"},
+		"extension_identity": {"singleton", "store_id"},
+		"extension_code":     {"digest", "package_json"},
+		"extension_apps":     {"id", "digest", "generation", "enabled", "installed"},
+		"extension_data":     {"app_id", "value", "revision"},
 	}
 	var count int
 	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table'").Scan(&count); err != nil || count != len(tables) {

@@ -728,7 +728,7 @@ try {
   });
   base = server.base;
   const originalDesktop = await discover();
-  await access(join(profile, 'data', 'desktop.sqlite'));
+  await access(join(profile, 'data', 'axv.sqlite'));
   const desktopClient = '/api/bootstrap?clientId=preparation';
   ({ databaseId } = await api(desktopClient));
   assert.ok(databaseId);

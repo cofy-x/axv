@@ -13,8 +13,7 @@ flowchart TB
         Dashboard --> Desktop
     end
     Browser -->|HTTP / WebSocket| API["Desktop service"]
-    API --> State[(desktop.sqlite)]
-    API --> Extensions[(extensions.sqlite)]
+    API --> State[(axv.sqlite)]
     API --> NotificationStore[(notifications/state.json)]
     API --> Reviews["GitHub Review worker"]
     Reviews --> ReviewStore[(github-review/reviews.sqlite)]

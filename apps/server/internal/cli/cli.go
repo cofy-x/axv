@@ -154,7 +154,7 @@ func nonemptyFlags(cmd *cobra.Command, names ...string) error {
 
 func serveFlags(flags *pflag.FlagSet, options *serveOptions) {
 	flags.StringVar(&options.addr, "addr", "", "desktop HTTP listen address")
-	flags.StringVar(&options.dataDir, "data-dir", "", "directory containing desktop.sqlite")
+	flags.StringVar(&options.dataDir, "data-dir", "", "directory containing axv.sqlite")
 }
 
 func newServe(version string) *cobra.Command {

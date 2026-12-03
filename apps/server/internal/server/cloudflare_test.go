@@ -115,7 +115,7 @@ func TestCloudflareLocalStatusAndSwitchNeverExposeAccessIdentity(t *testing.T) {
 }
 
 func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t *testing.T) {
-	store, err := storage.Open(filepath.Join(t.TempDir(), "desktop.sqlite"))
+	store, err := storage.Open(filepath.Join(t.TempDir(), "axv.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 	defer gateway.Close()
 	previews := preview.New(context.Background(), preview.GatewayResolver(gateway))
 	defer previews.Close()
-	extensionStore, err := extensions.Open(filepath.Join(t.TempDir(), "extensions.sqlite"))
+	extensionStore, err := extensions.OpenShared(store.DB())
 	if err != nil {
 		t.Fatal(err)
 	}

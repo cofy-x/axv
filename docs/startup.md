@@ -339,7 +339,7 @@ Compute modes are `disabled`, `managed` (absolute Lima `host_config`) or `extern
 | Path under `AXV_HOME` | Content |
 | --- | --- |
 | `config.json`, `host.json` | Shared profile and macOS generated host config |
-| `data/` | `desktop.sqlite`, `extensions.sqlite`, `github-review/reviews.sqlite`, Codex run manifests |
+| `data/` | `axv.sqlite`, `github-review/reviews.sqlite`, Codex run manifests |
 | `notifications/` | Private notification state and credentials (`state.json`) |
 | `cloudflare/` | Optional published-service journal (`publications.json`) |
 | `workspace/` | Default host project directory (created on first use) |
