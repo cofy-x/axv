@@ -1,11 +1,7 @@
 package publish
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"time"
 
@@ -13,7 +9,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
 func (m *Manager) Register(mux *http.ServeMux) {
@@ -49,27 +44,12 @@ func allowed(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func decodeControl(w http.ResponseWriter, r *http.Request, result any) error {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return errors.New("application/json is required")
-	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
-	if err != nil || !jsonunicode.Valid(data) {
-		return errors.New("bounded valid Unicode JSON is required")
-	}
-	data = bytes.TrimSpace(data)
-	if len(data) == 0 || data[0] != '{' {
-		return errors.New("one JSON object is required")
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(result); err != nil {
-		return err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return errors.New("one JSON object is required")
-	}
-	return nil
+	return httpx.DecodeJSON(w, r, result, httpx.DecodeOptions{
+		MaxBytes:           16 << 10,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	})
 }
 
 func (m *Manager) listHTTP(w http.ResponseWriter, r *http.Request) {

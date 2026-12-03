@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
@@ -35,9 +33,7 @@ func DesktopSettings(controller DesktopController) http.Handler {
 		var input struct {
 			Enabled *bool `json:"enabled"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&input); err != nil || input.Enabled == nil || decoder.Decode(new(any)) != io.EOF {
+		if err := httpx.DecodeJSON(w, r, &input, httpx.DecodeOptions{MaxBytes: 4096}); err != nil || input.Enabled == nil {
 			WriteError(w, http.StatusBadRequest, "invalid_cloudflare_request", "Provide only an enabled boolean to change Cloudflare access.")
 			return
 		}

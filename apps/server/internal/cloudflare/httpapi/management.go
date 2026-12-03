@@ -2,18 +2,13 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
 type Handler struct{ service *management.Service }
@@ -29,23 +24,22 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	media, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if r.URL.RawQuery != "" || r.URL.ForceQuery || mediaErr != nil || media != "application/json" {
+	if r.URL.RawQuery != "" || r.URL.ForceQuery {
 		WriteError(w, 400, "invalid_cloudflare_request", "Provide one Cloudflare JSON object without query parameters.")
 		return false
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-	d.DisallowUnknownFields()
-	// A pointer wrapper rejects JSON null without losing strict field checks.
-	var raw json.RawMessage
-	if d.Decode(&raw) != nil || len(raw) == 0 || raw[0] != '{' || !jsonunicode.Valid(raw) || d.Decode(new(any)) != io.EOF {
-		WriteError(w, 400, "invalid_cloudflare_request", "Provide one valid Cloudflare JSON object.")
+	err := httpx.DecodeJSON(w, r, value, httpx.DecodeOptions{
+		MaxBytes:           16 << 10,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
+		WriteError(w, 400, "invalid_cloudflare_request", "Provide one Cloudflare JSON object without query parameters.")
 		return false
 	}
-	d = json.NewDecoder(strings.NewReader(string(raw)))
-	d.DisallowUnknownFields()
-	if d.Decode(value) != nil {
-		WriteError(w, 400, "invalid_cloudflare_request", "Cloudflare settings contain invalid or unknown fields.")
+	if err != nil {
+		WriteError(w, 400, "invalid_cloudflare_request", "Provide one valid Cloudflare JSON object.")
 		return false
 	}
 	return true

@@ -1,12 +1,9 @@
 package preview
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
-	"io"
-	"mime"
+	"errors"
 	"net"
 	"net/http"
 	"strconv"
@@ -16,7 +13,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
 const remoteUnsupported = "Development previews currently require a browser on the computer running AXV. Remote previews require an independently isolated HTTPS origin and are unavailable."
@@ -46,25 +42,17 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 }
 
 func decodeControl(w http.ResponseWriter, r *http.Request, result any) error {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
+	err := httpx.DecodeJSON(w, r, result, httpx.DecodeOptions{
+		MaxBytes:           8192,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
 		return compute.Problem("invalid_request", "Preview controls require application/json.")
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
-	if err != nil || !jsonunicode.Valid(data) {
-		return compute.Problem("invalid_request", "Preview controls require bounded valid JSON.")
-	}
-	data = bytes.TrimSpace(data)
-	if len(data) == 0 || data[0] != '{' {
-		return compute.Problem("invalid_request", "Expected one preview request object.")
-	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(result); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return compute.Problem("invalid_request", "Expected one preview request object.")
+	if err != nil {
+		return compute.Problem("invalid_request", "Preview controls require a valid bounded JSON object.")
 	}
 	return nil
 }

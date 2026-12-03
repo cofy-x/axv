@@ -6,9 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
-	"mime"
 	"net/http"
 	"sync"
 	"time"
@@ -18,7 +16,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/hostdir"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
@@ -224,25 +221,18 @@ func respond(w http.ResponseWriter, value any, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	content, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if content != "application/json" {
+	err := httpx.DecodeJSON(w, r, value, httpx.DecodeOptions{
+		MaxBytes:           16 << 10,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
 		respond(w, nil, requestFailure(415, "invalid_content_type", "Use application/json."))
 		return false
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
-	if err != nil || !jsonunicode.Valid(data) || bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+	if err != nil {
 		respond(w, nil, requestFailure(400, "invalid_json", "Send a valid JSON object with complete Unicode characters."))
-		return false
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(value) != nil {
-		respond(w, nil, requestFailure(400, "invalid_json", "Send a valid JSON object."))
-		return false
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		respond(w, nil, requestFailure(400, "invalid_json", "Send one JSON object."))
 		return false
 	}
 	return true

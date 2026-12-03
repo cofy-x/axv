@@ -2,11 +2,8 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log"
-	"mime"
 	"net/http"
 	"net/url"
 
@@ -91,18 +88,16 @@ func reply(w http.ResponseWriter, value any, err error) {
 	write(w, 200, value)
 }
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	typ, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if typ != "application/json" {
+	err := httpx.DecodeJSON(w, r, value, httpx.DecodeOptions{
+		MaxBytes:           64 << 10,
+		RequireContentType: true,
+		RequireObject:      true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
 		write(w, 415, map[string]string{"code": "invalid_content_type", "error": "Use application/json."})
 		return false
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	d.DisallowUnknownFields()
-	if err := d.Decode(value); err != nil {
-		fail(w, problem("invalid_request", "Send one valid JSON object."))
-		return false
-	}
-	if d.Decode(new(any)) != io.EOF {
+	if err != nil {
 		fail(w, problem("invalid_request", "Send one valid JSON object."))
 		return false
 	}

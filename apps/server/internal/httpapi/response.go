@@ -1,11 +1,8 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log"
-	"mime"
 	"net/http"
 
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
@@ -52,21 +49,16 @@ func respond(w http.ResponseWriter, value any, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if contentType != "application/json" {
+	err := httpx.DecodeJSON(w, r, value, httpx.DecodeOptions{
+		MaxBytes:           8 << 20,
+		RequireContentType: true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
 		writeError(w, http.StatusUnsupportedMediaType, "invalid_content_type", "Use application/json.")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
-		return false
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		writeError(w, http.StatusBadRequest, "invalid_json", "Send one JSON object.")
 		return false
 	}
 	return true

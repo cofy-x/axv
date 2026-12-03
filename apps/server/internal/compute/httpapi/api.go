@@ -2,8 +2,6 @@
 package httpapi
 
 import (
-	"encoding/json"
-	"io"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -153,13 +151,8 @@ func write(w http.ResponseWriter, status int, value any) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	d.DisallowUnknownFields()
-	if err := d.Decode(target); err != nil {
+	if err := httpx.DecodeJSON(w, r, target, httpx.DecodeOptions{MaxBytes: 64 << 10}); err != nil {
 		return compute.Problem("invalid_request", "Invalid request: %v", err)
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return compute.Problem("invalid_request", "Expected one JSON object.")
 	}
 	return nil
 }

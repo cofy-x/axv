@@ -3,12 +3,9 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -116,24 +113,28 @@ func guarded(instanceID string, next http.Handler) http.Handler {
 }
 
 func decode(r *http.Request, value any) error {
-	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+	err := httpx.DecodeJSON(nil, r, value, httpx.DecodeOptions{
+		MaxBytes:           64 << 10,
+		RequireContentType: true,
+		RequireObject:      true,
+	})
+	if errors.Is(err, httpx.ErrContentType) {
 		return &responseError{status: 415, code: "invalid_request", message: "Use an application/json request body."}
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
-	if err != nil || len(body) > 64<<10 {
+	if errors.Is(err, httpx.ErrBodyTooLarge) {
 		return &responseError{status: 400, code: "invalid_request", message: "The preparation request exceeds 64 KiB or could not be read."}
 	}
-	body = bytes.TrimSpace(body)
-	if len(body) == 0 || body[0] != '{' {
-		return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain a JSON object."}
-	}
-	d := json.NewDecoder(bytes.NewReader(body))
-	d.DisallowUnknownFields()
-	if err := d.Decode(value); err != nil {
-		return &responseError{status: 400, code: "invalid_request", message: "Invalid preparation request: " + err.Error()}
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain one JSON object."}
+	if err != nil {
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "expected a JSON object") || errors.Is(err, httpx.ErrInvalidJSON) && msg == httpx.ErrInvalidJSON.Error():
+			return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain a JSON object."}
+		case strings.Contains(msg, "trailing tokens"):
+			return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain one JSON object."}
+		default:
+			detail := strings.TrimPrefix(msg, httpx.ErrInvalidJSON.Error()+": ")
+			return &responseError{status: 400, code: "invalid_request", message: "Invalid preparation request: " + detail}
+		}
 	}
 	return nil
 }

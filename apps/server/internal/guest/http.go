@@ -3,9 +3,7 @@ package guest
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -120,13 +118,5 @@ func fail(w http.ResponseWriter, status int, code string, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	d.DisallowUnknownFields()
-	if err := d.Decode(target); err != nil {
-		return err
-	}
-	if d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("expected one JSON object")
-	}
-	return nil
+	return httpx.DecodeJSON(w, r, target, httpx.DecodeOptions{MaxBytes: 64 << 10})
 }
