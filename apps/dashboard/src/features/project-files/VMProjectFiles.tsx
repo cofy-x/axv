@@ -1,27 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../shared/api/useResource';
-import { APIError } from '../../shared/api/http';
 import type { CodeEditorHandle } from '../../shared/code-editor';
-import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { vmProjectsAPI } from './vm-api';
 import type { VMProjectBinding } from './vm-api';
 import type { VMProjectFileProps } from './VMProjectWindows';
 import { sameVMProjectVolume, vmProjectVolumeScope } from './vm-project-volume';
-import { VMProjectPreviews } from './VMProjectPreviews';
-import { VMProjectBackups } from './VMProjectBackups';
-import { VMProjectGitHub } from './VMProjectGitHub';
+import { VMProjectToolPanes } from './VMProjectToolPanes';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';
 import { VMProjectEditorPane } from './VMProjectEditorPane';
 import { VMProjectNoticesBar } from './VMProjectNoticesBar';
 import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
 import { VMProjectToolbar } from './VMProjectToolbar';
-import { useVMFileObserver } from './useVMFileObserver';
+import { openVMProjectMoreMenu } from './vm-project-menu';
 import {
-  createVMFileError,
-  useVMProjectFileActions,
-} from './useVMProjectFileActions';
+  needsVMProjectReconnect,
+  useVMProjectFileSync,
+} from './useVMProjectFileSync';
+import { useVMProjectFileActions } from './useVMProjectFileActions';
 import type {
   VMProjectFeedback,
   VMProjectFileError,
@@ -29,23 +26,7 @@ import type {
 import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
-import {
-  vmFileBindingError,
-  vmFileBindingKey,
-  vmFileTargetKey,
-} from './vm-file-observer';
-
-function needsReconnect(error: VMProjectFileError | null) {
-  return vmFileBindingError(error?.code);
-}
-
-interface ObservationNotice {
-  target: string;
-  kind: 'changed' | 'error' | 'binding';
-  message: string;
-  reason?: string;
-  code?: string;
-}
+import { vmFileTargetKey } from './vm-file-observer';
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -103,8 +84,6 @@ export function VMProjectFiles({
   const [feedback, setFeedback] = useState<VMProjectFeedback | null>(null);
   const [composing, setComposing] = useState(false);
   const composingRef = useRef(false);
-  const [observationNotice, setObservationNotice] =
-    useState<ObservationNotice | null>(null);
   const invalidObservedBinding = useRef('');
   const folder =
     typeof window.viewState.folder === 'string' ? window.viewState.folder : '';
@@ -181,109 +160,6 @@ export function VMProjectFiles({
   const preview = useRef<HTMLElement>(null);
   const editorInput = useRef<CodeEditorHandle>(null);
   const returnToDirectory = useRef(false);
-  const observedTarget =
-    binding && editor ? vmFileTargetKey(id, binding, editor.path) : '';
-  const currentNotice =
-    observationNotice?.target === observedTarget ? observationNotice : null;
-  const existingReconnect = !!(
-    needsReconnect(error) ||
-    connection.error ||
-    listing.error
-  );
-  const visibleNotice =
-    (currentNotice?.kind === 'changed' &&
-      error?.operation === 'save' &&
-      error.code === 'file_conflict') ||
-    (currentNotice?.kind === 'binding' &&
-      needsReconnect(error) &&
-      currentNotice.code === error?.code &&
-      currentNotice.reason === error?.reason)
-      ? null
-      : currentNotice;
-
-  const checkFile = useVMFileObserver({
-    enabled:
-      section === 'files' &&
-      windowVisible !== false &&
-      (!binding ||
-        invalidObservedBinding.current !== vmFileBindingKey(binding)),
-    targetKey: observedTarget,
-    activityKey: `${saving}:${composing}:${!!pendingRecovery}:${blockedRecovery}:${readRequest}:${reconnect}`,
-    surface: preview,
-    snapshot: () => {
-      const current = latest.current;
-      if (
-        !mounted.current ||
-        !filesVisible.current ||
-        document.visibilityState !== 'visible' ||
-        !preview.current?.getClientRects().length ||
-        !current.editor ||
-        !current.binding ||
-        savingRef.current ||
-        composingRef.current ||
-        editorInput.current?.isComposing() ||
-        current.pendingRecovery ||
-        current.blockedRecovery ||
-        invalidObservedBinding.current === vmFileBindingKey(current.binding)
-      )
-        return null;
-      return {
-        projectId: id,
-        binding: current.binding,
-        path: current.editor.path,
-        navigation: navigationGeneration.current,
-        input: inputGeneration.current,
-        save: saveGeneration.current,
-        sha256: current.editor.sha256,
-        dirty: current.dirty,
-        acceptBlocked:
-          current.error?.operation === 'save' ||
-          needsReconnect(current.error) ||
-          !!current.draftError,
-      };
-    },
-    read: (captured, signal) =>
-      vmProjectsAPI.read(id, captured.binding, captured.path, signal),
-    receive: (value, decision) => {
-      if (decision === 'changed') {
-        setObservationNotice({
-          target: observedTarget,
-          kind: 'changed',
-          message: latest.current.dirty
-            ? 'File changed in VM. Draft kept.'
-            : 'File changed in VM. Reload to review.',
-        });
-        return;
-      }
-      setObservationNotice(null);
-      if (decision === 'same') return;
-      const next = {
-        path: value.path,
-        text: value.content,
-        saved: value.content,
-        sha256: value.sha256,
-      };
-      inputGeneration.current++;
-      setEditor(next);
-      latest.current = { ...latest.current, editor: next, dirty: false };
-      setFeedback({ kind: 'automatic', message: 'Updated from VM.' });
-    },
-    fail: (error, captured) => {
-      const reconnect =
-        error instanceof APIError && vmFileBindingError(error.code);
-      if (reconnect)
-        invalidObservedBinding.current = vmFileBindingKey(captured.binding);
-      setObservationNotice({
-        target: vmFileTargetKey(id, captured.binding, captured.path),
-        kind: reconnect ? 'binding' : 'error',
-        reason: message(error),
-        code: error instanceof APIError ? error.code : undefined,
-        message: reconnect
-          ? `${message(error)} Your text is preserved. Reconnect explicitly to check the current VM environment.`
-          : `Could not check VM file changes. Your text is preserved. ${message(error)}`,
-      });
-    },
-  });
 
   const compositionChanged = useCallback((active: boolean) => {
     composingRef.current = active;
@@ -291,9 +167,10 @@ export function VMProjectFiles({
     setComposing(active);
   }, []);
 
-  function inputPending() {
-    return composingRef.current || !!editorInput.current?.isComposing();
-  }
+  const inputPending = useCallback(
+    () => composingRef.current || !!editorInput.current?.isComposing(),
+    [],
+  );
 
   function selectSection(next: string) {
     if (
@@ -342,107 +219,51 @@ export function VMProjectFiles({
     [recoveryKey],
   );
 
-  useEffect(() => {
-    mounted.current = true;
-    checkFile();
-    return () => {
-      mounted.current = false;
-    };
-  }, [checkFile]);
-
-  useEffect(() => {
-    if (
-      !binding ||
-      !file ||
-      pendingRecovery ||
-      latest.current.editor?.path === file
-    )
-      return;
-    let current = true;
-    setReading(true);
-    setError(null);
-    void vmProjectsAPI
-      .read(id, binding, file)
-      .then(
-        (value) => {
-          if (current) {
-            const next = {
-              path: value.path,
-              text: value.content,
-              saved: value.content,
-              sha256: value.sha256,
-            };
-            setEditor(next);
-          }
-        },
-        (error: unknown) => {
-          if (current) setError(createVMFileError('read', error));
-        },
-      )
-      .finally(() => {
-        if (current) setReading(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, [id, binding, file, pendingRecovery, readRequest]);
-
-  useEffect(
-    () =>
-      registerFileGuard(() => ({
-        busy: savingRef.current || latest.current.saving || inputPending(),
-        dirty:
-          latest.current.dirty ||
-          !!latest.current.pendingRecovery ||
-          latest.current.blockedRecovery,
-        keep: () =>
-          latest.current.editor ? persist(latest.current.editor) : true,
-        discard: () => persist(null),
-      })),
-    [registerFileGuard, persist],
-  );
-
-  useEffect(() => {
-    if (!interactive) {
-      editorInput.current?.blur();
-      return;
-    }
-    if (
-      isReading &&
-      directory.current?.getClientRects().length === 0 &&
-      canTransferWindowFocus(preview.current, directory.current)
-    )
-      preview.current?.focus({ preventScroll: true });
-    else if (!isReading && returnToDirectory.current) {
-      const selected = directory.current?.querySelector<HTMLButtonElement>(
-        '[aria-current="true"]',
-      );
-      const destination = selected || directory.current;
-      if (canTransferWindowFocus(destination, preview.current)) {
-        returnToDirectory.current = false;
-        destination?.focus({ preventScroll: true });
-      }
-    }
-  }, [interactive, file, isReading]);
-
-  useEffect(() => {
-    const surface = directory.current?.parentElement;
-    if (!interactive || !surface) return;
-    let compact = directory.current?.getClientRects().length === 0;
-    const observer = new ResizeObserver(() => {
-      const next = directory.current?.getClientRects().length === 0;
-      if (
-        next &&
-        !compact &&
-        isReading &&
-        canTransferWindowFocus(preview.current, directory.current)
-      )
-        preview.current?.focus({ preventScroll: true });
-      compact = next;
-    });
-    observer.observe(surface);
-    return () => observer.disconnect();
-  }, [interactive, isReading]);
+  const {
+    observedTarget,
+    currentNotice,
+    existingReconnect,
+    visibleNotice,
+    checkFile,
+  } = useVMProjectFileSync({
+    id,
+    section,
+    file,
+    isReading,
+    interactive,
+    windowVisible,
+    binding,
+    editor,
+    saving,
+    composing,
+    pendingRecovery,
+    blockedRecovery,
+    readRequest,
+    reconnect,
+    error,
+    connectionError: connection.error,
+    listingError: listing.error,
+    latest,
+    mounted,
+    filesVisible,
+    savingRef,
+    composingRef,
+    navigationGeneration,
+    inputGeneration,
+    saveGeneration,
+    invalidObservedBinding,
+    directory,
+    preview,
+    editorInput,
+    returnToDirectory,
+    inputPending,
+    persist,
+    registerFileGuard,
+    setEditor,
+    setReading,
+    setError,
+    setFeedback,
+  });
 
   const {
     navigate,
@@ -549,48 +370,28 @@ export function VMProjectFiles({
         openingCodex={openingCodex}
         onOpenTerminal={() => void openProjectTerminal()}
         onOpenCodex={() => void openProjectCodex()}
-        onOpenMoreMenu={(rect) => {
-          const target = latest.current.binding;
-          const generation = navigationGeneration.current;
-          const path = editor?.path || '';
-          desktop.contextMenu(
-            [
-              ...(['file', 'folder'] as const).map((kind) => ({
-                label: kind === 'file' ? 'New File' : 'New Folder',
-                disabled: unavailable || saving || composing || !interactive,
-                action: () => {
-                  if (ownsLocation(target, generation)) void create(kind);
-                },
-              })),
-              { separator: true },
-              {
-                label: 'Download Draft',
-                description: path ? path : undefined,
-                disabled:
-                  !interactive ||
-                  !path ||
-                  composing ||
-                  !!pendingRecovery ||
-                  blockedRecovery,
-                action: () => downloadFileDraft(target, path, generation),
-              },
-              {
-                label: 'Reconnect',
-                disabled: !interactive || saving || composing,
-                action: () => void reconnectProject(target, generation),
-              },
-              { separator: true },
-              {
-                label: 'Projects',
-                action: () => {
-                  if (mounted.current) desktop.openApp('project-files');
-                },
-              },
-            ],
-            { x: rect.left, y: rect.bottom },
-            { title: menuTitle },
-          );
-        }}
+        onOpenMoreMenu={(rect) =>
+          openVMProjectMoreMenu({
+            desktop,
+            rect,
+            menuTitle,
+            target: latest.current.binding,
+            generation: navigationGeneration.current,
+            path: editor?.path || '',
+            unavailable,
+            saving,
+            composing,
+            interactive,
+            hasPendingRecovery: !!pendingRecovery,
+            blockedRecovery,
+            isMounted: () => mounted.current,
+            ownsLocation,
+            onCreate: (kind) => void create(kind),
+            onDownloadDraft: downloadFileDraft,
+            onReconnect: (target, generation) =>
+              void reconnectProject(target, generation),
+          })
+        }
         onNavigateUp={() =>
           void navigate(folder.split('/').slice(0, -1).join('/'))
         }
@@ -655,7 +456,7 @@ export function VMProjectFiles({
               hasEditor={!!editor}
               fileErrors={fileErrors}
               errorOperation={error?.operation}
-              errorNeedsReconnect={needsReconnect(error)}
+              errorNeedsReconnect={needsVMProjectReconnect(error)}
               hasConnectionError={!!connection.error}
               hasListingError={!!listing.error}
               existingReconnect={existingReconnect}
@@ -813,53 +614,21 @@ export function VMProjectFiles({
               />
             </div>
           </section>
-          <section
-            className="vm-project-pane vm-project-tool-pane"
-            aria-label="Project previews view"
-            hidden={section !== 'previews'}
-            inert={!windowInteractive || section !== 'previews'}
-          >
-            <VMProjectPreviews
-              desktop={desktop}
-              projectId={id}
-              hostId={hostId}
-              binding={binding}
-              active={section === 'previews'}
-              interactive={!!windowInteractive && section === 'previews'}
-              onNoticeChange={setPreviewNotice}
-            />
-          </section>
-          <section
-            className="vm-project-pane vm-project-tool-pane"
-            aria-label="Project backups view"
-            hidden={section !== 'backups'}
-            inert={!windowInteractive || section !== 'backups'}
-          >
-            <VMProjectBackups
-              projectId={id}
-              hostId={hostId}
-              desktop={desktop}
-              active={section === 'backups'}
-              interactive={!!windowInteractive && section === 'backups'}
-              dirty={dirty || !!pendingRecovery || blockedRecovery || saving}
-              onNoticeChange={setBackupNotice}
-            />
-          </section>
-          <section
-            className="vm-project-pane vm-project-tool-pane"
-            aria-label="Project GitHub view"
-            hidden={section !== 'github'}
-            inert={!windowInteractive || section !== 'github'}
-          >
-            <VMProjectGitHub
-              projectId={id}
-              hostId={hostId}
-              binding={binding}
-              active={section === 'github' && windowVisible !== false}
-              interactive={!!windowInteractive && section === 'github'}
-              onNoticeChange={setGitHubNotice}
-            />
-          </section>
+          <VMProjectToolPanes
+            desktop={desktop}
+            id={id}
+            hostId={hostId}
+            binding={binding}
+            section={section}
+            windowInteractive={windowInteractive}
+            windowVisible={windowVisible}
+            dirty={dirty}
+            hasRecovery={!!pendingRecovery || blockedRecovery}
+            saving={saving}
+            onPreviewNoticeChange={setPreviewNotice}
+            onBackupNoticeChange={setBackupNotice}
+            onGitHubNoticeChange={setGitHubNotice}
+          />
         </Tabs>
       </div>
       <StatusBar>

@@ -13,10 +13,7 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
 export const MAX_GO_FILE_LINES = 650;
 export const MAX_TS_FILE_LINES = 700;
 
-export const OVERSIZED_FILE_ALLOWLIST = {
-  'apps/dashboard/src/features/project-files/VMProjectFiles.tsx': 883,
-  'apps/dashboard/src/features/codex/CodexManager.tsx': 749,
-};
+export const OVERSIZED_FILE_ALLOWLIST = {};
 
 const GUEST_RUNTIME_IMPORT =
   /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest["']/;
