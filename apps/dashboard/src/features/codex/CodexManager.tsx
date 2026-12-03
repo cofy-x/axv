@@ -6,13 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Button,
-  ButtonGroup,
-  IconButton,
-  PixelIcon,
-  StatusBar,
-} from '@cofy-x/axv-nextstep';
+import { Button, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import {
   codexAPI,
@@ -30,7 +24,7 @@ import {
   sessionsByCreationTime,
 } from './session-list';
 import { CodexFolderPicker } from './CodexFolderPicker';
-import { CodexSessionRow } from './CodexSessionRow';
+import { CodexSessionListSection } from './CodexSessionListSection';
 import type { SessionContinuationRecovery } from './CodexSessionRow';
 import { VMNewSessionPanel } from './VMNewSessionPanel';
 import type { Machine } from '../machines/types';
@@ -869,158 +863,44 @@ export function CodexManager({
             </p>
           )}
         </div>
-        <section
-          className="codex-section codex-sessions"
-          aria-label="Codex sessions"
-        >
-          {startNotice && (
-            <p
-              className="codex-note"
-              role="status"
-              data-testid="codex-start-notice"
-            >
-              {startNotice}
-            </p>
-          )}
-          <div className="codex-session-heading">
-            <div className="codex-session-title">
-              <h2>Sessions</h2>
-              {attentionCount > 0 && (
-                <Button
-                  className="codex-action-link"
-                  data-testid="codex-action-needed"
-                  aria-label={`Action needed (${attentionCount})`}
-                  title={`Action needed (${attentionCount})`}
-                  aria-pressed={filter === 'attention'}
-                  onClick={() => setShowAttention(true)}
-                >
-                  <span aria-hidden="true">Action needed ·</span>
-                  <span aria-hidden="true">{attentionCount}</span>
-                </Button>
-              )}
-            </div>
-            <div className="codex-session-filters">
-              {showVMControls && (
-                <ButtonGroup label="Target filter">
-                  {(['all', 'host', 'vm'] as const).map((target) => (
-                    <Button
-                      key={target}
-                      aria-pressed={targetFilter === target}
-                      data-target-filter={target}
-                      onClick={() => setTargetFilter(target)}
-                    >
-                      {target === 'all'
-                        ? 'All'
-                        : target === 'host'
-                          ? 'Host'
-                          : 'VM'}
-                    </Button>
-                  ))}
-                </ButtonGroup>
-              )}
-              <ButtonGroup label="Session list">
-                <Button
-                  aria-pressed={filter === 'unarchived'}
-                  data-session-filter="unarchived"
-                  onClick={() => {
-                    setBaseFilter('unarchived');
-                    setShowAttention(false);
-                  }}
-                >
-                  Unarchived
-                </Button>
-                <Button
-                  aria-pressed={filter === 'archived'}
-                  data-session-filter="archived"
-                  onClick={() => {
-                    setBaseFilter('archived');
-                    setShowAttention(false);
-                  }}
-                >
-                  Archived
-                </Button>
-              </ButtonGroup>
-            </div>
-          </div>
-          {(!sessionsLoaded || workingCount > 0) && (
-            <p
-              className="codex-activity-summary"
-              role="status"
-              data-testid="codex-activity-summary"
-            >
-              {sessionsLoaded
-                ? `${workingCount} working${sessionError ? ' · Outdated' : ''}`
-                : sessionError
-                  ? 'Session activity unavailable'
-                  : 'Loading session activity…'}
-            </p>
-          )}
-          {filter === 'attention' && (
-            <p className="codex-note">Includes archived.</p>
-          )}
-          {sessionError && (
-            <p className="app-error" role="alert">
-              Session activity may be outdated. {sessionError}
-            </p>
-          )}
-          {sessionsLoaded && !visibleSessions.length && !sessionError && (
-            <div className="app-empty-state codex-empty">
-              <PixelIcon name="companion" size={32} />
-              <div>
-                <strong>
-                  {filter === 'attention'
-                    ? 'No action needed.'
-                    : filter === 'archived'
-                      ? 'No archived sessions.'
-                      : 'No unarchived sessions.'}
-                </strong>
-                <p>
-                  {filter === 'attention'
-                    ? 'Sessions needing a response or review appear here.'
-                    : filter === 'archived'
-                      ? 'Archive a session from its More menu to keep it here.'
-                      : 'New Session uses the default folder. New in Folder starts in another project.'}
-                </p>
-              </div>
-            </div>
-          )}
-          <ul className="codex-session-list">
-            {visibleSessions.map((session) => {
-              const key = sessionKey(session);
-              return (
-                <CodexSessionRow
-                  key={key}
-                  desktop={desktop}
-                  session={session}
-                  hasVMSessions={hasVMSessions}
-                  duplicateTitle={
-                    (sessionNameCounts.get(sessionTitle(session)) || 0) > 1
-                  }
-                  filter={filter}
-                  sessionError={sessionError}
-                  canStart={canStart}
-                  recovery={continuationRecovery.get(key)}
-                  continuing={continuing}
-                  reviewing={reviewing}
-                  changingMetadata={changingMetadata}
-                  ending={ending}
-                  onClearNotice={() => setStartNotice('')}
-                  onContinue={(target, requestId) =>
-                    void continueSession(target, requestId)
-                  }
-                  onReview={(target) => void review(target)}
-                  onChangeMetadata={(target, action) =>
-                    void changeMetadata(target, action)
-                  }
-                  onEnd={(target) => void end(target)}
-                  onError={(message) => {
-                    if (mounted.current) setActionError(message);
-                  }}
-                />
-              );
-            })}
-          </ul>
-        </section>
+        <CodexSessionListSection
+          desktop={desktop}
+          startNotice={startNotice}
+          attentionCount={attentionCount}
+          filter={filter}
+          targetFilter={targetFilter}
+          showVMControls={showVMControls}
+          hasVMSessions={hasVMSessions}
+          sessionsLoaded={sessionsLoaded}
+          workingCount={workingCount}
+          sessionError={sessionError}
+          visibleSessions={visibleSessions}
+          sessionNameCounts={sessionNameCounts}
+          canStart={canStart}
+          continuationRecovery={continuationRecovery}
+          continuing={continuing}
+          reviewing={reviewing}
+          changingMetadata={changingMetadata}
+          ending={ending}
+          onShowAttention={() => setShowAttention(true)}
+          onTargetFilterChange={setTargetFilter}
+          onSelectFilter={(next) => {
+            setBaseFilter(next);
+            setShowAttention(false);
+          }}
+          onClearNotice={() => setStartNotice('')}
+          onContinue={(target, requestId) =>
+            void continueSession(target, requestId)
+          }
+          onReview={(target) => void review(target)}
+          onChangeMetadata={(target, action) =>
+            void changeMetadata(target, action)
+          }
+          onEnd={(target) => void end(target)}
+          onError={(message) => {
+            if (mounted.current) setActionError(message);
+          }}
+        />
       </div>
       <StatusBar>
         <span role="status" data-testid="codex-environment-status">

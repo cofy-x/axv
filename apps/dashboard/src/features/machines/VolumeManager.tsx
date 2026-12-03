@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Checkbox, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { machinesApi } from './api';
@@ -14,12 +7,12 @@ import { integer, nameError, resourceBusy } from './form-state';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
 import { computeStore } from './compute-store';
 import { OperationRequest, operationError } from './operation-requests';
-import { humanize } from './presentation';
 import type { useCompute } from './useCompute';
 import { isProjectBackup, volumeActionAllowed } from './volume-policy';
 import type { VolumePolicyAction } from './volume-policy';
 import { VolumeEditorForm } from './VolumeEditorForm';
 import type { VolumeEditor } from './VolumeEditorForm';
+import { VolumeInventoryTable } from './VolumeInventoryTable';
 
 type VolumeChange = Parameters<typeof machinesApi.volumeAction>[1];
 type VolumeMenuAction = 'rename' | 'resize' | 'detach' | 'delete';
@@ -763,139 +756,24 @@ export function VolumeManager({
         />
       )}
       {data.volumes.length ? (
-        <table className="machines-table machines-inventory-table">
-          <colgroup>
-            <col />
-            <col className="machines-inventory-secondary-column" />
-            {showRowActions && (
-              <col className="machines-volume-actions-column" />
-            )}
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">Project volume</th>
-              <th scope="col">Attached to</th>
-              {showRowActions && <th scope="col" aria-label="Volume actions" />}
-            </tr>
-          </thead>
-          <tbody>
-            {data.volumes.map((volume) => {
-              const backup = isProjectBackup(volume);
-              const sourceId =
-                volume.restoredFrom || volume.backup?.sourceVolumeId;
-              const sourceName = sourceId
-                ? data.volumes.find((item) => item.id === sourceId)?.name
-                : undefined;
-              const machineName = data.machines.find(
-                (machine) => machine.id === volume.machineId,
-              )?.spec.name;
-              return (
-                <Fragment key={volume.id}>
-                  <tr data-selected={selected === volume}>
-                    <td>
-                      {createsVolumesWithVMs ? (
-                        <strong>{volume.name || volume.id}</strong>
-                      ) : (
-                        <button
-                          className="machines-select"
-                          aria-pressed={selected?.id === volume.id}
-                          onClick={() => {
-                            if (selected === volume) return;
-                            selectVolume({ id: volume.id, hostId });
-                            setAttach('');
-                            setAttachment('');
-                          }}
-                        >
-                          {volume.name || volume.id}
-                        </button>
-                      )}
-                      <small>
-                        {volume.sizeGiB} GiB ·{' '}
-                        <span>
-                          {backup
-                            ? 'Immutable backup'
-                            : volume.retain
-                              ? 'Retained'
-                              : 'Delete with VM'}
-                        </span>
-                      </small>
-                      {backup && sourceName && (
-                        <small>Backup of {sourceName}</small>
-                      )}
-                      {backup && createsVolumesWithVMs && !data.error && (
-                        <small>Restore in Project Files</small>
-                      )}
-                      {volume.restoredFrom && (
-                        <small>
-                          {sourceName
-                            ? `Restored from ${sourceName}`
-                            : 'Restored working volume'}
-                        </small>
-                      )}
-                      {volume.status !== 'ready' && (
-                        <small>{humanize(volume.status)}</small>
-                      )}
-                      {volume.pendingSizeGiB && (
-                        <small>Pending {volume.pendingSizeGiB} GiB</small>
-                      )}
-                      {volume.transientGiB && (
-                        <small>
-                          {volume.transientGiB} GiB reserved for temporary
-                          copies
-                        </small>
-                      )}
-                      {volume.reason && (
-                        <small className="machines-failure">
-                          {volume.reason}
-                        </small>
-                      )}
-                      {volume.status === 'failed' &&
-                        volume.pendingMachineId && (
-                          <small>
-                            Retry the pending attachment before deleting this
-                            volume or VM.
-                          </small>
-                        )}
-                    </td>
-                    <td>
-                      {backup ? (
-                        <span className="machines-muted">—</span>
-                      ) : machineName || volume.machineId ? (
-                        <span
-                          className="machines-status-dot"
-                          data-status="running"
-                        >
-                          {machineName || volume.machineId}
-                        </span>
-                      ) : (
-                        <span className="machines-muted">Detached</span>
-                      )}
-                    </td>
-                    {showRowActions && (
-                      <td className="machines-inventory-action machines-volume-actions-cell">
-                        {canDelete(volume) && (
-                          <IconButton
-                            icon="more"
-                            label={`Volume actions for ${volume.name || volume.id}`}
-                            aria-haspopup="menu"
-                            onClick={(event) =>
-                              openVolumeActions(event.currentTarget, volume)
-                            }
-                          />
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                  {selected === volume && selection && (
-                    <tr ref={reveal} className="machines-volume-selection">
-                      <td colSpan={2}>{selection}</td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+        <VolumeInventoryTable
+          volumes={data.volumes}
+          machines={data.machines}
+          selected={selected}
+          selection={selection}
+          showRowActions={!!showRowActions}
+          createsVolumesWithVMs={!!createsVolumesWithVMs}
+          hasError={!!data.error}
+          revealRef={reveal}
+          canDelete={canDelete}
+          onSelectVolume={(volume) => {
+            if (selected === volume) return;
+            selectVolume({ id: volume.id, hostId });
+            setAttach('');
+            setAttachment('');
+          }}
+          onOpenActions={openVolumeActions}
+        />
       ) : !editor && !data.loading && !data.error ? (
         <div className="machines-empty-status">
           <h2>No project volumes yet</h2>

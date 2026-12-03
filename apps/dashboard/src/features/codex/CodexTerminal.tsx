@@ -43,6 +43,7 @@ import { openGuestTerminal } from '../machines/open-terminal';
 import { machinesApi } from '../machines/api';
 import { CodexResumeRequests, continueConversation } from './continuation';
 import { useCodexAvailability } from './CodexContext';
+import { useCodexTerminalCommands } from './useCodexTerminalCommands';
 import { projectsAPI } from '../project-files/api';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { CodexTerminalToolbar } from './CodexTerminalToolbar';
@@ -795,80 +796,18 @@ export function CodexTerminal({
     );
     return true;
   }, [desktop, isVM]);
-  useEffect(() => {
-    const unregister = [
-      commands.register(window.id, 'codex:copy', copy, hasSelection),
-      commands.register(
-        window.id,
-        'codex:paste',
-        paste,
-        state.phase === 'connected',
-      ),
-      commands.register(
-        window.id,
-        'codex:paste-text',
-        pasteText,
-        state.phase === 'connected',
-      ),
-      commands.register(window.id, 'codex:clear', clear),
-      commands.register(
-        window.id,
-        'codex:interrupt',
-        interrupt,
-        state.phase === 'connected',
-      ),
-      commands.register(window.id, 'codex:reconnect', reconnect, canReconnect),
-      commands.register(
-        window.id,
-        'codex:continue',
-        continueSession,
-        canContinue,
-      ),
-      commands.register(
-        window.id,
-        'codex:open-running',
-        openRunning,
-        !!activeRun,
-      ),
-      commands.register(window.id, 'codex:details', details, !!state.session),
-      commands.register(
-        window.id,
-        'codex:project-files',
-        projectFiles,
-        !!state.session,
-      ),
-      commands.register(
-        window.id,
-        'codex:rename',
-        rename,
-        !!state.session && !changingMetadata,
-      ),
-      commands.register(
-        window.id,
-        'codex:archive',
-        archive,
-        !!state.session && !state.session.archivedAt && !changingMetadata,
-      ),
-      commands.register(
-        window.id,
-        'codex:unarchive',
-        archive,
-        !!state.session?.archivedAt && !changingMetadata,
-      ),
-      commands.register(
-        window.id,
-        'codex:terminal',
-        projectTerminal,
-        !!state.session,
-      ),
-      commands.register(window.id, 'codex:end', end, live && !ending),
-    ];
-    return () => {
-      for (const cleanup of unregister) cleanup();
-    };
-  }, [
+  useCodexTerminalCommands({
     commands,
-    window.id,
+    windowId: window.id,
+    phase: state.phase,
+    session: state.session,
+    hasSelection,
+    canReconnect,
+    canContinue,
+    activeRun,
+    changingMetadata,
+    live,
+    ending,
     copy,
     paste,
     pasteText,
@@ -877,22 +816,13 @@ export function CodexTerminal({
     reconnect,
     continueSession,
     openRunning,
-    canContinue,
-    activeRun,
     details,
+    projectFiles,
     rename,
     archive,
     projectTerminal,
-    projectFiles,
-    changingMetadata,
     end,
-    hasSelection,
-    state.phase,
-    state.session,
-    canReconnect,
-    live,
-    ending,
-  ]);
+  });
   const scroll = (lines: number) => {
     if (connection.current?.scroll(lines)) scrolling.current = lines !== 0;
   };
