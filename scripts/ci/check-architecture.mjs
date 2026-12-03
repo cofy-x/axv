@@ -15,8 +15,6 @@ export const MAX_TS_FILE_LINES = 700;
 
 export const OVERSIZED_FILE_ALLOWLIST = {
   'apps/dashboard/src/features/project-files/VMProjectFiles.tsx': 883,
-  'packages/nextstep/src/controls.tsx': 866,
-  'packages/nextstep/src/model.ts': 820,
   'apps/dashboard/src/features/codex/CodexManager.tsx': 749,
 };
 

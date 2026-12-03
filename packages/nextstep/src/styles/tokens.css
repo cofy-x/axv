@@ -1,0 +1,94 @@
+:root {
+  --ns-text: #111;
+  --ns-face: #aaa;
+  --ns-light: #eee;
+  --ns-mid: #888;
+  --ns-shadow: #555;
+  --ns-highlight: #111;
+  --ns-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --ns-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --ns-raised: inset 1px 1px #fff, inset -1px -1px #555;
+  --ns-recessed: inset 1px 1px #555, inset -1px -1px #eee;
+  --ns-control-height: 28px;
+  --ns-titlebar-height: 25px;
+  --ns-font-size-body: 13px;
+  --ns-font-size-secondary: 12px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  color: var(--ns-text);
+  font: var(--ns-font-size-body)/1.4 var(--ns-font);
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: default;
+}
+button,
+input,
+textarea,
+select,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  color: #666;
+  cursor: default;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid #205a8a;
+  outline-offset: 2px;
+}
+::selection {
+  background: #111;
+  color: #fff;
+}
+* {
+  scrollbar-width: auto;
+  scrollbar-color: #aaa #dedede;
+}
+::-webkit-scrollbar {
+  width: 18px;
+  height: 18px;
+  background: #ccc;
+}
+::-webkit-scrollbar-track {
+  border: 1px solid #777;
+  background: repeating-conic-gradient(#ddd 0 25%, #ccc 0 50%) 0 / 2px 2px;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 24px;
+  border: 1px solid #111;
+  background: #aaa;
+  box-shadow: var(--ns-raised);
+}
+::-webkit-scrollbar-corner {
+  background: #aaa;
+}

@@ -1,0 +1,221 @@
+.ns-window {
+  position: absolute;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ns-face);
+  border: 1px solid #111;
+  box-shadow: 1px 1px 0 #222;
+  transform-origin: top left;
+}
+.ns-window:focus {
+  outline: none;
+}
+.ns-window-titlebar {
+  height: var(--ns-titlebar-height);
+  flex: 0 0 var(--ns-titlebar-height);
+  padding: 1px;
+  border-bottom: 1px solid #111;
+  box-shadow: inset 0 1px #eee;
+  background: #aaa;
+  color: #111;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  touch-action: none;
+  cursor: default;
+}
+.ns-window.is-active > .ns-window-titlebar {
+  background: #111;
+  color: #fff;
+  box-shadow: inset 0 1px #888;
+}
+.ns-window.is-panel:not(.is-active) > .ns-window-titlebar {
+  background: #444;
+  color: #fff;
+}
+.ns-window-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: bold;
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-window-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 21px;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid #111;
+  background: #aaa;
+  color: #111;
+  box-shadow: var(--ns-raised);
+  line-height: 17px;
+  font-size: 18px;
+}
+.ns-window-control:active {
+  box-shadow: var(--ns-recessed);
+  background: #888;
+}
+.ns-control-icon {
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.ns-window-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 21px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  font-size: 11px;
+}
+.ns-window-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: text;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+.ns-unavailable-application {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ns-unavailable-application > * {
+  flex-shrink: 0;
+}
+.ns-unavailable-application p {
+  margin: 0;
+  max-width: 48ch;
+}
+.ns-resizebar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: #aaa;
+  border-top: 1px solid #111;
+  box-shadow:
+    inset 0 1px #eee,
+    inset 0 -1px #555;
+}
+.ns-resizebar::before,
+.ns-resizebar::after {
+  content: '';
+  position: absolute;
+  height: 6px;
+  width: 2px;
+  top: 0;
+  background: #555;
+  box-shadow: 1px 0 #eee;
+}
+.ns-resizebar::before {
+  left: 28px;
+}
+.ns-resizebar::after {
+  right: 28px;
+}
+.ns-resize {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.ns-resize-n,
+.ns-resize-s {
+  left: 28px;
+  right: 28px;
+  height: 4px;
+  cursor: ns-resize;
+}
+.ns-resize-n {
+  top: -2px;
+}
+.ns-resize-s {
+  bottom: 0;
+  height: 8px;
+}
+.ns-resize-e,
+.ns-resize-w {
+  top: 24px;
+  bottom: 8px;
+  width: 5px;
+  cursor: ew-resize;
+}
+.ns-resize-e {
+  right: -2px;
+}
+.ns-resize-w {
+  left: -2px;
+}
+.ns-resize-ne,
+.ns-resize-nw,
+.ns-resize-se,
+.ns-resize-sw {
+  width: 28px;
+  height: 8px;
+}
+.ns-resize-ne {
+  top: -2px;
+  right: -2px;
+  height: 3px;
+  cursor: nesw-resize;
+}
+.ns-resize-nw {
+  top: -2px;
+  left: -2px;
+  height: 3px;
+  cursor: nwse-resize;
+}
+.ns-resize-se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
+.ns-resize-sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.ns-status-overlay {
+  position: absolute;
+  z-index: 300;
+  overflow: auto;
+  padding: 2px;
+  padding-bottom: max(2px, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  user-select: text;
+}
+.ns-status-overlay > * {
+  pointer-events: auto;
+}
+.ns-status-overlay:focus-within {
+  /* WebKit needs pointer events on the scroller for native keyboard scrolling. */
+  pointer-events: auto;
+}
+.ns-status-overlay[data-blocked] {
+  visibility: hidden;
+}

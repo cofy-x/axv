@@ -1,0 +1,220 @@
+.ns-pixel-icon {
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.ns-desktop {
+  position: relative;
+  width: 100%;
+  height: var(--ns-viewport-height, 100dvh);
+  overflow: hidden;
+  user-select: none;
+  isolation: isolate;
+  background: #555b63;
+}
+.ns-shell {
+  position: absolute;
+  inset: 0;
+}
+.ns-wallpaper-slate {
+  background: #505b64;
+  background-image: repeating-linear-gradient(
+    0deg,
+    #ffffff03 0 1px,
+    transparent 1px 3px
+  );
+}
+.ns-wallpaper-dither {
+  background: repeating-conic-gradient(#777 0 25%, #888 0 50%) 0 / 2px 2px;
+}
+.ns-wallpaper-solid {
+  background: #666;
+}
+.ns-desktop-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 0 0;
+  color: #eee;
+  background: #252729;
+  border-bottom: 1px solid #000;
+  z-index: 800;
+  font-size: 11px;
+}
+.ns-desktop-status > button,
+.ns-workspace-switcher > button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid #000;
+  background: #aaa;
+  box-shadow: var(--ns-raised);
+  font-size: 12px;
+  color: #111;
+}
+.ns-desktop-status > button:focus-visible,
+.ns-workspace-switcher > button:focus-visible {
+  outline-offset: -3px;
+}
+.ns-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ns-workspace-menu-button > img {
+  display: block;
+}
+.ns-workspace-switcher {
+  display: flex;
+}
+.ns-workspace-switcher > button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.ns-workspace-switcher > button:hover {
+  background: #404347;
+}
+.ns-workspace-switcher > button:focus-visible:not([aria-pressed='true']) {
+  outline-color: #a8cce9;
+}
+.ns-desktop-status > button:active:not(:disabled),
+.ns-desktop-status > button[aria-pressed='true'],
+.ns-workspace-switcher > button:active:not(:disabled),
+.ns-workspace-switcher > button[aria-pressed='true'] {
+  background: #aaa;
+  box-shadow: var(--ns-recessed);
+  color: #111;
+}
+.ns-window-overview:disabled {
+  color: #666;
+}
+.ns-window-overview .ns-control-icon {
+  width: 16px;
+  height: 16px;
+}
+.ns-connection {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ns-connection::before {
+  content: '';
+  display: inline-block;
+  margin-right: 5px;
+  width: 5px;
+  height: 5px;
+  background: #a4c991;
+}
+.ns-connection.offline::before {
+  background: #e29b7b;
+}
+.ns-connection.connecting::before {
+  background: #dcc687;
+}
+.ns-desktop-canvas {
+  position: absolute;
+  overflow: auto;
+  scrollbar-width: thin;
+  outline: 0;
+}
+.ns-icon-surface {
+  position: relative;
+  pointer-events: none;
+}
+.ns-desktop-canvas.is-scrollable .ns-desktop-icon {
+  touch-action: pan-y;
+}
+.ns-desktop-icon {
+  position: absolute;
+  width: var(--ns-icon-width);
+  height: var(--ns-icon-height);
+  pointer-events: auto;
+  border: 0;
+  padding: 2px 4px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  background: transparent;
+  color: #fff;
+  touch-action: none;
+  text-align: center;
+}
+.ns-desktop-icon > .ns-pixel-icon {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(1px 1px #333);
+}
+.ns-desktop-icon-label {
+  max-width: 100%;
+  padding: 1px 3px;
+  line-height: 1.2;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  text-shadow: 1px 1px #222;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ns-desktop-icon.is-selected .ns-desktop-icon-label {
+  background: #111;
+  color: #fff;
+  outline: 1px dotted #fff;
+  text-shadow: none;
+}
+.ns-desktop-icon.has-status {
+  padding-block: 2px;
+  gap: 2px;
+}
+.ns-desktop-icon.has-status > .ns-pixel-icon {
+  flex-shrink: 0;
+}
+.ns-desktop-icon.has-status .ns-desktop-icon-label {
+  display: block;
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ns-desktop-icon-status {
+  max-width: 100%;
+  padding: 1px 4px;
+  color: #eee;
+  background: #343b38;
+  font-size: var(--ns-font-size-secondary);
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-desktop-icon-status.is-success {
+  color: #ddf3df;
+  background: #294734;
+}
+.ns-desktop-icon-status.is-warning {
+  color: #fff0c4;
+  background: #554722;
+}
+.ns-desktop-icon-status.is-error {
+  color: #ffe4df;
+  background: #633d36;
+}
+.ns-marquee {
+  position: fixed;
+  border: 1px dotted #fff;
+  background: #ffffff15;
+  pointer-events: none;
+}
