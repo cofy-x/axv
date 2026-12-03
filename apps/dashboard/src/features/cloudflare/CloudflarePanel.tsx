@@ -19,7 +19,7 @@ import { CloudflareTunnelCard } from './CloudflareTunnelCard';
 import { CloudflareDiagnosticsStore } from './diagnostics-store';
 import { requestedPublication } from './publishing-context';
 import { CloudflareStore } from './status-store';
-import { useResource } from './useResource';
+import { usePollingResource } from '../../shared/api/usePollingResource';
 
 export { CloudflareDetails } from './CloudflareAccessCard';
 
@@ -71,7 +71,9 @@ export function CloudflarePanel({
       cloudflareTab: 'setup',
       cloudflareSetupSection: section,
     }));
-  const caps = useResource(cloudflareAPI.capabilities, interactive, 60000);
+  const caps = usePollingResource(cloudflareAPI.capabilities, interactive, {
+    pollMs: 60000,
+  });
   const allowed = !caps.error ? caps.value : undefined;
   const canConfigure =
     allowed?.configure === true && snapshot.info?.local === true;
@@ -83,11 +85,10 @@ export function CloudflarePanel({
     forceHealth.current = false;
     return cloudflareAPI.health(signal, force);
   }, []);
-  const health = useResource(
+  const health = usePollingResource(
     readHealth,
     interactive && tab === 'overview' && allowed?.health === true,
-    30000,
-    35000,
+    { pollMs: 30000, timeoutMs: 35000 },
   );
   const [changing, setChanging] = useState<AccessChange>();
   const [changeError, setChangeError] = useState('');

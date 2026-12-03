@@ -20,7 +20,7 @@ import {
 } from './publication-receipt';
 import type { RequestedPublication } from './publishing-context';
 import type { CloudflarePublication } from './types';
-import { useResource } from './useResource';
+import { usePollingResource } from '../../shared/api/usePollingResource';
 
 const newDraft = (): PublishDraft => ({
   name: '',
@@ -91,7 +91,9 @@ export function CloudflarePublishing({
   onDirtyChange: (dirty: boolean) => void;
   onSetup: () => void;
 }) {
-  const records = useResource(readPublications, active && allowed, 5000);
+  const records = usePollingResource(readPublications, active && allowed, {
+    pollMs: 5000,
+  });
   const [draft, setDraft] = useState<PublishDraft>(newDraft);
   const [editing, setEditing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -119,7 +121,7 @@ export function CloudflarePublishing({
       !!projectId ||
       port !== '3000' ||
       draft.visibility !== 'owner');
-  const projects = useResource(
+  const projects = usePollingResource(
     readProjects,
     active && allowed && editing && !draft.target,
   );

@@ -18,7 +18,7 @@ import type {
   CloudflareWizardResult,
   CloudflareWizardStep,
 } from './types';
-import { useResource } from './useResource';
+import { usePollingResource } from '../../shared/api/usePollingResource';
 
 const readConfig = (signal: AbortSignal) =>
   cloudflareAPI.config({ local: true }, signal);
@@ -44,7 +44,7 @@ export function CloudflareSetup({
   section?: 'desktop' | 'account';
   onSectionChange: (section: 'desktop' | 'account') => void;
 }) {
-  const resource = useResource(readConfig, active && allowed);
+  const resource = usePollingResource(readConfig, active && allowed);
   const [baseline, setBaseline] = useState<CloudflareConfig>();
   const [draft, setDraft] = useState<ConfigDraft>();
   const [wizard, setWizard] = useState<number>();

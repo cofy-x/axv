@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { IconButton, Select } from '@cofy-x/axv-nextstep';
 import { cloudflareAPI } from './api';
 import { cacheHitRate, formatTrafficBytes } from './traffic-format';
-import { useResource } from './useResource';
+import { usePollingResource } from '../../shared/api/usePollingResource';
 
 const shortTime = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -37,7 +37,9 @@ export function CloudflareTraffic({
     (signal: AbortSignal) => cloudflareAPI.traffic(hours, signal),
     [hours],
   );
-  const resource = useResource(read, active && allowed, 60000);
+  const resource = usePollingResource(read, active && allowed, {
+    pollMs: 60000,
+  });
   if (!allowed)
     return (
       <div className="cloudflare-card">

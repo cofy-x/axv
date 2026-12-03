@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ALLOWED_SCRIPTS_DIRS = new Set([
@@ -10,11 +10,27 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
   'verify',
 ]);
 
+export const MAX_GO_FILE_LINES = 650;
+export const MAX_TS_FILE_LINES = 700;
+
+export const OVERSIZED_FILE_ALLOWLIST = {
+  'apps/dashboard/src/features/project-files/VMProjectFiles.tsx': 883,
+  'packages/nextstep/src/controls.tsx': 866,
+  'packages/nextstep/src/model.ts': 820,
+  'apps/dashboard/src/features/codex/CodexManager.tsx': 749,
+};
+
 const GUEST_RUNTIME_IMPORT =
   /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest["']/;
 const NEXTSTEP_DASHBOARD_IMPORT =
   /(?:from\s+['"]|import\s*\(\s*['"]|import\s+['"])[^'"]*apps\/dashboard/;
 const DIRECT_JSON_ENCODER_RE = /\bjson\.NewEncoder\(\s*w\s*\)\.Encode\(/;
+const TMUX_KILL_SERVER_RE = /["`]kill-server["`]/;
+const TMUX_GLOBAL_MUTATION_RE =
+  /(?:["`](?:set-option|set-environment)["`].*["`]-g["`]|["`]-g["`].*["`](?:set-option|set-environment)["`]|(?:set-option|set-environment)\s+-g\b)/;
+const IMPORT_SPECIFIER_RE =
+  /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
+const ALLOWED_CROSS_FEATURE_TSX = new Set(['codex/CodexContext.tsx']);
 
 function walkFiles(dir, predicate, out = []) {
   if (!existsSync(dir)) return out;
@@ -46,7 +62,61 @@ function isTSTest(name) {
   );
 }
 
-export function checkArchitecture(rootDir) {
+function stripGoLineComment(line) {
+  const index = line.indexOf('//');
+  return index === -1 ? line : line.slice(0, index);
+}
+
+function countLines(content) {
+  if (!content) return 0;
+  return content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
+}
+
+function resolveFeatureTSXImport(featuresRoot, importingFile, specifier) {
+  if (!specifier.startsWith('.')) return null;
+  const basePath = normalize(join(dirname(importingFile), specifier));
+  const candidates = specifier.endsWith('.tsx')
+    ? [basePath]
+    : [`${basePath}.tsx`, join(basePath, 'index.tsx')];
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    const rel = relative(featuresRoot, candidate).replace(/\\/g, '/');
+    if (rel.startsWith('..')) return null;
+    return rel;
+  }
+  return null;
+}
+
+function checkFileLineCeiling(relPath, lines, limit, allowlist, violations) {
+  const allowlistedMax = Object.prototype.hasOwnProperty.call(
+    allowlist,
+    relPath,
+  )
+    ? allowlist[relPath]
+    : undefined;
+  if (allowlistedMax !== undefined) {
+    if (lines <= limit) {
+      violations.push(
+        `${relPath}: ${lines} lines is now <= ${limit}; remove it from OVERSIZED_FILE_ALLOWLIST`,
+      );
+    } else if (lines > allowlistedMax) {
+      violations.push(
+        `${relPath}: ${lines} lines exceeds allowlisted cap ${allowlistedMax} (target ceiling: ${limit})`,
+      );
+    }
+    return;
+  }
+  if (lines > limit) {
+    violations.push(
+      `${relPath}: ${lines} lines exceeds ceiling of ${limit} lines; decompose into smaller modules`,
+    );
+  }
+}
+
+export function checkArchitecture(
+  rootDir,
+  { oversizedAllowlist = OVERSIZED_FILE_ALLOWLIST } = {},
+) {
   const root = resolve(rootDir);
   const violations = [];
 
@@ -148,6 +218,79 @@ export function checkArchitecture(rootDir) {
     }
   }
 
+  // 6. Never invoke tmux kill-server or mutate global tmux options/environment in application Go code.
+  for (const rel of ['apps/server/internal', 'apps/server/cmd']) {
+    for (const file of walkFiles(
+      join(root, rel),
+      (name, fullPath) => !isGoTest(name, fullPath),
+    )) {
+      const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+      lines.forEach((rawLine, index) => {
+        const line = stripGoLineComment(rawLine);
+        if (TMUX_KILL_SERVER_RE.test(line)) {
+          violations.push(
+            `${relative(root, file)}:${index + 1}: must not invoke tmux kill-server`,
+          );
+        }
+        if (TMUX_GLOBAL_MUTATION_RE.test(line)) {
+          violations.push(
+            `${relative(root, file)}:${index + 1}: must not mutate global tmux options/environment with -g`,
+          );
+        }
+      });
+    }
+  }
+
+  // 7. Keep dashboard features decoupled from other features' .tsx UI components.
+  const featuresRoot = join(root, 'apps/dashboard/src/features');
+  for (const file of walkFiles(featuresRoot, (name) => !isTSTest(name))) {
+    const sourceRel = relative(featuresRoot, file).replace(/\\/g, '/');
+    const sourceFeature = sourceRel.split('/')[0];
+    const content = readFileSync(file, 'utf8');
+    for (const match of content.matchAll(IMPORT_SPECIFIER_RE)) {
+      const targetRel = resolveFeatureTSXImport(featuresRoot, file, match[1]);
+      if (!targetRel) continue;
+      const targetFeature = targetRel.split('/')[0];
+      if (
+        targetFeature !== sourceFeature &&
+        !ALLOWED_CROSS_FEATURE_TSX.has(targetRel)
+      ) {
+        violations.push(
+          `${relative(root, file)}: cross-feature .tsx import '${targetRel}' is disallowed; share a non-UI contract or promote to shared/`,
+        );
+      }
+    }
+  }
+
+  // 8. Enforce non-test file line-count ceilings with a shrinking allowlist.
+  for (const file of walkFiles(
+    join(root, 'apps/server'),
+    (name, fullPath) => !isGoTest(name, fullPath),
+  )) {
+    const relPath = relative(root, file).replace(/\\/g, '/');
+    const lines = countLines(readFileSync(file, 'utf8'));
+    checkFileLineCeiling(
+      relPath,
+      lines,
+      MAX_GO_FILE_LINES,
+      oversizedAllowlist,
+      violations,
+    );
+  }
+  for (const dir of ['apps/dashboard/src', 'packages/nextstep/src']) {
+    for (const file of walkFiles(join(root, dir), (name) => !isTSTest(name))) {
+      const relPath = relative(root, file).replace(/\\/g, '/');
+      const lines = countLines(readFileSync(file, 'utf8'));
+      checkFileLineCeiling(
+        relPath,
+        lines,
+        MAX_TS_FILE_LINES,
+        oversizedAllowlist,
+        violations,
+      );
+    }
+  }
+
   return violations;
 }
 
@@ -164,6 +307,9 @@ function main() {
   console.log('Architecture check passed (0 boundary violations).');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   main();
 }

@@ -67,4 +67,90 @@ describe('check-architecture', () => {
       );
     });
   });
+
+  it('flags tmux global mutations, cross-feature tsx imports, and line-ceiling violations', () => {
+    withTempRepo((dir) => {
+      mkdirSync(join(dir, 'apps/server/internal/tmuxwrap'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/dashboard/src/features/alpha'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/dashboard/src/features/beta'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/dashboard/src/features/codex'), {
+        recursive: true,
+      });
+
+      writeFileSync(
+        join(dir, 'apps/server/internal/tmuxwrap/bad.go'),
+        [
+          'package tmuxwrap',
+          'func a() { _ = exec("tmux", "kill-server") }',
+          'func b() { _ = exec("tmux", "set-option", "-g", "mouse", "on") }',
+          '// safe comment mentioning kill-server and set-option -g',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/beta/Panel.tsx'),
+        'export const Panel = () => null;\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/codex/CodexContext.tsx'),
+        'export const CodexContext = {};\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/View.tsx'),
+        [
+          "import { Panel } from '../beta/Panel';",
+          "import { CodexContext } from '../codex/CodexContext';",
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/Bloated.ts'),
+        `${'export const x = 1;\n'.repeat(701)}`,
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/GrowingAllowlist.ts'),
+        `${'export const y = 1;\n'.repeat(751)}`,
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/StaleAllowlist.ts'),
+        'export const z = 1;\n',
+      );
+
+      const violations = checkArchitecture(dir, {
+        oversizedAllowlist: {
+          'apps/dashboard/src/features/alpha/GrowingAllowlist.ts': 750,
+          'apps/dashboard/src/features/alpha/StaleAllowlist.ts': 720,
+        },
+      });
+
+      expect(violations).toHaveLength(6);
+      expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
+      expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
+      expect(violations.some((v) => v.includes("'beta/Panel.tsx'"))).toBe(true);
+      expect(violations.some((v) => v.includes('CodexContext'))).toBe(false);
+      expect(
+        violations.some((v) =>
+          v.includes('Bloated.ts: 701 lines exceeds ceiling of 700'),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes(
+            'GrowingAllowlist.ts: 751 lines exceeds allowlisted cap 750',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes(
+            'StaleAllowlist.ts: 1 lines is now <= 700; remove it from OVERSIZED_FILE_ALLOWLIST',
+          ),
+        ),
+      ).toBe(true);
+    });
+  });
 });
