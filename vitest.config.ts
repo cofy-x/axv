@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { initializeTestTemp } from './scripts/test-temp.mjs';
+import { initializeTestTemp } from './scripts/lib/test-temp.mjs';
 
 initializeTestTemp({ isolatedCache: true });
 

@@ -52,7 +52,7 @@ jobs:
         id: classify
         env:
           FULL_BROWSER_MATRIX: ${{ inputs.full_browser_matrix != false }}
-        run: node scripts/ci-changes.mjs
+        run: node scripts/ci/ci-changes.mjs
 
   format:
     name: Format and script syntax
@@ -121,7 +121,7 @@ jobs:
       - name: Install host test prerequisites
         run: |
           # Retain HTTPS fallback mirrors for DNS/download failures.
-          node scripts/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
+          node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
           sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
           sudo apt-get update
           sudo apt-get install --yes tmux
@@ -142,7 +142,7 @@ jobs:
       - name: Check production behavior
         run: make smoke-production PNPM=pnpm
       - name: Check production installation
-        run: AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/install.test.mjs
+        run: AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs
       - name: Compile the macOS arm64 production application
         env:
           GOOS: darwin
@@ -219,7 +219,7 @@ jobs:
       - name: Install host test prerequisites
         run: |
           # Retain HTTPS fallback mirrors for DNS/download failures.
-          node scripts/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
+          node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
           sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
           sudo apt-get update
           sudo apt-get install --yes tmux

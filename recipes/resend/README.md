@@ -123,7 +123,7 @@ Local safeguards report `credential_changed`, `guest_restarted`, `clock_rollback
 Run the focused recipe checks from the AXV checkout, then the [required repository verification](../../docs/development.md#verification) for source changes:
 
 ```sh
-pnpm exec vitest run scripts/resend-recipe.test.mjs
+pnpm exec vitest run scripts/verify/resend-recipe.test.mjs
 ```
 
 Recipe fixtures run on Unix hosts with Python 3 and inject the provider transport and clock/boot observations; production sends require the Linux guest facilities above. They cover local validation, sanitized errors, authentication/domain/quota failures, simulator requests, one logical send after a lost response within the window, expiry, backward clocks, credential changes, guest restart, known acceptance after expiry, concurrent calls and persistence failure before dispatch. Fixtures establish local behavior, not live provider acceptance.

@@ -13,7 +13,7 @@ deps:
 
 install: deps
 	$(MAKE) build
-	node scripts/install.mjs
+	node scripts/build/install.mjs
 
 dev:
 	$(PNPM) run dev
@@ -25,16 +25,16 @@ build-dashboard:
 	$(PNPM) run build
 
 build-go:
-	GO="$(GO)" node scripts/build-go.mjs
+	GO="$(GO)" node scripts/build/build-go.mjs
 
 test: test-go
 	$(PNPM) run test
 
 test-go:
-	GO="$(GO)" node scripts/test-go.mjs
+	GO="$(GO)" node scripts/ci/test-go.mjs
 
 test-macos:
-	GO="$(GO)" node scripts/test-go.mjs -race \
+	GO="$(GO)" node scripts/ci/test-go.mjs -race \
 		./apps/server/internal/profile/... \
 		./apps/server/internal/terminal/... \
 		./apps/server/internal/codex/... \
@@ -50,7 +50,7 @@ format-check:
 	$(PNPM) run format:check
 
 check-docs:
-	node scripts/check-docs.mjs
+	node scripts/ci/check-docs.mjs
 
 lint: lint-go
 	$(PNPM) run lint
@@ -81,10 +81,10 @@ verify-codex-live:
 security: audit-js audit-go
 
 audit-js:
-	node scripts/audit-js.mjs $(PNPM)
+	node scripts/ci/audit-js.mjs $(PNPM)
 
 audit-go: build
-	GO="$(GO)" node scripts/audit-go.mjs
+	GO="$(GO)" node scripts/ci/audit-go.mjs
 
 clean:
 	rm -rf dist apps/dashboard/dist apps/server/internal/webui/dist coverage test-results playwright-report

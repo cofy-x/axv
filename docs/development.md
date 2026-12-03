@@ -34,8 +34,8 @@ make build
 ./dist/axv version
 ```
 
-- [`scripts/build.mjs`](../scripts/build.mjs) embeds the production dashboard into `dist/axv` (runs from any directory without Node). `make build-go` builds `dist/server-dev` without embedded UI assets.
-- Production builds and Go vulnerability scans share the `production,ts_omit_webclient` tags in [`scripts/lib.mjs`](../scripts/lib.mjs), excluding Tailscale's separate node-management Web UI ([distribution notices](../THIRD_PARTY_NOTICES.md#application-distributions)).
+- [`scripts/build/build.mjs`](../scripts/build/build.mjs) embeds the production dashboard into `dist/axv` (runs from any directory without Node). `make build-go` builds `dist/server-dev` without embedded UI assets.
+- Production builds and Go vulnerability scans share the `production,ts_omit_webclient` tags in [`scripts/lib/lib.mjs`](../scripts/lib/lib.mjs), excluding Tailscale's separate node-management Web UI ([distribution notices](../THIRD_PARTY_NOTICES.md#application-distributions)).
 - Production JS/CSS support negotiated gzip; content-fingerprinted assets use immutable caching while HTML/unversioned assets require revalidation.
 - `make install` runs `deps`, `build` and atomic install into `~/.local/bin` (override with `BINDIR` or `GOBIN`) without initializing data or starting services. For install checks, always pass a temporary `BINDIR` or `GOBIN` and short `AXV_HOME`.
 - Builds default `VERSION` from `git describe --tags --always --dirty` (falling back to `dev`) unless `VERSION` is supplied (`[A-Za-z0-9][A-Za-z0-9._+-]*`). Pass the same `VERSION` to smoke checks:
@@ -47,7 +47,7 @@ VERSION=1.2.3 make smoke-production
 
 ### Dashboard loading and performance
 
-Every production dashboard build checks the JS entry graph and explicitly required startup modules via [`scripts/dashboard-bundle.mjs`](../scripts/dashboard-bundle.mjs) against [`scripts/dashboard-bundle-budget.json`](../scripts/dashboard-bundle-budget.json):
+Every production dashboard build checks the JS entry graph and explicitly required startup modules via [`scripts/build/dashboard-bundle.mjs`](../scripts/build/dashboard-bundle.mjs) against [`scripts/build/dashboard-bundle-budget.json`](../scripts/build/dashboard-bundle-budget.json):
 
 - [`apps/dashboard/vite.config.ts`](../apps/dashboard/vite.config.ts) declares `src/main.tsx` as required startup (even though loaded dynamically) so splitting startup code into dynamic chunks cannot hide startup cost. Raw bytes and independent gzip estimates have separate budgets; review module attribution before raising budgets.
 - The build writes `dashboard-bundle.json` under the selected test root (`AXV_BUNDLE_REPORT` overrides within that root), excluded from embedded assets; browser loading tests use it to locate emitted feature chunks.
@@ -57,8 +57,8 @@ Measure the embedded production executable with the isolated harness:
 
 ```bash
 pnpm run build:production
-node scripts/measure-dashboard.mjs --samples 3
-node scripts/measure-dashboard.mjs --conditions mobile --samples 3
+node scripts/build/measure-dashboard.mjs --samples 3
+node scripts/build/measure-dashboard.mjs --conditions mobile --samples 3
 ```
 
 Each run writes a report directory under `.data/test` (`--binary` compares retained executables; `--output` selects a fresh child directory). It records default/empty/restored desktops, cold/cached requests, first-open feature latencies, CDP CPU durations and long tasks. Controlled local HTTP fixtures do not establish private-HTTPS, physical-phone or real-VM/model performance.
@@ -91,24 +91,24 @@ Run targeted Go race tests with the isolated wrapper:
 
 ```sh
 # Guest protocol, image validation, SSH registration and request/terminal handling (no VM needed)
-node scripts/test-go.mjs -race ./apps/server/internal/guest/...
+node scripts/ci/test-go.mjs -race ./apps/server/internal/guest/...
 
 # Startup, config precedence, launch snapshots, supervision and CLI
-node scripts/test-go.mjs -race \
+node scripts/ci/test-go.mjs -race \
   ./apps/server/internal/profile/... ./apps/server/internal/diagnostics \
   ./apps/server/internal/artifactcache ./apps/server/internal/config \
   ./apps/server/internal/app/... ./apps/server/internal/daemon \
   ./apps/server/internal/cli ./apps/server/internal/setup
 
 # Remote transports (Tailscale, Cloudflare), access guards and route composition
-node scripts/test-go.mjs -race \
+node scripts/ci/test-go.mjs -race \
   ./apps/server/internal/tailnet/... \
   ./apps/server/internal/cloudflare/... \
   ./apps/server/internal/httpaccess ./apps/server/internal/server \
   ./apps/server/internal/profile ./apps/server/internal/config ./apps/server/internal/cli
 ```
 
-- **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/install.test.mjs` (pass `VERSION` for custom versions).
+- **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs` (pass `VERSION` for custom versions).
 - **Cloudflare browser isolation:** [`tests/cloudflare-isolation.spec.ts`](../tests/cloudflare-isolation.spec.ts) exercises the real Go publication manager with Chromium, Firefox and WebKit (PSL rejection, host-only cookies, storage isolation, service-worker rejection). Preserve the negative control; note that WebKit request interception omits Cookie headers, so full TLS bootstrap requires separate network acceptance.
 - **Playwright E2E:** On fresh Linux hosts, first install system libraries via `pnpm exec playwright install-deps chromium firefox webkit`. `make test-e2e` installs browsers, builds production assets and runs against an isolated server/database. For focused iteration (use `E2E_SKIP_BUILD=1` only when `dist/axv` already has your changes):
 
@@ -133,18 +133,18 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 ### Production smoke
 
-[`scripts/smoke-production.mjs`](../scripts/smoke-production.mjs) runs the embedded binary from an unrelated directory to verify CLI validation, listener isolation, persistence across restarts, default-disabled remote transports and session lifecycles. Extend it when production behavior changes.
+[`scripts/verify/smoke-production.mjs`](../scripts/verify/smoke-production.mjs) runs the embedded binary from an unrelated directory to verify CLI validation, listener isolation, persistence across restarts, default-disabled remote transports and session lifecycles. Extend it when production behavior changes.
 
 ## GitHub CI and dependency maintenance
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on PRs, pushes to `main`, daily at 03:17 UTC and manual dispatch with pinned toolchains (`GOTOOLCHAIN=local`; newer runs cancel earlier ones on the same ref). On PRs, [`scripts/ci-changes.mjs`](../scripts/ci-changes.mjs) classifies changed paths relative to the merge base (falling back to full PR checks if unavailable).
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on PRs, pushes to `main`, daily at 03:17 UTC and manual dispatch with pinned toolchains (`GOTOOLCHAIN=local`; newer runs cancel earlier ones on the same ref). On PRs, [`scripts/ci/ci-changes.mjs`](../scripts/ci/ci-changes.mjs) classifies changed paths relative to the merge base (falling back to full PR checks if unavailable).
 
 | Required gate | Coverage |
 | --- | --- |
 | `checks` | `changes` plus applicable jobs: `format` (non-runtime PRs, plus shell syntax checks for guest recipes), or `Linux verification` + `Security` (runtime changes) |
 | `e2e` | `changes` plus applicable Playwright shards: 3 `chromium` shards on browser/server PRs, or all 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 3 shards on `main` pushes, daily schedules and manual dispatch |
 
-- **Linux verification (Ubuntu 24.04)** runs frozen dependency installation, formatting, Go/Vitest tests, typecheck, lint, production smoke and a temporary production install. It also cross-builds the macOS arm64 application. Ubuntu jobs use [HTTPS APT mirrors](../scripts/ci-ubuntu-mirrors.mjs) with Ubuntu signature checks.
+- **Linux verification (Ubuntu 24.04)** runs frozen dependency installation, formatting, Go/Vitest tests, typecheck, lint, production smoke and a temporary production install. It also cross-builds the macOS arm64 application. Ubuntu jobs use [HTTPS APT mirrors](../scripts/ci/ci-ubuntu-mirrors.mjs) with Ubuntu signature checks.
 - **Branch protection:** Require `checks` and `e2e` plus resolved review conversations on `main`; disable force pushes/deletion; allow admin bypass (`enforce_admins: false`) and non-strict updates (`strict: false`), with auto-merge and auto-delete head branches enabled.
 - **Security audits:** [`.github/workflows/security.yml`](../.github/workflows/security.yml) runs in runtime CI, on `main` pushes, weekly on Monday and on manual dispatch. Run locally with `make security` (`make audit-js` runs pnpm audit + verifies the scoped development glob patch; `make audit-go` builds production assets and runs pinned `govulncheck -test -tags production,ts_omit_webclient ./...` with `CGO_ENABLED=0`).
 
@@ -154,14 +154,14 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 - Uses [`.github/codeql/config.yml`](../.github/codeql/config.yml) (`security-extended`, full analysis with diff-informed queries/overlays disabled) and pinned CodeQL Actions `v4.39.5` (`tools: linked`, CLI/packs **2.27.6**).
 - Ubuntu runners analyze `go-linux` (linux/amd64), `go-darwin` (darwin/arm64), `javascript-typescript` and `actions`.
-- Go extraction uses manual builds (`GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `GOFLAGS=-mod=readonly`); [`scripts/codeql-coverage.mjs`](../scripts/codeql-coverage.mjs) rebuilds all workspace packages with `-a` and `production,ts_omit_webclient`, then verifies every selected Go source file appears as a `GoFile` in the finalized database (intentionally excluding `internal/webui/development.go`, tests and unsupported-OS stubs).
+- Go extraction uses manual builds (`GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `GOFLAGS=-mod=readonly`); [`scripts/ci/codeql-coverage.mjs`](../scripts/ci/codeql-coverage.mjs) rebuilds all workspace packages with `-a` and `production,ts_omit_webclient`, then verifies every selected Go source file appears as a `GoFile` in the finalized database (intentionally excluding `internal/webui/development.go`, tests and unsupported-OS stubs).
 - SARIF and coverage evidence are retained as `codeql-<target>` artifacts for 7 days. Route actionable findings to the affected [feature owner](README.md#read-by-task); do not add broad query exclusions to silence alerts.
 
 ### Dependency updates and patches
 
 - **Dependabot:** [`.github/dependabot.yml`](../.github/dependabot.yml) checks Actions, root pnpm workspace and `apps/server` Go modules every Monday (grouping minor/patch updates, max 5 open PRs per ecosystem; `node`/`pnpm` and `@types/node` major updates excluded). Keep Action references pinned to full commit SHAs. Upgrade Go, Node.js and pnpm deliberately in one coordinated change across version files, manifests, Makefile, Go workspace/modules, README and lockfiles.
 - **xterm.js 6.0.0 patch (`pnpm-workspace.yaml`):** Fixes empty alternate-screen buffer capacity after shrinking ([regression test](../apps/dashboard/src/shared/terminal/xterm-buffer.test.ts), [attribution](../THIRD_PARTY_NOTICES.md#application-distributions)). Remove patch when adopting an upstream fix; keep the regression test.
-- **Development glob patches (`picomatch 4.0.7` & bundled `prettier 3.10.1`):** Reject unbounded repetition in extended globs (mitigating `CVE-2026-112366` in dev tooling). Verified by [`scripts/verify-glob-patches.mjs`](../scripts/verify-glob-patches.mjs) during `make audit-js` and tested by [`scripts/toolchain-globs.test.mjs`](../scripts/toolchain-globs.test.mjs). Remove each patch independently once upstream ships a fix.
+- **Development glob patches (`picomatch 4.0.7` & bundled `prettier 3.10.1`):** Reject unbounded repetition in extended globs (mitigating `CVE-2026-112366` in dev tooling). Verified by [`scripts/ci/verify-glob-patches.mjs`](../scripts/ci/verify-glob-patches.mjs) during `make audit-js` and tested by [`scripts/ci/toolchain-globs.test.mjs`](../scripts/ci/toolchain-globs.test.mjs). Remove each patch independently once upstream ships a fix.
 
 ## Test isolation and diagnostics
 
@@ -171,13 +171,13 @@ Repository verification stores generated executables, fixtures, profiles and tem
 AXV_TEST_TMPDIR=.data/test-focused make test
 ```
 
-- [`scripts/test-temp.mjs`](../scripts/test-temp.mjs) creates the root with mode `0700`, rejects symlinks/foreign ownership/unsafe modes, creates per-invocation children, and sets `TMPDIR` and `GOTMPDIR`. Cleanup removes only that invocation's children.
-- Always run Go tests through `make test-go` or `node scripts/test-go.mjs [...]` (never bare `go test`, which skips temp isolation). For ad hoc `go run` helpers, set `TMPDIR` and `GOTMPDIR` under the test root. Never put generated executables, fixtures or scratch profiles in `/tmp` or `/var`; short Unix socket paths may use an explicitly owned short directory with separate cleanup when platform limits require it.
+- [`scripts/lib/test-temp.mjs`](../scripts/lib/test-temp.mjs) creates the root with mode `0700`, rejects symlinks/foreign ownership/unsafe modes, creates per-invocation children, and sets `TMPDIR` and `GOTMPDIR`. Cleanup removes only that invocation's children.
+- Always run Go tests through `make test-go` or `node scripts/ci/test-go.mjs [...]` (never bare `go test`, which skips temp isolation). For ad hoc `go run` helpers, set `TMPDIR` and `GOTMPDIR` under the test root. Never put generated executables, fixtures or scratch profiles in `/tmp` or `/var`; short Unix socket paths may use an explicitly owned short directory with separate cleanup when platform limits require it.
 - Run desktop/Go suites under the identity being verified and privileged Linux VM/network checks separately as root, each with its own private test root and compiler cache.
 - If a child process is killed unexpectedly, inspect its actual executable, ProxyCommand, working directory and temp paths before retrying; never disable or bypass host security controls.
-- Browser and smoke tests require `tmux` on macOS/Linux and use deterministic Codex and shell fixtures ([`scripts/codex-fixture.mjs`](../scripts/codex-fixture.mjs), [`scripts/shell-fixture.mjs`](../scripts/shell-fixture.mjs)) with a private `HOME` and `/bin/sh` — no Codex CLI, login or user profile hooks required.
+- Browser and smoke tests require `tmux` on macOS/Linux and use deterministic Codex and shell fixtures ([`scripts/lib/codex-fixture.mjs`](../scripts/lib/codex-fixture.mjs), [`scripts/lib/shell-fixture.mjs`](../scripts/lib/shell-fixture.mjs)) with a private `HOME` and `/bin/sh` — no Codex CLI, login or user profile hooks required.
 - [`tests/runtime-errors.ts`](../tests/runtime-errors.ts) fails browser tests on uncaught `error` and `unhandledrejection` events across reloads while retaining Playwright `pageerror` diagnostics (handling WebKit's cancelled-request diagnostic separately).
-- On macOS/Linux, launchers own their child process groups and fail if cleanup fails. [`scripts/test-e2e-diagnostics.mjs`](../scripts/test-e2e-diagnostics.mjs) dumps the last 64 KiB of `daemon.log` and Codex pane diagnostics on E2E failures before cleanup. On macOS, a transient `EPERM` while probing an exiting process group is observed until `ESRCH` confirms exit.
+- On macOS/Linux, launchers own their child process groups and fail if cleanup fails. [`scripts/lib/test-e2e-diagnostics.mjs`](../scripts/lib/test-e2e-diagnostics.mjs) dumps the last 64 KiB of `daemon.log` and Codex pane diagnostics on E2E failures before cleanup. On macOS, a transient `EPERM` while probing an exiting process group is observed until `ESRCH` confirms exit.
 - Keep databases, build outputs, screenshots, traces and browser reports untracked. Prettier formats both source and Markdown.
 
 ## Image building and mirror validation

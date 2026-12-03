@@ -33,7 +33,7 @@ func testEngine(t *testing.T, activate Activator) (*Engine, string) {
 	t.Helper()
 	root := os.Getenv("AXV_TEST_TMPDIR")
 	if root == "" {
-		t.Fatal("Run preparation tests with node scripts/test-go.mjs so profile fixtures stay in .data/test")
+		t.Fatal("Run preparation tests with node scripts/ci/test-go.mjs so profile fixtures stay in .data/test")
 	}
 	dir, err := os.MkdirTemp(root, "axvp-")
 	if err != nil {

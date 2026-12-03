@@ -44,7 +44,7 @@ cd -- "$repo_dir"
 CGO_ENABLED=0 GOOS=linux GOARCH="$guest_arch" go build -trimpath -o "$build_dir/axv-guest" ./apps/server/cmd/guest
 go run ./apps/server/cmd/image-manifest --provider lima --arch "$guest_arch" --guest "$build_dir/axv-guest" --output "$build_dir/image.json"
 mkdir -- "$build_dir/distribution"
-node scripts/guest-release-notices.mjs --guest "$build_dir/axv-guest" --manifest "$build_dir/image.json" --output "$build_dir/distribution/axv-guest"
+node scripts/release/guest-release-notices.mjs --guest "$build_dir/axv-guest" --manifest "$build_dir/image.json" --output "$build_dir/distribution/axv-guest"
 qemu-img convert -O raw "$base_image" "$build_dir/root.raw"
 # Expand the temporary raw disk by 2 GiB so offline security upgrades fit cleanly;
 # unused blocks are trimmed before converting to compressed qcow2.

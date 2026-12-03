@@ -95,7 +95,7 @@ jobs:
         if: matrix.language == 'go'
         env:
           REPORT_DIRECTORY: .data/test/codeql-results/${{ matrix.target }}
-        run: node scripts/codeql-coverage.mjs build "$REPORT_DIRECTORY"
+        run: node scripts/ci/codeql-coverage.mjs build "$REPORT_DIRECTORY"
       - name: Check committed dependency files
         if: matrix.language == 'go'
         run: |
@@ -120,7 +120,7 @@ jobs:
         env:
           CODEQL_BINARY: ${{ steps.init.outputs.codeql-path }}
           REPORT_DIRECTORY: .data/test/codeql-results/${{ matrix.target }}
-        run: node scripts/codeql-coverage.mjs verify "$REPORT_DIRECTORY" "$CODEQL_BINARY" .data/test/codeql-db/go
+        run: node scripts/ci/codeql-coverage.mjs verify "$REPORT_DIRECTORY" "$CODEQL_BINARY" .data/test/codeql-db/go
       - name: Retain analysis and coverage evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

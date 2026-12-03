@@ -45,7 +45,7 @@ jobs:
         shell: bash
         run: |
           [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          node scripts/package-release.mjs --check-version
+          node scripts/release/package-release.mjs --check-version
           repository="repos/$GITHUB_REPOSITORY"
           run="$(gh api "$repository/actions/runs/$RUN_ID")"
           source="$(jq -er 'select(.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch") | .head_sha' <<< "$run")"
@@ -87,7 +87,7 @@ jobs:
           [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]]
           gh run download "$RUN_ID" --name "$artifact" --dir dist/publish
           (cd dist/publish && sha256sum --check --strict SHA256SUMS)
-          node scripts/verify-release-provenance.mjs "${policy[@]}" \
+          node scripts/release/verify-release-provenance.mjs "${policy[@]}" \
             --version "$VERSION" --source "$source" --directory dist/publish
 
           notes="$RUNNER_TEMP/axv-release-notes.md"

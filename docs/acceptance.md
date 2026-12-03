@@ -23,14 +23,14 @@ Use separate production executables and profiles under the test root for upgrade
 The reproducible Chromium online-reopen harness verifies same-address upgrades (requiring two retained production builds with the same database format and different Terminal chunk hashes) and explicit database switching:
 
 ```sh
-node scripts/verify-online-reopen.mjs \
+node scripts/verify/verify-online-reopen.mjs \
   --before .data/test/build-a/axv --before-report .data/test/build-a/dashboard-bundle.json \
   --after .data/test/build-b/axv --after-report .data/test/build-b/dashboard-bundle.json
 ```
 
 Reports and screenshots stay in `reopen-evidence-*` under the test root. Retain each binary's source revision and bundle report with the inputs.
 
-To regenerate the 192/512 installation PNGs and 180 Apple touch icon from [`public/favicon.svg`](../apps/dashboard/public/favicon.svg), run `node scripts/render-install-icons.mjs` with pinned Playwright Chromium installed, and review the output at small sizes and under platform icon masks.
+To regenerate the 192/512 installation PNGs and 180 Apple touch icon from [`public/favicon.svg`](../apps/dashboard/public/favicon.svg), run `node scripts/build/render-install-icons.mjs` with pinned Playwright Chromium installed, and review the output at small sizes and under platform icon masks.
 
 ## Web Push acceptance
 
@@ -70,11 +70,11 @@ Any future device-cloud job must target only an isolated synthetic fixture (neve
 
 ## Remote host network verification
 
-The Linux [host baseline checker](../scripts/verify-tsnet-host.mjs) verifies that Tailscale remote-access checks leave host networking unchanged. It inspects interfaces, routes, policy rules, firewall rules, resolver config, inactive system Tailscale, DNS resolution and `git ls-remote origin HEAD` without modifying host state.
+The Linux [host baseline checker](../scripts/verify/verify-tsnet-host.mjs) verifies that Tailscale remote-access checks leave host networking unchanged. It inspects interfaces, routes, policy rules, firewall rules, resolver config, inactive system Tailscale, DNS resolution and `git ls-remote origin HEAD` without modifying host state.
 
 ```sh
-node scripts/verify-tsnet-host.mjs capture
-node scripts/verify-tsnet-host.mjs compare --before /absolute/capture.json
+node scripts/verify/verify-tsnet-host.mjs capture
+node scripts/verify/verify-tsnet-host.mjs compare --before /absolute/capture.json
 ```
 
 Reports are written under `.data/test/tsnet` (or `AXV_TEST_TMPDIR`) with outcomes and fingerprints only (no raw config, DNS answers, remote URLs or credentials).
@@ -86,7 +86,7 @@ Reports are written under `.data/test/tsnet` (or `AXV_TEST_TMPDIR`) with outcome
 
 ## Native daemon smoke
 
-After `make build`, run `node scripts/smoke-daemon.mjs` in a macOS GUI login or Linux systemd user session when changing background supervision or environment propagation. It verifies native launch/update behavior and Codex continuity using a temporary installation, private profile, deterministic CLI and tmux socket, without creating VMs.
+After `make build`, run `node scripts/verify/smoke-daemon.mjs` in a macOS GUI login or Linux systemd user session when changing background supervision or environment propagation. It verifies native launch/update behavior and Codex continuity using a temporary installation, private profile, deterministic CLI and tmux socket, without creating VMs.
 
 ## Real Codex acceptance
 
@@ -107,21 +107,21 @@ For broader provider-activity acceptance using the official TUI in an isolated p
 ### Focused fixture suites
 
 ```sh
-node scripts/test-go.mjs -race \
+node scripts/ci/test-go.mjs -race \
   ./apps/server/internal/compute/control ./apps/server/internal/compute/httpapi \
   ./apps/server/internal/compute/client ./apps/server/internal/cli \
   ./apps/server/internal/guest/...
 ```
 
-- When changing preview transport or composition, also run `node scripts/test-go.mjs -race ./apps/server/internal/compute/preview ./apps/server/internal/tailnet ./apps/server/internal/server`.
+- When changing preview transport or composition, also run `node scripts/ci/test-go.mjs -race ./apps/server/internal/compute/preview ./apps/server/internal/tailnet ./apps/server/internal/server`.
 
 ### Native VM project workflow
 
-Use an invocation-owned profile/test root and a compatible enhanced Guest image (never a personal project or profile). On Linux, [`scripts/verify-vm-firecracker.mjs`](../scripts/verify-vm-firecracker.mjs) automates the core native project workflow against real delegated guest cgroups:
+Use an invocation-owned profile/test root and a compatible enhanced Guest image (never a personal project or profile). On Linux, [`scripts/verify/verify-vm-firecracker.mjs`](../scripts/verify/verify-vm-firecracker.mjs) automates the core native project workflow against real delegated guest cgroups:
 
 1. **Retained-volume Git & file confinement:** Clones a real repository (`ItsDangerous 2.2.0`) on a retained volume, edits reviewed files via `axv vm project`, checks version/path/symlink/binary/create-only rejection, survives controller restart, replaces the VM while preserving code/Git state, and rejects stale bindings.
 2. **Persistent tasks & cgroup enforcement:** Runs in-guest Python venv install, wheel build and upstream pytest suite as persistent tasks; verifies controller restart without duplicate dispatch, exact cancellation (including daemonized descendants), CPU/memory/process/timeout/log limits, nested cgroup cleanup, guest-executor termination recovery and VM-restart interruption.
-3. **Initialization, previews and offline backups:** Exercises [`lib-vm-project-initialization.mjs`](../scripts/lib-vm-project-initialization.mjs) (empty dir & HTTPS clone replay), [`lib-vm-project-preview.mjs`](../scripts/lib-vm-project-preview.mjs) (independent Chromium origin, WebSocket, revocation), and [`lib-vm-project-backup.mjs`](../scripts/lib-vm-project-backup.mjs) (stopped-VM copy, restore into a new volume/VM/project, Git/worktree check and controller recovery).
+3. **Initialization, previews and offline backups:** Exercises [`lib-vm-project-initialization.mjs`](../scripts/verify/lib-vm-project-initialization.mjs) (empty dir & HTTPS clone replay), [`lib-vm-project-preview.mjs`](../scripts/verify/lib-vm-project-preview.mjs) (independent Chromium origin, WebSocket, revocation), and [`lib-vm-project-backup.mjs`](../scripts/verify/lib-vm-project-backup.mjs) (stopped-VM copy, restore into a new volume/VM/project, Git/worktree check and controller recovery).
 
 Browser editor conflict, Reload/Reconnect, tab-local draft recovery and close/Keep Draft checks remain separate interactive browser checks.
 
@@ -132,13 +132,13 @@ Browser editor conflict, Reload/Reconnect, tab-local draft recovery and close/Ke
 On a macOS host with VZ support, verify warm-cache reuse, package-source isolation and basic VM lifecycle across two independent profiles:
 
 ```sh
-node scripts/verify-vm-cache.mjs --yes
+node scripts/verify/verify-vm-cache.mjs --yes
 ```
 
 For enhanced guest/SSH acceptance using a locally built Lima bundle from [image recipes](../images/guest/README.md):
 
 ```sh
-AXV_VM_VERIFY_IMAGE_BUNDLE=/absolute/bundle/manifest.json node scripts/verify-vm-preparation.mjs --yes
+AXV_VM_VERIFY_IMAGE_BUNDLE=/absolute/bundle/manifest.json node scripts/verify/verify-vm-preparation.mjs --yes
 ```
 
 Notes:
@@ -152,7 +152,7 @@ Notes:
 Run as **root** on a Linux KVM host with [host prerequisites and delegated cgroup setup](startup.md#linux-privilege-boundary), systemd 254+, OpenSSH tools and an enhanced native Firecracker bundle from the [image recipe](../images/guest/README.md#firecracker-root-filesystem):
 
 ```sh
-node scripts/verify-vm-firecracker.mjs --yes \
+node scripts/verify/verify-vm-firecracker.mjs --yes \
   --image-bundle /absolute/bundle/manifest.json \
   --executable /absolute/verified-application/axv \
   --kernel /absolute/vmlinux --kernel-sha256 <reviewed-sha256> \
@@ -177,7 +177,7 @@ Before approving a replacement kernel/runtime combination, inspect `CONFIG_FHAND
 For the native kernel firewall regression without building a VM image (requires root, `unshare`, `nsenter`, `ip`, `nft`, `ping`, `sleep`):
 
 ```sh
-AXV_TEST_FIRECRACKER_NETWORK=1 node scripts/test-go.mjs -race \
+AXV_TEST_FIRECRACKER_NETWORK=1 node scripts/ci/test-go.mjs -race \
   -run TestNativeFirewallIPv4Egress -v ./apps/server/internal/compute/provider/firecracker
 ```
 
@@ -186,5 +186,5 @@ AXV_TEST_FIRECRACKER_NETWORK=1 node scripts/test-go.mjs -race \
 For a focused SSH framing/EOF/forwarding check without VMs (requires local `sshd`, `ssh`, `scp`, `sftp`):
 
 ```sh
-AXV_TEST_TMPDIR=.data/test AXV_TEST_OPENSSH=1 node scripts/test-go.mjs -race -run TestNativeOpenSSH -v ./apps/server/internal/sshstream
+AXV_TEST_TMPDIR=.data/test AXV_TEST_OPENSSH=1 node scripts/ci/test-go.mjs -race -run TestNativeOpenSSH -v ./apps/server/internal/sshstream
 ```

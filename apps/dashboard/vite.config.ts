@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { dashboardBundlePlugin } from '../../scripts/dashboard-bundle.mjs';
+import { dashboardBundlePlugin } from '../../scripts/build/dashboard-bundle.mjs';
 import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -14,7 +14,10 @@ export default defineConfig({
         fileURLToPath(new URL('./src/main.tsx', import.meta.url)),
       ],
       budgetPath: fileURLToPath(
-        new URL('../../scripts/dashboard-bundle-budget.json', import.meta.url),
+        new URL(
+          '../../scripts/build/dashboard-bundle-budget.json',
+          import.meta.url,
+        ),
       ),
       reportPath: process.env.AXV_BUNDLE_REPORT,
     }),

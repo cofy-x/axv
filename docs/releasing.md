@@ -20,18 +20,18 @@ After [verifying provenance](#verify-build-provenance), extract the macOS archiv
 VERSION='<candidate-version>' AXV_SMOKE_BINARY='/absolute/extracted/axv' make smoke-production
 ```
 
-- [`scripts/package-release.mjs`](../scripts/package-release.mjs) also supports local native packaging (including macOS amd64).
-- [`scripts/render-homebrew-formula.mjs`](../scripts/render-homebrew-formula.mjs) renders a multi-platform Homebrew Formula from published checksums.
+- [`scripts/release/package-release.mjs`](../scripts/release/package-release.mjs) also supports local native packaging (including macOS amd64).
+- [`scripts/release/render-homebrew-formula.mjs`](../scripts/release/render-homebrew-formula.mjs) renders a multi-platform Homebrew Formula from published checksums.
 
 For local native packaging with the [pinned toolchain](../README.md#install-and-use):
 
 ```sh
 axv_candidate_version='<unused-application-version>'
 make deps
-VERSION="$axv_candidate_version" node scripts/package-release.mjs --check-version
+VERSION="$axv_candidate_version" node scripts/release/package-release.mjs --check-version
 VERSION="$axv_candidate_version" make build
 VERSION="$axv_candidate_version" make smoke-production
-VERSION="$axv_candidate_version" node scripts/package-release.mjs
+VERSION="$axv_candidate_version" node scripts/release/package-release.mjs
 ```
 
 The packager checks build settings and clean VCS metadata before writing `dist/release/<version>/`. For cross-builds, set `GOOS` and `GOARCH` for both the build and packager. Packaging checks the version and binary digest recorded by the build.
@@ -55,21 +55,21 @@ The candidate workflows attest the final files built on `main` in `cofy-x/axv`.
 
 `provenance.json` is neither its own subject nor listed in `SHA256SUMS`. Record a separate SHA-256 digest in the release notes for each source companion.
 
-Set `SOURCE_SHA` independently from the reviewed candidate run's full `head_sha` (not from the bundle or current `main`), and run [`scripts/verify-release-provenance.mjs`](../scripts/verify-release-provenance.mjs) with the pinned Node toolchain and GitHub CLI (`2.102.0` validated):
+Set `SOURCE_SHA` independently from the reviewed candidate run's full `head_sha` (not from the bundle or current `main`), and run [`scripts/release/verify-release-provenance.mjs`](../scripts/release/verify-release-provenance.mjs) with the pinned Node toolchain and GitHub CLI (`2.102.0` validated):
 
 ```sh
 # Complete multi-platform application bundle (all 3 archives + combined SHA256SUMS):
-node scripts/verify-release-provenance.mjs --kind app --version "$VERSION" \
+node scripts/release/verify-release-provenance.mjs --kind app --version "$VERSION" \
   --all-targets --source "$SOURCE_SHA" --directory "$DOWNLOAD_DIRECTORY"
 
 # Single platform archive + combined SHA256SUMS:
-node scripts/verify-release-provenance.mjs --kind app --version "$VERSION" \
+node scripts/release/verify-release-provenance.mjs --kind app --version "$VERSION" \
   --os linux --arch amd64 --source "$SOURCE_SHA" --directory "$DOWNLOAD_DIRECTORY"
 
 # Guest candidates (Firecracker amd64 or Lima arm64):
-node scripts/verify-release-provenance.mjs --kind guest --version "$VERSION" \
+node scripts/release/verify-release-provenance.mjs --kind guest --version "$VERSION" \
   --source "$SOURCE_SHA" --directory "$DOWNLOAD_DIRECTORY"
-node scripts/verify-release-provenance.mjs --kind guest --provider lima --arch arm64 \
+node scripts/release/verify-release-provenance.mjs --kind guest --provider lima --arch arm64 \
   --version "$VERSION" --source "$SOURCE_SHA" --directory "$DOWNLOAD_DIRECTORY"
 ```
 
@@ -77,7 +77,7 @@ The verifier checks the signed repository identity, source commit, workflow and 
 
 ## License review
 
-For application archives, check `licenses/manifest.json` and the included license texts against [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). The [notice collector](../scripts/release-notices.mjs) verifies and packages the Go, dashboard and asset notices during the build.
+For application archives, check `licenses/manifest.json` and the included license texts against [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). The [notice collector](../scripts/release/release-notices.mjs) verifies and packages the Go, dashboard and asset notices during the build.
 
 ## Review and publish
 
@@ -127,13 +127,13 @@ Guest images have independent versions and releases. [Image recipes](../images/g
 
 ### Build and retain the Guest candidate
 
-[`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds either **`firecracker-amd64`** (from a reviewed Ubuntu 24.04 OCI digest) or **`lima-arm64`** (from a reviewed Ubuntu 24.04 arm64 cloud image URL and SHA-256), runs [`scripts/package-guest-release.mjs`](../scripts/package-guest-release.mjs), attests the four core assets into `provenance.json` and uploads the candidate (14-day retention).
+[`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds either **`firecracker-amd64`** (from a reviewed Ubuntu 24.04 OCI digest) or **`lima-arm64`** (from a reviewed Ubuntu 24.04 arm64 cloud image URL and SHA-256), runs [`scripts/release/package-guest-release.mjs`](../scripts/release/package-guest-release.mjs), attests the four core assets into `provenance.json` and uploads the candidate (14-day retention).
 
 For local packaging of an image-builder output (add `--local` when testing uncommitted changes; outputs go to `.data/test/guest-candidate-*` marked `localOnly`):
 
 ```sh
 axv_guest_release_version='<unused-guest-version>'
-VERSION="$axv_guest_release_version" node scripts/package-guest-release.mjs --bundle /absolute/new-guest-bundle
+VERSION="$axv_guest_release_version" node scripts/release/package-guest-release.mjs --bundle /absolute/new-guest-bundle
 ```
 
 | Guest asset | Contents |

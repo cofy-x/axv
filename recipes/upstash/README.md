@@ -136,6 +136,6 @@ Detach by stopping application use and removing only this recipe's private local
 
 ## Verification scope
 
-Run `pnpm exec vitest run scripts/upstash-recipe.test.mjs` and the [required repository checks](../../docs/development.md#verification). Fixtures must cover TTL expiry, allowed/denied/refill results, successful timeout-shaped responses denied, network/authentication/quota failures, local request-budget exhaustion, state/config identity mismatch, safe output and exact-key cleanup. They do not establish live provider acceptance.
+Run `pnpm exec vitest run scripts/verify/upstash-recipe.test.mjs` and the [required repository checks](../../docs/development.md#verification). Fixtures must cover TTL expiry, allowed/denied/refill results, successful timeout-shaped responses denied, network/authentication/quota failures, local request-budget exhaustion, state/config identity mismatch, safe output and exact-key cleanup. They do not establish live provider acceptance.
 
 Live acceptance requires a compatible guest and a claimed user-owned development database. Record source/client/runtime versions, region and non-secret database/application identity, original task/attempt receipts, observed TTL/deny results and sanitized evidence. Inspect output for leaks. If the account, claimed database or compatible guest is unavailable, record each unavailable check explicitly; do not substitute fixtures for a live result or create accountless resources automatically.

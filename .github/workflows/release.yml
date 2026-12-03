@@ -53,7 +53,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Validate release version
-        run: node scripts/package-release.mjs --check-version
+        run: node scripts/release/package-release.mjs --check-version
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -62,7 +62,7 @@ jobs:
       - name: Install host test prerequisite (Linux)
         if: matrix.goos == 'linux'
         run: |
-          node scripts/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
+          node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
           sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
           sudo apt-get update
           sudo apt-get install --yes tmux
@@ -87,7 +87,7 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: node scripts/package-release.mjs
+        run: node scripts/release/package-release.mjs
       - name: Attest the final archive and checksum manifest
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -102,7 +102,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp -- "$ATTESTATION_BUNDLE" "dist/release/$VERSION/provenance.json"
-          node scripts/verify-release-provenance.mjs --kind app --version "$VERSION" \
+          node scripts/release/verify-release-provenance.mjs --kind app --version "$VERSION" \
             --os "${{ matrix.goos }}" --arch "${{ matrix.goarch }}" \
             --source "$GITHUB_SHA" --directory "dist/release/$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -146,7 +146,7 @@ jobs:
             os="${target%/*}"
             arch="${target#*/}"
             dir="dist/candidates/axv-${VERSION}-${os}-${arch}-candidate"
-            node scripts/verify-release-provenance.mjs --kind app --version "$VERSION" \
+            node scripts/release/verify-release-provenance.mjs --kind app --version "$VERSION" \
               --os "$os" --arch "$arch" --source "$GITHUB_SHA" --directory "$dir"
             cp -- "$dir/axv_${VERSION}_${os}_${arch}.tar.gz" "dist/release-bundle/$VERSION/"
             cat "$dir/SHA256SUMS" >> "dist/release-bundle/$VERSION/SHA256SUMS.raw"
@@ -170,7 +170,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp -- "$ATTESTATION_BUNDLE" "dist/release-bundle/$VERSION/provenance.json"
-          node scripts/verify-release-provenance.mjs --kind app --version "$VERSION" \
+          node scripts/release/verify-release-provenance.mjs --kind app --version "$VERSION" \
             --all-targets --source "$GITHUB_SHA" --directory "dist/release-bundle/$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

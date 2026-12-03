@@ -19,9 +19,9 @@
   },
   "packageManager": "pnpm@12.11.2",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node scripts/build/dev.mjs",
     "build": "pnpm --filter ./apps/dashboard build",
-    "build:production": "node scripts/build.mjs",
+    "build:production": "node scripts/build/build.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
@@ -29,9 +29,9 @@
     "lint:fix:format": "pnpm run lint:fix && pnpm run format",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:e2e": "node scripts/test-e2e.mjs",
-    "smoke:production": "node scripts/smoke-production.mjs",
-    "verify:codex-live": "node scripts/verify-codex-live.mjs"
+    "test:e2e": "node scripts/ci/test-e2e.mjs",
+    "smoke:production": "node scripts/verify/smoke-production.mjs",
+    "verify:codex-live": "node scripts/verify/verify-codex-live.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
