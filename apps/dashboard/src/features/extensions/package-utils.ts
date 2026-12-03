@@ -33,7 +33,7 @@ const SYSTEM_ORDER = [
 const BUILTIN_DESCRIPTIONS: Record<string, string> = {
   codex: 'AI coding sessions across the host and virtual machines',
   'project-files': 'Browse and edit files in host and VM projects',
-  machines: 'Create, start and inspect Firecracker virtual machines',
+  machines: 'Create, start and inspect virtual machines',
   'github-review': 'Inspect pull requests, review findings and VM runs',
   terminal: 'Interactive shell sessions on this workstation',
   'remote-access': 'Private tailnet HTTPS access via Tailscale',

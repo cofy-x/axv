@@ -64,7 +64,7 @@ func TestCloudflareCLIReadCommandsUseVerifiedDesktopAndNoProfileWrites(t *testin
 		_ = json.NewEncoder(w).Encode(map[string]any{"state": "healthy", "supported": false, "reason": "fixture"})
 	})
 	t.Setenv("AXV_HOME", home)
-	for _, args := range [][]string{{"cloudflare", "check", "--force"}, {"cloudflare", "traffic", "--hours", "168"}, {"cloudflare", "config"}, {"cloudflare", "publications"}} {
+	for _, args := range [][]string{{"remote", "cloudflare", "check", "--force"}, {"remote", "cloudflare", "traffic", "--hours", "168"}, {"remote", "cloudflare", "config"}, {"remote", "cloudflare", "publications"}} {
 		var output bytes.Buffer
 		if err := Execute(context.Background(), args, nil, &output, nil, "dev"); err != nil || !json.Valid(output.Bytes()) {
 			t.Fatalf("%v: %s %v", args, output.String(), err)
@@ -96,7 +96,7 @@ func TestCloudflareCLIConfigureCapturesRevisionAndNeverPrintsInputToken(t *testi
 	t.Setenv("AXV_HOME", home)
 	var output bytes.Buffer
 	input := strings.NewReader(`{"access":{},"account":{},"tokenAction":"replace","token":"private-cli-token"}`)
-	if err := Execute(context.Background(), []string{"cloudflare", "configure", "--file", "-"}, input, &output, nil, "dev"); err != nil || !saved.Load() || strings.Contains(output.String(), "private-cli-token") {
+	if err := Execute(context.Background(), []string{"remote", "cloudflare", "configure", "--file", "-"}, input, &output, nil, "dev"); err != nil || !saved.Load() || strings.Contains(output.String(), "private-cli-token") {
 		t.Fatalf("configure: %s %v", output.String(), err)
 	}
 }
@@ -116,7 +116,7 @@ func TestCloudflareCLIUnpublishAddressesOriginalRecordAndHost(t *testing.T) {
 	})
 	t.Setenv("AXV_HOME", home)
 	var output bytes.Buffer
-	if err := Execute(context.Background(), []string{"cloudflare", "unpublish", "original-publication"}, nil, &output, nil, "dev"); err != nil || !revoked.Load() {
+	if err := Execute(context.Background(), []string{"remote", "cloudflare", "unpublish", "original-publication"}, nil, &output, nil, "dev"); err != nil || !revoked.Load() {
 		t.Fatalf("unpublish: %s %v", output.String(), err)
 	}
 }
@@ -128,7 +128,7 @@ func TestCloudflareCLIRejectsUnverifiedDesktopAndUnsafePublishRecovery(t *testin
 	if _, err := desktopCloudflareCall(context.Background(), "GET", "/api/cloudflare/config", nil, ""); err == nil || contacted.Load() {
 		t.Fatal("contacted an unverified desktop")
 	}
-	for _, args := range [][]string{{"cloudflare", "publish", "project", "--port", "80", "--name", "app"}, {"cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--request-id", "original"}, {"cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--visibility", "implicit"}} {
+	for _, args := range [][]string{{"remote", "cloudflare", "publish", "project", "--port", "80", "--name", "app"}, {"remote", "cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--request-id", "original"}, {"remote", "cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--visibility", "implicit"}} {
 		if err := Execute(context.Background(), args, nil, nil, nil, "dev"); err == nil || ExitCode(err) != 2 {
 			t.Fatalf("accepted ambiguous publication command: %v %v", args, err)
 		}
@@ -157,7 +157,7 @@ func TestCloudflareCLIPublishKeepsOriginalReceiptAndRequestsAFreshHostname(t *te
 	})
 	t.Setenv("AXV_HOME", home)
 	var output bytes.Buffer
-	err := Execute(context.Background(), []string{"cloudflare", "publish", original.Project.ID, "--port", "3000", "--name", "editor", "--domain", "example.net", "--binding-file", file, "--request-id", "publication-original", "--instance-id", "original-publications"}, nil, &output, nil, "dev")
+	err := Execute(context.Background(), []string{"remote", "cloudflare", "publish", original.Project.ID, "--port", "3000", "--name", "editor", "--domain", "example.net", "--binding-file", file, "--request-id", "publication-original", "--instance-id", "original-publications"}, nil, &output, nil, "dev")
 	if err != nil || !submitted.Load() || !strings.Contains(output.String(), "editor-"+strings.Repeat("a", 32)+".example.net") {
 		t.Fatalf("publication receipt failed: %s %v", output.String(), err)
 	}
@@ -173,7 +173,7 @@ func TestCloudflareCLIPublishRecoveryCannotFollowAReplacementJournal(t *testing.
 		_ = json.NewEncoder(w).Encode(map[string]any{"instanceId": "replacement-journal", "domain": "example.net", "supported": true})
 	})
 	t.Setenv("AXV_HOME", home)
-	err := Execute(context.Background(), []string{"cloudflare", "publish", original.Project.ID, "--port", "3000", "--name", "editor", "--domain", "example.net", "--binding-file", file, "--request-id", "publication-original", "--instance-id", "original-journal"}, nil, nil, nil, "dev")
+	err := Execute(context.Background(), []string{"remote", "cloudflare", "publish", original.Project.ID, "--port", "3000", "--name", "editor", "--domain", "example.net", "--binding-file", file, "--request-id", "publication-original", "--instance-id", "original-journal"}, nil, nil, nil, "dev")
 	if err == nil || !strings.Contains(err.Error(), "not redirected") || mutated.Load() {
 		t.Fatalf("recovery selected a replacement journal: %v, mutated=%v", err, mutated.Load())
 	}

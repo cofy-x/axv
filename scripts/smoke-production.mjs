@@ -231,7 +231,7 @@ async function cloudflareDisabledSmoke(base) {
     listen: '127.0.0.1:3002',
   });
   const home = codex?.env.AXV_HOME || join(dir, 'axv-home');
-  const inspected = await invoke(['cloudflare', 'status', '--json'], {
+  const inspected = await invoke(['remote', 'cloudflare', 'status', '--json'], {
     AXV_HOME: home,
   });
   assert.equal(inspected.code, 0, inspected.stderr);
@@ -270,7 +270,9 @@ async function cloudflareDisabledSmoke(base) {
   assert.match(publications.reason, /Cloudflare|publishing|account/i);
   assert.deepEqual(publications.publications, []);
   for (const command of ['config', 'check', 'publications']) {
-    const result = await invoke(['cloudflare', command], { AXV_HOME: home });
+    const result = await invoke(['remote', 'cloudflare', command], {
+      AXV_HOME: home,
+    });
     assert.equal(result.code, 0, result.stderr);
     assert.equal(typeof JSON.parse(result.stdout), 'object');
   }
@@ -897,10 +899,23 @@ try {
     assert.match(result.stdout, new RegExp(`Usage:\\s+${project} `));
     assert.equal(result.stderr, '');
   }
+  let expectedVersion = process.env.VERSION;
+  if (expectedVersion === undefined) {
+    try {
+      const receipt = JSON.parse(
+        await readFile(`${executable}.build.json`, 'utf8'),
+      );
+      if (typeof receipt.version === 'string' && receipt.version.trim())
+        expectedVersion = receipt.version.trim();
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  expectedVersion ??= 'dev';
   for (const args of [['version'], ['--version']]) {
     const result = await invoke(args, invalidEnvironment);
     assert.equal(result.code, 0);
-    assert.equal(result.stdout, `${project} ${process.env.VERSION ?? 'dev'}\n`);
+    assert.equal(result.stdout, `${project} ${expectedVersion}\n`);
     assert.equal(result.stderr, '');
   }
   for (const args of [

@@ -47,44 +47,47 @@ afterEach(async () => {
   );
 });
 
-describe('Go installation destination', () => {
-  it('uses effective GOBIN and otherwise the first GOPATH without losing spaces', () => {
+describe('installation destination', () => {
+  it('uses explicit bindir override and defaults to ~/.local/bin without losing spaces', () => {
     expect(
-      installationTarget({ ...native, GOBIN: '/custom tools/bin' }, 'darwin'),
-    ).toBe('/custom tools/bin/axv');
+      installationTarget(native, 'darwin', {
+        bindir: '/custom bin/dir',
+        home: '/home/developer',
+      }),
+    ).toBe('/custom bin/dir/axv');
     expect(
+      installationTarget({ ...native, GOBIN: '/go/bin' }, 'darwin', {
+        home: '/home/developer',
+      }),
+    ).toBe('/home/developer/.local/bin/axv');
+    expect(
+      installationTarget(native, 'darwin', { home: '/home/developer' }),
+    ).toBe('/home/developer/.local/bin/axv');
+  });
+
+  it('rejects unsupported platforms, relative destinations and nonnative builds', () => {
+    expect(() =>
       installationTarget(
-        { ...native, GOPATH: '/first path:/second' },
-        'darwin',
+        { ...native, GOOS: 'windows', GOHOSTOS: 'windows' },
+        'win32',
+        { home: '/home/developer' },
       ),
-    ).toBe('/first path/bin/axv');
-    expect(installationTarget(native, 'darwin')).toBe(
-      '/home/developer/go/bin/axv',
-    );
-  });
-
-  it('uses Windows Go path separators and the executable suffix', () => {
-    const windows = {
-      ...native,
-      GOOS: 'windows',
-      GOHOSTOS: 'windows',
-      GOPATH: 'C:\\Go Work;D:\\Other',
-    };
-    expect(installationTarget(windows, 'win32')).toBe(
-      'C:\\Go Work\\bin\\axv.exe',
-    );
-  });
-
-  it('rejects relative or missing destinations and nonnative builds', () => {
+    ).toThrow();
+    expect(() =>
+      installationTarget(native, 'darwin', {
+        bindir: 'relative/bin',
+        home: '/home/developer',
+      }),
+    ).toThrow();
+    expect(() => installationTarget(native, 'darwin', { home: '' })).toThrow();
     for (const environment of [
-      { ...native, GOBIN: 'relative/bin' },
-      { ...native, GOPATH: '' },
-      { ...native, GOPATH: ':/another/path' },
       { ...native, GOOS: 'linux' },
       { ...native, GOARCH: 'amd64' },
       { ...native, GOHOSTOS: 'linux', GOOS: 'linux' },
     ])
-      expect(() => installationTarget(environment, 'darwin')).toThrow();
+      expect(() =>
+        installationTarget(environment, 'darwin', { home: '/home/developer' }),
+      ).toThrow();
   });
 });
 
@@ -129,6 +132,10 @@ describe('production executable validation', () => {
         env.GOBIN,
         process.platform === 'win32' ? 'axv.exe' : 'axv',
       );
+      const receipt = JSON.parse(
+        await readFile(join(root, 'dist/axv.build.json'), 'utf8'),
+      );
+      const expectedVersion = env.VERSION ?? receipt.version ?? 'dev';
       for (let attempt = 0; attempt < 6; attempt++) {
         const installed = await execute(
           process.execPath,
@@ -136,13 +143,13 @@ describe('production executable validation', () => {
           { cwd: directory, env, timeout: 15_000 },
         );
         expect(installed.stdout).toContain(
-          `Installed axv ${env.VERSION ?? 'dev'} at ${executable}`,
+          `Installed axv ${expectedVersion} at ${executable}`,
         );
         expect(
           (
             await execute(executable, ['version'], { cwd: directory, env })
           ).stdout.trim(),
-        ).toBe(`axv ${env.VERSION ?? 'dev'}`);
+        ).toBe(`axv ${expectedVersion}`);
         expect(
           (await execute(executable, ['help'], { cwd: directory, env })).stdout,
         ).toMatch(/Usage:\s+axv/);

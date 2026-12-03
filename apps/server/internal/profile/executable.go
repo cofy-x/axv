@@ -28,6 +28,23 @@ func PinExecutable(home, source string) (string, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("AXV executable must be a regular file: %s", source)
 	}
+	// Avoid rewriting tens of megabytes when an identical pinned copy is already verified.
+	sourceDigest, err := filedigest.Sum(context.Background(), from)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "axv-"+sourceDigest)
+	if _, statErr := os.Lstat(path); statErr == nil {
+		if err = verifyPinnedExecutable(path, sourceDigest); err != nil {
+			return "", err
+		}
+		return path, nil
+	} else if !os.IsNotExist(statErr) {
+		return "", statErr
+	}
+	if _, err = from.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 	to, err := os.CreateTemp(dir, ".axv-")
 	if err != nil {
 		return "", err
@@ -39,7 +56,7 @@ func PinExecutable(home, source string) (string, error) {
 		return "", err
 	}
 	digest := hex.EncodeToString(h.Sum(nil))
-	path := filepath.Join(dir, "axv-"+digest)
+	path = filepath.Join(dir, "axv-"+digest)
 	if err = to.Chmod(0700); err != nil {
 		return "", err
 	}
@@ -53,21 +70,8 @@ func PinExecutable(home, source string) (string, error) {
 	if err = os.Link(to.Name(), path); err != nil && !os.IsExist(err) {
 		return "", err
 	}
-	info, err = os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
-		return "", fmt.Errorf("invalid pinned AXV executable: %s", path)
-	}
-	f, err := os.Open(path)
-	if err != nil {
+	if err = verifyPinnedExecutable(path, digest); err != nil {
 		return "", err
-	}
-	actual, err := filedigest.Sum(context.Background(), f)
-	_ = f.Close()
-	if err != nil {
-		return "", err
-	}
-	if actual != digest {
-		return "", fmt.Errorf("pinned AXV executable changed: %s", path)
 	}
 	directory, err := os.Open(dir)
 	if err != nil {
@@ -75,4 +79,24 @@ func PinExecutable(home, source string) (string, error) {
 	}
 	defer directory.Close()
 	return path, directory.Sync()
+}
+
+func verifyPinnedExecutable(path, digest string) error {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return fmt.Errorf("invalid pinned AXV executable: %s", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	actual, err := filedigest.Sum(context.Background(), f)
+	_ = f.Close()
+	if err != nil {
+		return err
+	}
+	if actual != digest {
+		return fmt.Errorf("pinned AXV executable changed: %s", path)
+	}
+	return nil
 }

@@ -184,7 +184,9 @@ func start(ctx context.Context, s app.Settings, output io.Writer, open bool, sup
 	}
 	success = true
 	fmt.Fprintf(output, "AXV running: %s\nManaged for this login session; automatic login startup is not enabled.\n", state.URL)
-	fmt.Fprintln(output, "VM preparation continues in Virtual Machines.")
+	if s.Compute.Mode == "" || s.Compute.Mode == "disabled" {
+		fmt.Fprintln(output, "Run `axv setup` or open Virtual Machines to configure VM hosting.")
+	}
 	if open {
 		return OpenBrowser(ctx, state.URL)
 	}

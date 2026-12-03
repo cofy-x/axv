@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cp,
@@ -9,6 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import {
   binary,
   command,
@@ -18,6 +20,24 @@ import {
   root,
 } from './lib.mjs';
 import { initializeTestTemp } from './test-temp.mjs';
+
+const execute = promisify(execFile);
+
+async function resolveVersion() {
+  if (process.env.VERSION !== undefined) return process.env.VERSION;
+  try {
+    const { stdout } = await execute(
+      'git',
+      ['describe', '--tags', '--always', '--dirty'],
+      { cwd: root, timeout: 5000 },
+    );
+    const described = stdout.trim().replace(/^v/, '');
+    if (/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(described)) return described;
+  } catch {
+    // Fall back when building from a source archive without git metadata.
+  }
+  return 'dev';
+}
 
 const temporary = initializeTestTemp();
 
@@ -33,7 +53,7 @@ process.on('SIGINT', () => void shutdown(130));
 process.on('SIGTERM', () => void shutdown(143));
 
 try {
-  const version = process.env.VERSION ?? 'dev';
+  const version = await resolveVersion();
   if (
     version.trim() !== version ||
     !/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(version)
@@ -73,7 +93,7 @@ try {
         '-tags',
         productionTags,
         '-ldflags',
-        `-X main.version=${version}`,
+        `-s -w -X main.version=${version}`,
         '-o',
         executable,
         './apps/server/cmd/server',

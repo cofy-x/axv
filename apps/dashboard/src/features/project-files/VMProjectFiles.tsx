@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../shared/api/useResource';
 import { APIError } from '../../shared/api/http';
-import { CodeEditor } from '../../shared/code-editor';
 import type { CodeEditorHandle } from '../../shared/code-editor';
 import { downloadDraft } from '../../shared/drafts/download';
 import { nameDialog, runCommand } from '../../shared/desktop/dialogs';
@@ -22,7 +21,7 @@ import { VMProjectBackups } from './VMProjectBackups';
 import { VMProjectGitHub } from './VMProjectGitHub';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';
-import { VMProjectFileHeader } from './VMProjectFileHeader';
+import { VMProjectEditorPane } from './VMProjectEditorPane';
 import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
 import { VMProjectToolbar } from './VMProjectToolbar';
 import { useVMFileObserver } from './useVMFileObserver';
@@ -1105,108 +1104,75 @@ export function VMProjectFiles({
                   desktop.updateWindowState(window.id, { cursor: nextCursor })
                 }
               />
-              <section
-                className="project-preview vm-project-editor"
-                aria-label="VM project file editor"
-                ref={preview}
-                tabIndex={-1}
-              >
-                {(file || editor) && (
-                  <VMProjectFileHeader
-                    displayPath={
-                      editor && !pendingRecovery ? editor.path : file
-                    }
-                    hasEditor={!!(editor && !pendingRecovery)}
-                    dirty={dirty}
-                    editing={editing}
-                    saving={saving}
-                    reading={reading}
-                    composing={composing}
-                    unavailable={unavailable}
-                    interactive={interactive}
-                    onBack={(event) => {
-                      if (!filesActive.current || inputPending()) return;
-                      event.currentTarget.focus({ preventScroll: true });
-                      navigationGeneration.current++;
-                      returnToDirectory.current = true;
-                      desktop.updateWindowState(window.id, {
-                        reading: false,
-                      });
-                    }}
-                    onReload={() => {
-                      if (editor)
-                        void reloadFile(
-                          binding,
-                          editor.path,
-                          navigationGeneration.current,
-                        );
-                    }}
-                    onSave={() => void save()}
-                    onFinishEditing={() => void finishEditing()}
-                    onStartEditing={() => {
-                      if (!filesActive.current || !editor) return;
-                      setManualFile(editor.path);
-                      latest.current = {
-                        ...latest.current,
-                        manualFile: editor.path,
-                      };
-                      editorInput.current?.focus();
-                    }}
-                  />
-                )}
-                {editor && !pendingRecovery ? (
-                  <CodeEditor
-                    ref={editorInput}
-                    label="VM project file text"
-                    filename={editor.path}
-                    documentId={observedTarget}
-                    value={editor.text}
-                    readOnly={!editing}
-                    disabled={!interactive || blockedRecovery}
-                    onCompositionChange={compositionChanged}
-                    onChange={(text, change) => {
-                      const current = latest.current;
-                      if (
-                        (!filesActive.current &&
-                          change.source !== 'composition') ||
-                        current.blockedRecovery ||
-                        !current.editor ||
-                        !current.binding ||
-                        current.manualFile !== current.editor.path ||
-                        change.documentId !==
-                          vmFileTargetKey(
-                            id,
-                            current.binding,
-                            current.editor.path,
-                          )
-                      )
-                        return;
-                      inputGeneration.current++;
-                      const next = { ...current.editor, text };
-                      setEditor(next);
-                      latest.current = {
-                        ...latest.current,
-                        editor: next,
-                        dirty: next.text !== next.saved,
-                      };
-                      persist(next);
-                      setFeedback(null);
-                    }}
-                    onSave={() => void save()}
-                  />
-                ) : reading ? (
-                  <p role="status">Loading file…</p>
-                ) : error?.operation === 'read' ? (
-                  <p>
-                    Could not open <code>{file}</code>.
-                  </p>
-                ) : (
-                  <p>
-                    Select a file to read inside the VM. Choose Edit to make
-                    manual changes; saving checks the version you opened.
-                  </p>
-                )}
-              </section>
+              <VMProjectEditorPane
+                previewRef={preview}
+                editorRef={editorInput}
+                file={file}
+                editor={editor}
+                pendingRecovery={!!pendingRecovery}
+                blockedRecovery={blockedRecovery}
+                observedTarget={observedTarget}
+                dirty={dirty}
+                editing={editing}
+                saving={saving}
+                reading={reading}
+                composing={composing}
+                unavailable={unavailable}
+                interactive={interactive}
+                readFailed={error?.operation === 'read'}
+                onBack={(event) => {
+                  if (!filesActive.current || inputPending()) return;
+                  event.currentTarget.focus({ preventScroll: true });
+                  navigationGeneration.current++;
+                  returnToDirectory.current = true;
+                  desktop.updateWindowState(window.id, {
+                    reading: false,
+                  });
+                }}
+                onReload={() => {
+                  if (editor)
+                    void reloadFile(
+                      binding,
+                      editor.path,
+                      navigationGeneration.current,
+                    );
+                }}
+                onSave={() => void save()}
+                onFinishEditing={() => void finishEditing()}
+                onStartEditing={() => {
+                  if (!filesActive.current || !editor) return;
+                  setManualFile(editor.path);
+                  latest.current = {
+                    ...latest.current,
+                    manualFile: editor.path,
+                  };
+                  editorInput.current?.focus();
+                }}
+                onCompositionChange={compositionChanged}
+                onEditorChange={(text, change) => {
+                  const current = latest.current;
+                  if (
+                    (!filesActive.current && change.source !== 'composition') ||
+                    current.blockedRecovery ||
+                    !current.editor ||
+                    !current.binding ||
+                    current.manualFile !== current.editor.path ||
+                    change.documentId !==
+                      vmFileTargetKey(id, current.binding, current.editor.path)
+                  )
+                    return;
+                  inputGeneration.current++;
+                  const next = { ...current.editor, text };
+                  setEditor(next);
+                  latest.current = {
+                    ...latest.current,
+                    editor: next,
+                    dirty: next.text !== next.saved,
+                  };
+                  persist(next);
+                  setFeedback(null);
+                }}
+              />
             </div>
           </section>
           <section

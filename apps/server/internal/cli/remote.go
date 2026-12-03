@@ -28,13 +28,27 @@ type remoteStatus struct {
 
 func newRemote() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "remote", Short: "Manage private Tailscale remote access to this workstation",
-		Long: "Inspect, enable or disable the embedded Tailscale HTTPS transport for this AXV profile. Status never starts a Tailscale node or changes the profile.",
+		Use: "remote", Short: "Manage remote access (Tailscale and Cloudflare) to this workstation",
+		Long: "Inspect, enable or disable remote access transports for this AXV profile. Top-level status/enable/disable manage Tailscale HTTPS; use `axv remote cloudflare` for Cloudflare Access and published project services. Read commands never start a service.",
 		Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
+	cmd.AddCommand(newRemoteStatus(), newRemoteEnable(), newRemoteDisable(), newRemoteTailscale(), newCloudflare())
+	return cmd
+}
+
+func newRemoteTailscale() *cobra.Command {
+	cmd := &cobra.Command{
+		Use: "tailscale", Short: "Manage private Tailscale HTTPS remote access",
+		Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(newRemoteStatus(), newRemoteEnable(), newRemoteDisable())
+	return cmd
+}
+
+func newRemoteStatus() *cobra.Command {
 	var asJSON bool
 	status := &cobra.Command{
-		Use: "status", Short: "Show remote access status and any pending authorization URL",
+		Use: "status", Short: "Show Tailscale remote access status and any pending authorization URL",
 		Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 			home, err := profile.Home()
 			if err != nil {
@@ -48,8 +62,7 @@ func newRemote() *cobra.Command {
 		},
 	}
 	status.Flags().BoolVar(&asJSON, "json", false, "print machine-readable status")
-	cmd.AddCommand(status, newRemoteEnable(), newRemoteDisable())
-	return cmd
+	return status
 }
 
 func newRemoteEnable() *cobra.Command {

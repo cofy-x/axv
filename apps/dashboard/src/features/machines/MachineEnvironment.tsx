@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGuestVersions } from './useGuestVersions';
-import { Button, Field, Select } from '@cofy-x/axv-nextstep';
+import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { PreparationPlan } from './api';
 import {
@@ -12,12 +12,14 @@ import {
 import type { PreparationDraft } from './preparation-form';
 import { preparationRunning } from './preparation-store';
 import { operationError } from './operation-requests';
-import { humanize, linuxVMSetupGuide } from './presentation';
+import { humanize } from './presentation';
 import type { useCompute } from './useCompute';
 import { openMachineDiagnostics } from './MachineDiagnostics';
 import { EnvironmentChecks, HostOverview } from './HostOverview';
 import { PreparationProgress } from './PreparationProgress';
 import { PreparationReview } from './PreparationReview';
+import { LinuxPreparationForm } from './LinuxPreparationForm';
+import { MacOSPreparationForm } from './MacOSPreparationForm';
 import {
   getHostServiceGuidance,
   HostServiceGuidance,
@@ -485,186 +487,36 @@ export function MachineEnvironment({
               onShowMachines={onShowMachines}
             />
           ) : linuxSetup ? (
-            <form
-              className="machines-form machines-linux-setup"
-              onSubmit={(event) => {
-                event.preventDefault();
+            <LinuxPreparationForm
+              desktop={desktop}
+              busy={busy}
+              reviewing={reviewing}
+              refreshing={preparation.refreshing}
+              hasConnectionError={!!preparation.connectionError}
+              simpleConnect={simpleConnect}
+              readyToConnect={readyToConnect}
+              canConnect={canConnect}
+              directConnect={directConnect}
+              expired={expired}
+              socketConnection={socketConnection}
+              connectionPath={connectionPath}
+              connectionDraft={connectionDraft}
+              connectionEdits={connectionEdits}
+              connectionPlan={connectionPlan}
+              serviceCheck={serviceCheck}
+              hostGuidance={hostGuidance}
+              remainingFailures={remainingFailures}
+              draftError={draftError}
+              onConnectionEditsChange={setConnectionEdits}
+              onSubmit={() => {
                 if (preparation.connectionError) {
                   data.refresh();
                   return;
                 }
                 void (canConnect ? start() : review(directConnect));
               }}
-            >
-              {hostGuidance && (
-                <HostServiceGuidance
-                  instruction={hostGuidance.instruction}
-                  command={hostGuidance.command}
-                  desktop={desktop}
-                />
-              )}
-              {!simpleConnect &&
-                !hostGuidance &&
-                (connectionEdits ? (
-                  <div className="machines-connection-fields">
-                    <Select
-                      label="Read connection from"
-                      value={connectionEdits.connection}
-                      disabled={busy || reviewing}
-                      autoFocus
-                      onChange={(event) =>
-                        setConnectionEdits({
-                          ...connectionEdits,
-                          connection:
-                            event.target.value === 'socket'
-                              ? 'socket'
-                              : 'configuration',
-                        })
-                      }
-                    >
-                      <option value="socket">Local Unix socket</option>
-                      <option value="configuration">
-                        Local configuration file
-                      </option>
-                    </Select>
-                    {connectionEdits.connection === 'socket' ? (
-                      <Field
-                        label="Local service socket"
-                        value={connectionEdits.socket}
-                        required
-                        spellCheck={false}
-                        disabled={busy || reviewing}
-                        onChange={(event) =>
-                          setConnectionEdits({
-                            ...connectionEdits,
-                            socket: event.target.value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <Field
-                        label="Local service configuration"
-                        value={connectionEdits.hostConfig}
-                        required
-                        spellCheck={false}
-                        disabled={busy || reviewing}
-                        onChange={(event) =>
-                          setConnectionEdits({
-                            ...connectionEdits,
-                            hostConfig: event.target.value,
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <dl className="info-list machines-details">
-                    <dt>
-                      {socketConnection ? 'Socket' : 'Host configuration'}
-                    </dt>
-                    <dd>
-                      <code>{connectionPath}</code>
-                    </dd>
-                    {!socketConnection && connectionPlan?.request.socket && (
-                      <>
-                        <dt>Resolved socket</dt>
-                        <dd>
-                          <code>{connectionPlan.request.socket}</code>
-                        </dd>
-                      </>
-                    )}
-                  </dl>
-                ))}
-              {!simpleConnect &&
-                !connectionEdits &&
-                (connectionPlan && !connectionPlan.canStart ? (
-                  <div role="status">
-                    {hostGuidance && (
-                      <p>Connection checked. The default socket is missing.</p>
-                    )}
-                    {remainingFailures.map((check) => (
-                      <div key={check.id}>
-                        <strong>{check.label}</strong>
-                        <p className="machines-form-help">{check.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : expired ? (
-                  <p className="machines-warning" role="status">
-                    Connection check expired. Check again to connect.
-                  </p>
-                ) : canConnect ? (
-                  <p role="status">Connection verified</p>
-                ) : null)}
-              {!simpleConnect &&
-                !connectionEdits &&
-                serviceCheck &&
-                (hostGuidance
-                  ? serviceCheck.status === 'permission_denied'
-                  : !connectionPlan) && (
-                  <div role="status">
-                    <strong>{serviceStatusLabel[serviceCheck.status]}</strong>
-                    <p className="machines-form-help">{serviceCheck.detail}</p>
-                  </div>
-                )}
-              {!hostGuidance &&
-                !connectionEdits &&
-                !canConnect &&
-                serviceCheck?.status !== 'ready' && (
-                  <p className="machines-form-help">
-                    <a
-                      href={linuxVMSetupGuide}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Linux VM setup guide
-                    </a>
-                  </p>
-                )}
-              {draftError && <p className="machines-warning">{draftError}</p>}
-              <div className="machines-form-actions machines-connection-actions">
-                <Button
-                  type="submit"
-                  primary={!hostGuidance}
-                  disabled={
-                    busy ||
-                    reviewing ||
-                    (preparation.connectionError
-                      ? preparation.refreshing
-                      : !!draftError)
-                  }
-                >
-                  {preparation.connectionError
-                    ? 'Check again'
-                    : reviewing
-                      ? 'Checking connection…'
-                      : canConnect || directConnect
-                        ? 'Connect'
-                        : 'Check connection'}
-                </Button>
-                <Button
-                  className={
-                    readyToConnect ? 'machines-text-button' : undefined
-                  }
-                  disabled={busy || reviewing}
-                  onClick={() =>
-                    setConnectionEdits(
-                      connectionEdits ? undefined : connectionDraft,
-                    )
-                  }
-                >
-                  {connectionEdits ? 'Cancel' : 'Edit connection'}
-                </Button>
-                <Button
-                  className={
-                    readyToConnect ? 'machines-text-button' : undefined
-                  }
-                  onClick={showDiagnostics}
-                >
-                  Diagnostics
-                </Button>
-              </div>
-            </form>
+              onShowDiagnostics={showDiagnostics}
+            />
           ) : showReview && plan ? (
             <PreparationReview
               plan={plan}
@@ -691,202 +543,21 @@ export function MachineEnvironment({
               )}
               {providerWarnings}
               {platform === 'darwin' || platform === 'linux' ? (
-                <form
-                  className="machines-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void review();
-                  }}
-                >
-                  {configured ? (
-                    <p className="machines-form-help">
-                      The existing configuration and storage will be preserved.
-                    </p>
-                  ) : (
-                    <ol
-                      className="machines-preparation-stages"
-                      aria-label="Setup steps"
-                    >
-                      <li aria-current="step">1. Settings</li>
-                      <li>2. Review</li>
-                      <li>3. Prepare</li>
-                    </ol>
-                  )}
-                  {!configured && platform === 'darwin' && (
-                    <fieldset disabled={busy || reviewing}>
-                      <legend>Storage and resource limits</legend>
-                      <Select
-                        label="Image source"
-                        value={draft.imageSource}
-                        onChange={(event) =>
-                          change(
-                            'imageSource',
-                            event.target
-                              .value as PreparationDraft['imageSource'],
-                          )
-                        }
-                      >
-                        <option value="official">
-                          {check.officialImageAvailable
-                            ? 'Official AXV image (recommended; browser terminal)'
-                            : 'Official AXV image'}
-                        </option>
-                        <option value="bundle">
-                          Advanced: local custom bundle
-                        </option>
-                        <option value="ubuntu-base">
-                          {check.officialImageAvailable
-                            ? 'Ubuntu base (basic VM; no browser terminal)'
-                            : 'Ubuntu base (default; basic VM)'}
-                        </option>
-                      </Select>
-                      {draft.imageSource === 'official' && (
-                        <>
-                          <Select
-                            label="Guest version"
-                            value={draft.guestVersion}
-                            onChange={(event) =>
-                              change('guestVersion', event.target.value)
-                            }
-                          >
-                            <option value="latest">Latest compatible</option>
-                            {draft.guestVersion !== 'latest' &&
-                              !guestVersions.versions.some(
-                                ({ version }) => version === draft.guestVersion,
-                              ) && (
-                                <option value={draft.guestVersion}>
-                                  {draft.guestVersion}
-                                </option>
-                              )}
-                            {guestVersions.versions.map(({ version }) => (
-                              <option key={version} value={version}>
-                                {version}
-                              </option>
-                            ))}
-                          </Select>
-                          {guestVersions.error && (
-                            <p role="status" className="machines-warning">
-                              {guestVersions.error}
-                            </p>
-                          )}
-                        </>
-                      )}
-                      {draft.imageSource === 'bundle' && (
-                        <Field
-                          label="Custom bundle manifest"
-                          value={draft.imageBundle}
-                          required
-                          spellCheck={false}
-                          onChange={(event) =>
-                            change('imageBundle', event.target.value)
-                          }
-                        />
-                      )}
-                      <p className="machines-form-help">
-                        {check.officialImageAvailable
-                          ? 'The recommended official AXV image includes the preinstalled Guest service for browser terminals, SSH, and project tools. Ubuntu base provides basic VM lifecycle only.'
-                          : 'Official AXV image publication is pending for this architecture. The default Ubuntu base provides basic VM management without guest enhancements.'}
-                      </p>
-                      <Field
-                        label="VM storage directory"
-                        value={draft.storageRoot}
-                        required
-                        spellCheck={false}
-                        onChange={(event) =>
-                          change('storageRoot', event.target.value)
-                        }
-                      />
-                      <Field
-                        label="Lima state directory"
-                        value={draft.limaHome}
-                        required
-                        spellCheck={false}
-                        onChange={(event) =>
-                          change('limaHome', event.target.value)
-                        }
-                      />
-                      <p className="machines-form-help">
-                        Use absolute paths on this host.
-                      </p>
-                      <div className="machines-resource-fields">
-                        <Field
-                          label="CPU budget"
-                          type="number"
-                          min={1}
-                          max={4096}
-                          value={draft.cpus}
-                          required
-                          onChange={(event) =>
-                            change('cpus', event.target.value)
-                          }
-                        />
-                        <Field
-                          label="Memory budget (MiB)"
-                          type="number"
-                          min={256}
-                          value={draft.memoryMiB}
-                          required
-                          onChange={(event) =>
-                            change('memoryMiB', event.target.value)
-                          }
-                        />
-                        <Field
-                          label="Disk budget (GiB)"
-                          type="number"
-                          min={1}
-                          value={draft.diskGiB}
-                          required
-                          onChange={(event) =>
-                            change('diskGiB', event.target.value)
-                          }
-                        />
-                        <Field
-                          label="VM limit"
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={draft.machines}
-                          required
-                          onChange={(event) =>
-                            change('machines', event.target.value)
-                          }
-                        />
-                      </div>
-                      <p className="machines-form-help">
-                        Allocation limits; leave capacity for the host and image
-                        copies.
-                      </p>
-                    </fieldset>
-                  )}
-                  {draftError && (
-                    <p className="machines-warning">{draftError}</p>
-                  )}
-                  {failed && (
-                    <p className="machines-form-help">
-                      Previous preparation is kept. Review creates a new plan
-                      for the current environment.
-                    </p>
-                  )}
-                  {job?.status === 'cancelled' && (
-                    <p className="machines-form-help">
-                      Preparation cancelled. Verified files are kept for the
-                      next plan.
-                    </p>
-                  )}
-                  <div className="machines-form-actions">
-                    <Button
-                      type="submit"
-                      disabled={
-                        busy ||
-                        reviewing ||
-                        !!draftError ||
-                        !!preparation.connectionError
-                      }
-                    >
-                      {reviewing ? 'Checking plan…' : 'Review'}
-                    </Button>
-                  </div>
-                </form>
+                <MacOSPreparationForm
+                  platform={platform}
+                  configured={configured}
+                  officialImageAvailable={!!check.officialImageAvailable}
+                  draft={draft}
+                  guestVersions={guestVersions}
+                  busy={busy}
+                  reviewing={reviewing}
+                  failed={failed}
+                  cancelled={job?.status === 'cancelled'}
+                  draftError={draftError}
+                  hasConnectionError={!!preparation.connectionError}
+                  onChange={change}
+                  onReview={() => void review()}
+                />
               ) : (
                 <p>VM hosting requires macOS or Linux.</p>
               )}

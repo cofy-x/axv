@@ -14,6 +14,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute/prepare"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 const prefix = "/api/compute/preparation/"
@@ -170,7 +171,5 @@ func writeError(w http.ResponseWriter, err error) {
 }
 
 func respond(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, status, value)
 }

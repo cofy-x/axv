@@ -18,7 +18,6 @@ import (
 	computehost "github.com/cofy-x/axv/apps/server/internal/compute/host"
 	"github.com/cofy-x/axv/apps/server/internal/compute/hostinstall"
 	"github.com/cofy-x/axv/apps/server/internal/daemon"
-	"github.com/cofy-x/axv/apps/server/internal/guest"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -127,18 +126,8 @@ func newRoot(version string) *cobra.Command {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "AXV configuration: %s\nRun axv setup to prepare VM hosting, or axv to open the desktop.\n", filepath.Join(home, "config.json"))
 		return err
 	}})
-	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newSetup(), newVM(), newSSHProxy(), newCache(), newRemote(), newCloudflare())
+	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newSetup(), newVM(), newSSHProxy(), newCache(), newRemote())
 	root.AddCommand(newHost(version))
-	guestOptions := guest.Options{ConfigPath: "/etc/axv/guest.json", Listen: "vsock"}
-	guestCmd := &cobra.Command{Use: "guest", Short: "Run the Linux guest service", Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
-		if err := nonemptyFlags(cmd, "config", "listen"); err != nil {
-			return err
-		}
-		return guest.RunOptions(guestOptions, cmd.OutOrStdout())
-	}}
-	guestCmd.Flags().StringVar(&guestOptions.ConfigPath, "config", guestOptions.ConfigPath, "guest identity and project-root JSON")
-	guestCmd.Flags().StringVar(&guestOptions.Listen, "listen", guestOptions.Listen, "vsock or unix:/absolute/path")
-	root.AddCommand(guestCmd)
 	root.AddCommand(&cobra.Command{Use: "internal-codex-run <manifest>", Hidden: true, Args: arguments(cobra.ExactArgs(1)), RunE: func(_ *cobra.Command, args []string) error { return runner.Run(args[0]) }})
 	var snapshot string
 	desktop := &cobra.Command{Use: "_desktop", Hidden: true, Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
@@ -201,9 +190,10 @@ func newHost(version string) *cobra.Command {
 	var checkHost, noEnable, applySysctl, noConnect bool
 	var socketGroup string
 	installHost := &cobra.Command{
-		Use:   "install-service",
-		Short: "Install Firecracker and the default VM image, then enable and start the Linux host service",
-		Args:  arguments(cobra.NoArgs),
+		Use:    "install-service",
+		Short:  "Install Firecracker and the default VM image, then enable and start the Linux host service",
+		Hidden: runtime.GOOS != "linux",
+		Args:   arguments(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := nonemptyFlags(cmd, "socket-group"); err != nil {
 				return err

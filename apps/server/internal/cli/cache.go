@@ -40,8 +40,11 @@ func newCache() *cobra.Command {
 	root := &cobra.Command{Use: "cache", Short: "Inspect and maintain shared verified VM downloads", Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
 	var jsonOutput bool
 	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print JSON")
-	for _, name := range []string{"list", "verify"} {
-		root.AddCommand(&cobra.Command{Use: name, Short: "Verify and list cached artifacts", Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	for _, entry := range []struct{ name, short string }{
+		{"list", "List cached artifacts and their verification status"},
+		{"verify", "Verify SHA-256 checksums of cached artifacts"},
+	} {
+		root.AddCommand(&cobra.Command{Use: entry.name, Short: entry.short, Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 			cache, err := cacheForCommand()
 			if err != nil {
 				return err
@@ -82,12 +85,12 @@ func newCache() *cobra.Command {
 		return err
 	}})
 	for _, importing := range []bool{false, true} {
-		name, usage, argc := "fetch", " <artifact-id>", 1
+		name, usage, argc, short := "fetch", " <artifact-id>", 1, "Download and cache a pinned public artifact (lima-arm64, lima-amd64, ubuntu-arm64, ubuntu-amd64, codex-arm64, codex-amd64)"
 		if importing {
-			name, usage, argc = "import", " <artifact-id> <existing-file>", 2
+			name, usage, argc, short = "import", " <artifact-id> <existing-file>", 2, "Verify and import a local file into the artifact cache"
 		}
 		var output string
-		command := &cobra.Command{Use: name + usage, Short: "Cache a pinned public artifact (lima-arm64, lima-amd64, ubuntu-arm64, ubuntu-amd64, codex-arm64, codex-amd64)", Args: arguments(cobra.ExactArgs(argc)), RunE: func(cmd *cobra.Command, args []string) error {
+		command := &cobra.Command{Use: name + usage, Short: short, Args: arguments(cobra.ExactArgs(argc)), RunE: func(cmd *cobra.Command, args []string) error {
 			a, ok := artifacts.Lookup(args[0])
 			if !ok {
 				return usageError(fmt.Errorf("select a reviewed official artifact ID"))

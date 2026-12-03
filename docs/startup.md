@@ -49,7 +49,7 @@ make install
 axv
 ```
 
-`make install` installs locked dependencies, builds the production executable with embedded UI, and atomically installs it into `GOBIN` (or the first `GOPATH/bin`). Pass `GOBIN=/absolute/bin` for an explicit destination and `VERSION=1.2.3` for a custom version (default `dev`). It does not edit shell startup files, initialize profiles or start services.
+`make install` installs locked dependencies, builds the stripped production executable with embedded UI, and atomically installs it into `~/.local/bin` (matching `scripts/install.sh`). Pass `BINDIR=/absolute/bin` (or `GOBIN=/absolute/bin`) for an explicit destination and `VERSION=1.2.3` for a custom version (defaults to the current `git describe` revision, or `dev`). It does not edit shell startup files, initialize profiles or start services.
 
 ### Apply an installed update
 
@@ -260,7 +260,7 @@ AXV stores a private Ed25519 client key and per-machine known-hosts pins under `
 ## Work notifications and remote access
 
 - **Work notifications:** Configure optional browser Web Push or Pocket Alert locally in **Notifications** (disabled by default; credentials live in `AXV_HOME/notifications/`). See [usage](usage.md#work-notifications) and [Notifications API](api/notifications.md).
-- **Tailscale and Cloudflare:** See [Remote access and service publishing](remote-access.md) for Tailscale HTTPS, Cloudflare Access desktop setup, project service publishing and CLI commands (`axv remote`, `axv cloudflare`).
+- **Tailscale and Cloudflare:** See [Remote access and service publishing](remote-access.md) for Tailscale HTTPS, Cloudflare Access desktop setup, project service publishing and CLI commands (`axv remote`, `axv remote cloudflare`).
 
 ## First-time macOS setup
 

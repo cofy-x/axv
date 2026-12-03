@@ -237,7 +237,7 @@ func printStatusReport(r StatusReport, output io.Writer) error {
 		fmt.Fprintln(output, "Desktop: stopped or unavailable")
 	}
 	if r.Desktop.Registered != nil {
-		fmt.Fprintf(output, "desktop service registered: %t\n", *r.Desktop.Registered)
+		fmt.Fprintf(output, "Desktop service registered: %t\n", *r.Desktop.Registered)
 	}
 	if r.RemoteURL != "" {
 		fmt.Fprintf(output, "Remote HTTPS: %s\n", r.RemoteURL)
@@ -254,7 +254,7 @@ func printStatusReport(r StatusReport, output io.Writer) error {
 		}
 	}
 	if r.VMHost.Registered != nil {
-		fmt.Fprintf(output, "host service registered: %t\n", *r.VMHost.Registered)
+		fmt.Fprintf(output, "Host service registered: %t\n", *r.VMHost.Registered)
 	}
 	if r.VMHost.SystemUnit != nil && r.VMHost.SystemUnit.Installed {
 		sys := r.VMHost.SystemUnit

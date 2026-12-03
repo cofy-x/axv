@@ -22,7 +22,7 @@ import {
   LanguageDescription,
   syntaxHighlighting,
 } from '@codemirror/language';
-import { languages } from '@codemirror/language-data';
+import { languages } from './languages';
 import { search, searchKeymap } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
 import { Button } from '@cofy-x/axv-nextstep';

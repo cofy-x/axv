@@ -1,10 +1,10 @@
-//go:build !darwin && !linux && !windows
+//go:build !darwin && !linux
 
 package terminal
 
 import "errors"
 
-func platformSupport() string { return "Terminal supports macOS, Linux, and Windows only." }
+func platformSupport() string { return "Terminal supports macOS and Linux only." }
 
 func platformShell() (string, error) { return "", errors.New(platformSupport()) }
 

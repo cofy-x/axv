@@ -211,12 +211,25 @@ func showPlan(plan prepare.Plan, output io.Writer) {
 		if download.Cached {
 			status = "verified cache"
 		}
-		fmt.Fprintf(output, "  %s (%s, %d bytes): %s\n    SHA-256: %s\n", download.Name, status, download.Bytes, download.URL, download.SHA256)
+		fmt.Fprintf(output, "  %s (%s, %s): %s\n    SHA-256: %s\n", download.Name, status, formatBytes(download.Bytes), download.URL, download.SHA256)
 	}
 	for _, check := range plan.Checks {
 		fmt.Fprintf(output, "  [%s] %s: %s\n", check.Status, check.Label, check.Detail)
 	}
 	fmt.Fprintf(output, "  Profile configuration: %s\n", plan.ConfigPath)
+}
+
+func formatBytes(bytes int64) string {
+	switch {
+	case bytes >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(bytes)/float64(1<<30))
+	case bytes >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(bytes)/float64(1<<20))
+	case bytes >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(bytes)/float64(1<<10))
+	default:
+		return fmt.Sprintf("%d B", bytes)
+	}
 }
 
 func confirm(ctx context.Context, o Options, plan prepare.Plan) error {
@@ -250,7 +263,7 @@ func follow(ctx context.Context, service preparation, job prepare.Job, output io
 		status := fmt.Sprintf("%s: %s · %s", job.ID, job.Status, job.Phase)
 		for _, step := range job.Steps {
 			if step.Status == "running" && step.BytesDone > 0 {
-				status += fmt.Sprintf(" · %d/%d bytes", step.BytesDone, step.BytesTotal)
+				status += fmt.Sprintf(" · %s/%s", formatBytes(step.BytesDone), formatBytes(step.BytesTotal))
 			}
 		}
 		if status != last {

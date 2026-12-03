@@ -1,9 +1,19 @@
 .machines-environment {
   max-width: 780px;
-  padding: 18px 20px;
+  padding: 14px 18px 0;
   margin: 0 auto;
   font-size: 13px;
   line-height: 1.5;
+}
+.machines-environment .machines-form-actions:not(.machines-connection-actions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 12px;
+  padding: 10px 0 14px;
+  background: var(--ns-face);
+  border-top: 1px solid var(--ns-shadow);
+  box-shadow: inset 0 1px var(--ns-light);
 }
 .machines-environment[data-linux-setup='true'] {
   max-inline-size: 660px;

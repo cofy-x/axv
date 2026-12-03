@@ -87,6 +87,13 @@ func newSetup() *cobra.Command {
 	f.BoolVar(&o.Yes, "yes", false, "approve the displayed preparation actions and downloads")
 	f.BoolVar(&applySysctl, "apply-sysctl", false, "on Linux as root, enable and persist net.ipv4.ip_forward=1")
 	f.StringVar(&o.Retry, "retry", "", "retry an interrupted or failed preparation task ID")
+	if runtime.GOOS != "linux" {
+		_ = f.MarkHidden("apply-sysctl")
+	}
+	if runtime.GOOS == "linux" {
+		_ = f.MarkHidden("lima-home")
+		_ = f.MarkHidden("guest-version")
+	}
 	return cmd
 }
 

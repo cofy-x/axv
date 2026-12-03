@@ -80,7 +80,7 @@ ingress:
   - service: http_status:404
 ```
 
-5. Once status shows **Listening locally**, verify from another browser that the owner can access the desktop, unauthenticated/other users fail, and local-only controls stay rejected. Inspect local status with `axv cloudflare status [--json]`.
+5. Once status shows **Listening locally**, verify from another browser that the owner can access the desktop, unauthenticated/other users fail, and local-only controls stay rejected. Inspect local status with `axv remote cloudflare status [--json]`.
 
 Editing settings requires disabling and re-enabling the entrypoint locally. Disable closes only Cloudflare clients; local and Tailscale sessions stay open. Per the [Cloudflare connection contract](api/cloudflare.md#connection-lifetime), owner connections terminate at the original JWT's expiry (max 15 minutes) without renewal on reconnect. Host SSH/firewall exposure remains administrator-owned.
 
@@ -122,16 +122,16 @@ Use **Cloudflare → Setup → App publishing → Connect account** locally to v
 Publish from **Cloudflare → Publishing** (or **Publish** beside a project preview) or via the CLI against the running local desktop:
 
 ```bash
-axv cloudflare config
-axv cloudflare check --force
-axv cloudflare traffic --hours 24
-axv cloudflare publications
-axv cloudflare publish PROJECT_ID --port 3000 --name editor --domain example.net
-axv cloudflare unpublish PUBLICATION_ID
-axv cloudflare retry PUBLICATION_ID
+axv remote cloudflare config
+axv remote cloudflare check --force
+axv remote cloudflare traffic --hours 24
+axv remote cloudflare publications
+axv remote cloudflare publish PROJECT_ID --port 3000 --name editor --domain example.net
+axv remote cloudflare unpublish PUBLICATION_ID
+axv remote cloudflare retry PUBLICATION_ID
 ```
 
 - Visibility defaults to `owner`; pass `--visibility public` for public visitors. `--binding-file` accepts a captured `axv vm project binding` file.
 - For recovery after an uncertain publish response, inspect `publications` first; replaying with `--request-id` also requires the original binding file, `--domain` and journal `--instance-id`.
-- `axv cloudflare configure --file SETTINGS.json` (or `--file -` for stdin) applies a reviewed configuration snapshot without putting tokens in shell arguments.
+- `axv remote cloudflare configure --file SETTINGS.json` (or `--file -` for stdin) applies a reviewed configuration snapshot without putting tokens in shell arguments.
 - **Unpublish** immediately withdraws local access before cleaning DNS/ingress rules without stopping the VM process. After a desktop restart, retained publications stay closed until explicitly **Resumed** against their original target. Use **Rotate token** to replace credentials without removing publications. Complete cleanup of all publications before changing account or routing settings.

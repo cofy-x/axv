@@ -21,7 +21,7 @@ func TestCloudflareStatusIsReadOnlyAndDistinguishesLocalListener(t *testing.T) {
 	})
 	t.Setenv("AXV_HOME", home)
 	var output bytes.Buffer
-	if err := Execute(context.Background(), []string{"cloudflare", "status"}, nil, &output, nil, "dev"); err != nil {
+	if err := Execute(context.Background(), []string{"remote", "cloudflare", "status"}, nil, &output, nil, "dev"); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Cloudflare entrypoint: listening", "Configured: true", "127.0.0.1:3002", "Public tunnel connectivity has not been verified."} {
@@ -30,7 +30,7 @@ func TestCloudflareStatusIsReadOnlyAndDistinguishesLocalListener(t *testing.T) {
 		}
 	}
 	output.Reset()
-	if err := Execute(context.Background(), []string{"cloudflare", "status", "--json"}, nil, &output, nil, "dev"); err != nil {
+	if err := Execute(context.Background(), []string{"remote", "cloudflare", "status", "--json"}, nil, &output, nil, "dev"); err != nil {
 		t.Fatal(err)
 	}
 	var value cloudflareStatus

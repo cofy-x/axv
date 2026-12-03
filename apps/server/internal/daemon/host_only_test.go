@@ -207,7 +207,7 @@ func TestHostOnlyStatusLogsAndStopUseRecordedOwnership(t *testing.T) {
 	job := m.Jobs[0]
 	manager := &hostSupervisor{loaded: map[string]bool{job.Label: true}}
 	var output bytes.Buffer
-	if err := status(context.Background(), s.Home, &output, func() (supervisor, error) { return manager, nil }); err != nil || !strings.Contains(output.String(), "host service registered: true") || !strings.Contains(output.String(), "VM controller: ready (fixture)") || !strings.Contains(output.String(), "lima: available") {
+	if err := status(context.Background(), s.Home, &output, func() (supervisor, error) { return manager, nil }); err != nil || !strings.Contains(output.String(), "Host service registered: true") || !strings.Contains(output.String(), "VM controller: ready (fixture)") || !strings.Contains(output.String(), "lima: available") {
 		t.Fatalf("host-only status: %v %s", err, output.String())
 	}
 	if err := os.WriteFile(job.Log, []byte("host-only diagnostics\n"), 0600); err != nil {

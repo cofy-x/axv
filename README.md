@@ -40,7 +40,7 @@ make install
 axv
 ```
 
-`make install` builds and installs `axv` into Go's binary directory; follow its printed PATH guidance if needed. Run `axv` from any directory to start or reopen the workstation in your browser. Configuration and AXV-managed data default to `~/.axv`.
+`make install` builds and installs `axv` into `~/.local/bin` (matching the release installer; override with `BINDIR=/absolute/bin` or `GOBIN=/absolute/bin`) and prints PATH guidance if needed. Run `axv` from any directory to start or reopen the workstation in your browser. Configuration and AXV-managed data default to `~/.axv`.
 
 Background mode uses macOS launchd or a Linux systemd user manager (persistent user units, compatible with systemd 240+). Use `axv daemon start --enable` (or `axv daemon enable`) for login/boot autostart, `axv doctor` to check prerequisites, and `axv remote enable` to configure Tailscale HTTPS directly from a terminal. Where native background supervision is unavailable, run `axv serve` and open the printed address. See [Startup](docs/startup.md) for updates, uninstallation and VM preparation.
 

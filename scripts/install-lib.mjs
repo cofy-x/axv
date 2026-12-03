@@ -8,11 +8,13 @@ import {
   lstat,
   mkdir,
   open,
+  readFile,
   realpath,
   rename,
   rm,
   stat,
 } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import {
   basename,
   delimiter,
@@ -20,7 +22,6 @@ import {
   isAbsolute,
   join,
   resolve,
-  win32,
 } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -48,30 +49,40 @@ export async function goEnvironment(
   return JSON.parse(stdout);
 }
 
-export function installationTarget(environment, platform = process.platform) {
-  const hostOS = platform === 'win32' ? 'windows' : platform;
+export function installationTarget(
+  environment,
+  platform = process.platform,
+  { bindir = '', home = homedir() } = {},
+) {
+  if (platform !== 'darwin' && platform !== 'linux') {
+    throw new Error(
+      `Unsupported platform ${platform}. AXV supports macOS and Linux.`,
+    );
+  }
   if (
     environment.GOOS !== environment.GOHOSTOS ||
     environment.GOARCH !== environment.GOHOSTARCH ||
-    environment.GOHOSTOS !== hostOS ||
+    environment.GOHOSTOS !== platform ||
     !environment.GOARCH
   ) {
     throw new Error(
       'make install requires a native build. Clear cross-compilation GOOS and GOARCH overrides.',
     );
   }
-  const paths = platform === 'win32' ? win32 : { isAbsolute, join };
-  const firstGopath = (environment.GOPATH || '').split(
-    platform === 'win32' ? ';' : ':',
-  )[0];
-  const directory =
-    environment.GOBIN || (firstGopath && paths.join(firstGopath, 'bin'));
-  if (!directory || !paths.isAbsolute(directory)) {
+  if (bindir) {
+    if (!isAbsolute(bindir)) {
+      throw new Error(
+        'Installation destination (BINDIR or GOBIN) must be an absolute path.',
+      );
+    }
+    return join(bindir, 'axv');
+  }
+  if (!home || !isAbsolute(home)) {
     throw new Error(
-      'Go must provide an absolute GOBIN or an absolute first GOPATH entry.',
+      'Could not determine an absolute home directory; pass BINDIR=/absolute/bin.',
     );
   }
-  return paths.join(directory, platform === 'win32' ? 'axv.exe' : 'axv');
+  return join(home, '.local', 'bin', 'axv');
 }
 
 export function validateProductionBuild(build, environment) {
@@ -206,6 +217,18 @@ export async function publishExecutable({
   }
 }
 
+async function expectedBuildVersion(source, env) {
+  if (env.VERSION !== undefined) return env.VERSION;
+  try {
+    const receipt = JSON.parse(await readFile(`${source}.build.json`, 'utf8'));
+    if (typeof receipt.version === 'string' && receipt.version.trim())
+      return receipt.version.trim();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  return 'dev';
+}
+
 export async function installProductionExecutable({
   source,
   go,
@@ -214,7 +237,11 @@ export async function installProductionExecutable({
   signal,
 }) {
   const environment = await goEnvironment(go, { cwd, env, signal });
-  const destination = installationTarget(environment);
+  const destination = installationTarget(environment, process.platform, {
+    bindir: env.BINDIR || env.GOBIN || '',
+    home: env.HOME || homedir(),
+  });
+  const expectedVersion = await expectedBuildVersion(source, env);
   return publishExecutable({
     source,
     destination,
@@ -239,7 +266,7 @@ export async function installProductionExecutable({
         timeout: 5000,
         maxBuffer: 64 << 10,
       });
-      const expected = `axv ${env.VERSION ?? 'dev'}`;
+      const expected = `axv ${expectedVersion}`;
       if (stdout.trim() !== expected || stderr !== '') {
         throw new Error(
           `The built executable did not report ${expected}. Rebuild with the same VERSION before installing.`,

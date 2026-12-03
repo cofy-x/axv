@@ -37,8 +37,8 @@ make build
 - [`scripts/build.mjs`](../scripts/build.mjs) embeds the production dashboard into `dist/axv` (runs from any directory without Node). `make build-go` builds `dist/server-dev` without embedded UI assets.
 - Production builds and Go vulnerability scans share the `production,ts_omit_webclient` tags in [`scripts/lib.mjs`](../scripts/lib.mjs), excluding Tailscale's separate node-management Web UI ([distribution notices](../THIRD_PARTY_NOTICES.md#application-distributions)).
 - Production JS/CSS support negotiated gzip; content-fingerprinted assets use immutable caching while HTML/unversioned assets require revalidation.
-- `make install` runs `deps`, `build` and atomic install into Go's binary directory (`GOBIN` or `GOPATH/bin`) without initializing data or starting services. For install checks, always pass a temporary `GOBIN` and short `AXV_HOME`.
-- Builds report `dev` unless `VERSION` is supplied (`[A-Za-z0-9][A-Za-z0-9._+-]*`). Pass the same `VERSION` to smoke checks:
+- `make install` runs `deps`, `build` and atomic install into `~/.local/bin` (override with `BINDIR` or `GOBIN`) without initializing data or starting services. For install checks, always pass a temporary `BINDIR` or `GOBIN` and short `AXV_HOME`.
+- Builds default `VERSION` from `git describe --tags --always --dirty` (falling back to `dev`) unless `VERSION` is supplied (`[A-Za-z0-9][A-Za-z0-9._+-]*`). Pass the same `VERSION` to smoke checks:
 
 ```bash
 VERSION=1.2.3 make build

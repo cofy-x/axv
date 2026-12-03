@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -26,6 +25,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
 	hostdirhttp "github.com/cofy-x/axv/apps/server/internal/hostdir/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
@@ -41,12 +41,53 @@ type Options struct {
 	Ready              func(string) error
 }
 
+type closerEntry struct {
+	event   string
+	wrapErr func(error) error
+	close   func() error
+}
+
+// lifecycleStack closes registered subsystems in reverse startup order and
+// collects close errors without interleaving defer blocks across RunContext.
+type lifecycleStack struct {
+	entries []closerEntry
+}
+
+func (l *lifecycleStack) add(event string, closeFn func() error, wrapErr func(error) error) {
+	l.entries = append(l.entries, closerEntry{event: event, close: closeFn, wrapErr: wrapErr})
+}
+
+func (l *lifecycleStack) addVoid(closeFn func()) {
+	l.entries = append(l.entries, closerEntry{close: func() error { closeFn(); return nil }})
+}
+
+func (l *lifecycleStack) closeAll(logger *diagnostics.Logger) error {
+	var joined error
+	for i := len(l.entries) - 1; i >= 0; i-- {
+		entry := l.entries[i]
+		if err := entry.close(); err != nil {
+			if entry.event != "" && logger != nil {
+				logger.Error(entry.event, err)
+			}
+			if entry.wrapErr != nil {
+				joined = errors.Join(joined, entry.wrapErr(err))
+			}
+		}
+	}
+	return joined
+}
+
 func RunContext(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options) (result error) {
+	logger := diagnostics.FromContext(ctx)
+	var lifecycle lifecycleStack
+	defer func() {
+		result = errors.Join(result, lifecycle.closeAll(logger))
+	}()
 	listener, err := net.Listen("tcp", settings.Addr)
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	lifecycle.add("", listener.Close, nil)
 	if err := os.MkdirAll(settings.DataDir, 0700); err != nil {
 		return err
 	}
@@ -54,16 +95,16 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	lifecycle.add("", store.Close, nil)
 	extensionStore, err := extensions.Open(filepath.Join(settings.DataDir, "extensions.sqlite"))
 	if err != nil {
 		return err
 	}
-	defer extensionStore.Close()
+	lifecycle.add("", extensionStore.Close, nil)
 	extensionManager := extensions.New(extensionStore)
 	terminals := terminal.New()
-	defer terminals.Close()
-	defer computeGateway.Close()
+	lifecycle.addVoid(terminals.Close)
+	lifecycle.addVoid(computeGateway.Close)
 	codexSessions, err := codex.New(store, codex.Options{
 		DataDir:          settings.DataDir,
 		ProfileHome:      settings.Home,
@@ -72,16 +113,16 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		ProxyURL:         settings.ProxyURL,
 		TmuxSocket:       settings.TmuxSocket,
 		RunnerExecutable: options.RunnerExecutable,
-		Logger:           diagnostics.FromContext(ctx).With("component", "codex"),
+		Logger:           logger.With("component", "codex"),
 	})
 	if err != nil {
 		return err
 	}
 	codexAPI := codexhttp.New(codexSessions)
-	defer func() {
+	lifecycle.addVoid(func() {
 		codexSessions.Close()
 		codexAPI.Close()
-	}()
+	})
 	application := http.NewServeMux()
 	reviewVMTargets, registryErr := githubreview.LoadReviewVMConfig(os.Getenv("AXV_REVIEW_VM_CONFIG"))
 	reviewErr := registryErr
@@ -96,40 +137,32 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		})
 	}
 	if reviewErr != nil {
-		diagnostics.FromContext(ctx).Error("github_review.unavailable", reviewErr)
+		logger.Error("github_review.unavailable", reviewErr)
 		githubreview.RegisterUnavailable(application, registryErr != nil)
 	} else {
 		reviews.Register(application)
-		defer func() {
-			if err := reviews.Close(); err != nil {
-				diagnostics.FromContext(ctx).Error("github_review.close_failed", err)
-				result = errors.Join(result, errors.New("close GitHub Review failed"))
-			}
-		}()
+		lifecycle.add("github_review.close_failed", reviews.Close, func(error) error {
+			return errors.New("close GitHub Review failed")
+		})
 	}
 	workNotifications, notificationErr := workstationNotifications(ctx, settings.Home, codexSessions, computeGateway, reviews)
 	if notificationErr != nil {
 		application.HandleFunc("/api/notifications", notificationsUnavailable)
 		application.HandleFunc("/api/notifications/", notificationsUnavailable)
 	} else {
-		defer func() {
-			if err := workNotifications.Close(); err != nil {
-				diagnostics.FromContext(ctx).Error("notifications.close_failed", err)
-				result = errors.Join(result, errors.New("close notification delivery failed"))
-			}
-		}()
+		lifecycle.add("notifications.close_failed", workNotifications.Close, func(error) error {
+			return errors.New("close notification delivery failed")
+		})
 		workNotifications.Register(application)
 	}
 	previews := preview.New(ctx, preview.GatewayResolver(computeGateway))
-	defer previews.Close()
+	lifecycle.addVoid(previews.Close)
 	previews.Register(application)
 	extensionManager.Register(application)
 	projectfileshttp.Register(application, store)
 	if options.InstanceID != "" {
 		application.HandleFunc("GET /api/runtime", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			_ = json.NewEncoder(w).Encode(map[string]string{"instanceId": options.InstanceID, "launchId": options.LaunchID})
+			httpx.WriteJSON(w, http.StatusOK, map[string]string{"instanceId": options.InstanceID, "launchId": options.LaunchID})
 		})
 	}
 	if options.PreparationHandler != nil {
@@ -139,12 +172,9 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	application.Handle("/", httpapi.New(store, webui.Handler()))
 	handler := newHandler(application, terminals, codexAPI)
 	remote := newRemoteController(ctx, settings.Home, handler)
-	defer func() {
-		if err := remote.Close(); err != nil {
-			diagnostics.FromContext(ctx).Error("remote.close_failed", err)
-			result = errors.Join(result, fmt.Errorf("close remote access: %w", err))
-		}
-	}()
+	lifecycle.add("remote.close_failed", remote.Close, func(err error) error {
+		return fmt.Errorf("close remote access: %w", err)
+	})
 	application.Handle("GET /api/remote/status", remoteStatusHandler(options.InstanceID, remote.Status))
 	application.Handle("PUT /api/remote", remoteSettingsHandler(remote))
 	application.Handle("GET /api/doctor", doctorHandler(options.InstanceID, settings.Home, options.Version))
@@ -157,7 +187,7 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		return errors.New("Publication isolation records are unavailable. Inspect the local profile before enabling Cloudflare desktop access.")
 	}
 	if publishErr != nil {
-		diagnostics.FromContext(ctx).Error("cloudflare.publishing_unavailable", publishErr)
+		logger.Error("cloudflare.publishing_unavailable", publishErr)
 		application.HandleFunc("/api/cloudflare-publications", func(w http.ResponseWriter, r *http.Request) {
 			cfhttpapi.WriteError(w, 503, "cloudflare_publishing_unavailable", "Cloudflare publication records could not be opened. Inspect the local profile; existing records were preserved.")
 		})
@@ -165,28 +195,22 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 			cfhttpapi.WriteError(w, 503, "cloudflare_publishing_unavailable", "Cloudflare publication records could not be opened. Inspect the local profile; existing records were preserved.")
 		})
 	} else {
-		defer func() {
-			if err := publications.Close(); err != nil {
-				diagnostics.FromContext(ctx).Error("cloudflare.publishing_close_failed", err)
-				result = errors.Join(result, fmt.Errorf("close Cloudflare publishing: %w", err))
-			}
-		}()
+		lifecycle.add("cloudflare.publishing_close_failed", publications.Close, func(err error) error {
+			return fmt.Errorf("close Cloudflare publishing: %w", err)
+		})
 		publications.Register(application)
 		busy = publications.Busy
 		validateDesktopOrigin = publications.ValidateDesktopOrigin
 	}
 	cloudflare := newCloudflareController(ctx, settings.Home, handler, validateDesktopOrigin)
 	cloudflareTransport.Store(cloudflare)
-	defer func() {
-		if err := cloudflare.Close(); err != nil {
-			diagnostics.FromContext(ctx).Error("cloudflare.close_failed", err)
-			result = errors.Join(result, fmt.Errorf("close Cloudflare access: %w", err))
-		}
-	}()
+	lifecycle.add("cloudflare.close_failed", cloudflare.Close, func(err error) error {
+		return fmt.Errorf("close Cloudflare access: %w", err)
+	})
 	application.Handle("GET /api/cloudflare/status", cfhttpapi.DesktopStatus(options.InstanceID, cloudflare.Status))
 	application.Handle("PUT /api/cloudflare", cfhttpapi.DesktopSettings(cloudflare))
 	cloudflareManagement := cfmanagement.New(ctx, cfmanagement.Options{Home: settings.Home, InstanceID: options.InstanceID, Desktop: cloudflare, Busy: busy, ValidateDesktopOrigin: validateDesktopOrigin})
-	defer cloudflareManagement.Close()
+	lifecycle.addVoid(cloudflareManagement.Close)
 	cfhttpapi.New(cloudflareManagement).Register(application)
 	application.Handle("GET /api/connection", connectionHandler(remote.Status, cloudflare.Status))
 	server := &http.Server{
@@ -254,10 +278,7 @@ func newHandler(application http.Handler, terminals *terminal.Manager, codexAPI 
 		// and same-site cross-origin Fetch Metadata before any API handler.
 		fetchSite := r.Header.Get("Sec-Fetch-Site")
 		if pathWithin(r.URL.Path, "/api") && (r.Header.Get("Origin") == "null" || fetchSite == "cross-site" || fetchSite == "same-site") {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(http.StatusForbidden)
-			_ = json.NewEncoder(w).Encode(map[string]string{"code": "sandbox_request_forbidden", "error": "Open this operation from the AXV desktop."})
+			httpx.WriteError(w, http.StatusForbidden, "sandbox_request_forbidden", "Open this operation from the AXV desktop.")
 			return
 		}
 		mux.ServeHTTP(w, r)

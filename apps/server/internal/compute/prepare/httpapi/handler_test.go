@@ -286,7 +286,7 @@ func assertErrorResponse(t *testing.T, response *httptest.ResponseRecorder, stat
 	if response.Code != status || len(result) != 2 || result["code"] != code || result["error"] != message {
 		t.Fatalf("unexpected error response: %d %s", response.Code, response.Body.String())
 	}
-	if response.Header().Get("Content-Type") != "application/json" || response.Header().Get("Cache-Control") != "no-store" {
+	if !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected response headers: %v", response.Header())
 	}
 }

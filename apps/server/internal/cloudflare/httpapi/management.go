@@ -12,6 +12,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
@@ -19,19 +20,12 @@ type Handler struct{ service *management.Service }
 
 func New(service *management.Service) *Handler { return &Handler{service: service} }
 func writeJSON(w http.ResponseWriter, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_ = json.NewEncoder(w).Encode(value)
+	httpx.WriteJSON(w, http.StatusOK, value)
 }
 
 // WriteError emits the safe Cloudflare error shape, including unavailable feature fallbacks.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {

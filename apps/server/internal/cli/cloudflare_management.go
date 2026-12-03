@@ -139,8 +139,12 @@ func addCloudflareManagementCommands(parent *cobra.Command) {
 	traffic.Flags().IntVar(&hours, "hours", 24, "traffic window: 1, 6, 12, 24, 168 or 720 hours; availability depends on your Cloudflare plan")
 	traffic.Flags().Bool("json", false, "write machine-readable JSON (also the default)")
 	parent.AddCommand(check, traffic, newCloudflareConfigure(), newCloudflarePublish())
-	for _, action := range []string{"unpublish", "retry"} {
-		command := &cobra.Command{Use: action + " <publication-id>", Short: action + " the exact recorded service publication", Args: arguments(cobra.ExactArgs(1)), RunE: func(cmd *cobra.Command, args []string) error {
+	for _, entry := range []struct{ action, short string }{
+		{"unpublish", "Unpublish the exact recorded service publication"},
+		{"retry", "Retry the exact recorded service publication"},
+	} {
+		action := entry.action
+		command := &cobra.Command{Use: action + " <publication-id>", Short: entry.short, Args: arguments(cobra.ExactArgs(1)), RunE: func(cmd *cobra.Command, args []string) error {
 			list, err := desktopCloudflareCall(cmd.Context(), http.MethodGet, "/api/cloudflare-publications", nil, "")
 			if err != nil {
 				return err

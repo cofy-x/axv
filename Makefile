@@ -1,8 +1,8 @@
-PNPM ?= npx --yes pnpm@12.11.2
+PNPM ?= $(shell command -v pnpm 2>/dev/null || echo npx --yes pnpm@12.11.2)
 GO ?= go
 E2E_ARGS ?=
 
-.PHONY: help deps install dev build build-dashboard build-go test test-go test-macos typecheck format format-check check-docs lint lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
+.PHONY: help deps install dev build build-dashboard build-go test test-go test-macos typecheck format format-check check-docs lint lint-go lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
 
 help:
 	@echo "make deps | install | dev | build | test | test-macos | typecheck | format | format-check | check-docs | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
@@ -52,8 +52,11 @@ format-check:
 check-docs:
 	node scripts/check-docs.mjs
 
-lint:
+lint: lint-go
 	$(PNPM) run lint
+
+lint-go:
+	cd apps/server && $(GO) vet ./...
 
 lint-fix:
 	$(PNPM) run lint:fix
