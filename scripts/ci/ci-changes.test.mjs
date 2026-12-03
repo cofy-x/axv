@@ -52,7 +52,7 @@ describe('classifyChanges', () => {
     expect(result.e2e).toBe(false);
   });
 
-  test('runs Chromium 3-shard E2E for dashboard-only PRs', () => {
+  test('runs Chromium 4-shard E2E for dashboard-only PRs', () => {
     const result = classifyChanges([
       'apps/dashboard/src/features/machines/MachineActions.tsx',
       'packages/nextstep/src/Button.tsx',
@@ -65,6 +65,7 @@ describe('classifyChanges', () => {
       { project: 'chromium', browser: 'chromium', shard: 1 },
       { project: 'chromium', browser: 'chromium', shard: 2 },
       { project: 'chromium', browser: 'chromium', shard: 3 },
+      { project: 'chromium', browser: 'chromium', shard: 4 },
     ]);
   });
 
@@ -76,17 +77,17 @@ describe('classifyChanges', () => {
     expect(result.runtime).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
-    expect(result.browserMatrix.include).toHaveLength(3);
+    expect(result.browserMatrix.include).toHaveLength(4);
   });
 
-  test('runs full 18-shard browser matrix on push to main and scheduled runs', () => {
+  test('runs full 24-shard browser matrix on push to main and scheduled runs', () => {
     for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
       const result = classifyChanges([], { eventName });
       expect(result.runtime).toBe(true);
       expect(result.security).toBe(true);
       expect(result.e2e).toBe(true);
       expect(result.fullE2E).toBe(true);
-      expect(result.browserMatrix.include).toHaveLength(18);
+      expect(result.browserMatrix.include).toHaveLength(24);
     }
   });
 
@@ -96,6 +97,6 @@ describe('classifyChanges', () => {
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
     expect(result.fullE2E).toBe(false);
-    expect(result.browserMatrix.include).toHaveLength(3);
+    expect(result.browserMatrix.include).toHaveLength(4);
   });
 });

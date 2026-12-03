@@ -58,7 +58,7 @@ const FULL_BROWSER_PROJECTS = [
   { project: 'webkit-touch', browser: 'webkit' },
 ];
 
-const SHARDS = [1, 2, 3];
+const SHARDS = [1, 2, 3, 4];
 
 export function isNonRuntimePath(file) {
   if (ROOT_DOC_FILES.has(file) || NON_RUNTIME_EXACT.has(file)) return true;
