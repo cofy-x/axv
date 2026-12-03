@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { desktopDatabase } from '../../shared/api/desktop';
+import { useVisiblePoller } from '../../shared/api/useVisiblePoller';
 import { codexAPI, sessionKey } from './api';
 import { vmCodexAPI } from './vm-api';
 import type { VMTarget } from './vm-api';
@@ -51,69 +52,34 @@ export function useCodexRunPolling({
     };
   }, [id, runId, currentSessionKey, connection, setMetadataError]);
 
-  useEffect(() => {
-    let disposed = false;
-    let pending: AbortController | null = null;
-    const target: VMTarget | null = isVM
-      ? { hostId: vmHostId, machineId: vmMachineId, machineName: vmMachineName }
-      : null;
-    const refresh = async () => {
-      if (
-        desktopDatabase.getSnapshot() ||
-        pending ||
-        disposed ||
-        !visible ||
-        document.visibilityState !== 'visible'
-      )
-        return;
-      const controller = new AbortController();
-      pending = controller;
-      try {
-        const received = target
-          ? await vmCodexAPI.getRun(target, id, runId, controller.signal)
-          : await codexAPI.getRun(id, runId, controller.signal);
-        if (!disposed && !controller.signal.aborted) {
-          const session = publishSessionActivity(received);
-          connection.current?.updateRunInfo(session);
-          publishSessionMetadata(session);
-          setMetadataError('');
-        }
-      } catch (error) {
-        if (!disposed && !controller.signal.aborted)
-          setMetadataError(
-            `Session activity may be outdated. ${error instanceof Error ? error.message : 'Choose Refresh in the manager.'}`,
-          );
-      } finally {
-        if (pending === controller) pending = null;
-      }
-    };
-    const focus = () => void refresh();
-    const visibility = () => {
-      if (document.visibilityState !== 'visible') pending?.abort();
-      else void refresh();
-    };
-    void refresh();
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
-    }, 4000);
-    globalThis.addEventListener('focus', focus);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      disposed = true;
-      pending?.abort();
-      clearInterval(timer);
-      globalThis.removeEventListener('focus', focus);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [
-    id,
-    runId,
-    visible,
-    isVM,
-    vmHostId,
-    vmMachineId,
-    vmMachineName,
-    connection,
-    setMetadataError,
-  ]);
+  useVisiblePoller({
+    enabled: visible,
+    resetKey: `${currentSessionKey}:${runId}`,
+    intervalMs: 4000,
+    timeoutMs: 15000,
+    canPoll: () => !desktopDatabase.getSnapshot(),
+    read: async ({ signal, isCurrent }) => {
+      const target: VMTarget | null = isVM
+        ? {
+            hostId: vmHostId,
+            machineId: vmMachineId,
+            machineName: vmMachineName,
+          }
+        : null;
+      const received = target
+        ? await vmCodexAPI.getRun(target, id, runId, signal)
+        : await codexAPI.getRun(id, runId, signal);
+      if (!isCurrent()) return;
+      const session = publishSessionActivity(received);
+      connection.current?.updateRunInfo(session);
+      publishSessionMetadata(session);
+      setMetadataError('');
+    },
+    onError: (error, { isCurrent }) => {
+      if (!isCurrent()) return;
+      setMetadataError(
+        `Session activity may be outdated. ${error instanceof Error ? error.message : 'Choose Refresh in the manager.'}`,
+      );
+    },
+  });
 }

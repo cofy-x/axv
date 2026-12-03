@@ -1,4 +1,9 @@
 import { APIError } from '../../shared/api/http';
+import {
+  GUEST_TERMINAL_INPUT_LIMIT,
+  TERMINAL_INPUT_FRAME,
+  TERMINAL_OUTPUT_LIMIT,
+} from '../../shared/terminal/ws-buffers';
 import type { TerminalState } from '../terminal/terminal-session';
 import { machinesApi } from './api';
 import type { GuestTerminal } from './api';
@@ -191,7 +196,7 @@ export class GuestTerminalSession {
     }
     if (
       !(data instanceof ArrayBuffer) ||
-      this.outputBytes + data.byteLength > 4 * 1024 * 1024
+      this.outputBytes + data.byteLength > TERMINAL_OUTPUT_LIMIT
     ) {
       this.fail(
         'Output exceeded the browser buffer. Reconnect to replay recent output. The guest process continues.',
@@ -238,13 +243,17 @@ export class GuestTerminalSession {
       socket?.readyState !== WebSocket.OPEN
     )
       return false;
-    if (data.byteLength + socket.bufferedAmount > 256 * 1024) {
+    if (data.byteLength + socket.bufferedAmount > GUEST_TERMINAL_INPUT_LIMIT) {
       this.options.onInputRejected();
       return false;
     }
     try {
-      for (let offset = 0; offset < data.byteLength; offset += 16 * 1024)
-        socket.send(data.slice(offset, offset + 16 * 1024));
+      for (
+        let offset = 0;
+        offset < data.byteLength;
+        offset += TERMINAL_INPUT_FRAME
+      )
+        socket.send(data.slice(offset, offset + TERMINAL_INPUT_FRAME));
       return true;
     } catch {
       this.retry(

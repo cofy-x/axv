@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { applyCtrlModifier } from '../../shared/terminal/MobileTerminalKeybar';
+import { TERMINAL_THEME } from '../../shared/terminal/shell-terminal';
 import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { isDesktopTerminalKey } from '../terminal/terminal-keys';
 import { codexAPI } from './api';
@@ -10,30 +11,6 @@ import { vmCodexAPI } from './vm-api';
 import type { VMTarget } from './vm-api';
 import { CodexConnection } from './session';
 import type { CodexConnectionState } from './session';
-
-const CODEX_TERMINAL_THEME = {
-  background: '#151918',
-  foreground: '#e2e7dc',
-  cursor: '#e2e7dc',
-  cursorAccent: '#151918',
-  selectionBackground: '#647b6d',
-  black: '#1e2421',
-  red: '#e78c88',
-  green: '#a4c486',
-  yellow: '#e0c78a',
-  blue: '#91b7dc',
-  magenta: '#c7a4d6',
-  cyan: '#8cc8c6',
-  white: '#e2e7dc',
-  brightBlack: '#79847b',
-  brightRed: '#ffaaa1',
-  brightGreen: '#c0dd9e',
-  brightYellow: '#f4dda2',
-  brightBlue: '#b3d1f2',
-  brightMagenta: '#dfbbe9',
-  brightCyan: '#a9e1dc',
-  brightWhite: '#ffffff',
-};
 
 interface UseCodexTerminalEmulatorOptions {
   id: string;
@@ -107,7 +84,7 @@ export function useCodexTerminalEmulator({
       scrollback: 0,
       screenReaderMode: true,
       disableStdin: true,
-      theme: CODEX_TERMINAL_THEME,
+      theme: TERMINAL_THEME,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);

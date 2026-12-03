@@ -1,4 +1,10 @@
 import { APIError } from '../../shared/api/http';
+import {
+  enqueueChunkedBytes,
+  TERMINAL_HIGH_WATER,
+  TERMINAL_INPUT_LIMIT,
+  TERMINAL_OUTPUT_LIMIT,
+} from '../../shared/terminal/ws-buffers';
 import { sessionIsLive } from './api';
 import type { CodexSessionRecord } from './api';
 import { mergeSessionMetadata } from './metadata';
@@ -48,9 +54,9 @@ interface Options {
   onInputRejected: () => void;
 }
 
-const INPUT_LIMIT = 1024 * 1024;
-const OUTPUT_LIMIT = 4 * 1024 * 1024;
-const HIGH_WATER = 64 * 1024;
+const INPUT_LIMIT = TERMINAL_INPUT_LIMIT;
+const OUTPUT_LIMIT = TERMINAL_OUTPUT_LIMIT;
+const HIGH_WATER = TERMINAL_HIGH_WATER;
 const RESIZE_SETTLE_MS = 120;
 
 function dimension(value: number, min: number, max: number) {
@@ -504,8 +510,7 @@ export class CodexConnection {
       this.options.onInputRejected();
       return false;
     }
-    for (let offset = 0; offset < data.byteLength; offset += 16 * 1024)
-      this.input.push(data.slice(offset, offset + 16 * 1024));
+    enqueueChunkedBytes(this.input, data);
     this.inputBytes += data.byteLength;
     this.flushInput();
     return true;

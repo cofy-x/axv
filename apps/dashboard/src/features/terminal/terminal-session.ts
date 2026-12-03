@@ -1,3 +1,10 @@
+import {
+  enqueueChunkedBytes,
+  TERMINAL_HIGH_WATER,
+  TERMINAL_INPUT_LIMIT,
+  TERMINAL_OUTPUT_LIMIT,
+} from '../../shared/terminal/ws-buffers';
+
 export interface TerminalInfo {
   supported: boolean;
   shell?: string;
@@ -36,10 +43,9 @@ interface SessionOptions {
   onInputRejected: () => void;
 }
 
-const MAX_INPUT = 1024 * 1024;
-const MAX_OUTPUT = 4 * 1024 * 1024;
-const INPUT_FRAME = 16 * 1024;
-const SOCKET_HIGH_WATER = 64 * 1024;
+const MAX_INPUT = TERMINAL_INPUT_LIMIT;
+const MAX_OUTPUT = TERMINAL_OUTPUT_LIMIT;
+const SOCKET_HIGH_WATER = TERMINAL_HIGH_WATER;
 
 function dimension(value: number, min: number, max: number) {
   return Math.max(
@@ -252,8 +258,7 @@ export class TerminalSession {
       this.options.onInputRejected();
       return false;
     }
-    for (let offset = 0; offset < data.byteLength; offset += INPUT_FRAME)
-      this.input.push(data.slice(offset, offset + INPUT_FRAME));
+    enqueueChunkedBytes(this.input, data);
     this.inputBytes += data.byteLength;
     this.flushInput();
     return true;
