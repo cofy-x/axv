@@ -3,28 +3,30 @@ import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../shared/api/useResource';
 import { APIError } from '../../shared/api/http';
 import type { CodeEditorHandle } from '../../shared/code-editor';
-import { downloadDraft } from '../../shared/drafts/download';
-import { nameDialog, runCommand } from '../../shared/desktop/dialogs';
 import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { vmProjectsAPI } from './vm-api';
 import type { VMProjectBinding } from './vm-api';
 import type { VMProjectFileProps } from './VMProjectWindows';
 import { sameVMProjectVolume, vmProjectVolumeScope } from './vm-project-volume';
-import {
-  guestTerminalRequests,
-  openGuestTerminal,
-} from '../machines/open-terminal';
-import { openCodexSession } from '../codex/definition';
-import { vmCodexAPI } from '../codex/vm-api';
 import { VMProjectPreviews } from './VMProjectPreviews';
 import { VMProjectBackups } from './VMProjectBackups';
 import { VMProjectGitHub } from './VMProjectGitHub';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';
 import { VMProjectEditorPane } from './VMProjectEditorPane';
+import { VMProjectNoticesBar } from './VMProjectNoticesBar';
 import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
 import { VMProjectToolbar } from './VMProjectToolbar';
 import { useVMFileObserver } from './useVMFileObserver';
+import {
+  createVMFileError,
+  useVMProjectFileActions,
+} from './useVMProjectFileActions';
+import type {
+  VMProjectFeedback,
+  VMProjectFileError,
+} from './useVMProjectFileActions';
+import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
 import {
@@ -33,31 +35,7 @@ import {
   vmFileTargetKey,
 } from './vm-file-observer';
 
-interface Feedback {
-  kind: 'automatic' | 'action';
-  message: string;
-}
-
-interface FileError {
-  reason: string;
-  message: string;
-  operation: 'read' | 'save' | 'create';
-  code?: string;
-}
-
-function fileError(
-  operation: FileError['operation'],
-  error: unknown,
-): FileError {
-  return {
-    operation,
-    reason: message(error),
-    message: message(error),
-    code: error instanceof APIError ? error.code : undefined,
-  };
-}
-
-function needsReconnect(error: FileError | null) {
+function needsReconnect(error: VMProjectFileError | null) {
   return vmFileBindingError(error?.code);
 }
 
@@ -121,8 +99,8 @@ export function VMProjectFiles({
   const [reading, setReading] = useState(false);
   const [readRequest, setReadRequest] = useState(0);
   const [refresh, setRefresh] = useState(0);
-  const [error, setError] = useState<FileError | null>(null);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [error, setError] = useState<VMProjectFileError | null>(null);
+  const [feedback, setFeedback] = useState<VMProjectFeedback | null>(null);
   const [composing, setComposing] = useState(false);
   const composingRef = useRef(false);
   const [observationNotice, setObservationNotice] =
@@ -398,7 +376,7 @@ export function VMProjectFiles({
           }
         },
         (error: unknown) => {
-          if (current) setError(fileError('read', error));
+          if (current) setError(createVMFileError('read', error));
         },
       )
       .finally(() => {
@@ -466,290 +444,47 @@ export function VMProjectFiles({
     return () => observer.disconnect();
   }, [interactive, isReading]);
 
-  async function discardBefore(action: string, isCurrent = filesAreVisible) {
-    if (savingRef.current || inputPending()) return false;
-    if (!latest.current.dirty && !latest.current.pendingRecovery) return true;
-    const answer = await desktop.dialog({
-      title: 'Discard unsaved changes?',
-      message: `${action} discards the current draft and its recovery copy.`,
-      buttons: [
-        { label: 'Cancel', value: 'cancel', cancel: true },
-        { label: 'Discard', value: 'discard', default: true },
-      ],
-    });
-    if (
-      answer?.button !== 'discard' ||
-      inputPending() ||
-      !isCurrent() ||
-      !persist(null)
-    )
-      return false;
-    setPendingRecovery(null);
-    return true;
-  }
-
-  async function navigate(path: string, nextFile = '') {
-    if (!filesActive.current || inputPending()) return;
-    if (
-      path === folder &&
-      nextFile === file &&
-      latest.current.editor?.path === nextFile
-    ) {
-      navigationGeneration.current++;
-      desktop.updateWindowState(window.id, { reading: true });
-      return;
-    }
-    if (!(await discardBefore('Opening another location'))) return;
-    navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setReadRequest((value) => value + 1);
-    setError(null);
-    setFeedback(null);
-    desktop.updateWindowState(window.id, {
-      folder: path,
-      file: nextFile,
-      cursor: '',
-      reading: !!nextFile,
-    });
-  }
-
-  async function save() {
-    const snapshot = latest.current;
-    if (
-      !filesActive.current ||
-      !snapshot.editor ||
-      snapshot.manualFile !== snapshot.editor.path ||
-      !snapshot.binding ||
-      blockedRecovery ||
-      inputPending() ||
-      savingRef.current ||
-      !snapshot.dirty
-    )
-      return;
-    savingRef.current = true;
-    saveGeneration.current++;
-    setSaving(true);
-    setError(null);
-    setFeedback(null);
-    try {
-      const value = await vmProjectsAPI.write(
-        id,
-        snapshot.binding,
-        snapshot.editor.path,
-        snapshot.editor.text,
-        snapshot.editor.sha256,
-      );
-      if (!mounted.current) return;
-      const current = latest.current.editor!;
-      const next = {
-        ...current,
-        saved: snapshot.editor.text,
-        sha256: value.sha256,
-      };
-      setEditor(next);
-      latest.current = {
-        ...latest.current,
-        editor: next,
-        dirty: next.text !== next.saved,
-      };
-      persist(next, snapshot.binding);
-      setFeedback({
-        kind: 'action',
-        message:
-          next.text === next.saved
-            ? 'Saved in VM.'
-            : 'Snapshot saved in VM. Newer typing is unsaved.',
-      });
-      setRefresh((value) => value + 1);
-    } catch (error) {
-      if (mounted.current)
-        setError({
-          ...fileError('save', error),
-          message: `${message(error)} Your draft is preserved. Reload or reconnect requires discarding it explicitly.`,
-        });
-    } finally {
-      savingRef.current = false;
-      saveGeneration.current++;
-      if (mounted.current) setSaving(false);
-    }
-  }
-
-  function ownsLocation(
-    target: VMProjectBinding | null,
-    generation: number,
-    path?: string,
-  ) {
-    return (
-      mounted.current &&
-      filesAreVisible() &&
-      latest.current.binding === target &&
-      navigationGeneration.current === generation &&
-      (path === undefined || latest.current.editor?.path === path)
-    );
-  }
-
-  function downloadFileDraft(
-    target: VMProjectBinding | null,
-    path: string,
-    generation: number,
-  ) {
-    void runCommand(desktop, async () => {
-      if (
-        !ownsLocation(target, generation, path) ||
-        inputPending() ||
-        latest.current.pendingRecovery ||
-        latest.current.blockedRecovery
-      )
-        throw new Error('This action is no longer available for this file.');
-      downloadDraft(path, latest.current.editor!.text);
-    });
-  }
-
-  async function finishEditing() {
-    const snapshot = latest.current;
-    if (
-      !filesActive.current ||
-      !snapshot.editor ||
-      snapshot.manualFile !== snapshot.editor.path ||
-      savingRef.current
-    )
-      return;
-    const path = snapshot.editor.path;
-    const generation = navigationGeneration.current;
-    const isCurrent = () =>
-      ownsLocation(snapshot.binding, generation, path) &&
-      latest.current.manualFile === path;
-    if (
-      !(await discardBefore('Ending manual editing', isCurrent)) ||
-      !isCurrent()
-    )
-      return;
-    const current = latest.current.editor!;
-    const next = { ...current, text: current.saved };
-    inputGeneration.current++;
-    setEditor(next);
-    setManualFile(null);
-    latest.current = {
-      ...latest.current,
-      editor: next,
-      manualFile: null,
-      dirty: false,
-    };
-    setFeedback(null);
-    editorInput.current?.blur();
-  }
-
-  async function reloadFile(
-    target: VMProjectBinding | null,
-    path: string,
-    generation: number,
-  ) {
-    const isCurrent = () => ownsLocation(target, generation, path);
-    if (
-      !interactive ||
-      !isCurrent() ||
-      !(await discardBefore('Reloading the file', isCurrent)) ||
-      !isCurrent()
-    )
-      return;
-    navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setError(null);
-    setFeedback(null);
-    setReadRequest((value) => value + 1);
-    desktop.updateWindowState(window.id, { reading: true });
-  }
-
-  async function reconnectProject(
-    target = latest.current.binding,
-    generation = navigationGeneration.current,
-  ) {
-    const isCurrent = () => ownsLocation(target, generation);
-    if (
-      !interactive ||
-      !isCurrent() ||
-      !(await discardBefore('Reconnecting', isCurrent)) ||
-      !isCurrent()
-    )
-      return;
-    navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setOriginalBinding(null);
-    invalidObservedBinding.current = '';
-    setError(null);
-    setFeedback(null);
-    setReconnect((value) => value + 1);
-  }
-
-  async function create(kind: 'file' | 'folder') {
-    const target = latest.current.binding;
-    const generation = navigationGeneration.current;
-    if (
-      !target ||
-      !interactive ||
-      savingRef.current ||
-      blockedRecovery ||
-      inputPending()
-    )
-      return;
-    const name = await nameDialog(
-      desktop,
-      kind === 'file' ? 'New File' : 'New Folder',
-      '',
-    );
-    if (
-      !name ||
-      inputPending() ||
-      !mounted.current ||
-      !filesAreVisible() ||
-      navigationGeneration.current !== generation ||
-      latest.current.binding !== target
-    )
-      return;
-    if (
-      name.includes('/') ||
-      name.includes('\\') ||
-      name === '.' ||
-      name === '..'
-    ) {
-      setError(fileError('create', 'Enter a single file or folder name.'));
-      return;
-    }
-    const path = [folder, name].filter(Boolean).join('/');
-    const creation =
-      kind === 'file' ? ++fileCreationGeneration.current : undefined;
-    setError(null);
-    try {
-      if (kind === 'folder') await vmProjectsAPI.mkdir(id, target, path);
-      else await vmProjectsAPI.write(id, target, path, '', '');
-      if (!mounted.current || latest.current.binding !== target) return;
-      setRefresh((value) => value + 1);
-      if (
-        kind === 'file' &&
-        filesActive.current &&
-        creation === fileCreationGeneration.current &&
-        navigationGeneration.current === generation &&
-        !inputPending() &&
-        !savingRef.current &&
-        !latest.current.dirty &&
-        !latest.current.pendingRecovery &&
-        !latest.current.blockedRecovery
-      ) {
-        navigationGeneration.current++;
-        setEditor(null);
-        setManualFile(path);
-        setReadRequest((value) => value + 1);
-        desktop.updateWindowState(window.id, { file: path, reading: true });
-      }
-      setFeedback({ kind: 'action', message: `Created ${path} in VM.` });
-    } catch (error) {
-      if (mounted.current && latest.current.binding === target)
-        setError(fileError('create', error));
-    }
-  }
+  const {
+    navigate,
+    save,
+    ownsLocation,
+    downloadFileDraft,
+    finishEditing,
+    reloadFile,
+    reconnectProject,
+    create,
+  } = useVMProjectFileActions({
+    id,
+    windowId: window.id,
+    desktop,
+    folder,
+    file,
+    interactive,
+    blockedRecovery,
+    filesActive,
+    mounted,
+    savingRef,
+    navigationGeneration,
+    fileCreationGeneration,
+    inputGeneration,
+    saveGeneration,
+    invalidObservedBinding,
+    editorInput,
+    latest,
+    inputPending,
+    filesAreVisible,
+    persist,
+    setPendingRecovery,
+    setOriginalBinding,
+    setEditor,
+    setManualFile,
+    setSaving,
+    setReadRequest,
+    setRefresh,
+    setReconnect,
+    setError,
+    setFeedback,
+  });
 
   const project = listing.data?.project || connection.data?.project;
   const unavailable = !binding || !!pendingRecovery || blockedRecovery;
@@ -782,78 +517,19 @@ export function VMProjectFiles({
         Download Draft
       </Button>
     );
-  const [openingTerminal, setOpeningTerminal] = useState(false);
-  const [openingCodex, setOpeningCodex] = useState(false);
-  const openProjectCodex = async () => {
-    if (!binding || openingCodex) return;
-    setOpeningCodex(true);
-    setFeedback(null);
-    const relativePath = [project?.root, folder].filter(Boolean).join('/');
-    const target = {
-      hostId: binding.hostId,
-      machineId: binding.machineId,
-      machineName: project?.name || binding.machineId,
-    };
-    try {
-      const info = await vmCodexAPI.info(target);
-      if (!mounted.current) return;
-      if (!info.ready) {
-        desktop.openApp('codex', {
-          newVmHostId: binding.hostId,
-          newVmMachineId: binding.machineId,
-          newVmProjectPath: relativePath,
-        });
-        return;
-      }
-      const session = await vmCodexAPI.create(
-        target,
-        crypto.randomUUID(),
-        relativePath ? `/projects/${relativePath}` : undefined,
-      );
-      if (mounted.current) openCodexSession(desktop, session);
-    } catch {
-      if (mounted.current) {
-        desktop.openApp('codex', {
-          newVmHostId: binding.hostId,
-          newVmMachineId: binding.machineId,
-          newVmProjectPath: relativePath,
-        });
-      }
-    } finally {
-      if (mounted.current) setOpeningCodex(false);
-    }
-  };
-  const openProjectTerminal = async () => {
-    if (!binding || openingTerminal) return;
-    setOpeningTerminal(true);
-    setFeedback(null);
-    try {
-      const directory =
-        [project?.root, folder].filter(Boolean).join('/') || undefined;
-      const session = await guestTerminalRequests.execute(
-        binding.machineId,
-        binding.hostId,
-        directory,
-      );
-      if (mounted.current) {
-        openGuestTerminal(
-          desktop,
-          {
-            id: binding.machineId,
-            hostId: binding.hostId,
-            spec: { name: project?.name || binding.machineId },
-          },
-          session,
-        );
-      }
-    } catch (err) {
-      if (mounted.current) {
-        setFeedback({ kind: 'action', message: message(err) });
-      }
-    } finally {
-      if (mounted.current) setOpeningTerminal(false);
-    }
-  };
+  const {
+    openingTerminal,
+    openingCodex,
+    openProjectCodex,
+    openProjectTerminal,
+  } = useVMProjectLaunchers({
+    desktop,
+    binding,
+    project,
+    folder,
+    mounted,
+    onFeedback: setFeedback,
+  });
   return (
     <div className="project-browser vm-project-browser">
       <VMProjectToolbar
@@ -956,53 +632,15 @@ export function VMProjectFiles({
             },
           ]}
         >
-          {((section !== 'files' && fileNotice) ||
-            (section !== 'previews' && previewNotice) ||
-            (section !== 'backups' && backupNotice) ||
-            (section !== 'github' && githubNotice)) && (
-            <div className="vm-project-notices" aria-label="Project notices">
-              {section !== 'files' && fileNotice && (
-                <Button
-                  disabled={!windowInteractive}
-                  onClick={() => selectSection('files')}
-                >
-                  {fileNotice === 'recovery' ? 'File Recovery' : 'File Error'}
-                </Button>
-              )}
-              {section !== 'previews' && previewNotice && (
-                <Button
-                  disabled={!windowInteractive}
-                  onClick={() => selectSection('previews')}
-                >
-                  {previewNotice === 'recovery'
-                    ? 'Preview Recovery'
-                    : previewNotice === 'error'
-                      ? 'Preview Error'
-                      : 'Preview Status'}
-                </Button>
-              )}
-              {section !== 'backups' && backupNotice && (
-                <Button
-                  disabled={!windowInteractive}
-                  onClick={() => selectSection('backups')}
-                >
-                  {backupNotice === 'recovery'
-                    ? 'Backup Recovery'
-                    : backupNotice === 'error'
-                      ? 'Backup Error'
-                      : 'Backup Status'}
-                </Button>
-              )}
-              {section !== 'github' && githubNotice && (
-                <Button
-                  disabled={!windowInteractive}
-                  onClick={() => selectSection('github')}
-                >
-                  {githubNotice === 'error' ? 'GitHub Error' : 'GitHub Status'}
-                </Button>
-              )}
-            </div>
-          )}
+          <VMProjectNoticesBar
+            section={section}
+            windowInteractive={!!windowInteractive}
+            fileNotice={fileNotice}
+            previewNotice={previewNotice}
+            backupNotice={backupNotice}
+            githubNotice={githubNotice}
+            onSelectSection={selectSection}
+          />
           <section
             className="vm-project-pane vm-project-files-pane"
             aria-label="Project files"

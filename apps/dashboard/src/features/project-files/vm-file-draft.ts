@@ -7,7 +7,7 @@ export interface VMFileEditorState {
   sha256: string;
 }
 
-interface VMFileDraft {
+export interface VMFileDraft {
   binding: VMProjectBinding;
   editor: VMFileEditorState;
 }

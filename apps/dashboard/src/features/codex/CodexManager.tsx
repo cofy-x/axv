@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Button, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
+import { Button, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import {
   codexAPI,
@@ -17,17 +17,13 @@ import {
   sessionIsLive,
   sessionCanEnd,
 } from './api';
-import type { CodexProject, CodexSessionRecord } from './api';
-import {
-  loadSessionSources,
-  mergeSessionList,
-  sessionsByCreationTime,
-} from './session-list';
+import type { CodexSessionRecord } from './api';
 import { CodexFolderPicker } from './CodexFolderPicker';
+import { CodexManagerToolbar } from './CodexManagerToolbar';
 import { CodexSessionListSection } from './CodexSessionListSection';
 import type { SessionContinuationRecovery } from './CodexSessionRow';
+import { useCodexSessionInventory } from './useCodexSessionInventory';
 import { VMNewSessionPanel } from './VMNewSessionPanel';
-import type { Machine } from '../machines/types';
 import { useCodexAvailability } from './CodexContext';
 import { openCodexEnvironment, openCodexSession } from './definition';
 import {
@@ -35,11 +31,7 @@ import {
   renameSession,
   setSessionArchived,
 } from './actions';
-import {
-  mergeSessionMetadata,
-  publishSessionMetadata,
-  subscribeSessionMetadata,
-} from './metadata';
+import { mergeSessionMetadata } from './metadata';
 import {
   CodexResumeRequests,
   continueConversation,
@@ -51,37 +43,10 @@ import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
 import {
   canReviewActivity,
   hasActivityAction,
-  mergeSessionActivity,
   mergeSessionSnapshot,
   publishSessionActivity,
   reviewSessionActivity,
-  subscribeSessionActivity,
 } from './activity';
-
-function sameMachinesSummary(prev: Machine[], next: Machine[]): boolean {
-  if (prev.length !== next.length) return false;
-  for (let i = 0; i < prev.length; i++) {
-    const a = prev[i]!;
-    const b = next[i]!;
-    if (
-      a.id !== b.id ||
-      a.hostId !== b.hostId ||
-      a.status !== b.status ||
-      a.ready !== b.ready ||
-      a.revision !== b.revision ||
-      a.spec.name !== b.spec.name ||
-      a.spec.volumeId !== b.spec.volumeId
-    )
-      return false;
-    const capsA = a.guestCapabilities || [];
-    const capsB = b.guestCapabilities || [];
-    if (capsA.length !== capsB.length) return false;
-    for (let j = 0; j < capsA.length; j++) {
-      if (capsA[j] !== capsB[j]) return false;
-    }
-  }
-  return true;
-}
 
 export function CodexManager({
   desktop,
@@ -111,17 +76,12 @@ export function CodexManager({
       ? info.reason || 'Set up the host environment before starting a session.'
       : '');
   const setTitle = desktop.setTitle;
-  const [sessions, setSessions] = useState<CodexSessionRecord[]>([]);
-  const [vmMachines, setVmMachines] = useState<Machine[]>([]);
   const [choosingVM, setChoosingVM] = useState(
     () => !!window.params.newVmMachineId,
   );
   const [targetFilter, setTargetFilter] = useState<'all' | 'host' | 'vm'>(
     'all',
   );
-  const [sessionsLoaded, setSessionsLoaded] = useState(false);
-  const [projects, setProjects] = useState<CodexProject[]>([]);
-  const [projectError, setProjectError] = useState('');
   const [baseFilter, setBaseFilter] = useState<'unarchived' | 'archived'>(
     'unarchived',
   );
@@ -141,20 +101,33 @@ export function CodexManager({
   const [continuationRecovery, setContinuationRecovery] = useState(
     new Map<string, SessionContinuationRecovery>(),
   );
-  const [sessionError, setSessionError] = useState('');
   const [creating, setCreating] = useState<'default' | 'folder' | null>(null);
   const [ending, setEnding] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [startNotice, setStartNotice] = useState('');
   const mounted = useRef(false);
-  const listing = useRef<AbortController | null>(null);
-  const listingProjects = useRef<AbortController | null>(null);
   const creatingRequest = useRef(false);
   const requestKey = useRef<{ path?: string; id: string } | null>(null);
   const resumeRequests = useRef(
     new CodexResumeRequests(JSON.stringify(namespace), namespace.databaseId),
   );
   const continuingRequest = useRef(false);
+  const {
+    sessions,
+    setSessions,
+    vmMachines,
+    sessionsLoaded,
+    projects,
+    projectError,
+    sessionError,
+    refresh,
+    refreshProjects,
+  } = useCodexSessionInventory({
+    visible,
+    mounted,
+    launchIntent,
+    browseFocus,
+  });
 
   useLayoutEffect(() => {
     activeManager.current =
@@ -199,65 +172,6 @@ export function CodexManager({
   useEffect(() => {
     setTitle(window.id, 'Codex');
   }, [setTitle, window.id]);
-
-  const refresh = useCallback(async () => {
-    if (listing.current) return;
-    const controller = new AbortController();
-    listing.current = controller;
-    try {
-      const { machines, host, vmSessions } = await loadSessionSources(
-        controller.signal,
-      );
-      desktopDatabase.assertUnchanged();
-      if (!controller.signal.aborted && mounted.current) {
-        // The VM picker can use the inventory even if a guest's sessions are malformed.
-        setVmMachines((current) =>
-          sameMachinesSummary(current, machines) ? current : machines,
-        );
-        const sessions = sessionsByCreationTime(host.sessions, vmSessions);
-        const snapshots = sessions.map(publishSessionActivity);
-        setSessions((current) => mergeSessionList(current, snapshots));
-        for (const session of sessions) {
-          publishSessionMetadata(session);
-        }
-        setSessionsLoaded(true);
-        setSessionError('');
-      }
-    } catch (error) {
-      if (!controller.signal.aborted && mounted.current)
-        setSessionError(
-          error instanceof Error
-            ? error.message
-            : 'Could not load Codex sessions.',
-        );
-    } finally {
-      if (listing.current === controller) listing.current = null;
-    }
-  }, []);
-
-  const refreshProjects = useCallback(async () => {
-    listingProjects.current?.abort();
-    const controller = new AbortController();
-    listingProjects.current = controller;
-    try {
-      const result = await codexAPI.projects(controller.signal);
-      desktopDatabase.assertUnchanged();
-      if (!controller.signal.aborted && mounted.current) {
-        setProjects(result.projects);
-        setProjectError('');
-      }
-    } catch (error) {
-      if (!controller.signal.aborted && mounted.current)
-        setProjectError(
-          error instanceof Error
-            ? error.message
-            : 'Could not load recent projects.',
-        );
-    } finally {
-      if (listingProjects.current === controller)
-        listingProjects.current = null;
-    }
-  }, []);
 
   const browse = (next?: string) => {
     const target = document.activeElement;
@@ -316,66 +230,6 @@ export function CodexManager({
       }
     }
   }, [browsing, choosingFolder, mayFocus]);
-
-  useEffect(() => {
-    mounted.current = true;
-    const unsubscribe = subscribeSessionMetadata((metadata) => {
-      setSessions((current) =>
-        current.map((session) => mergeSessionMetadata(session, metadata)),
-      );
-    });
-    const unsubscribeActivity = subscribeSessionActivity((update) => {
-      setSessions((current) =>
-        current.map((session) =>
-          mergeSessionMetadata(mergeSessionActivity(session, update), update),
-        ),
-      );
-    });
-    return () => {
-      mounted.current = false;
-      unsubscribe();
-      unsubscribeActivity();
-      listing.current?.abort();
-      listingProjects.current?.abort();
-      launchIntent.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const poll = () => {
-      if (
-        desktopDatabase.getSnapshot() ||
-        !visible ||
-        document.visibilityState !== 'visible'
-      )
-        return;
-      void refresh();
-      if (!listingProjects.current) void refreshProjects();
-    };
-    poll();
-    const timer = setInterval(() => {
-      poll();
-    }, 4000);
-    const visibility = () => {
-      if (document.visibilityState !== 'visible') {
-        launchIntent.current = null;
-        browseFocus.current = null;
-        listing.current?.abort();
-        listingProjects.current?.abort();
-      } else poll();
-    };
-    globalThis.addEventListener('focus', poll);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      clearInterval(timer);
-      globalThis.removeEventListener('focus', poll);
-      document.removeEventListener('visibilitychange', visibility);
-      listing.current?.abort();
-      listing.current = null;
-      listingProjects.current?.abort();
-      listingProjects.current = null;
-    };
-  }, [refresh, refreshProjects, visible]);
 
   const create = async (project?: string) => {
     if (creatingRequest.current || !canStart) return;
@@ -738,54 +592,31 @@ export function CodexManager({
         launchIntent.current = null;
       }}
     >
-      <div className="app-toolbar codex-manager-toolbar">
-        <Button
-          primary
-          disabled={!canCreateSession}
-          onClick={() => void create()}
-        >
-          {creating === 'default' ? 'Starting…' : 'New Session'}
-        </Button>
-        <Button
-          disabled={!canChooseFolder}
-          aria-expanded={choosingFolder}
-          aria-controls="codex-folder-picker"
-          onClick={() => {
+      <CodexManagerToolbar
+        canCreateSession={canCreateSession}
+        canChooseFolder={canChooseFolder}
+        creating={creating}
+        choosingFolder={choosingFolder}
+        choosingVM={choosingVM}
+        showVMControls={showVMControls}
+        onCreateDefault={() => void create()}
+        onToggleFolder={() => {
+          setChoosingVM(false);
+          toggleFolderPicker();
+        }}
+        onToggleVM={() => {
+          if (choosingVM) {
             setChoosingVM(false);
-            toggleFolderPicker();
-          }}
-        >
-          New in Folder
-          <span className="codex-folder-chevron" aria-hidden="true" />
-        </Button>
-        {showVMControls && (
-          <Button
-            aria-expanded={choosingVM}
-            aria-controls="codex-vm-picker"
-            onClick={() => {
-              if (choosingVM) {
-                setChoosingVM(false);
-              } else {
-                closePicker();
-                setChoosingVM(true);
-              }
-            }}
-          >
-            New in VM
-            <span className="codex-folder-chevron" aria-hidden="true" />
-          </Button>
-        )}
-        <div className="codex-manager-tools">
-          <IconButton
-            icon="refresh"
-            label="Refresh"
-            onClick={() => {
-              void refresh();
-              void refreshProjects();
-            }}
-          />
-        </div>
-      </div>
+          } else {
+            closePicker();
+            setChoosingVM(true);
+          }
+        }}
+        onRefresh={() => {
+          void refresh();
+          void refreshProjects();
+        }}
+      />
       <div className="codex-manager-content">
         <div className="codex-manager-launch-context">
           <details className="codex-default-project" ref={defaultFolder}>
