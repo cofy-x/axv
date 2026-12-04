@@ -4,6 +4,31 @@ import { createVMFileObserver } from './vm-file-observer';
 
 type ObserverOptions = Parameters<typeof createVMFileObserver>[0];
 
+export function vmFileSurfaceVisible(surface: HTMLElement | null) {
+  const bounds = surface?.getBoundingClientRect();
+  return (
+    document.visibilityState === 'visible' &&
+    !!bounds &&
+    bounds.width > 0 &&
+    bounds.height > 0
+  );
+}
+
+export function observeVMFileSurface(
+  surface: HTMLElement | null,
+  setVisible: (visible: boolean) => void,
+) {
+  const checkVisibility = () => setVisible(vmFileSurfaceVisible(surface));
+  document.addEventListener('visibilitychange', checkVisibility);
+  const resize = new ResizeObserver(checkVisibility);
+  if (surface) resize.observe(surface);
+  checkVisibility();
+  return () => {
+    resize.disconnect();
+    document.removeEventListener('visibilitychange', checkVisibility);
+  };
+}
+
 export function useVMFileObserver({
   enabled,
   targetKey,
@@ -31,21 +56,15 @@ export function useVMFileObserver({
       fail: (error, captured) => latest.current.fail(error, captured),
     });
     observer.current = current;
-    const checkVisibility = () =>
-      current.setVisible(
-        document.visibilityState === 'visible' &&
-          !!surface.current?.getClientRects().length,
-      );
-    document.addEventListener('visibilitychange', checkVisibility);
-    const resize = new ResizeObserver(checkVisibility);
-    if (surface.current) resize.observe(surface.current);
-    checkVisibility();
+    const disconnect = observeVMFileSurface(
+      surface.current,
+      current.setVisible,
+    );
     current.check();
     return () => {
       current.stop();
       observer.current = null;
-      resize.disconnect();
-      document.removeEventListener('visibilitychange', checkVisibility);
+      disconnect();
     };
   }, [enabled, targetKey, surface]);
 

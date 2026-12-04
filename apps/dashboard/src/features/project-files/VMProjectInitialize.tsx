@@ -16,6 +16,10 @@ import {
 import type { PendingInitialization } from './vm-init-api';
 import { taskFinished, vmTasksAPI } from './vm-task-api';
 import type { VMTaskResult } from './vm-task-api';
+import {
+  acceptInitializationReceipt,
+  startInitializationPolling,
+} from './initialization-polling';
 import { replaceVMRecoveryRecord } from './vm-workflow-recovery';
 import { VMPrivateRepositorySetup } from './VMPrivateRepositorySetup';
 import './project-initialize.css';
@@ -249,12 +253,7 @@ export function VMProjectInitialize({
       }
       verifyInitializationReceipt(receipt, submission);
       if (mounted.current)
-        setResult((current) =>
-          current?.attempt.id === receipt.attempt.id &&
-          taskFinished(current.attempt.status)
-            ? current
-            : receipt,
-        );
+        setResult((current) => acceptInitializationReceipt(current, receipt));
     } catch (error) {
       if (mounted.current) setError(describe(error));
     } finally {
@@ -266,43 +265,14 @@ export function VMProjectInitialize({
   const pollInitialization = !!result && !taskFinished(result.attempt.status);
   useEffect(() => {
     if (!interactive || !pending?.submission || !pollInitialization) return;
-    let active = true;
-    const controller = new AbortController();
-    const submission = pending.submission;
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function refresh() {
-      try {
-        const next = verifyInitializationReceipt(
-          await vmTasksAPI.recover(
-            submission.binding.projectId,
-            submission.binding.hostId,
-            submission.requestId,
-            controller.signal,
-          ),
-          submission,
-        );
-        if (active) {
-          setResult((current) =>
-            current?.attempt.id === next.attempt.id &&
-            taskFinished(current.attempt.status)
-              ? current
-              : next,
-          );
-          setError('');
-        }
-      } catch (error) {
-        if (active) setError(describe(error));
-      }
-      if (active) timer = setTimeout(() => void refresh(), 1500);
-    }
-
-    timer = setTimeout(() => void refresh(), 1500);
-    return () => {
-      active = false;
-      controller.abort();
-      clearTimeout(timer);
-    };
+    return startInitializationPolling(
+      pending.submission,
+      (receipt) => {
+        setResult((current) => acceptInitializationReceipt(current, receipt));
+        setError('');
+      },
+      (error) => setError(describe(error)),
+    );
   }, [interactive, pending, pollInitialization]);
 
   async function finish() {

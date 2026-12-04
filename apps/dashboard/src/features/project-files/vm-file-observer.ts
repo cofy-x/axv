@@ -1,3 +1,4 @@
+import { SerialPoller } from '../../shared/api/serial-poller';
 import type { VMProjectBinding, VMProjectContent } from './vm-api';
 
 export interface VMFileObservation {
@@ -83,71 +84,56 @@ interface ObserverOptions {
 export function createVMFileObserver(options: ObserverOptions) {
   let closed = false;
   let visible = true;
-  let pending = false;
-  let controller: AbortController | null = null;
+  let started = false;
   let inFlight: VMFileObservation | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let sample: VMFileObservation | null = null;
+  const poller = new SerialPoller({
+    intervalMs: 2000,
+    timeoutMs: 30000,
+    async read({ signal, isCurrent }) {
+      const captured = options.snapshot();
+      sample = captured;
+      if (!captured) return;
+      inFlight = captured;
+      try {
+        const value = await options.read(captured, signal);
+        signal.throwIfAborted();
+        const decision = vmFileObservationDecision(
+          captured,
+          options.snapshot(),
+          value,
+        );
+        if (decision !== 'ignore') options.receive(value, decision, captured);
+      } finally {
+        // A stopped transport can ignore abort. Resume only after it settles.
+        inFlight = null;
+        if (!isCurrent() && visible && !closed) start();
+      }
+    },
+    onError(error) {
+      if (sample && sameVMFileObservation(sample, options.snapshot()))
+        options.fail(error, sample);
+    },
+  });
 
-  function schedule() {
-    clearTimeout(timer);
-    if (!closed && visible) timer = setTimeout(() => void run(), 2000);
+  function start() {
+    started = true;
+    poller.start();
   }
 
-  async function run() {
-    if (closed || !visible) return;
-    const captured = options.snapshot();
-    if (!captured) {
-      // A public editor/input gate can change without a React notification.
-      // Keep a bounded local retry while visible; permanent stops dispose us.
-      schedule();
-      return;
-    }
-    const request = new AbortController();
-    controller = request;
-    inFlight = captured;
-    try {
-      const value = await options.read(captured, request.signal);
-      if (closed || request.signal.aborted) return;
-      const decision = vmFileObservationDecision(
-        captured,
-        options.snapshot(),
-        value,
-      );
-      if (decision !== 'ignore') options.receive(value, decision, captured);
-    } catch (error) {
-      if (
-        !closed &&
-        !request.signal.aborted &&
-        sameVMFileObservation(captured, options.snapshot())
-      )
-        options.fail(error, captured);
-    } finally {
-      controller = null;
-      inFlight = null;
-      if (!closed && visible) {
-        if (pending) {
-          pending = false;
-          void run();
-        } else schedule();
-      }
-    }
+  function suspend() {
+    started = false;
+    poller.stop();
   }
 
   function check() {
     if (closed || !visible) return;
-    clearTimeout(timer);
-    if (controller) {
+    if (inFlight) {
       const next = options.snapshot();
-      if (!next) {
-        pending = false;
-        controller.abort();
-      } else if (
-        controller.signal.aborted ||
-        !inFlight ||
-        !sameVMFileObservation(inFlight, next)
-      )
-        pending = true;
-    } else void run();
+      if (!next) suspend();
+      else if (!sameVMFileObservation(inFlight, next)) poller.refresh();
+    } else if (started) poller.refresh();
+    else start();
   }
 
   return {
@@ -155,18 +141,12 @@ export function createVMFileObserver(options: ObserverOptions) {
     setVisible(next: boolean) {
       if (closed || visible === next) return;
       visible = next;
-      if (visible) check();
-      else {
-        clearTimeout(timer);
-        pending = false;
-        controller?.abort();
-      }
+      if (!visible) suspend();
+      else if (!inFlight) start();
     },
     stop() {
       closed = true;
-      pending = false;
-      clearTimeout(timer);
-      controller?.abort();
+      suspend();
     },
   };
 }

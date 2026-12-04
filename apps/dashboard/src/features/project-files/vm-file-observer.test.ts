@@ -4,6 +4,7 @@ import {
   vmFileBindingError,
   vmFileObservationDecision,
 } from './vm-file-observer';
+import { observeVMFileSurface } from './useVMFileObserver';
 import type { VMFileObservation } from './vm-file-observer';
 import type { VMProjectContent } from './vm-api';
 
@@ -414,3 +415,66 @@ describe('bounded VM file observation', () => {
     expect(receive).not.toHaveBeenCalled();
   });
 });
+
+it.each(['width', 'height', 'visibilityState'] as const)(
+  'aborts immediately when the editor loses %s and waits for visibility to resume',
+  async (gate) => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), {
+      visibilityState: 'visible',
+    });
+    const bounds = { width: 600, height: 400 };
+    const surface = { getBoundingClientRect: () => bounds } as HTMLElement;
+    let resize!: () => void;
+    vi.stubGlobal('document', page);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(notify: () => void) {
+          resize = notify;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const old = deferred<VMProjectContent>();
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue(content());
+    const receive = vi.fn();
+    const observer = createVMFileObserver({
+      snapshot: state,
+      read,
+      receive,
+      fail: vi.fn(),
+    });
+    const disconnect = observeVMFileSurface(surface, observer.setVisible);
+    try {
+      observer.check();
+      const signal = read.mock.calls[0][1] as AbortSignal;
+      if (gate === 'visibilityState') {
+        page.visibilityState = 'hidden';
+        page.dispatchEvent(new Event('visibilitychange'));
+      } else {
+        bounds[gate] = 0;
+        resize();
+      }
+      expect(signal.aborted).toBe(true);
+      old.resolve(content());
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(read).toHaveBeenCalledOnce();
+      expect(receive).not.toHaveBeenCalled();
+      bounds.width = bounds.height = 100;
+      page.visibilityState = 'visible';
+      resize();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(receive).toHaveBeenCalledOnce();
+    } finally {
+      disconnect();
+      observer.stop();
+      vi.unstubAllGlobals();
+    }
+  },
+);

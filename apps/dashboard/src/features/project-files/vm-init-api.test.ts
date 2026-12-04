@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  startInitializationPolling,
+  acceptInitializationReceipt,
+} from './initialization-polling';
+import { vmTasksAPI } from './vm-task-api';
+import type { VMTaskResult } from './vm-task-api';
 import {
   repositoryURLAllowed,
   validPendingInitialization,
@@ -104,5 +110,118 @@ describe('VM initialization recovery identity', () => {
     expect(validPendingInitialization({ ...pending, name: ' padded ' })).toBe(
       false,
     );
+  });
+
+  const attempt = {
+    id: 'attempt',
+    taskId: 'task',
+    number: 1,
+    binding,
+    requestId: pending.requestId,
+    root: '',
+    rootIdentity: 'root',
+    status: 'running',
+    guestFinal: false,
+    createdAt: '',
+    logBytes: 0,
+    cachedBytes: 0,
+    logLimited: false,
+    cancelRequested: false,
+  };
+  const running: VMTaskResult = {
+    task: {
+      hostId: binding.hostId,
+      projectId: binding.projectId,
+      id: attempt.taskId,
+      requestId: attempt.requestId,
+      createdAt: '',
+      currentAttemptId: attempt.id,
+      spec: {
+        argv: [],
+        directory: '',
+        limits: {
+          timeoutSeconds: 900,
+          cpus: 1,
+          memoryMiB: 512,
+          maxProcesses: 64,
+          maxLogBytes: 1024,
+        },
+        initialization: { directory: pending.directory },
+      },
+    },
+    attempt,
+    attempts: [attempt],
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('delays the first lookup, retries the original request and stops on its terminal receipt', async () => {
+    vi.useFakeTimers();
+    const terminal = { ...running, attempt: { ...attempt, status: 'failed' } };
+    const recover = vi
+      .spyOn(vmTasksAPI, 'recover')
+      .mockResolvedValueOnce({
+        ...running,
+        task: { ...running.task, requestId: 'other-request' },
+      })
+      .mockResolvedValueOnce(running)
+      .mockResolvedValue(terminal);
+    const receive = vi.fn();
+    const fail = vi.fn();
+    startInitializationPolling(pending.submission, receive, fail);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(recover).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recover).toHaveBeenCalledWith(
+      binding.projectId,
+      binding.hostId,
+      pending.requestId,
+      expect.any(AbortSignal),
+    );
+    expect(receive).not.toHaveBeenCalled();
+    expect(fail.mock.calls[0]?.[0]).toMatchObject({
+      message: expect.stringContaining('original typed initialization'),
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(receive.mock.calls.map(([value]) => value)).toEqual([
+      running,
+      terminal,
+    ]);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(recover).toHaveBeenCalledTimes(3);
+    expect(acceptInitializationReceipt(terminal, running)).toBe(terminal);
+    const another = {
+      ...running,
+      attempt: { ...attempt, id: 'another-attempt' },
+    };
+    expect(acceptInitializationReceipt(terminal, another)).toBe(another);
+  });
+
+  it('cancels the initial delay and ignores late recovery replies after suspension', async () => {
+    vi.useFakeTimers();
+    let resolve!: (value: VMTaskResult) => void;
+    const recover = vi.spyOn(vmTasksAPI, 'recover').mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const receive = vi.fn();
+    const fail = vi.fn();
+    startInitializationPolling(pending.submission, receive, fail)();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(recover).not.toHaveBeenCalled();
+    const stop = startInitializationPolling(pending.submission, receive, fail);
+    await vi.advanceTimersByTimeAsync(1500);
+    stop();
+    expect(recover.mock.calls[0][3]?.aborted).toBe(true);
+    resolve(running);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(receive).not.toHaveBeenCalled();
+    expect(fail).not.toHaveBeenCalled();
+    expect(recover).toHaveBeenCalledOnce();
   });
 });

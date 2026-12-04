@@ -14,6 +14,7 @@ import type {
   VMPreviewSnapshot,
   VMProjectPreview,
 } from './vm-preview-api';
+import { startPreviewPolling } from './preview-polling';
 import { replaceVMRecoveryRecord } from './vm-workflow-recovery';
 
 const message = (error: unknown) =>
@@ -107,35 +108,16 @@ export function VMProjectPreviews({
 
   useEffect(() => {
     if (!active || !interactive) return;
-    const controller = new AbortController();
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function refresh() {
-      const current = generation.current;
-      try {
-        const next = await vmPreviewsAPI.list(
-          projectId,
-          hostId,
-          controller.signal,
-        );
-        if (!stopped && generation.current === current && !busyRef.current) {
-          setSnapshot(next);
-          setRefreshError('');
-        }
-      } catch (error) {
-        if (!stopped && generation.current === current && !busyRef.current)
-          setRefreshError(message(error));
-      }
-      if (!stopped) timer = setTimeout(() => void refresh(), 5000);
-    }
-
-    void refresh();
-    return () => {
-      stopped = true;
-      controller.abort();
-      clearTimeout(timer);
-    };
+    return startPreviewPolling(
+      projectId,
+      hostId,
+      () => (busyRef.current ? null : generation.current),
+      (next) => {
+        setSnapshot(next);
+        setRefreshError('');
+      },
+      (error) => setRefreshError(message(error)),
+    );
   }, [active, interactive, projectId, hostId]);
 
   function apply(preview: VMProjectPreview) {

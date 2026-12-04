@@ -16,7 +16,7 @@ import {
   vmFileBindingKey,
   vmFileTargetKey,
 } from './vm-file-observer';
-import { useVMFileObserver } from './useVMFileObserver';
+import { useVMFileObserver, vmFileSurfaceVisible } from './useVMFileObserver';
 import { createVMFileError } from './useVMProjectFileActions';
 import type {
   VMProjectFeedback,
@@ -172,8 +172,7 @@ export function useVMProjectFileSync({
       if (
         !mounted.current ||
         !filesVisible.current ||
-        document.visibilityState !== 'visible' ||
-        !preview.current?.getClientRects().length ||
+        !vmFileSurfaceVisible(preview.current) ||
         !current.editor ||
         !current.binding ||
         savingRef.current ||

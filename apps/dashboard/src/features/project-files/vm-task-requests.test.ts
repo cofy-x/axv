@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APIError } from '../../shared/api/http';
 import type {
   VMTaskAttempt,
   VMTaskResult,
   VMTaskSubmission,
 } from './vm-task-api';
+import * as taskAPI from './vm-task-api';
+import { vmTasksAPI } from './vm-task-api';
+import { createVMTaskPolling } from './useVMTaskPolling';
 import { createVMTaskRequests } from './vm-task-requests';
 
 const recoveryKey = 'task recovery';
@@ -243,4 +246,129 @@ describe('VM task browser request ownership', () => {
       expect.stringContaining('different attempt'),
     );
   });
+});
+
+describe('task and attempt log polling', () => {
+  const selection = {
+    hostId: binding.hostId,
+    projectId: binding.projectId,
+    selectedId: 'task-one',
+    attemptId: 'attempt-one',
+  };
+  const page = {
+    text: 'output',
+    requestedOffset: 123,
+    offset: 123,
+    nextOffset: 129,
+    displayedBytes: 6,
+    logBytes: 129,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function pollHarness() {
+    let tasks: VMTaskResult[] = [];
+    const onReceipt = vi.fn();
+    const onLog = vi.fn();
+    const onError = vi.fn();
+    const polling = createVMTaskPolling({
+      setResults: (update) => {
+        tasks = typeof update === 'function' ? update(tasks) : update;
+      },
+      onListLoaded: vi.fn(),
+      onLog,
+      onError,
+      onReceipt,
+    });
+    return { polling, onLog, onError, onReceipt, tasks: () => tasks };
+  }
+
+  it.each(['list', 'detail', 'log'] as const)(
+    'aborts an outstanding %s read synchronously when a receipt is accepted',
+    async (stage) => {
+      vi.useFakeTimers();
+      const stale = result();
+      const list = deferred<{ tasks: VMTaskResult[] }>();
+      const detail = deferred<VMTaskResult>();
+      const log = deferred<typeof page>();
+      const readList = vi
+        .spyOn(vmTasksAPI, 'list')
+        .mockReturnValue(list.promise);
+      const readDetail = vi
+        .spyOn(vmTasksAPI, 'get')
+        .mockReturnValue(detail.promise);
+      const readLog = vi
+        .spyOn(taskAPI, 'readVMTaskLog')
+        .mockReturnValue(log.promise);
+      const { polling, tasks, onLog, onError, onReceipt } = pollHarness();
+      polling.start(selection, {
+        key: 'task-one:attempt-one',
+        offset: 123,
+        follow: false,
+      });
+      if (stage !== 'list') list.resolve({ tasks: [stale] });
+      if (stage === 'log') detail.resolve(stale);
+      await vi.advanceTimersByTimeAsync(0);
+      const signal = readList.mock.calls[0][2]!;
+      expect(readDetail).toHaveBeenCalledTimes(stage === 'list' ? 0 : 1);
+      expect(readLog).toHaveBeenCalledTimes(stage === 'log' ? 1 : 0);
+      const accepted = result(later);
+      polling.recordResult(accepted);
+      expect(signal.aborted).toBe(true);
+      expect(tasks()).toEqual([accepted]);
+      expect(onReceipt).toHaveBeenCalledOnce();
+      list.resolve({ tasks: [stale] });
+      detail.resolve(stale);
+      log.resolve(page);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(tasks()).toEqual([accepted]);
+      expect(onLog).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(readList).toHaveBeenCalledOnce();
+      expect(readDetail).toHaveBeenCalledTimes(stage === 'list' ? 0 : 1);
+      expect(readLog).toHaveBeenCalledTimes(stage === 'log' ? 1 : 0);
+    },
+  );
+
+  it.each([
+    {
+      view: { key: 'task-one:attempt-one', offset: 123, follow: false },
+      expected: 123,
+    },
+    {
+      view: { key: 'task-one:attempt-one', offset: 123, follow: true },
+      expected: 400,
+    },
+    { view: { key: 'task-one:other', offset: 123, follow: true }, expected: 0 },
+  ])(
+    'reads the selected attempt with its own offset and follow mode %o',
+    async ({ view, expected }) => {
+      vi.useFakeTimers();
+      const task = result();
+      task.attempt.cachedBytes = taskAPI.vmTaskLogPageBytes + 400;
+      task.task.currentAttemptId = 'later-attempt';
+      task.attempts.push({ ...task.attempt, id: 'later-attempt', number: 2 });
+      vi.spyOn(vmTasksAPI, 'list').mockResolvedValue({ tasks: [task] });
+      vi.spyOn(vmTasksAPI, 'get').mockResolvedValue(task);
+      const readLog = vi
+        .spyOn(taskAPI, 'readVMTaskLog')
+        .mockResolvedValue(page);
+      const { polling, onLog } = pollHarness();
+      const stop = polling.start(selection, view);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readLog).toHaveBeenCalledWith(
+        'project',
+        'host',
+        'task-one',
+        'attempt-one',
+        expect.any(AbortSignal),
+        expected,
+      );
+      expect(onLog).toHaveBeenCalledWith('task-one:attempt-one', page);
+      stop();
+    },
+  );
 });
