@@ -253,8 +253,10 @@ export async function loadWelcomeDesktop(page: Page, reload = false) {
 }
 
 export const test = base.extend<{
+  startOnWelcome: boolean;
   desktopReady: void;
 }>({
+  startOnWelcome: [true, { option: true }],
   request: async ({ playwright, baseURL }, use) => {
     const discovery = await playwright.request.newContext({ baseURL });
     let databaseId: string;
@@ -280,7 +282,7 @@ export const test = base.extend<{
     }
   },
   desktopReady: [
-    async ({ page, request }, use, testInfo) => {
+    async ({ page, request, startOnWelcome }, use, testInfo) => {
       // WebKit also maps native navigation-loader diagnostics to pageerror:
       // https://github.com/microsoft/playwright/issues/43120
       // Native ErrorEvent/unhandledrejection remain the uncaught-JS evidence.
@@ -292,7 +294,7 @@ export const test = base.extend<{
           })
         ).ok(),
       ).toBeTruthy();
-      await loadWelcomeDesktop(page);
+      if (startOnWelcome) await loadWelcomeDesktop(page);
       await use();
       try {
         expect(

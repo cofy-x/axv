@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   expect,
+  loadWelcomeDesktop,
   menuItem,
   persistedLayout,
   test,
@@ -12,6 +13,9 @@ import type {
   NotificationEvent,
   NotificationSnapshot,
 } from '../apps/dashboard/src/features/notifications/types';
+
+// Each test enters through either the workspace menu or a notification return link.
+test.use({ startOnWelcome: false });
 
 const storeId = '11111111111111111111111111111111';
 const panel = (page: Page) => page.locator('[data-app-id="notifications"]');
@@ -143,7 +147,8 @@ async function fixture(page: Page, values: Partial<NotificationSnapshot> = {}) {
   };
 }
 
-async function open(page: Page, touch: boolean) {
+async function openFromWorkspace(page: Page, touch: boolean) {
+  await loadWelcomeDesktop(page);
   await select(
     page.getByRole('button', { name: 'Workspace menu', exact: true }),
     touch,
@@ -159,7 +164,7 @@ test('Preferences opens optional Pocket Alert settings with explicit save, write
 }, info) => {
   const touch = info.project.use.hasTouch === true;
   const state = await fixture(page);
-  await open(page, touch);
+  await openFromWorkspace(page, touch);
   await expect(
     panel(page).getByRole('tab', { name: 'History', exact: true }),
   ).toHaveAttribute('aria-selected', 'true');
@@ -395,7 +400,7 @@ test('remote history exposes gaps and quota without a settings form, and hidden 
     intake: { gap: true, error: token },
     events: [event({ status: 'failed', error: 'quota_exceeded' })],
   });
-  await open(page, info.project.use.hasTouch === true);
+  await openFromWorkspace(page, info.project.use.hasTouch === true);
   await expect(panel(page).getByRole('tab', { name: 'Settings' })).toHaveCount(
     0,
   );
@@ -472,7 +477,7 @@ test('history details open in view and Back restores the exact event and scroll 
       ),
     ],
   });
-  await open(page, touch);
+  await openFromWorkspace(page, touch);
   const notifications = panel(page);
   const row = notifications.getByRole('button', {
     name: /^Task outcome unknown/,
@@ -570,10 +575,11 @@ test('stale approval links inspect the exact Codex run without connecting input 
   page.on('websocket', (socket) => sockets.push(socket.url()));
   await page.route('**/api/host/codex/**', (route) => {
     const request = route.request();
-    requests.push({
-      method: request.method(),
-      path: new URL(request.url()).pathname,
-    });
+    const method = request.method();
+    const path = new URL(request.url()).pathname;
+    if (method === 'GET' && path === '/api/host/codex/info')
+      return route.fallback();
+    requests.push({ method, path });
     return route.fulfill({
       json: {
         session: {
@@ -588,10 +594,12 @@ test('stale approval links inspect the exact Codex run without connecting input 
     });
   });
   await page.goto(`/?notification=${storeId}:${item.id}&approve=true`);
-  await select(
-    panel(page).getByRole('button', { name: 'Open original work' }),
-    info.project.use.hasTouch === true,
-  );
+  const openOriginal = panel(page).getByRole('button', {
+    name: 'Open original work',
+  });
+  await expect(openOriginal).toBeEnabled();
+  expect(requests).toEqual([]);
+  await select(openOriginal, info.project.use.hasTouch === true);
   await expect(
     original(page).getByText('Original conversation', { exact: true }),
   ).toBeVisible();
@@ -601,10 +609,7 @@ test('stale approval links inspect the exact Codex run without connecting input 
   await expect(
     original(page).getByText('old-approval', { exact: true }),
   ).toBeVisible();
-  expect(requests.every((request) => request.method === 'GET')).toBe(true);
-  expect(
-    requests.filter((request) => request.path !== '/api/host/codex/info'),
-  ).toEqual([
+  expect(requests).toEqual([
     {
       method: 'GET',
       path: '/api/host/codex/sessions/old-session/runs/old-run',
@@ -629,7 +634,7 @@ test('a failed settings save preserves the draft and clears the password without
     }),
   );
   const touch = info.project.use.hasTouch === true;
-  await open(page, touch);
+  await openFromWorkspace(page, touch);
   await select(
     panel(page).getByRole('tab', { name: 'Settings', exact: true }),
     touch,
