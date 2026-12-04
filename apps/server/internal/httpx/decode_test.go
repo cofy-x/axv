@@ -61,13 +61,13 @@ func TestDecodeJSONValidationCases(t *testing.T) {
 			name:        "null literal rejected when object required",
 			contentType: "application/json",
 			body:        `null`,
-			wantErr:     ErrInvalidJSON,
+			wantErr:     ErrNotJSONObject,
 		},
 		{
 			name:        "array rejected when object required",
 			contentType: "application/json",
 			body:        `["axv"]`,
-			wantErr:     ErrInvalidJSON,
+			wantErr:     ErrNotJSONObject,
 		},
 		{
 			name:        "unknown field rejected",
@@ -79,7 +79,7 @@ func TestDecodeJSONValidationCases(t *testing.T) {
 			name:        "trailing token rejected",
 			contentType: "application/json",
 			body:        `{"name":"axv"}{"name":"other"}`,
-			wantErr:     ErrInvalidJSON,
+			wantErr:     ErrTrailingJSON,
 		},
 		{
 			name:        "empty body rejected",
@@ -99,6 +99,9 @@ func TestDecodeJSONValidationCases(t *testing.T) {
 			var dst payload
 			err := DecodeJSON(rec, req, &dst, opts)
 			if tc.wantErr != nil {
+				if (tc.wantErr == ErrNotJSONObject || tc.wantErr == ErrTrailingJSON) && !errors.Is(err, ErrInvalidJSON) {
+					t.Fatalf("DecodeJSON() error = %v, want ErrInvalidJSON", err)
+				}
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("DecodeJSON() error = %v, want errors.Is(_, %v)", err, tc.wantErr)
 				}
@@ -111,5 +114,23 @@ func TestDecodeJSONValidationCases(t *testing.T) {
 				t.Fatalf("dst.Name = %q, want %q", dst.Name, tc.wantName)
 			}
 		})
+	}
+}
+
+func TestDecodeErrorResponse(t *testing.T) {
+	for _, tc := range []struct {
+		err           error
+		status        int
+		code, message string
+	}{
+		{ErrContentType, 415, "invalid_content_type", "Use application/json."},
+		{ErrBodyTooLarge, 400, "invalid_request", "Body rejected."},
+		{ErrInvalidJSON, 400, "invalid_request", "Body rejected."},
+		{ErrTrailingJSON, 400, "invalid_request", "Body rejected."},
+	} {
+		status, code, message := DecodeErrorResponse(tc.err, "invalid_request", "Body rejected.")
+		if status != tc.status || code != tc.code || message != tc.message {
+			t.Errorf("%v mapped to %d %q %q", tc.err, status, code, message)
+		}
 	}
 }

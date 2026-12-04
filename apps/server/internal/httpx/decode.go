@@ -19,7 +19,20 @@ var (
 	ErrBodyTooLarge = errors.New("request body exceeds size limit")
 	// ErrInvalidJSON reports malformed, trailing, non-object, unknown-field, or unpaired-surrogate JSON input.
 	ErrInvalidJSON = errors.New("invalid JSON request body")
+	// ErrNotJSONObject reports a value that does not start with an object.
+	ErrNotJSONObject = fmt.Errorf("%w: expected a JSON object", ErrInvalidJSON)
+	// ErrTrailingJSON reports non-whitespace after the first decoded value.
+	ErrTrailingJSON = fmt.Errorf("%w: trailing tokens after JSON value", ErrInvalidJSON)
 )
+
+// DecodeErrorResponse maps a failed decode for endpoints that use the standard
+// media-type response and a single bad-request response for all body errors.
+func DecodeErrorResponse(err error, bodyCode, bodyMessage string) (status int, code, message string) {
+	if errors.Is(err, ErrContentType) {
+		return http.StatusUnsupportedMediaType, "invalid_content_type", "Use application/json."
+	}
+	return http.StatusBadRequest, bodyCode, bodyMessage
+}
 
 // DecodeOptions configures strict HTTP JSON body decoding.
 type DecodeOptions struct {
@@ -61,7 +74,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, opts DecodeOpti
 		return ErrInvalidJSON
 	}
 	if opts.RequireObject && trimmed[0] != '{' {
-		return fmt.Errorf("%w: expected a JSON object", ErrInvalidJSON)
+		return ErrNotJSONObject
 	}
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
@@ -69,7 +82,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, opts DecodeOpti
 		return fmt.Errorf("%w: %v", ErrInvalidJSON, err)
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("%w: trailing tokens after JSON value", ErrInvalidJSON)
+		return ErrTrailingJSON
 	}
 	return nil
 }

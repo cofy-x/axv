@@ -8,6 +8,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	"github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
 	"github.com/cofy-x/axv/apps/server/internal/notifications"
 )
@@ -72,8 +73,5 @@ func workstationNotifications(ctx context.Context, home string, agents *codex.Ma
 }
 
 func notificationsUnavailable(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	_, _ = w.Write([]byte("{\"code\":\"notification_store_unavailable\",\"error\":\"Notification storage could not be opened. Existing records were preserved.\"}\n"))
+	httpx.WriteError(w, http.StatusServiceUnavailable, "notification_store_unavailable", "Notification storage could not be opened. Existing records were preserved.")
 }

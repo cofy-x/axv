@@ -53,12 +53,9 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 		MaxBytes:           8 << 20,
 		RequireContentType: true,
 	})
-	if errors.Is(err, httpx.ErrContentType) {
-		writeError(w, http.StatusUnsupportedMediaType, "invalid_content_type", "Use application/json.")
-		return false
-	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", "The request body is not valid JSON.")
+		status, code, message := httpx.DecodeErrorResponse(err, "invalid_json", "The request body is not valid JSON.")
+		httpx.WriteError(w, status, code, message)
 		return false
 	}
 	return true

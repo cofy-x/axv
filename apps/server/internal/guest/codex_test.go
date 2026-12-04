@@ -126,3 +126,60 @@ func TestGuestCodexBinaryPushVerifiesELFAndDigest(t *testing.T) {
 		t.Fatalf("installed binary contents mismatch")
 	}
 }
+
+func TestGuestCodexRejectsInvalidBodies(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := testService(t, "codex")
+	for _, tc := range []struct{ name, path, body string }{
+		{"null session", "sessions", "null"},
+		{"array session", "sessions", "[]"},
+		{"scalar session", "sessions", "1"},
+		{"trailing session", "sessions", "{} {}"},
+		{"large session", "sessions", "{}" + strings.Repeat(" ", 16<<10)},
+		{"unknown notification field", "notifications/resolve", `{"extra":1}`},
+		{"trailing notification", "notifications/resolve", "{} {}"},
+		{"large notification", "notifications/resolve", "{}" + strings.Repeat(" ", 16<<10)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := guestRequest(s, http.MethodPost, "/v1/codex/"+tc.path, tc.body)
+			assertProblem(t, w, http.StatusBadRequest, "invalid_json")
+		})
+	}
+	t.Run("unknown session field", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/codex/sessions", strings.NewReader(`{"extra":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+s.config.Token)
+		w := httptest.NewRecorder()
+		s.handler().ServeHTTP(w, req)
+		assertProblem(t, w, http.StatusBadRequest, "invalid_json")
+	})
+
+}
+
+func TestGuestCodexForwardsRewrittenProjectPath(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := testService(t, "codex")
+	if _, _, err := s.codex.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(s.config.ProjectRoot, "work")
+	if err := os.Mkdir(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Capture the rewritten body at the handoff without starting a Codex run.
+	s.codex.mux = http.NewServeMux()
+	s.codex.mux.HandleFunc("POST /v1/codex/sessions", func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["projectPath"] != project || payload["requestId"] != "example" {
+			t.Fatalf("unexpected forwarded payload: %v", payload)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	w := guestRequest(s, http.MethodPost, "/v1/codex/sessions", `{"projectPath":"work","requestId":"example"}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("session handoff: %d %s", w.Code, w.Body)
+	}
+}

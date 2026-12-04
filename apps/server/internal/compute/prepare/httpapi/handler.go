@@ -125,14 +125,13 @@ func decode(r *http.Request, value any) error {
 		return &responseError{status: 400, code: "invalid_request", message: "The preparation request exceeds 64 KiB or could not be read."}
 	}
 	if err != nil {
-		msg := err.Error()
 		switch {
-		case strings.Contains(msg, "expected a JSON object") || errors.Is(err, httpx.ErrInvalidJSON) && msg == httpx.ErrInvalidJSON.Error():
+		case errors.Is(err, httpx.ErrNotJSONObject) || err == httpx.ErrInvalidJSON:
 			return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain a JSON object."}
-		case strings.Contains(msg, "trailing tokens"):
+		case errors.Is(err, httpx.ErrTrailingJSON):
 			return &responseError{status: 400, code: "invalid_request", message: "The preparation request must contain one JSON object."}
 		default:
-			detail := strings.TrimPrefix(msg, httpx.ErrInvalidJSON.Error()+": ")
+			detail := strings.TrimPrefix(err.Error(), httpx.ErrInvalidJSON.Error()+": ")
 			return &responseError{status: 400, code: "invalid_request", message: "Invalid preparation request: " + detail}
 		}
 	}
