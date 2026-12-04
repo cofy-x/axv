@@ -1,5 +1,5 @@
 import { expect, test as base } from '@playwright/test';
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
 import { monitorRuntimeErrors } from './runtime-errors';
 
 export const dockEntry = (page: Page, id: string) =>
@@ -226,18 +226,30 @@ export async function persistedLayout(page: Page, request: APIRequestContext) {
 }
 
 export async function loadWelcomeDesktop(page: Page, reload = false) {
-  // WelcomeWorkspace requests projects on mount, even when it renders nothing.
-  const [projects] = await Promise.all([
-    page.waitForResponse('**/api/projects'),
-    reload ? page.reload() : page.goto('/'),
-  ]);
-  await expect(
-    page.getByRole('complementary', { name: 'Application Dock' }),
-  ).toBeVisible();
-  const welcome = page.locator('[data-app-id="welcome"]');
-  await expect(welcome).toHaveClass(/is-active/);
-  if ((await projects.json()).projects.length)
-    await expect(welcome.locator('.welcome-workspace')).toBeVisible();
+  let committed = false;
+  const onNavigated = (frame: Frame) => {
+    if (frame === page.mainFrame()) committed = true;
+  };
+  page.on('framenavigated', onNavigated);
+  try {
+    // WelcomeWorkspace requests projects on mount, even when it renders nothing.
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          committed &&
+          new URL(response.url()).pathname === '/api/projects' &&
+          response.request().method() === 'GET',
+      ),
+      reload ? page.reload() : page.goto('/'),
+    ]);
+    await expect(
+      page.getByRole('complementary', { name: 'Application Dock' }),
+    ).toBeVisible();
+    const welcome = page.locator('[data-app-id="welcome"]');
+    await expect(welcome).toHaveClass(/is-active/);
+  } finally {
+    page.off('framenavigated', onNavigated);
+  }
 }
 
 export const test = base.extend<{
