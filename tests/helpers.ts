@@ -225,6 +225,21 @@ export async function persistedLayout(page: Page, request: APIRequestContext) {
   return (await response.json()).layout;
 }
 
+export async function loadWelcomeDesktop(page: Page, reload = false) {
+  // WelcomeWorkspace requests projects on mount, even when it renders nothing.
+  const [projects] = await Promise.all([
+    page.waitForResponse('**/api/projects'),
+    reload ? page.reload() : page.goto('/'),
+  ]);
+  await expect(
+    page.getByRole('complementary', { name: 'Application Dock' }),
+  ).toBeVisible();
+  const welcome = page.locator('[data-app-id="welcome"]');
+  await expect(welcome).toHaveClass(/is-active/);
+  if ((await projects.json()).projects.length)
+    await expect(welcome.locator('.welcome-workspace')).toBeVisible();
+}
+
 export const test = base.extend<{
   desktopReady: void;
 }>({
@@ -265,13 +280,7 @@ export const test = base.extend<{
           })
         ).ok(),
       ).toBeTruthy();
-      await page.goto('/');
-      await expect(
-        page.getByRole('complementary', { name: 'Application Dock' }),
-      ).toBeVisible();
-      await expect(page.locator('[data-app-id="welcome"]')).toHaveClass(
-        /is-active/,
-      );
+      await loadWelcomeDesktop(page);
       await use();
       try {
         expect(

@@ -15,6 +15,7 @@ import {
   actionMenu,
   activate,
   expect,
+  loadWelcomeDesktop,
   menuItem,
   persistedLayout,
   test,
@@ -213,7 +214,7 @@ test.beforeEach(async ({ page, request }) => {
   );
   expect(response.ok()).toBeTruthy();
   // The desktop fixture loads before this cleanup; start from the cleaned catalog.
-  await page.reload();
+  await loadWelcomeDesktop(page, true);
 });
 
 test('Application Manager keeps the directory first, preserves hidden package reviews and exposes secondary actions', async ({
