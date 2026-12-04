@@ -55,7 +55,7 @@ describe('extension catalog store', () => {
       ...changed,
       definitionApps,
       loading: false,
-      error: '',
+      error: undefined,
     });
   });
 
@@ -118,7 +118,7 @@ describe('extension catalog store', () => {
       ...changed,
       definitionApps,
       loading: false,
-      error: '',
+      error: undefined,
     });
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe('extension catalog store', () => {
     const unsubscribe = store.subscribe(listener);
     await store.refresh();
     expect(read).toHaveBeenCalledOnce();
-    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalled();
     const focus = addEventListener.mock.calls[0][1] as () => void;
     focus();
     await store.refresh();
@@ -146,6 +146,47 @@ describe('extension catalog store', () => {
     expect(removeEventListener).toHaveBeenCalledWith('focus', focus);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('aborts an unobserved poll and ignores its late catalog after resubscription', async () => {
+    const stale = deferred<ExtensionCatalog>();
+    const read = vi
+      .fn((_signal?: AbortSignal) => Promise.resolve(catalog))
+      .mockReturnValueOnce(stale.promise);
+    const store = createExtensionStore(read);
+    const unsubscribe = store.subscribe(vi.fn());
+    const oldSignal = read.mock.calls[0][0];
+    unsubscribe();
+    expect(oldSignal?.aborted).toBe(true);
+    const next = store.subscribe(vi.fn());
+    await store.refresh();
+    stale.resolve({ storeId: 'stale', apps: [] });
+    await stale.promise;
+    expect(store.getSnapshot().storeId).toBe(catalog.storeId);
+    next();
+  });
+
+  it('awaits the post-mutation catalog when the view unmounts during an automatic read', async () => {
+    const older = deferred<ExtensionCatalog>();
+    const newer = deferred<ExtensionCatalog>();
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+    const store = createExtensionStore(read);
+    const unsubscribe = store.subscribe(vi.fn());
+    const pending = store.refresh(true);
+    unsubscribe();
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    older.resolve(catalog);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(settled).toBe(false);
+    newer.resolve({ storeId: 'new', apps: [] });
+    await pending;
+    expect(store.getSnapshot().storeId).toBe('new');
   });
 
   it('retains only unavailable definition metadata when a replacement store no longer contains a seen application', async () => {
@@ -161,7 +202,7 @@ describe('extension catalog store', () => {
         { id: app.id, title: app.title, icon: app.icon, installed: false },
       ],
       loading: false,
-      error: '',
+      error: undefined,
     });
     read.mockRejectedValueOnce(new Error('Offline'));
     await store.refresh();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
+import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { machinesApi } from './api';
 import type { GuestTerminal } from './api';
@@ -7,13 +7,15 @@ import { useCompute } from './useCompute';
 import { RequestDetails, VMOperationNotice } from './OperationFeedback';
 import {
   currentGuestTerminalTarget,
-  guestTerminalLabel,
   guestTerminalRequests,
   openGuestTerminal,
 } from './open-terminal';
 import { computeStore } from './compute-store';
-import { MachineActions, MachineExpiry } from './MachineActions';
-import { MachineSettings } from './MachineSettings';
+import { MachineActions } from './MachineActions';
+import { MachineInspectorDetails } from './MachineInspectorDetails';
+import { MachineInspectorHero } from './MachineInspectorHero';
+import { MachineInspectorTerminals } from './MachineInspectorTerminals';
+import { useGuestTerminals } from './useGuestTerminals';
 import { canOpenVMProjectVolume } from '../project-files/vm-project-volume';
 import {
   activeVMOperation,
@@ -27,10 +29,8 @@ import {
   guestTerminalReason,
   humanize,
   latestVMFailure,
-  machineGuestStatus,
   machineGuidance,
   machineTransition,
-  operationPhase,
 } from './presentation';
 
 function showGuestTerminals(details: HTMLDetailsElement | null) {
@@ -72,14 +72,8 @@ export function MachineInspector({
     ? 'Reconnect to the original host before opening a guest terminal.'
     : guestTerminalReason(machine);
   const ready = !!machine && !terminalReason;
-  const [terminalInventory, setTerminalInventory] = useState<{
-    scope: string;
-    terminals: GuestTerminal[];
-    error?: string;
-  }>();
   const terminalDetails = useRef<HTMLDetailsElement>(null);
   const [error, setError] = useState('');
-  const [terminalRefresh, setTerminalRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [copyingLimaShell, setCopyingLimaShell] = useState(false);
   const [limaShellNotice, setLimaShellNotice] = useState<{
@@ -104,19 +98,13 @@ export function MachineInspector({
       ? latestVMFailure(machine, snapshot.operations)
       : undefined;
   const notice = activeOperation || failure;
-  const terminalScope =
-    ready && !transition && visible !== false
-      ? JSON.stringify([
-          hostId,
-          id,
-          machine?.revision,
-          data.environment?.runtime?.generation,
-        ])
-      : '';
-  const roster =
-    terminalScope && terminalInventory?.scope === terminalScope
-      ? terminalInventory
-      : undefined;
+  const { roster, refresh: refreshTerminals } = useGuestTerminals({
+    id,
+    hostId,
+    revision: machine?.revision,
+    generation: data.environment?.runtime?.generation,
+    enabled: ready && !transition && visible !== false,
+  });
   const terminals = roster?.terminals ?? [];
   const liveTerminals = terminals.filter(
     (session) => session.status === 'running',
@@ -127,9 +115,6 @@ export function MachineInspector({
   const volume = snapshot.volumes.find(
     (item) => item.id === machine?.spec.volumeId,
   );
-  const recent = snapshot.operations
-    .filter((op) => op.machineId === id || op.locks?.includes(id))
-    .slice(0, 10);
   const reason = (action: VMAction) =>
     !machine
       ? 'VM unavailable.'
@@ -160,7 +145,6 @@ export function MachineInspector({
     connected &&
     !transition &&
     canCopyLocalLimaShell(machine, Boolean(data.preparation.check));
-  const guestStatus = machine ? machineGuestStatus(machine) : undefined;
 
   async function copyLimaShell() {
     if (!machine || !showCopyLimaShell) return;
@@ -221,7 +205,7 @@ export function MachineInspector({
         target.hostId,
       );
       openGuestTerminal(desktop, target, session);
-      setTerminalRefresh((value) => value + 1);
+      refreshTerminals();
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -256,52 +240,6 @@ export function MachineInspector({
     window.id,
   ]);
 
-  useEffect(() => {
-    if (!terminalScope) {
-      setTerminalInventory(undefined);
-      return;
-    }
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let abort: AbortController;
-
-    async function load() {
-      abort = new AbortController();
-      const timeout = setTimeout(() => abort.abort(), 15000);
-      try {
-        const result = await machinesApi.terminals(id, hostId, abort.signal);
-        if (!disposed)
-          setTerminalInventory({
-            scope: terminalScope,
-            terminals: [...result.terminals].sort(
-              (a, b) =>
-                (a.sequence ?? 0) - (b.sequence ?? 0) ||
-                a.id.localeCompare(b.id),
-            ),
-          });
-      } catch (error) {
-        if (!disposed)
-          setTerminalInventory({
-            scope: terminalScope,
-            terminals: [],
-            error: error instanceof Error ? error.message : String(error),
-          });
-      } finally {
-        clearTimeout(timeout);
-        if (!disposed) {
-          timer = setTimeout(() => void load(), 5000);
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      disposed = true;
-      abort?.abort();
-      clearTimeout(timer);
-    };
-  }, [id, hostId, terminalScope, terminalRefresh]);
-
   function showActivity(operationId: string) {
     if (computeStore.getSnapshot().info?.hostId !== hostId) return;
     const managerId = desktop.openApp('machines');
@@ -329,7 +267,7 @@ export function MachineInspector({
             disabled={data.refreshing}
             onClick={() => {
               data.refresh();
-              setTerminalRefresh((value) => value + 1);
+              refreshTerminals();
             }}
           />
         </div>
@@ -368,78 +306,45 @@ export function MachineInspector({
         )}
         {machine ? (
           <>
-            <section
-              className="machines-inspector-hero"
-              data-status={transition ? 'transitioning' : machine.status}
-            >
-              <header className="machines-section-heading machines-inspector-heading">
-                <div className="machines-inspector-identity">
-                  <PixelIcon name="virtual-machine" size={44} />
-                  <div>
-                    <h2
-                      className="machines-inspector-status"
-                      data-status={
-                        transition ? 'transitioning' : machine.status
-                      }
-                      aria-live="polite"
-                    >
-                      {transition || humanize(machine.status)}
-                    </h2>
-                    <p className="machines-inspector-specs">
-                      {machine.spec.resources.cpus} CPU ·{' '}
-                      {machine.spec.resources.memoryMiB} MiB ·{' '}
-                      {machine.spec.resources.diskGiB} GiB root ·{' '}
-                      {machine.spec.projectGiB} GiB project
-                    </p>
-                    {!transition && guestStatus && (
-                      <p className="machines-form-help">{guestStatus}</p>
-                    )}
-                    <MachineExpiry expiresAt={machine.expiresAt} />
-                  </div>
-                </div>
-              </header>
-              <div className="machines-inspector-actions">
-                <MachineActions
-                  desktop={desktop}
-                  windowId={window.id}
-                  machine={machine}
-                  reason={reason}
-                  transition={transition}
-                  terminalReason={
-                    active
-                      ? 'Wait for the current VM operation.'
-                      : terminalReason
-                  }
-                  terminalLabel={
-                    !roster || roster.error ? 'New Terminal' : undefined
-                  }
-                  onAction={(action) => void lifecycle(action)}
-                  onTerminal={() => void newTerminal()}
-                  onResume={liveTerminals.length ? resumeTerminal : undefined}
-                  onCopyLimaShell={
-                    showCopyLimaShell ? () => void copyLimaShell() : undefined
-                  }
-                  limaShellPending={copyingLimaShell}
-                  onProjectFiles={
-                    connected &&
-                    !transition &&
-                    volume &&
-                    canOpenVMProjectVolume(machine, volume)
-                      ? () =>
-                          desktop.openApp(
-                            'project-files',
-                            {
-                              hostId,
-                              machineId: id,
-                              vmProjectVolumeId: volume.id,
-                            },
-                            { title: `${machine.spec.name} — Project Files` },
-                          )
-                      : undefined
-                  }
-                />
-              </div>
-            </section>
+            <MachineInspectorHero machine={machine} transition={transition}>
+              <MachineActions
+                desktop={desktop}
+                windowId={window.id}
+                machine={machine}
+                reason={reason}
+                transition={transition}
+                terminalReason={
+                  active ? 'Wait for the current VM operation.' : terminalReason
+                }
+                terminalLabel={
+                  !roster || roster.error ? 'New Terminal' : undefined
+                }
+                onAction={(action) => void lifecycle(action)}
+                onTerminal={() => void newTerminal()}
+                onResume={liveTerminals.length ? resumeTerminal : undefined}
+                onCopyLimaShell={
+                  showCopyLimaShell ? () => void copyLimaShell() : undefined
+                }
+                limaShellPending={copyingLimaShell}
+                onProjectFiles={
+                  connected &&
+                  !transition &&
+                  volume &&
+                  canOpenVMProjectVolume(machine, volume)
+                    ? () =>
+                        desktop.openApp(
+                          'project-files',
+                          {
+                            hostId,
+                            machineId: id,
+                            vmProjectVolumeId: volume.id,
+                          },
+                          { title: `${machine.spec.name} — Project Files` },
+                        )
+                    : undefined
+                }
+              />
+            </MachineInspectorHero>
             {!transition &&
               machine.reason &&
               !(failure && machine.status === 'unknown') &&
@@ -467,168 +372,21 @@ export function MachineInspector({
                 onShowActivity={connected ? showActivity : undefined}
               />
             )}
-            {roster?.error && (
-              <p className="machines-error" role="alert">
-                Guest terminals could not be listed. {roster.error}
-              </p>
-            )}
-            <details
-              ref={terminalDetails}
-              hidden={!terminals.length}
-              inert={!terminals.length}
-              className="machines-technical"
-            >
-              <summary className="ns-disclosure">Guest terminals</summary>
-              <div className="machines-inspector-panel">
-                <p className="fine-print">
-                  Closing a terminal window detaches it. Stopping the VM ends
-                  its running sessions.
-                </p>
-                <div className="machines-session-list">
-                  {terminals.map((session) => {
-                    const title = guestTerminalLabel(session);
-                    const running = session.status === 'running';
-                    const label = running ? 'Resume' : 'Open';
-                    return (
-                      <div
-                        key={session.id}
-                        className="machines-session"
-                        data-running={running ? 'true' : 'false'}
-                      >
-                        <div className="machines-session-label">
-                          <strong>{title}</strong>
-                          {!running && (
-                            <span className="machines-session-state">
-                              {' '}
-                              · {humanize(session.status)}
-                            </span>
-                          )}
-                        </div>
-                        <Button
-                          disabled={active}
-                          aria-label={`${label} ${title}`}
-                          onClick={() => openSession(session)}
-                        >
-                          {label}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </details>
-            <details className="machines-technical">
-              <summary className="ns-disclosure">Configuration</summary>
-              <div className="machines-inspector-panel">
-                <dl className="info-list machines-details machines-summary-grid">
-                  <div>
-                    <dt>VM type</dt>
-                    <dd>{humanize(machine.spec.kind)}</dd>
-                  </div>
-                  <div>
-                    <dt>Provider</dt>
-                    <dd>{humanize(machine.spec.provider)}</dd>
-                  </div>
-                  <div>
-                    <dt>Resources</dt>
-                    <dd>
-                      {machine.spec.resources.cpus} CPU ·{' '}
-                      {machine.spec.resources.memoryMiB} MiB memory
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Storage</dt>
-                    <dd>
-                      {machine.spec.resources.diskGiB} GiB root ·{' '}
-                      {machine.spec.projectGiB} GiB project
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Project volume</dt>
-                    <dd>
-                      {volume?.name || machine.spec.volumeId || 'Detached'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Retention</dt>
-                    <dd>
-                      {machine.spec.retainVolume
-                        ? 'Keep project volume after deletion'
-                        : 'Delete project volume with VM'}
-                    </dd>
-                  </div>
-                </dl>
-                <MachineSettings
-                  key={machine.id}
-                  machine={machine}
-                  machines={snapshot.machines}
-                  info={snapshot.info}
-                  active={active}
-                  operations={snapshot.operations}
-                  unavailable={!connected}
-                  onSaved={data.refresh}
-                />
-              </div>
-            </details>
-            <details className="machines-technical">
-              <summary className="ns-disclosure">Recent operations</summary>
-              <div className="machines-inspector-panel">
-                {recent.length ? (
-                  <div className="machines-operations-list">
-                    {recent.map((op) => {
-                      const phase = operationPhase(op);
-                      return (
-                        <p
-                          key={op.id}
-                          className="machines-operation-item"
-                          data-status={op.status}
-                        >
-                          {humanize(op.action)} · {humanize(op.status)}
-                          {phase && ` · ${phase}`}
-                          {op.error && (
-                            <span className="machines-failure">
-                              {' '}
-                              — {op.error}
-                            </span>
-                          )}
-                        </p>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="fine-print">No operations for this VM yet.</p>
-                )}
-              </div>
-            </details>
-            <details className="machines-technical">
-              <summary className="ns-disclosure">Technical details</summary>
-              <div className="machines-inspector-panel">
-                <dl className="info-list machines-details machines-tech-list">
-                  <dt>VM ID</dt>
-                  <dd>
-                    <code>{machine.id}</code>
-                  </dd>
-                  <dt>Host</dt>
-                  <dd>
-                    <code>{machine.hostId}</code>
-                  </dd>
-                  <dt>Desired state</dt>
-                  <dd>{humanize(machine.desired)}</dd>
-                  <dt>Revision</dt>
-                  <dd>{machine.revision}</dd>
-                  <dt>Image</dt>
-                  <dd>
-                    <code>{machine.spec.imageId}</code>
-                  </dd>
-                  {machine.reason && (
-                    <>
-                      <dt>Provider observation</dt>
-                      <dd>{machine.reason}</dd>
-                    </>
-                  )}
-                </dl>
-              </div>
-            </details>
+            <MachineInspectorTerminals
+              error={roster?.error}
+              terminals={terminals}
+              terminalDetails={terminalDetails}
+              active={active}
+              openSession={openSession}
+            />
+            <MachineInspectorDetails
+              volume={volume}
+              machine={machine}
+              snapshot={snapshot}
+              active={active}
+              connected={connected}
+              onSaved={data.refresh}
+            />
           </>
         ) : (
           <div className="machines-empty-status">
