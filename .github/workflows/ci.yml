@@ -51,7 +51,7 @@ jobs:
       - name: Classify changed paths
         id: classify
         env:
-          FULL_BROWSER_MATRIX: ${{ inputs.full_browser_matrix != false }}
+          FULL_BROWSER_MATRIX: ${{ github.event_name != 'workflow_dispatch' || inputs.full_browser_matrix != false }}
         run: node scripts/ci/ci-changes.mjs
 
   format:
@@ -79,7 +79,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check formatting and documentation links
         run: make format-check check-docs check-arch PNPM=pnpm
-      - name: Check guest shell scripts
+      - &guest-shell-syntax
+        name: Check guest shell scripts
         if: needs.changes.outputs.guest_scripts == 'true'
         run: |
           for script in images/guest/build-lima.sh images/guest/build-rootfs.sh; do
@@ -88,6 +89,9 @@ jobs:
           for script in images/guest/install-base.sh images/guest/package-inventory.sh images/guest/prepare-guest.sh; do
             sh -n "$script"
           done
+      - name: Test guest inventory and container recipes
+        if: needs.changes.outputs.guest_scripts == 'true'
+        run: pnpm exec vitest run scripts/verify/guest-os-inventory.test.mjs scripts/verify/guest-container.test.mjs
 
   verification:
     name: Linux verification
@@ -137,6 +141,7 @@ jobs:
             printf '%s\n' "$dependency_status"
             exit 1
           fi
+      - *guest-shell-syntax
       - name: Check formatting, docs, unit tests, types, lint and production build
         run: make format-check check-docs check-arch test typecheck lint build PNPM=pnpm
       - name: Check production behavior

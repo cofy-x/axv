@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import {
   access,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
+import { installProductionExecutable } from '../build/install-lib.mjs';
 import {
+  binary,
   dispose,
   go,
   launchServer,
@@ -24,10 +29,25 @@ import {
 
 if (process.platform !== 'darwin')
   throw new Error('Native VM preparation verification requires macOS/VZ.');
-if (process.argv.slice(2).join(' ') !== '--yes')
+const { values } = parseArgs({
+  options: { yes: { type: 'boolean' }, executable: { type: 'string' } },
+});
+if (!values.yes)
   throw new Error(
     'Run with --yes to install pinned Lima and import a built AXV image bundle into an isolated profile and create temporary VMs for Web, CLI and SSH verification.',
   );
+
+if (values.executable !== undefined) {
+  assert.ok(
+    isAbsolute(values.executable),
+    '--executable requires an absolute path.',
+  );
+  assert.ok(
+    (await stat(values.executable)).isFile(),
+    '--executable must point to a regular file.',
+  );
+  await access(values.executable, constants.R_OK | constants.X_OK);
+}
 
 const imageBundle = process.env.AXV_VM_VERIFY_IMAGE_BUNDLE;
 const preserveOnFailure = process.env.AXV_VM_VERIFY_KEEP_FAILURE === '1';
@@ -57,6 +77,12 @@ if (shortLimaRuntime)
   );
 const installDirectory = join(dir, 'go-bin');
 const executable = join(installDirectory, 'axv');
+const installSource = values.executable ? join(dir, 'candidate-axv') : binary;
+const installEnvironment = {
+  ...process.env,
+  BINDIR: installDirectory,
+  GOBIN: installDirectory,
+};
 const browserDirectory = join(dir, 'browser-bin');
 const execute = promisify(execFile);
 const environment = {
@@ -248,10 +274,11 @@ async function daemon(action) {
 }
 
 async function install() {
-  await execute(process.execPath, [join(root, 'scripts/build/install.mjs')], {
+  await installProductionExecutable({
+    source: installSource,
+    go,
     cwd: dir,
-    env: { ...process.env, GOBIN: installDirectory },
-    timeout: 45_000,
+    env: installEnvironment,
   });
 }
 
@@ -714,6 +741,14 @@ for (const signal of ['SIGINT', 'SIGTERM'])
 
 try {
   await mkdir(runtimeTemporaryDirectory, { mode: 0o700 });
+  if (values.executable) {
+    // Both installations must exercise the same candidate, even if the input path changes.
+    await copyFile(values.executable, installSource);
+    const { stdout } = await run(installSource, ['version']);
+    const version = /^axv (\S+)$/.exec(stdout.trim());
+    assert.ok(version, '--executable must report an AXV version.');
+    installEnvironment.VERSION = version[1];
+  }
   await install();
   await mkdir(browserDirectory, { mode: 0o700 });
   await writeFile(join(browserDirectory, 'open'), '#!/bin/sh\nexit 17\n', {

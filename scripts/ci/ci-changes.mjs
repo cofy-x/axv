@@ -36,7 +36,11 @@ const E2E_EXACT = new Set([
   'scripts/ci/ci-changes.mjs',
   'scripts/build/dashboard-bundle-budget.json',
   'scripts/build/dashboard-bundle.mjs',
+  'scripts/lib/codex-fixture.mjs',
   'scripts/lib/lib.mjs',
+  'scripts/lib/shell-fixture.mjs',
+  'scripts/lib/test-output.mjs',
+  'scripts/lib/test-temp.mjs',
   'tsconfig.json',
   'vitest.config.ts',
 ]);
@@ -114,7 +118,8 @@ export function classifyChanges(
   );
 
   if (eventName !== 'pull_request') {
-    const fullE2E = fullBrowserMatrix !== false;
+    const fullE2E =
+      eventName !== 'workflow_dispatch' || fullBrowserMatrix !== false;
     return {
       runtime: true,
       security: true,
@@ -132,7 +137,7 @@ export function classifyChanges(
       security: true,
       e2e: true,
       fullE2E: false,
-      guestScripts: false,
+      guestScripts: true,
       browserMatrix: buildBrowserMatrix(true, false),
     };
   }

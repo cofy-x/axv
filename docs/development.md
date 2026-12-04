@@ -37,7 +37,7 @@ make build
 - [`scripts/build/build.mjs`](../scripts/build/build.mjs) embeds the production dashboard into `dist/axv` (runs from any directory without Node). `make build-go` builds `dist/server-dev` without embedded UI assets.
 - Production builds and Go vulnerability scans share the `production,ts_omit_webclient` tags in [`scripts/lib/lib.mjs`](../scripts/lib/lib.mjs), excluding Tailscale's separate node-management Web UI ([distribution notices](../THIRD_PARTY_NOTICES.md#application-distributions)).
 - Production JS/CSS support negotiated gzip; content-fingerprinted assets use immutable caching while HTML/unversioned assets require revalidation.
-- `make install` runs `deps`, `build` and atomic install into `~/.local/bin` (override with `BINDIR` or `GOBIN`) without initializing data or starting services. For install checks, always pass a temporary `BINDIR` or `GOBIN` and short `AXV_HOME`.
+- `make install` runs `deps`, `build` and atomic install into `~/.local/bin` (override with `BINDIR` or `GOBIN`) without initializing data or starting services. For install checks, set both `BINDIR` and `GOBIN` to the same temporary directory and use a short `AXV_HOME`.
 - Builds default `VERSION` from `git describe --tags --always --dirty` (falling back to `dev`) unless `VERSION` is supplied (`[A-Za-z0-9][A-Za-z0-9._+-]*`). Pass the same `VERSION` to smoke checks:
 
 ```bash
@@ -67,8 +67,8 @@ Each run writes a report directory under `.data/test` (`--binary` compares retai
 
 | Change | Required verification |
 | --- | --- |
-| Documentation only | `make format-check check-docs` and [documentation review](#documentation-review) |
-| Runtime | Format, doc links, unit tests, typecheck, lint, production build and smoke below |
+| Documentation only | `make format-check check-docs check-arch` and [documentation review](#documentation-review) |
+| Runtime | Run the local static checks, Go and Vitest suites, production build and smoke below |
 | Desktop or cross-layer | Runtime checks plus `make test-e2e` and [visual/interaction acceptance](design.md#acceptance-checks) |
 
 ```bash
@@ -76,6 +76,8 @@ make format
 make format-check check-docs check-arch test typecheck lint build
 make smoke-production
 ```
+
+[AGENTS.md](../AGENTS.md#verify-and-finish) sets the full static baseline of `make format-check check-docs check-arch typecheck lint`. The local runtime sequence above includes that baseline. CI also runs the opt-in production install test (`AXV_TEST_PRODUCTION_INSTALL=1`), `make security` and a macOS arm64 cross-build. See [focused checks](#focused-checks) to reproduce the install test locally.
 
 For desktop or cross-layer changes, also run `make test-e2e` and complete visual/interaction acceptance. For live-provider, physical-device, or native hypervisor changes, run the applicable checks in [acceptance](acceptance.md).
 
@@ -137,16 +139,16 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 ## GitHub CI and dependency maintenance
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on PRs, pushes to `main`, daily at 03:17 UTC and manual dispatch with pinned toolchains (`GOTOOLCHAIN=local`; newer runs cancel earlier ones on the same ref). On PRs, [`scripts/ci/ci-changes.mjs`](../scripts/ci/ci-changes.mjs) classifies changed paths relative to the merge base (falling back to full PR checks if unavailable).
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on PRs, pushes to `main`, daily at 03:17 UTC and manual dispatch with pinned toolchains (`GOTOOLCHAIN=local`; newer runs cancel earlier ones on the same ref). On PRs, [`scripts/ci/ci-changes.mjs`](../scripts/ci/ci-changes.mjs) classifies the merge-commit diff `HEAD^1..HEAD` against its first parent. An unavailable or empty diff runs all PR checks.
 
 | Required gate | Coverage |
 | --- | --- |
-| `checks` | `changes` plus applicable jobs: `format` (non-runtime PRs, plus shell syntax checks for guest recipes), or `Linux verification` + `Security` (runtime changes) |
-| `e2e` | `changes` plus applicable Playwright shards: 3 `chromium` shards on browser/server PRs, or all 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 3 shards on `main` pushes, daily schedules and manual dispatch |
+| `checks` | `changes` plus `format` for non-runtime PRs or `Linux verification` and `Security` for runtime changes. Guest shell edits trigger syntax, inventory and container recipe checks in either path. |
+| `e2e` | 4 `chromium` shards on PRs affecting browser coverage. All 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 4 shards on `main` pushes, daily schedules and manual dispatch. Manual runs can select Chromium only by clearing `full_browser_matrix`. |
 
 - **Linux verification (Ubuntu 24.04)** runs frozen dependency installation, formatting, Go/Vitest tests, typecheck, lint, production smoke and a temporary production install. It also cross-builds the macOS arm64 application. Ubuntu jobs use [HTTPS APT mirrors](../scripts/ci/ci-ubuntu-mirrors.mjs) with Ubuntu signature checks.
 - **Branch protection:** Require `checks` and `e2e` plus resolved review conversations on `main`; disable force pushes/deletion; allow admin bypass (`enforce_admins: false`) and non-strict updates (`strict: false`), with auto-merge and auto-delete head branches enabled.
-- **Security audits:** [`.github/workflows/security.yml`](../.github/workflows/security.yml) runs in runtime CI, on `main` pushes, weekly on Monday and on manual dispatch. Run locally with `make security` (`make audit-js` runs pnpm audit + verifies the scoped development glob patch; `make audit-go` builds production assets and runs pinned `govulncheck -test -tags production,ts_omit_webclient ./...` with `CGO_ENABLED=0`).
+- **Security audits:** [`.github/workflows/security.yml`](../.github/workflows/security.yml) runs in runtime CI, on `main` pushes, weekly on Monday and on manual dispatch. Run locally with `make security` (`make audit-js` runs pnpm audit; `make audit-go` builds production assets and runs pinned `govulncheck -test -tags production,ts_omit_webclient ./...` with `CGO_ENABLED=0`).
 
 ### First-party CodeQL analysis
 
@@ -161,7 +163,7 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 
 - **Dependabot:** [`.github/dependabot.yml`](../.github/dependabot.yml) checks Actions, root pnpm workspace and `apps/server` Go modules every Monday (grouping minor/patch updates, max 5 open PRs per ecosystem; `node`/`pnpm` and `@types/node` major updates excluded). Keep Action references pinned to full commit SHAs. Upgrade Go, Node.js and pnpm deliberately in one coordinated change across version files, manifests, Makefile, Go workspace/modules, README and lockfiles.
 - **xterm.js 6.0.0 patch (`pnpm-workspace.yaml`):** Fixes empty alternate-screen buffer capacity after shrinking ([regression test](../apps/dashboard/src/shared/terminal/xterm-buffer.test.ts), [attribution](../THIRD_PARTY_NOTICES.md#application-distributions)). Remove patch when adopting an upstream fix; keep the regression test.
-- **Development glob patches (`picomatch 4.0.7` & bundled `prettier 3.10.1`):** Reject unbounded repetition in extended globs (mitigating `CVE-2026-112366` in dev tooling). Verified by [`scripts/ci/verify-glob-patches.mjs`](../scripts/ci/verify-glob-patches.mjs) during `make audit-js` and tested by [`scripts/ci/toolchain-globs.test.mjs`](../scripts/ci/toolchain-globs.test.mjs). Remove each patch independently once upstream ships a fix.
+- **Development glob patches (`picomatch 4.0.7` & bundled `prettier 3.10.1`):** Reject unbounded repetition in extended globs (mitigating `CVE-2026-112366` in dev tooling). `make audit-js` calls [`verifyGlobPatches`](../scripts/ci/verify-glob-patches.mjs) only when the scoped development-only picomatch advisory `GHSA-fc5q-39xc-vjpf` is the sole blocking finding and matches the expected versions and dependency details. Both patches are tested by [`scripts/ci/toolchain-globs.test.mjs`](../scripts/ci/toolchain-globs.test.mjs). Remove each patch independently once upstream ships a fix.
 
 ## Test isolation and diagnostics
 

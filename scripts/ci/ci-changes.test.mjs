@@ -80,6 +80,87 @@ describe('classifyChanges', () => {
     expect(result.browserMatrix.include).toHaveLength(4);
   });
 
+  test.each([
+    'codex-fixture',
+    'shell-fixture',
+    'lib',
+    'test-e2e-diagnostics',
+    'test-temp',
+    'test-output',
+  ])('runs browser checks for scripts/lib/%s.mjs alone', (helper) => {
+    const result = classifyChanges([`scripts/lib/${helper}.mjs`]);
+    expect(result.e2e).toBe(true);
+    expect(result.browserMatrix.include).toHaveLength(4);
+  });
+
+  test.each(['prepare-guest.sh', 'package-inventory.sh', 'build-rootfs.sh'])(
+    'checks guest-only %s in the lightweight job',
+    (script) => {
+      expect(classifyChanges([`images/guest/${script}`])).toEqual({
+        runtime: false,
+        security: false,
+        e2e: false,
+        fullE2E: false,
+        guestScripts: true,
+        browserMatrix: { include: [] },
+      });
+    },
+  );
+
+  test('checks guest scripts alongside runtime changes in Linux verification', () => {
+    const result = classifyChanges([
+      'images/guest/build-rootfs.sh',
+      'apps/server/internal/server/server.go',
+    ]);
+    expect(result).toMatchObject({
+      runtime: true,
+      security: true,
+      guestScripts: true,
+      e2e: true,
+      fullE2E: false,
+    });
+    expect(result.browserMatrix.include).toHaveLength(4);
+  });
+
+  test.each([
+    ['push', false, true],
+    ['schedule', false, true],
+    ['workflow_dispatch', true, true],
+    ['workflow_dispatch', false, false],
+  ])(
+    '%s with fullBrowserMatrix=%s selects the expected projects',
+    (eventName, fullBrowserMatrix, fullE2E) => {
+      const result = classifyChanges([], { eventName, fullBrowserMatrix });
+      expect(result).toMatchObject({
+        runtime: true,
+        security: true,
+        e2e: true,
+        guestScripts: true,
+        fullE2E,
+      });
+      const projects = fullE2E
+        ? [
+            'chromium',
+            'firefox',
+            'webkit',
+            'chromium-dpr2',
+            'chromium-touch',
+            'webkit-touch',
+          ]
+        : ['chromium'];
+      expect(
+        result.browserMatrix.include.map(({ project, shard }) => [
+          project,
+          shard,
+        ]),
+      ).toEqual(
+        projects.flatMap((project) =>
+          [1, 2, 3, 4].map((shard) => [project, shard]),
+        ),
+      );
+    },
+  );
+
   test('runs full 24-shard browser matrix on push to main and scheduled runs', () => {
     for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
       const result = classifyChanges([], { eventName });
@@ -93,6 +174,7 @@ describe('classifyChanges', () => {
 
   test('fails safe to full PR checks when changed file list is empty on pull_request', () => {
     const result = classifyChanges([], { eventName: 'pull_request' });
+    expect(result.guestScripts).toBe(true);
     expect(result.runtime).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);

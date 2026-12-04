@@ -4,8 +4,8 @@ Build, verify and publish AXV application and Guest releases here. See [developm
 
 ## Version and source
 
-- Use `major.minor.patch` with an optional prerelease suffix (`-rc.<n>` for applications, `-guest.<n>` for Guest images). Choose an unused `v<version>` tag after checking [Releases](https://github.com/cofy-x/axv/releases), remote tags and maintainer drafts. Never reuse a published tag or mix Guest assets into an application release.
-- Keep the three private JS manifests aligned on the shared base version (`private: true` stays enabled). Supply the full `VERSION` to build, smoke, E2E and packaging; ordinary source builds report `dev`.
+- Use `major.minor.patch` with an optional prerelease suffix of alphanumeric components separated by dots or hyphens. Numeric version components and numeric prerelease identifiers have no leading zeroes. The application installer automatically selects stable or `-rc.<n>` versions. Use `-guest.<n>` for Guest releases so the Lima version picker can discover them. Choose an unused `v<version>` tag after checking [Releases](https://github.com/cofy-x/axv/releases), remote tags and maintainer drafts. Never reuse a published tag or mix Guest assets into an application release.
+- Keep the three private JS manifests aligned on the shared base version (`private: true` stays enabled). Supply the full `VERSION` to build, smoke, E2E and packaging. Source builds use an explicit `VERSION` first, then `git describe --tags --always --dirty` with a leading `v` removed. They fall back to `dev` when Git supplies no usable version.
 - Prepare releases only from a reviewed commit on `main` with passing required CI and a clean checkout. Confirm [project status](../README.md#project-status) claims and document breaking [AXV-store baseline changes](storage.md#desktop-database-baseline) in release notes.
 
 For a personal deployment, install the verified [application archive](startup.md#install-a-release-archive) and select the matching [local Lima Guest bundle](../images/guest/README.md#lima-cloud-disk) during setup.
@@ -34,7 +34,7 @@ VERSION="$axv_candidate_version" make smoke-production
 VERSION="$axv_candidate_version" node scripts/release/package-release.mjs
 ```
 
-The packager checks build settings and clean VCS metadata before writing `dist/release/<version>/`. For cross-builds, set `GOOS` and `GOARCH` for both the build and packager. Packaging checks the version and binary digest recorded by the build.
+The packager checks the target, pinned Go toolchain, production build settings and the binary's clean Git revision against the checkout's `HEAD`. Local packaging accepts a full 40- or 64-character lowercase hexadecimal revision. Native packaging runs the staged executable and requires `axv version` to report the requested version. For cross-packaging, set `GOOS` and `GOARCH` for both build and packaging. The packager hashes the staged binary and checks its SHA-256 and the requested version against `dist/axv.build.json`.
 
 | Bundle output | Contents |
 | --- | --- |
@@ -55,7 +55,7 @@ The candidate workflows attest the final files built on `main` in `cofy-x/axv`.
 
 `provenance.json` is neither its own subject nor listed in `SHA256SUMS`. Record a separate SHA-256 digest in the release notes for each source companion.
 
-Set `SOURCE_SHA` independently from the reviewed candidate run's full `head_sha` (not from the bundle or current `main`), and run [`scripts/release/verify-release-provenance.mjs`](../scripts/release/verify-release-provenance.mjs) with the pinned Node toolchain and GitHub CLI (`2.102.0` validated):
+Take `SOURCE_SHA` from the reviewed candidate run's `head_sha`, independently of the downloaded bundle. GitHub provenance verification requires all 40 lowercase hexadecimal characters. Run [`scripts/release/verify-release-provenance.mjs`](../scripts/release/verify-release-provenance.mjs) with the pinned Node toolchain and GitHub CLI (`2.102.0` validated):
 
 ```sh
 # Complete multi-platform application bundle (all 3 archives + combined SHA256SUMS):

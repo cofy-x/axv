@@ -78,12 +78,12 @@ function assertBasic(machine, status) {
   assert.equal(machine.guestCapabilities?.length || 0, 0);
 }
 
-async function cleanup() {
+async function cleanup(preserve = false) {
   cleaning ??= (async () => {
     let safe = true;
     for (const profile of profiles.toReversed()) {
       try {
-        if (profile.configured) {
+        if (profile.configured && !preserve) {
           const operations = await json(profile, ['vm', 'operation', 'list']);
           for (const operation of operations.operations.filter((item) =>
             ['queued', 'running'].includes(item.status),
@@ -104,9 +104,9 @@ async function cleanup() {
             (item) => item.status !== 'deleted',
           ))
             await cli(profile, ['vm', 'rm', machine.id, '--yes']);
-          await cli(profile, ['daemon', 'stop']);
         }
-        if (profile.limaHome)
+        if (profile.configured) await cli(profile, ['daemon', 'stop']);
+        if (!preserve && profile.limaHome)
           await rm(profile.limaHome, { recursive: true, force: true });
       } catch (error) {
         safe = false;
@@ -116,12 +116,23 @@ async function cleanup() {
         );
       }
     }
+    if (preserve) {
+      console.error(
+        `Debug preservation requested. Owned verification directory: ${directory}`,
+      );
+      for (const profile of profiles) {
+        if (profile.limaHome)
+          console.error(
+            `Owned short Lima runtime retained for ${profile.home}: ${profile.limaHome}`,
+          );
+      }
+    }
     await dispose();
-    if (safe) await rm(directory, { recursive: true, force: true });
-    else
+    if (!safe)
       throw new Error(
         `Preserved owned profiles at ${directory}; shared cache was preserved.`,
       );
+    if (!preserve) await rm(directory, { recursive: true, force: true });
   })();
   return cleaning;
 }
@@ -324,10 +335,12 @@ try {
   console.error(error);
 } finally {
   try {
-    await cleanup();
-    console.log(
-      'Owned VMs, services, profiles and temporary files removed. Shared cache preserved.',
-    );
+    const preserve = failed && process.env.AXV_VM_VERIFY_KEEP_FAILURE === '1';
+    await cleanup(preserve);
+    if (!preserve)
+      console.log(
+        'Owned VMs, services, profiles and temporary files removed. Shared cache preserved.',
+      );
   } catch (error) {
     failed = true;
     console.error(error);
