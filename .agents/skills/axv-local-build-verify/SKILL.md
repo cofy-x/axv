@@ -20,15 +20,15 @@ Confirm Go matches `.go-version` before running tests or builds (`go version`).
 
 Run checks in order from fastest static feedback to full production smoke:
 
-1. **Format, docs, types, and lint** (includes `go vet ./...` and ESLint with `--max-warnings 0`):
+1. **Format, docs, architecture guardrails, types, and lint** (includes `go vet ./...`, `check-arch`, and ESLint with `--max-warnings 0`):
    ```sh
-   make format-check check-docs typecheck lint
+   make format-check check-docs check-arch typecheck lint
    ```
 2. **Frontend & script unit tests** (Vitest):
    ```sh
    pnpm run test
    ```
-3. **Go test suite** (uses repo-local `.data/test` isolation automatically):
+3. **Go test suite** (always invoke Go tests via `make test-go` or targeted `node scripts/ci/test-go.mjs ./apps/server/internal/<pkg>` using repo-local `.data/test` isolation; raw `go test ./internal/guest` inherits host shell variables such as `TERM=dumb` and fails tests like `TestProjectGitHubProviderFixedExecution`):
    ```sh
    make test-go
    ```
@@ -47,6 +47,19 @@ Optional full browser E2E when UI flows or desktop interactions change:
 ```sh
 make test-e2e
 ```
+
+### Frontend Testing & Bundle Audit Tips
+
+- **Node-env Vitest hooks**: `vitest.config.ts` runs in `node` environment without DOM. When testing React hooks or pollers, export and test pure controllers (`startVisiblePoller`, `createPollingResourceController`) with fake timers and event-emitter doubles.
+- **Targeted visual & UI E2E checks**: Run fast Chromium checks after layout/CSS refactors without waiting for all 4 CI shards:
+  ```sh
+  pnpm run test:e2e --project=chromium tests/desktop.spec.ts tests/visual.spec.ts
+  ```
+- **Dashboard startup bundle audit**: Inspect startup chunk sizes and initial modules against `scripts/build/dashboard-bundle-budget.json`:
+  ```sh
+  mkdir -p .data/test
+  AXV_BUNDLE_REPORT="$PWD/.data/test/dashboard-bundle.json" pnpm --filter @cofy-x/axv-dashboard run build
+  ```
 
 ## 3. Go dependency hygiene (avoid `go mod tidy` hangs)
 

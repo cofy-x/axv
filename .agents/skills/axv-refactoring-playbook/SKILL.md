@@ -19,19 +19,23 @@ AXV has no stable release; consolidate experimental schemas into the baseline ra
 
 ## 2. Go HTTP, lifecycle, and CLI refactoring
 
-1. **JSON responses**: Replace package-local JSON/error helpers with `apps/server/internal/httpx` (`WriteJSON`, `WriteError`). Note that `httpx.WriteJSON` sets `Content-Type: application/json; charset=utf-8` — update strict test assertions to check `strings.HasPrefix(..., "application/json")`.
-2. **Teardown ordering**: Register resources created during server boot via `lifecycleStack` in `apps/server/internal/server/server.go` instead of scattered `defer` closures.
-3. **Platform-specific CLI surfaces**: Use Go build tags (`*_linux.go`, `*_darwin.go`) to hide platform-inapplicable subcommands and flags from `--help` instead of exposing dead flags.
-4. **Remote CLI grouping**: Keep remote transport subcommands under `axv remote` (`tailscale`, `cloudflare`) and update `scripts/verify/smoke-production.mjs` if CLI invocations change.
-5. **Host/Guest decoupling**: Never import `internal/guest` from `cmd/axv`; keep the guest agent standalone in `cmd/guest`.
+1. **JSON responses & request decoding**: Replace package-local JSON/error helpers with `apps/server/internal/httpx` (`WriteJSON`, `WriteError`, `DecodeJSON` with `DecodeOptions`). Note that `httpx.WriteJSON` sets `Content-Type: application/json; charset=utf-8` — update strict test assertions to check `strings.HasPrefix(..., "application/json")`. Preserve custom decoders only where domain logic enforces strict exact-key/null invariants (`extensions/manifest.go`, `guest/project_files.go`, `compute/httpapi/projects.go`).
+2. **Declarative remote route ACLs**: Express remote transport route rules in `apps/server/internal/server/remote_policy.go` (`evaluateRemoteAccess`) with default-deny for unmatched `/api/*` and `/v1/*` routes.
+3. **Teardown ordering**: Register resources created during server boot via `lifecycleStack` in `apps/server/internal/server/server.go` instead of scattered `defer` closures.
+4. **Service & CLI decomposition**: Split >500 LOC Go services by responsibility (e.g., `githubreview`: `service.go` / `worker.go` / `read_model.go`; `cloudflare/publish`: `manager.go` / `validation.go` / `runtime_lifecycle.go`) and keep `internal/cli/cli.go` focused on root command wiring with domain subcommand files (`serve.go`, `host.go`, `daemon.go`).
+5. **Platform-specific CLI surfaces**: Use Go build tags (`*_linux.go`, `*_darwin.go`) to hide platform-inapplicable subcommands and flags from `--help` instead of exposing dead flags.
+6. **Remote CLI grouping**: Keep remote transport subcommands under `axv remote` (`tailscale`, `cloudflare`) and update `scripts/verify/smoke-production.mjs` if CLI invocations change.
+7. **Host/Guest decoupling**: Keep `cmd/server`, `internal/cli`, and `internal/server` decoupled from the `internal/guest` runtime (importing shared contracts under `internal/guest/{protocol,sshkey,image}` is allowed; keep the guest agent standalone in `cmd/guest`).
 
-## 3. Decomposing large React dashboard views (>500 LOC)
+## 3. Decomposing large React dashboard views & `packages/nextstep`
 
 1. Split pure UI sections into co-located presentational components (`*Form.tsx`, `*Section.tsx`, `*Table.tsx`, `*Pane.tsx`) and isolate command/state orchestration into custom hooks (`use*.ts`).
-2. Preserve `packages/nextstep` boundary (no dashboard imports or AXV app IDs in `packages/nextstep`) and stable mounted window identity.
-3. Ensure scrollable forms pin primary action bars (`position: sticky; bottom: 0;`) with `scrollbar-gutter: stable` and verify visibility at standard/compact viewports (e.g. `1096×760`).
-4. Avoid wildcard dependency imports (keep curated language/asset loaders like `apps/dashboard/src/shared/code-editor/languages.ts`).
-5. Run `make typecheck lint` (`eslint . --max-warnings 0`) and `pnpm run test` to catch unused helpers, hook dependency issues, and regressions.
+2. **Shared polling & terminal primitives**: Reuse `PollingStore` (`shared/api/polling-store.ts`), `usePollingResource` (`shared/api/usePollingResource.ts`), `useVisiblePoller` (`shared/api/useVisiblePoller.ts`), `TERMINAL_THEME` (`shared/terminal/shell-terminal.ts`), and `enqueueChunkedBytes` / buffer constants (`shared/terminal/ws-buffers.ts`). Keep bespoke hooks (`useVMFileObserver`, `useDesktopSession`) only when managing domain-specific `ResizeObserver` surface gating or `visibilityState === 'hidden'` layout flushing.
+3. **`packages/nextstep` modularization**: Preserve the generic Nextstep boundary (no dashboard imports or AXV app IDs) and keep backwards-compatible barrel exports (`model.ts` over `geometry.ts` + `layout.ts`; `PixelIcon.tsx` re-exported from `controls.tsx` and `index.ts`; `layout-state.ts` + `useDesktopOverlays.ts`). When splitting `styles.css` into `styles/*.css` partials, keep exact `@import` ordering and verify pixel equality with `pnpm run test:e2e --project=chromium tests/desktop.spec.ts tests/visual.spec.ts`.
+4. **File-size & cross-feature guardrails**: Maintain non-test source ceilings (`<= 650` LOC Go, `<= 700` LOC TS/TSX) with `OVERSIZED_FILE_ALLOWLIST = {}`, and avoid cross-feature `.tsx` UI imports (except `codex/CodexContext.tsx`; share non-UI `.ts` contracts or promote primitives to `shared/`).
+5. Ensure scrollable forms pin primary action bars (`position: sticky; bottom: 0;`) with `scrollbar-gutter: stable` and verify visibility at standard/compact viewports (e.g. `1096×760`).
+6. Avoid wildcard dependency imports (keep curated language/asset loaders like `apps/dashboard/src/shared/code-editor/languages.ts`).
+7. Run `make check-arch typecheck lint` (`eslint . --max-warnings 0`) and `pnpm run test` to catch boundary violations, unused helpers, hook dependency issues, and regressions.
 
 ## 4. Reorganizing scripts and keeping doc references green
 
@@ -42,3 +46,8 @@ AXV has no stable release; consolidate experimental schemas into the baseline ra
    - Relative imports and repo-root path calculations (`dirname(...)` depth) inside moved scripts and their `*.test.mjs` files
    - `AGENTS.md`, `docs/`, and `images/guest/README.md`
 3. Verify zero broken links or code references with `make format-check check-docs` and `pnpm run test`.
+
+## 5. Extending automated architecture guardrails
+
+1. Add static boundary checks to `scripts/ci/check-architecture.mjs` (enforced by `make check-arch`, `make lint`, and CI) whenever a manual rule keeps regressing (currently enforces: host/guest decoupling, nextstep/dashboard decoupling, `httpx.WriteJSON`/`WriteError` usage, curated CodeMirror imports, `scripts/` layout, no tmux `kill-server`/`-g`, no cross-feature `.tsx` imports, and non-test LOC ceilings).
+2. Add isolated temporary-repository unit tests in `scripts/ci/check-architecture.test.mjs`. Pass `{ oversizedAllowlist }` test overrides when testing allowlist cap/stale-entry failures so tests keep passing with an empty production `OVERSIZED_FILE_ALLOWLIST`.
