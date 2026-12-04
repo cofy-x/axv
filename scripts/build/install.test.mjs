@@ -13,8 +13,9 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  installProductionExecutable,
   installationPathDiagnostics,
   installationTarget,
   publishExecutable,
@@ -37,6 +38,10 @@ async function temporary(prefix = 'axv-install-test-') {
   const directory = await mkdtemp(join(tmpdir(), prefix));
   directories.push(directory);
   return directory;
+}
+
+function temporaryInstallEnvironment(installDirectory) {
+  return { ...process.env, BINDIR: installDirectory, GOBIN: installDirectory };
 }
 
 afterEach(async () => {
@@ -64,6 +69,64 @@ describe('installation destination', () => {
       installationTarget(native, 'darwin', { home: '/home/developer' }),
     ).toBe('/home/developer/.local/bin/axv');
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'installs only in the fixture bin when the caller exports BINDIR',
+    async () => {
+      const directory = await temporary();
+      const externalBin = await temporary();
+      const externalExecutable = join(externalBin, 'axv');
+      await writeFile(externalExecutable, 'existing installation');
+      const installDirectory = join(directory, 'test bin');
+      const source = join(directory, 'candidate');
+      await writeFile(source, '#!/bin/sh\necho "axv fixture"\n');
+      const go = join(directory, 'go-fixture');
+      const environment = {
+        ...native,
+        GOOS: process.platform,
+        GOHOSTOS: process.platform,
+      };
+      const metadata = {
+        Path: 'github.com/cofy-x/axv/apps/server/cmd/server',
+        Settings: [
+          { Key: '-tags', Value: 'production' },
+          { Key: 'GOOS', Value: environment.GOOS },
+          { Key: 'GOARCH', Value: environment.GOARCH },
+        ],
+      };
+      await writeFile(
+        go,
+        `#!/bin/sh
+case "$1" in
+  env) echo '${JSON.stringify(environment)}' ;;
+  version) echo '${JSON.stringify(metadata)}' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o700 },
+      );
+      vi.stubEnv('BINDIR', externalBin);
+      try {
+        const installed = await installProductionExecutable({
+          source,
+          go,
+          cwd: directory,
+          env: {
+            ...temporaryInstallEnvironment(installDirectory),
+            VERSION: 'fixture',
+          },
+        });
+        expect(installed.path).toBe(join(installDirectory, 'axv'));
+        expect(await readFile(installed.path)).toEqual(await readFile(source));
+        expect(await readdir(externalBin)).toEqual(['axv']);
+        expect(await readFile(externalExecutable, 'utf8')).toBe(
+          'existing installation',
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it('rejects unsupported platforms, relative destinations and nonnative builds', () => {
     expect(() =>
@@ -122,8 +185,7 @@ describe('production executable validation', () => {
       const profile = join(directory, 'unused profile');
       const data = join(directory, 'unused data');
       const env = {
-        ...process.env,
-        GOBIN: join(directory, 'Go bin'),
+        ...temporaryInstallEnvironment(join(directory, 'Go bin')),
         AXV_HOME: profile,
         DATA_DIR: data,
         AXV_COMPUTE_SOCKET: join(directory, 'unused.sock'),
@@ -352,7 +414,7 @@ it.skipIf(process.platform === 'win32')(
       {
         cwd: root,
         env: {
-          ...process.env,
+          ...temporaryInstallEnvironment(join(directory, 'test bin')),
           AXV_TEST_ORDER: log,
           PATH: `${directory}${delimiter}${process.env.PATH || ''}`,
         },

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import { useVisiblePoller } from '../../shared/api/useVisiblePoller';
+import type { PollContext } from '../../shared/api/serial-poller';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { codexAPI } from './api';
 import type { CodexProject, CodexSessionRecord } from './api';
@@ -45,11 +47,84 @@ function sameMachinesSummary(prev: Machine[], next: Machine[]): boolean {
   return true;
 }
 
+// Manual commands and visible polling share ownership of each inventory read.
+// An explicit project refresh can supersede a poll after a project mutation.
+export function createInventorySource<T>(
+  read: (signal: AbortSignal) => Promise<T>,
+  receive: (result: T) => void,
+  setError: (message: string) => void,
+  fallback: string,
+  mounted: MutableRefObject<boolean>,
+) {
+  let active: AbortController | undefined;
+  let latestPoll: PollContext | undefined;
+  const report = (error: unknown) =>
+    setError(error instanceof Error ? error.message : fallback);
+
+  async function load(poll?: PollContext) {
+    active?.abort();
+    const controller = new AbortController();
+    active = controller;
+    latestPoll = poll;
+    const signal = poll
+      ? AbortSignal.any([controller.signal, poll.signal])
+      : controller.signal;
+    try {
+      const result = await read(signal);
+      desktopDatabase.assertUnchanged();
+      signal.throwIfAborted();
+      if (!mounted.current) return;
+      receive(result);
+      setError('');
+    } catch (error) {
+      if (mounted.current && !signal.aborted) report(error);
+    } finally {
+      if (active === controller) active = undefined;
+    }
+  }
+
+  return {
+    canPoll: () => !desktopDatabase.getSnapshot() && !active,
+    read: load,
+    onError: (error: unknown, context: PollContext) => {
+      if (mounted.current && latestPoll === context) report(error);
+    },
+    refresh: async () => {
+      if (!active) await load();
+    },
+    replace: () => load(),
+    cancel: () => {
+      latestPoll = undefined;
+      active?.abort();
+      active = undefined;
+    },
+  };
+}
+
 interface UseCodexSessionInventoryOptions {
   visible: boolean;
   mounted: MutableRefObject<boolean>;
   launchIntent: MutableRefObject<object | null>;
   browseFocus: MutableRefObject<HTMLElement | null>;
+}
+
+export function watchInventoryPage(
+  launchIntent: UseCodexSessionInventoryOptions['launchIntent'],
+  browseFocus: UseCodexSessionInventoryOptions['browseFocus'],
+  cancelReads: () => void,
+) {
+  const visibility = () => {
+    if (document.visibilityState !== 'visible') {
+      launchIntent.current = null;
+      browseFocus.current = null;
+      cancelReads();
+    }
+  };
+  document.addEventListener('visibilitychange', visibility);
+  return () => {
+    document.removeEventListener('visibilitychange', visibility);
+    cancelReads();
+  };
 }
 
 export function useCodexSessionInventory({
@@ -64,67 +139,40 @@ export function useCodexSessionInventory({
   const [projects, setProjects] = useState<CodexProject[]>([]);
   const [projectError, setProjectError] = useState('');
   const [sessionError, setSessionError] = useState('');
-  const listing = useRef<AbortController | null>(null);
-  const listingProjects = useRef<AbortController | null>(null);
-
-  const refresh = useCallback(async () => {
-    if (listing.current) return;
-    const controller = new AbortController();
-    listing.current = controller;
-    try {
-      const { machines, host, vmSessions } = await loadSessionSources(
-        controller.signal,
-      );
-      desktopDatabase.assertUnchanged();
-      if (!controller.signal.aborted && mounted.current) {
-        // The VM picker can use the inventory even if a guest's sessions are malformed.
-        setVmMachines((current) =>
-          sameMachinesSummary(current, machines) ? current : machines,
-        );
-        const ordered = sessionsByCreationTime(host.sessions, vmSessions);
-        const snapshots = ordered.map(publishSessionActivity);
-        setSessions((current) => mergeSessionList(current, snapshots));
-        for (const session of ordered) {
-          publishSessionMetadata(session);
-        }
-        setSessionsLoaded(true);
-        setSessionError('');
-      }
-    } catch (error) {
-      if (!controller.signal.aborted && mounted.current)
-        setSessionError(
-          error instanceof Error
-            ? error.message
-            : 'Could not load Codex sessions.',
-        );
-    } finally {
-      if (listing.current === controller) listing.current = null;
-    }
-  }, [mounted]);
-
-  const refreshProjects = useCallback(async () => {
-    listingProjects.current?.abort();
-    const controller = new AbortController();
-    listingProjects.current = controller;
-    try {
-      const result = await codexAPI.projects(controller.signal);
-      desktopDatabase.assertUnchanged();
-      if (!controller.signal.aborted && mounted.current) {
-        setProjects(result.projects);
-        setProjectError('');
-      }
-    } catch (error) {
-      if (!controller.signal.aborted && mounted.current)
-        setProjectError(
-          error instanceof Error
-            ? error.message
-            : 'Could not load recent projects.',
-        );
-    } finally {
-      if (listingProjects.current === controller)
-        listingProjects.current = null;
-    }
-  }, [mounted]);
+  const sessionSource = useMemo(
+    () =>
+      createInventorySource(
+        loadSessionSources,
+        ({ machines, host, vmSessions }) => {
+          // The VM picker can use the inventory even if a guest's sessions are malformed.
+          setVmMachines((current) =>
+            sameMachinesSummary(current, machines) ? current : machines,
+          );
+          const ordered = sessionsByCreationTime(host.sessions, vmSessions);
+          const snapshots = ordered.map(publishSessionActivity);
+          setSessions((current) => mergeSessionList(current, snapshots));
+          for (const session of ordered) {
+            publishSessionMetadata(session);
+          }
+          setSessionsLoaded(true);
+        },
+        setSessionError,
+        'Could not load Codex sessions.',
+        mounted,
+      ),
+    [mounted],
+  );
+  const projectSource = useMemo(
+    () =>
+      createInventorySource(
+        codexAPI.projects,
+        (result) => setProjects(result.projects),
+        setProjectError,
+        'Could not load recent projects.',
+        mounted,
+      ),
+    [mounted],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -144,47 +192,21 @@ export function useCodexSessionInventory({
       mounted.current = false;
       unsubscribe();
       unsubscribeActivity();
-      listing.current?.abort();
-      listingProjects.current?.abort();
       launchIntent.current = null;
     };
   }, [mounted, launchIntent]);
 
-  useEffect(() => {
-    const poll = () => {
-      if (
-        desktopDatabase.getSnapshot() ||
-        !visible ||
-        document.visibilityState !== 'visible'
-      )
-        return;
-      void refresh();
-      if (!listingProjects.current) void refreshProjects();
-    };
-    poll();
-    const timer = setInterval(() => {
-      poll();
-    }, 4000);
-    const visibility = () => {
-      if (document.visibilityState !== 'visible') {
-        launchIntent.current = null;
-        browseFocus.current = null;
-        listing.current?.abort();
-        listingProjects.current?.abort();
-      } else poll();
-    };
-    globalThis.addEventListener('focus', poll);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      clearInterval(timer);
-      globalThis.removeEventListener('focus', poll);
-      document.removeEventListener('visibilitychange', visibility);
-      listing.current?.abort();
-      listing.current = null;
-      listingProjects.current?.abort();
-      listingProjects.current = null;
-    };
-  }, [refresh, refreshProjects, visible, launchIntent, browseFocus]);
+  useEffect(
+    () =>
+      watchInventoryPage(launchIntent, browseFocus, () => {
+        sessionSource.cancel();
+        projectSource.cancel();
+      }),
+    [visible, sessionSource, projectSource, launchIntent, browseFocus],
+  );
+
+  useVisiblePoller({ enabled: visible, ...sessionSource });
+  useVisiblePoller({ enabled: visible, ...projectSource });
 
   return {
     sessions,
@@ -194,7 +216,7 @@ export function useCodexSessionInventory({
     projects,
     projectError,
     sessionError,
-    refresh,
-    refreshProjects,
+    refresh: sessionSource.refresh,
+    refreshProjects: projectSource.replace,
   };
 }

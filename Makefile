@@ -6,6 +6,13 @@ E2E_ARGS ?=
 
 help:
 	@echo "make deps | install | dev | build | test | test-macos | typecheck | format | format-check | check-docs | check-arch | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
+	@echo "make build-dashboard  Build the dashboard assets"
+	@echo "make build-go         Build the development server"
+	@echo "make test-go          Run the server and VM probe Go tests"
+	@echo "make lint-go          Run go vet on the server module"
+	@echo "make audit-js         Audit JavaScript dependencies"
+	@echo "make audit-go         Build and scan Go dependencies for vulnerabilities"
+	@echo "make clean            Remove build outputs, coverage and browser reports"
 
 deps:
 	$(PNPM) install --frozen-lockfile

@@ -16,6 +16,7 @@
   flex-direction: column;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0;
 }
 .notifications-app .ns-tab-panel > .app-error {
@@ -178,4 +179,12 @@
 }
 .notification-push-deliveries .info-list dd {
   overflow-wrap: anywhere;
+}
+
+.notification-browser-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 4px;
+  background: var(--ns-face);
 }

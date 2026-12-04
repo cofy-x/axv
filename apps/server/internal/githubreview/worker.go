@@ -9,13 +9,6 @@ import (
 	"time"
 )
 
-func (d discoveryObservation) nextScanAt(interval int) time.Time {
-	if d.requested || d.startedAt.IsZero() {
-		return time.Time{}
-	}
-	return d.startedAt.Add(time.Duration(interval) * time.Minute)
-}
-
 func (s *Service) checkEnrollments(ctx context.Context) {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
@@ -46,27 +39,17 @@ func (s *Service) runDiscovery() {
 		settings, err := s.store.settings(s.ctx)
 		if err != nil {
 			s.recordError(errStore)
-		} else if settings.active() && s.discoveryDue(now, settings.IntervalMinutes) {
+		} else if settings.active() && s.scheduler.due(now, settings.IntervalMinutes) {
 			s.scan(s.ctx, settings, now)
 			s.wakeReviews()
 		}
 		select {
 		case <-s.ctx.Done():
 			return
-		case <-s.wake:
+		case <-s.scheduler.wake:
 		case <-ticker.C:
 		}
 	}
-}
-
-func (s *Service) discoveryDue(now time.Time, interval int) bool {
-	s.pollMu.Lock()
-	defer s.pollMu.Unlock()
-	if now.Before(s.discovery.nextScanAt(interval)) {
-		return false
-	}
-	s.discovery.requested = false
-	return true
 }
 
 func (s *Service) wakeReviews() {
@@ -117,27 +100,12 @@ func githubConnectionError(err error) bool {
 }
 
 func (s *Service) scan(ctx context.Context, settings savedSettings, now time.Time) {
-	s.discoveryMu.Lock()
-	s.selectedDuringScan = make(map[string]bool)
-	s.discoveryMu.Unlock()
-	s.pollMu.Lock()
-	s.discovery.startedAt = now
-	s.discovery.scanning = true
-	s.pollMu.Unlock()
+	s.scheduler.beginScan(now)
 	check, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	targets, err := s.github.Discover(check, settings.Repositories, settings.account, !settings.WatchOnly)
-	s.discoveryMu.Lock()
-	// A manual lookup during discovery was allowed to update its PR first.
-	// Drop that PR from this scan so an earlier head cannot supersede it.
-	filtered := make([]Target, 0, len(targets))
-	for _, target := range targets {
-		if !s.selectedDuringScan[targetKey(target)] {
-			filtered = append(filtered, target)
-		}
-	}
-	targets = filtered
-	s.selectedDuringScan = nil
+	s.scheduler.selectionMu.Lock()
+	targets = s.scheduler.filterSelectedLocked(targets)
 	for _, t := range targets {
 		if t.valid() {
 			err = errors.Join(err, s.observeComparison(check, settings.account, t, now))
@@ -150,16 +118,8 @@ func (s *Service) scan(ctx context.Context, settings savedSettings, now time.Tim
 	if saveErr != nil {
 		err = errStore
 	}
-	s.discoveryMu.Unlock()
-	s.pollMu.Lock()
-	s.discovery.scanning = false
-	s.discovery.error = safeError(err)
-	if err == nil {
-		s.discovery.successAt = now
-	}
-	s.pollAt = now
-	s.pollError = s.discovery.error
-	s.pollMu.Unlock()
+	s.scheduler.selectionMu.Unlock()
+	s.scheduler.finishScan(now, err)
 }
 
 func chooseTargets(config Config, targets []Target) []Target {
@@ -193,9 +153,7 @@ var errStore = errors.New("GitHub Review could not save its state.")
 var errOutdated = errors.New("The pull request changed or is no longer selected for review.")
 
 func (s *Service) recordError(err error) {
-	s.pollMu.Lock()
-	defer s.pollMu.Unlock()
-	s.pollError = safeError(err)
+	s.scheduler.recordError(err)
 }
 
 func safeError(err error) string {

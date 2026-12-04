@@ -48,6 +48,7 @@ async function install() {
       cwd: dir,
       env: {
         ...process.env,
+        BINDIR: installDirectory,
         GOBIN: installDirectory,
         AXV_HOME: join(dir, 'installation-must-not-create-profile'),
       },

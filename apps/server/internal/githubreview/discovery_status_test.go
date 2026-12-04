@@ -90,7 +90,7 @@ func TestDiscoveryStatusRetainsLastSuccessAndTracksNextScan(t *testing.T) {
 		}
 		return value
 	}
-	if status := takeSnapshot().Discovery; status.NextScanAt != nil || !service.discoveryDue(now, saved.IntervalMinutes) {
+	if status := takeSnapshot().Discovery; status.NextScanAt != nil || !service.scheduler.due(now, saved.IntervalMinutes) {
 		t.Fatalf("initial scan isn't due: %+v", status)
 	}
 	service.scan(ctx, saved, now)
@@ -100,13 +100,13 @@ func TestDiscoveryStatusRetainsLastSuccessAndTracksNextScan(t *testing.T) {
 		t.Fatalf("unexpected status after successful scan: %+v", first)
 	}
 	retry := now.Add(15 * time.Second)
-	if service.discoveryDue(retry, saved.IntervalMinutes) {
+	if service.scheduler.due(retry, saved.IntervalMinutes) {
 		t.Fatal("discovery due before the next interval")
 	}
 	if err := service.requestRun(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if queued := takeSnapshot().Discovery; queued.NextScanAt != nil || !service.discoveryDue(retry, saved.IntervalMinutes) {
+	if queued := takeSnapshot().Discovery; queued.NextScanAt != nil || !service.scheduler.due(retry, saved.IntervalMinutes) {
 		t.Fatalf("scan request didn't override the interval: %+v", queued)
 	}
 	github.err = errors.New("fixture discovery failure")

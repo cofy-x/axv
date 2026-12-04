@@ -16,8 +16,9 @@ import {
 } from '../../shared/terminal/MobileTerminalKeybar';
 import { createShellTerminal } from '../../shared/terminal/shell-terminal';
 import { TerminalSession } from './terminal-session';
-import type { TerminalInfo, TerminalState } from './terminal-session';
-import { isDesktopTerminalKey } from './terminal-keys';
+import type { TerminalState } from '../../shared/terminal/terminal-state';
+import type { TerminalInfo } from './terminal-session';
+import { bindTerminalEvents } from '../../shared/terminal/terminal-events';
 import { terminalSessionMenu } from './definition';
 
 function mayFocus() {
@@ -115,50 +116,14 @@ export function TerminalApp({
         ),
     });
     session.current = connection;
-    const subscriptions = [
-      term.onData((data) => {
-        if (ctrlActiveRef.current) {
-          const modified = applyCtrlModifier(data);
-          ctrlActiveRef.current = false;
-          setCtrlActive(false);
-          if (modified) {
-            recordPasteInput(connection.sendText(modified));
-            return;
-          }
-        }
-        recordPasteInput(connection.sendText(data));
-      }),
-      term.onBinary((data) => {
-        connection.sendBinary(data);
-      }),
-      term.onResize(({ cols, rows }) => {
-        setSize({ cols, rows });
-        connection.resize(cols, rows);
-      }),
-      term.onSelectionChange(() => setHasSelection(term.hasSelection())),
-    ];
-    term.attachCustomKeyEventHandler((event) => {
-      if (isDesktopTerminalKey(event)) return false;
-      event.stopPropagation();
-      if (!interactiveRef.current) return false;
-      if (
-        event.type === 'keydown' &&
-        term.hasSelection() &&
-        event.key.toLowerCase() === 'c' &&
-        (event.metaKey || (event.ctrlKey && event.shiftKey))
-      ) {
-        event.preventDefault();
-        void Promise.resolve()
-          .then(() => navigator.clipboard.writeText(term.getSelection()))
-          .catch(() => {
-            if (!disposed)
-              setFeedback(
-                'Clipboard access was denied. Use the browser’s Copy command for the selected text.',
-              );
-          });
-        return false;
-      }
-      return true;
+    const unbind = bindTerminalEvents(term, connection, {
+      ctrlActiveRef,
+      interactiveRef,
+      setCtrlActive,
+      recordPasteInput,
+      setSize,
+      setHasSelection,
+      setFeedback,
     });
 
     const stopObserving = observeSize(
@@ -171,7 +136,7 @@ export function TerminalApp({
       invalidatePaste();
       stopObserving();
       connection.dispose();
-      for (const subscription of subscriptions) subscription.dispose();
+      unbind();
       term.dispose();
       terminal.current = null;
       session.current = null;

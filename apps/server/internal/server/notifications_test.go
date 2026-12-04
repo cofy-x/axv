@@ -316,3 +316,20 @@ func TestWorkstationNotificationHostRebindCannotApplyAnotherHostsCursor(t *testi
 		t.Fatal("host replacement checkpointed unseen events using the previous host's cursor")
 	}
 }
+
+func TestNotificationsUnavailable(t *testing.T) {
+	w := httptest.NewRecorder()
+	notificationsUnavailable(w, httptest.NewRequest(http.MethodGet, "/api/notifications", nil))
+	response := w.Result()
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("unexpected response: %d %v", response.StatusCode, response.Header)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body) != 2 || body["code"] != "notification_store_unavailable" || body["error"] != "Notification storage could not be opened. Existing records were preserved." {
+		t.Fatalf("unexpected error: %v", body)
+	}
+}

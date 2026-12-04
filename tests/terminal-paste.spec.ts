@@ -50,15 +50,20 @@ function sent(traffic: TerminalTraffic) {
   return Buffer.concat(traffic.input).toString('utf8');
 }
 
+// On reattach, tmux queries device attributes (DA) and colors (OSC 10/11).
+// Newer versions (3.5+) also query DEC private modes such as synchronized
+// output (mode 2026) via DECRQM, and xterm replies with DECRPM. Strip only
+// complete capability replies so every other input byte is preserved.
 function withoutCapabilityReplies(traffic: TerminalTraffic) {
-  // Reattaching tmux queries xterm's device attributes and foreground/background
-  // colors. Those replies are binary terminal traffic too. Remove only complete
-  // reports with these protocol shapes; preserve every other input byte.
   const escape = String.fromCharCode(27);
   const deviceAttributes = new RegExp(`${escape}\\[[?>][\\d;]*c`, 'g');
+  const privateModeReport = new RegExp(`${escape}\\[\\?\\d+;\\d+\\$y`, 'g');
   const color = '[\\da-fA-F]{4}/[\\da-fA-F]{4}/[\\da-fA-F]{4}';
   const colors = new RegExp(`${escape}\\]1[01];rgb:${color}${escape}\\\\`, 'g');
-  return sent(traffic).replace(deviceAttributes, '').replace(colors, '');
+  return sent(traffic)
+    .replace(deviceAttributes, '')
+    .replace(privateModeReport, '')
+    .replace(colors, '');
 }
 
 async function mockClipboard(

@@ -141,15 +141,15 @@ For enhanced guest/SSH acceptance using a locally built Lima bundle from [image 
 AXV_VM_VERIFY_IMAGE_BUNDLE=/absolute/bundle/manifest.json node scripts/verify/verify-vm-preparation.mjs --yes
 ```
 
-Notes:
+For Guest candidate acceptance, add `--executable /absolute/verified-application/axv` to `verify-vm-preparation.mjs`. The verifier uses a private copy for the initial install and reinstall. Without this option, run `make build` first to supply the checkout's production binary.
 
 - Native acceptance honors the user's [shared download cache](startup.md#shared-download-cache) (unlike ordinary Go/Vitest/E2E launchers, which isolate cache under the test root).
-- If `AXV_TEST_TMPDIR` exceeds Lima's **41-byte home-path limit**, the script allocates and prints an owned `/tmp/axv-lima-*` runtime directory with matching cleanup.
-- Set `AXV_VM_VERIFY_KEEP_FAILURE=1` to preserve VMs and profile state after a failed check for diagnosis; follow its printed commands to clean up afterward.
+- The preparation verifier allocates a short Lima runtime when the profile's Lima path exceeds **41 bytes**. The cache verifier allocates one short runtime per profile. Both print the owned paths.
+- Set `AXV_VM_VERIFY_KEEP_FAILURE=1` for either macOS verifier to retain its verification directory, VM state and Lima runtime paths on failure. After diagnosis, remove the owned VMs from each printed profile, stop its daemon, then remove its verification and Lima directories. Successful runs clean up automatically.
 
 ### Linux Firecracker
 
-Run as **root** on a Linux KVM host with [host prerequisites and delegated cgroup setup](startup.md#linux-privilege-boundary), systemd 254+, OpenSSH tools and an enhanced native Firecracker bundle from the [image recipe](../images/guest/README.md#firecracker-root-filesystem):
+Run as **root** on a Linux KVM host with [host prerequisites and delegated cgroup setup](startup.md#linux-privilege-boundary), systemd 254+, OpenSSH tools and an enhanced native Firecracker bundle from the [image recipe](../images/guest/README.md#firecracker-root-filesystem). The project preview check launches headless Playwright Chromium. Install the locked JavaScript dependencies and run `pnpm exec playwright install --with-deps chromium` under the account that runs the verifier.
 
 ```sh
 node scripts/verify/verify-vm-firecracker.mjs --yes \

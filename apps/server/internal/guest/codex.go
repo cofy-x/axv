@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
@@ -423,33 +425,24 @@ func (g *guestCodex) handleCreateSession(w http.ResponseWriter, r *http.Request)
 		fail(w, http.StatusServiceUnavailable, "codex_unavailable", err)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
-	if err != nil {
+	var payload map[string]any
+	err = httpx.DecodeJSON(w, r, &payload, httpx.DecodeOptions{MaxBytes: 16 << 10, RequireObject: true})
+	if errors.Is(err, httpx.ErrBodyTooLarge) {
 		fail(w, http.StatusBadRequest, "invalid_json", fmt.Errorf("could not read request body"))
 		return
 	}
-	var payload map[string]any
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	if err != nil || payload == nil {
 		fail(w, http.StatusBadRequest, "invalid_json", fmt.Errorf("expected a JSON object"))
 		return
 	}
-	if projectRaw, ok := payload["projectPath"].(string); ok {
-		rel := strings.TrimPrefix(projectRaw, g.service.config.ProjectRoot)
-		rel = strings.TrimPrefix(rel, "/")
-		resolved, err := g.service.directory(rel)
-		if err != nil {
-			fail(w, http.StatusBadRequest, "invalid_directory", err)
-			return
-		}
-		payload["projectPath"] = resolved
-	} else {
-		resolved, err := g.service.directory("")
-		if err != nil {
-			fail(w, http.StatusBadRequest, "invalid_directory", err)
-			return
-		}
-		payload["projectPath"] = resolved
+	projectPath, _ := payload["projectPath"].(string)
+	rel := strings.TrimPrefix(strings.TrimPrefix(projectPath, g.service.config.ProjectRoot), "/")
+	resolved, err := g.service.directory(rel)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "invalid_directory", err)
+		return
 	}
+	payload["projectPath"] = resolved
 	rewritten, err := json.Marshal(payload)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "internal_error", err)
@@ -482,9 +475,7 @@ func (g *guestCodex) handleResolveNotification(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var target notificationevent.Target
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&target); err != nil {
+	if err := httpx.DecodeJSON(w, r, &target, httpx.DecodeOptions{MaxBytes: 16 << 10}); err != nil {
 		fail(w, http.StatusBadRequest, "invalid_json", err)
 		return
 	}

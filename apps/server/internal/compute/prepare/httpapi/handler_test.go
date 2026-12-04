@@ -259,6 +259,9 @@ func TestProtocolErrorsRemainInHTTPAdapter(t *testing.T) {
 		{"non-object", http.MethodPost, "plan", "null", "application/json", "invalid_request", "The preparation request must contain a JSON object.", 400},
 		{"extra object", http.MethodPost, "plan", "{} {}", "application/json", "invalid_request", "The preparation request must contain one JSON object.", 400},
 		{"unknown field", http.MethodPost, "plan", `{"unknown":true}`, "application/json", "invalid_request", `Invalid preparation request: json: unknown field "unknown"`, 400},
+		{"empty", http.MethodPost, "plan", "  ", "application/json", "invalid_request", "The preparation request must contain a JSON object.", 400},
+		{"field named like shape error", http.MethodPost, "plan", `{"expected a JSON object":1}`, "application/json", "invalid_request", `Invalid preparation request: json: unknown field "expected a JSON object"`, 400},
+		{"field named like trailing error", http.MethodPost, "plan", `{"trailing tokens":1}`, "application/json", "invalid_request", `Invalid preparation request: json: unknown field "trailing tokens"`, 400},
 		{"method", http.MethodGet, "plan", "", "application/json", "method_not_allowed", "This preparation endpoint does not support that method.", 405},
 		{"job route", http.MethodGet, "jobs/job-one/unknown", "", "application/json", "not_found", "Preparation endpoint was not found.", 404},
 	}

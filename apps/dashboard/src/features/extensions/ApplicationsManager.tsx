@@ -28,7 +28,8 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   const locked = useRef(false);
   const installed = snapshot.apps.filter((app) => app.installed);
   const removed = snapshot.apps.filter((app) => !app.installed);
-  const unavailable = snapshot.loading || !!snapshot.error || !snapshot.storeId;
+  const loading = snapshot.loading && !snapshot.storeId && !snapshot.error;
+  const unavailable = loading || !!snapshot.error || !snapshot.storeId;
   const disabled = !!busy || unavailable;
 
   function focusAddPackageFromPanel() {
@@ -337,8 +338,8 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
         </Button>
         <IconButton
           icon="refresh"
-          label={snapshot.loading ? 'Refreshing…' : 'Refresh'}
-          disabled={!!busy || snapshot.loading}
+          label={loading ? 'Refreshing…' : 'Refresh'}
+          disabled={!!busy || loading}
           onClick={refresh}
         />
       </div>
@@ -373,8 +374,8 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
         <ExtensionListSection
           installed={installed}
           removed={removed}
-          loading={snapshot.loading}
-          snapshotError={snapshot.error}
+          loading={loading}
+          snapshotError={snapshot.error ?? ''}
           disabled={disabled}
           addPanelOpen={addPanelOpen}
           onOpenAddPanel={() => setAddPanelOpen(true)}

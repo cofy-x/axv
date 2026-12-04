@@ -227,12 +227,9 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 		RequireUnicode:     true,
 		RequireObject:      true,
 	})
-	if errors.Is(err, httpx.ErrContentType) {
-		respond(w, nil, requestFailure(415, "invalid_content_type", "Use application/json."))
-		return false
-	}
 	if err != nil {
-		respond(w, nil, requestFailure(400, "invalid_json", "Send a valid JSON object with complete Unicode characters."))
+		status, code, message := httpx.DecodeErrorResponse(err, "invalid_json", "Send a valid JSON object with complete Unicode characters.")
+		httpx.WriteError(w, status, code, message)
 		return false
 	}
 	return true

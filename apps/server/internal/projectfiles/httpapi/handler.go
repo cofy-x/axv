@@ -93,12 +93,9 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 		RequireContentType: true,
 		RequireObject:      true,
 	})
-	if errors.Is(err, httpx.ErrContentType) {
-		write(w, 415, map[string]string{"code": "invalid_content_type", "error": "Use application/json."})
-		return false
-	}
 	if err != nil {
-		fail(w, problem("invalid_request", "Send one valid JSON object."))
+		status, code, message := httpx.DecodeErrorResponse(err, "invalid_request", "Send one valid JSON object.")
+		httpx.WriteError(w, status, code, message)
 		return false
 	}
 	return true

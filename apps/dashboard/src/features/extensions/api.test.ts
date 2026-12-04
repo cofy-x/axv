@@ -83,9 +83,15 @@ afterEach(() => vi.unstubAllGlobals());
 describe('extension store identity at the HTTP boundary', () => {
   it('discovers the catalog without requiring a previously captured identity', async () => {
     const fetchMock = mockFetch();
-    expect(await extensionsApi.list()).toEqual({ storeId, apps: [] });
+    const controller = new AbortController();
+    expect(await extensionsApi.list(controller.signal)).toEqual({
+      storeId,
+      apps: [],
+    });
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0][0]).toBe('/api/extensions');
+    controller.abort();
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
     expect(
       new Headers(fetchMock.mock.calls[0][1]?.headers).has(
         'X-AXV-Extension-Store',

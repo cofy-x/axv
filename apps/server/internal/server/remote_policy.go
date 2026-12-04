@@ -28,7 +28,6 @@ var remoteAllowlistedAPIPrefixes = []string{
 	"/api/projects",
 	"/api/host/directories",
 	"/api/host/codex",
-	"/api/compute",
 	"/api/project-previews",
 	"/api/cloudflare-publications",
 }
@@ -40,6 +39,7 @@ var remoteAllowlistedAPIPrefixes = []string{
 var remoteAPIPolicies = []remotePolicyRule{
 	{prefix: "/api/remote", evaluate: alwaysLocalOnly},
 	{prefix: "/api/compute/preparation", evaluate: alwaysLocalOnly},
+	{prefix: "/api/compute", evaluate: evaluateComputePolicy},
 	{prefix: "/api/doctor", evaluate: alwaysLocalOnly},
 	{prefix: "/api/github-review", evaluate: evaluateGitHubReviewPolicy},
 	{prefix: "/api/notifications", evaluate: evaluateNotificationPolicy},
@@ -80,6 +80,92 @@ func evaluateRemoteAccess(r *http.Request) remoteAccessLevel {
 		if pathWithin(r.URL.Path, prefix) {
 			return remoteAccessAllowed
 		}
+	}
+	return remoteAccessDenied
+}
+
+// The browser gateway forwards compute requests to /v1 on the private host
+// socket. Admit only reviewed registrations, including its guest proxy mount.
+var computeRemoteRoutes = func() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		// Remote desktops use the environment summary for Compute and Cloudflare publishing.
+		"GET /api/compute/environment",
+		"GET /api/compute/images",
+		"POST /api/compute/images",
+		"POST /api/compute/images/import",
+		"POST /api/compute/images/{id}/delete",
+		"GET /api/compute/info",
+		"GET /api/compute/machines",
+		"POST /api/compute/machines",
+		"GET /api/compute/machines/{id}",
+		"PATCH /api/compute/machines/{id}",
+		"POST /api/compute/machines/{id}/actions",
+		"/api/compute/machines/{id}/guest/{path...}",
+		"GET /api/compute/machines/{id}/network",
+		"GET /api/compute/operations",
+		"GET /api/compute/operations/by-request/{requestId}",
+		"GET /api/compute/operations/{id}",
+		"GET /api/compute/project-backups",
+		"POST /api/compute/project-backups/{id}/bind",
+		"POST /api/compute/project-backups/{id}/restore",
+		"GET /api/compute/projects",
+		"POST /api/compute/projects",
+		"GET /api/compute/projects/{id}",
+		"POST /api/compute/projects/{id}/backups",
+		"GET /api/compute/projects/{id}/binding",
+		"POST /api/compute/projects/{id}/delete",
+		"POST /api/compute/projects/{id}/files/list",
+		"POST /api/compute/projects/{id}/files/mkdir",
+		"POST /api/compute/projects/{id}/files/read",
+		"POST /api/compute/projects/{id}/files/write",
+		"GET /api/compute/projects/{id}/github",
+		"POST /api/compute/projects/{id}/github/associate",
+		"POST /api/compute/projects/{id}/github/clear",
+		"POST /api/compute/projects/{id}/github/git",
+		"POST /api/compute/projects/{id}/github/refresh",
+		"POST /api/compute/projects/{id}/github/review",
+		"POST /api/compute/projects/{id}/initializations/{requestId}/finish",
+		"POST /api/compute/projects/{id}/initialize",
+		"GET /api/compute/projects/{id}/task-requests/{request}",
+		"POST /api/compute/projects/{id}/tasks",
+		"GET /api/compute/projects/{id}/tasks",
+		"GET /api/compute/projects/{id}/tasks/{task}",
+		"POST /api/compute/projects/{id}/tasks/{task}/attempts/{attempt}/cancel",
+		"GET /api/compute/projects/{id}/tasks/{task}/attempts/{attempt}/logs",
+		"GET /api/compute/projects/{id}/tasks/{task}/attempts/{attempt}/status",
+		"POST /api/compute/projects/{id}/tasks/{task}/retry",
+		"GET /api/compute/runtime",
+		"GET /api/compute/task-events",
+		"GET /api/compute/volumes",
+		"POST /api/compute/volumes",
+		"POST /api/compute/volumes/{id}/actions",
+		"POST /api/compute/volumes/{id}/delete",
+	} {
+		mux.Handle(pattern, remoteAccessAllowed)
+	}
+	// SSH and raw preview forwarding belong to the private host socket.
+	for _, pattern := range []string{
+		"/api/compute/project-preview",
+		"GET /api/compute/machines/{id}/ssh",
+		"GET /api/compute/machines/{id}/ssh/attach",
+		"POST /api/compute/machines/{id}/ssh/clients",
+	} {
+		mux.Handle(pattern, remoteAccessLocalOnly)
+	}
+	return mux
+}()
+
+// The mux is used only for lookup. Redirects and method mismatches have no
+// access level and are denied.
+func (remoteAccessLevel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	http.NotFound(w, r)
+}
+
+func evaluateComputePolicy(r *http.Request) remoteAccessLevel {
+	handler, _ := computeRemoteRoutes.Handler(r)
+	if level, ok := handler.(remoteAccessLevel); ok {
+		return level
 	}
 	return remoteAccessDenied
 }

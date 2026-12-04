@@ -22,7 +22,8 @@ function scoped<T>(storeId: string, url: string, init: RequestInit = {}) {
 }
 
 export const extensionsApi = {
-  list: () => timed<ExtensionCatalog>('/extensions'),
+  list: (signal = AbortSignal.timeout(15_000)) =>
+    request<ExtensionCatalog>('/extensions', { signal }),
   install: (
     storeId: string,
     pkg: ExtensionPackage,

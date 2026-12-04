@@ -19,7 +19,7 @@ const { values } = parseArgs({
   },
 });
 for (const name of ['before', 'after', 'before-report', 'after-report'])
-  assert.ok(values[name], `Provide --${name}. See docs/development.md.`);
+  assert.ok(values[name], `Provide --${name}. See docs/acceptance.md.`);
 
 const dir = await scratch('reopen-');
 const evidence = await scratch('reopen-evidence-');
