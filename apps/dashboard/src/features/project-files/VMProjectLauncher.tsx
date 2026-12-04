@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { useResource } from '../../shared/api/useResource';
+import { SerialPoller } from '../../shared/api/serial-poller';
 import { RequestIdentity } from '../../shared/api/request-identity';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { usePageVisibility } from '../../shared/desktop/usePageVisibility';
@@ -9,6 +9,7 @@ import { useDraftNamespace } from '../../shared/drafts/context';
 import { machinesApi } from '../machines/api';
 import { openMachineInspector } from '../machines/desktop-icons';
 import { vmProjectsAPI } from './vm-api';
+import type { VMProjectVolumeScope } from './vm-project-volume';
 import type { VMProject } from './vm-api';
 import { VMProjectInitialize } from './VMProjectInitialize';
 import {
@@ -22,19 +23,86 @@ function shortResourceId(id: string): string {
   return (stripped || id).slice(0, 8);
 }
 
+async function readInventory(
+  scopedHostId: string | undefined,
+  signal: AbortSignal,
+) {
+  const info = await machinesApi.info(
+    signal,
+    scopedHostId ? { hostId: scopedHostId } : undefined,
+  );
+  if (!info.configured || !info.hostId)
+    throw new Error(info.reason || 'Start a VM host to open VM projects.');
+  if (scopedHostId && info.hostId !== scopedHostId)
+    throw new Error(
+      'Reconnect to the original VM host to open these project files.',
+    );
+  const binding = { hostId: info.hostId };
+  const [{ machines }, { volumes }, { projects }] = await Promise.all([
+    machinesApi.machines(signal, binding),
+    machinesApi.volumes(signal, binding),
+    vmProjectsAPI.list(info.hostId, signal),
+  ]);
+  return { hostId: info.hostId, machines, volumes, projects };
+}
+
+type Inventory = Awaited<ReturnType<typeof readInventory>>;
+
+function isScopedVMBooting(data: Inventory, scope?: VMProjectVolumeScope) {
+  if (!scope || data.hostId !== scope.hostId) return false;
+  const machine = data.machines.find((item) => item.id === scope.machineId);
+  const volume = data.volumes.find((item) => item.id === scope.volumeId);
+  return (
+    !!machine &&
+    machine.desired === 'running' &&
+    (!machine.ready ||
+      machine.status !== 'running' ||
+      (!!volume && volume.status !== 'ready')) &&
+    !['failed', 'deleted'].includes(machine.status)
+  );
+}
+
+export function createVMProjectPoller(
+  scope: VMProjectVolumeScope | undefined,
+  callbacks: {
+    onStart: () => void;
+    onData: (data: Inventory) => void;
+    onError: (message: string) => void;
+  },
+) {
+  let booting = false;
+  return new SerialPoller({
+    timeoutMs: 15000,
+    intervalMs: () => (booting ? 1500 : 0),
+    onStart: callbacks.onStart,
+    read: async ({ signal, isCurrent }) => {
+      const data = await readInventory(scope?.hostId, signal);
+      if (!isCurrent()) return;
+      signal.throwIfAborted();
+      desktopDatabase.assertActive();
+      booting = isScopedVMBooting(data, scope);
+      callbacks.onData(data);
+    },
+    onError: (error) =>
+      callbacks.onError(error instanceof Error ? error.message : String(error)),
+  });
+}
+
 export function VMProjectLauncher({
   desktop,
   window,
   visible,
   interactive,
 }: AppWindowProps) {
-  const scope = vmProjectVolumeScope(window.params);
-  const scopedHostId = scope?.hostId;
+  const { hostId, machineId, vmProjectVolumeId } = window.params;
+  const scope = useMemo(
+    () => vmProjectVolumeScope({ hostId, machineId, vmProjectVolumeId }),
+    [hostId, machineId, vmProjectVolumeId],
+  );
   const pageVisible = usePageVisibility();
   const active =
     pageVisible && visible !== false && desktop.activeWindowId === window.id;
   const canInteract = !!interactive;
-  const [refresh, setRefresh] = useState(0);
   const [selection, setSelection] = useState(scope);
   const [root, setRoot] = useState('');
   const [name, setName] = useState('');
@@ -69,39 +137,42 @@ export function VMProjectLauncher({
       mounted.current = false;
     };
   }, []);
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const info = await machinesApi.info(
-        signal,
-        scopedHostId ? { hostId: scopedHostId } : undefined,
+  const [inventory, setInventory] = useState<{
+    scope?: VMProjectVolumeScope;
+    data?: Inventory;
+    pending: boolean;
+    error?: string;
+  }>({ pending: true });
+  const poller = useMemo(
+    () =>
+      createVMProjectPoller(scope, {
+        onStart: () =>
+          setInventory((previous) => ({
+            scope,
+            data: previous.data,
+            pending: true,
+          })),
+        onData: (data) => setInventory({ scope, data, pending: false }),
+        onError: (error) =>
+          setInventory((previous) => ({ ...previous, pending: false, error })),
+      }),
+    [scope],
+  );
+  useLayoutEffect(() => {
+    if (!active) {
+      // Keep the last inventory on screen, but recheck before enabling actions.
+      setInventory((previous) =>
+        previous.pending ? previous : { ...previous, pending: true },
       );
-      if (!info.configured || !info.hostId)
-        throw new Error(info.reason || 'Start a VM host to open VM projects.');
-      if (scopedHostId && info.hostId !== scopedHostId)
-        throw new Error(
-          'Reconnect to the original VM host to open these project files.',
-        );
-      const binding = { hostId: info.hostId };
-      const [{ machines }, { volumes }, { projects }] = await Promise.all([
-        machinesApi.machines(signal, binding),
-        machinesApi.volumes(signal, binding),
-        vmProjectsAPI.list(info.hostId, signal),
-      ]);
-      return { hostId: info.hostId, machines, volumes, projects };
-    },
-    [scopedHostId],
-  );
-  // Each return to this view rechecks eligibility while the form owns its draft.
-  const request = useMemo(
-    () => (active ? { refresh } : null),
-    [active, refresh],
-  );
-  const inventory = useResource(request, load, desktopDatabase.assertActive, {
-    keepPreviousData: true,
-  });
+      return;
+    }
+    poller.start();
+    return () => poller.stop();
+  }, [active, poller]);
+  const refresh = () => poller.refresh();
   const data = inventory.data;
-  const verified =
-    active && canInteract && !inventory.pending && !inventory.error;
+  const pending = inventory.pending || inventory.scope !== scope;
+  const verified = active && canInteract && !pending && !inventory.error;
   const eligible = data?.volumes.flatMap((volume) => {
     const machine = data.machines.find(
       (item) => item.id === volume.machineId && item.hostId === data.hostId,
@@ -132,26 +203,7 @@ export function VMProjectLauncher({
     scope && data?.hostId === scope.hostId
       ? data.machines.find((item) => item.id === scope.machineId)
       : undefined;
-  const scopedVolume =
-    scope && data?.hostId === scope.hostId
-      ? data.volumes.find((item) => item.id === scope.volumeId)
-      : undefined;
-  const scopedBooting =
-    !!scopedMachine &&
-    scopedMachine.desired === 'running' &&
-    (!scopedMachine.ready ||
-      scopedMachine.status !== 'running' ||
-      (!!scopedVolume && scopedVolume.status !== 'ready')) &&
-    !['failed', 'deleted'].includes(scopedMachine.status);
-
-  useEffect(() => {
-    if (!scopedBooting || !active) return;
-    const timer = globalThis.setTimeout(
-      () => setRefresh((value) => value + 1),
-      1500,
-    );
-    return () => globalThis.clearTimeout(timer);
-  }, [scopedBooting, active, refresh]);
+  const scopedBooting = !!data && isScopedVMBooting(data, scope);
 
   const projects = data?.projects.filter(
     (item) =>
@@ -234,7 +286,7 @@ export function VMProjectLauncher({
       if (!mounted.current) return;
       if (!requests.current.complete(requestId))
         setError('Project saved. Its retry identity could not be cleared.');
-      setRefresh((value) => value + 1);
+      refresh();
       if (canOpen.current) open(project);
     } catch (error) {
       if (mounted.current)
@@ -264,7 +316,7 @@ export function VMProjectLauncher({
         crypto.randomUUID(),
         project.revision,
       );
-      if (mounted.current) setRefresh((value) => value + 1);
+      if (mounted.current) refresh();
     } catch (error) {
       if (mounted.current)
         setError(error instanceof Error ? error.message : String(error));
@@ -281,8 +333,8 @@ export function VMProjectLauncher({
           <IconButton
             icon="refresh"
             label="Refresh VM projects"
-            disabled={busy || !active || !canInteract || !!inventory.pending}
-            onClick={() => setRefresh((value) => value + 1)}
+            disabled={busy || !active || !canInteract || pending}
+            onClick={refresh}
           />
         </div>
         {!data && !inventory.error && <p role="status">Loading VM projects…</p>}
@@ -339,23 +391,19 @@ export function VMProjectLauncher({
           ) : (
             <p className="project-list-empty">No VM projects yet.</p>
           ))}
-        {data &&
-          !inventory.pending &&
-          !inventory.error &&
-          eligible?.length === 0 && (
-            <p
-              className="project-launcher-notice"
-              role={scopedBooting ? 'status' : undefined}
-            >
-              {scopedBooting && scopedMachine
-                ? `Waiting for VM “${scopedMachine.spec.name}” to finish starting and connect its guest service… Project actions unlock automatically once ready.`
-                : scope
-                  ? 'The original VM project volume is unavailable.'
-                  : `No ready retained volumes are attached to a running VM with project file access${mode !== 'open' ? ' and persistent task support' : ''}.`}
-            </p>
-          )}
-        {(inventory.error ||
-          (!inventory.pending && eligible?.length === 0)) && (
+        {data && !pending && !inventory.error && eligible?.length === 0 && (
+          <p
+            className="project-launcher-notice"
+            role={scopedBooting ? 'status' : undefined}
+          >
+            {scopedBooting && scopedMachine
+              ? `Waiting for VM “${scopedMachine.spec.name}” to finish starting and connect its guest service… Project actions unlock automatically once ready.`
+              : scope
+                ? 'The original VM project volume is unavailable.'
+                : `No ready retained volumes are attached to a running VM with project file access${mode !== 'open' ? ' and persistent task support' : ''}.`}
+          </p>
+        )}
+        {(inventory.error || (!pending && eligible?.length === 0)) && (
           <div className="project-launcher-fallback">
             {scopedBooting && scopedMachine ? (
               <Button
@@ -401,7 +449,7 @@ export function VMProjectLauncher({
         <form
           className="project-register-form"
           aria-label="VM project setup"
-          aria-busy={inventory.pending || undefined}
+          aria-busy={pending || undefined}
           onSubmit={(event) => {
             event.preventDefault();
             if (mode === 'open') void register();
@@ -514,7 +562,7 @@ export function VMProjectLauncher({
                 }
               : null
           }
-          onCreated={() => setRefresh((value) => value + 1)}
+          onCreated={refresh}
         />
       </div>
       {error && (

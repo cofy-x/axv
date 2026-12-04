@@ -1,10 +1,10 @@
 import { APIError } from '../../shared/api/http';
 import {
   GUEST_TERMINAL_INPUT_LIMIT,
-  TERMINAL_INPUT_FRAME,
+  chunkedBytes,
   TERMINAL_OUTPUT_LIMIT,
 } from '../../shared/terminal/ws-buffers';
-import type { TerminalState } from '../terminal/terminal-session';
+import type { TerminalState } from '../../shared/terminal/terminal-state';
 import { machinesApi } from './api';
 import type { GuestTerminal } from './api';
 
@@ -248,12 +248,7 @@ export class GuestTerminalSession {
       return false;
     }
     try {
-      for (
-        let offset = 0;
-        offset < data.byteLength;
-        offset += TERMINAL_INPUT_FRAME
-      )
-        socket.send(data.slice(offset, offset + TERMINAL_INPUT_FRAME));
+      for (const chunk of chunkedBytes(data)) socket.send(chunk);
       return true;
     } catch {
       this.retry(

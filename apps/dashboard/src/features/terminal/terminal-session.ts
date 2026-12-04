@@ -1,23 +1,13 @@
+import type { TerminalState } from '../../shared/terminal/terminal-state';
 import {
-  enqueueChunkedBytes,
-  TERMINAL_HIGH_WATER,
-  TERMINAL_INPUT_LIMIT,
-  TERMINAL_OUTPUT_LIMIT,
+  TerminalInputQueue,
+  TerminalOutputQueue,
 } from '../../shared/terminal/ws-buffers';
 
 export interface TerminalInfo {
   supported: boolean;
   shell?: string;
   reason?: string;
-}
-
-export type TerminalPhase =
-  'connecting' | 'connected' | 'ended' | 'error' | 'unsupported';
-
-export interface TerminalState {
-  phase: TerminalPhase;
-  shell?: string;
-  message?: string;
 }
 
 export type TerminalSocket = Pick<
@@ -43,10 +33,6 @@ interface SessionOptions {
   onInputRejected: () => void;
 }
 
-const MAX_INPUT = TERMINAL_INPUT_LIMIT;
-const MAX_OUTPUT = TERMINAL_OUTPUT_LIMIT;
-const SOCKET_HIGH_WATER = TERMINAL_HIGH_WATER;
-
 function dimension(value: number, min: number, max: number) {
   return Math.max(
     min,
@@ -65,15 +51,27 @@ export class TerminalSession {
   private cols = 80;
   private rows = 24;
   private resizePending = false;
-  private input: Uint8Array<ArrayBuffer>[] = [];
-  private inputBytes = 0;
-  private output: Uint8Array[] = [];
-  private outputBytes = 0;
-  private writing = false;
+  private readonly input: TerminalInputQueue;
+  private readonly output: TerminalOutputQueue;
   private connectTimer?: ReturnType<typeof setTimeout>;
-  private inputTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly options: SessionOptions) {}
+  constructor(private readonly options: SessionOptions) {
+    this.output = new TerminalOutputQueue(options.write);
+    this.input = new TerminalInputQueue({
+      connectedSocket: () =>
+        !this.disposed && this.ready ? this.socket : undefined,
+      resizeReady: () => this.resizePending,
+      sendResize: (socket) => {
+        socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
+        this.resizePending = false;
+      },
+      onRejected: options.onInputRejected,
+      onSendError: () =>
+        this.fail(
+          'Input could not be sent to the host shell. The session was ended.',
+        ),
+    });
+  }
 
   getSnapshot() {
     return this.state;
@@ -143,15 +141,15 @@ export class TerminalSession {
     this.cols = dimension(cols, 2, 500);
     this.rows = dimension(rows, 1, 200);
     this.resizePending = true;
-    this.flushInput();
+    this.input.flush();
   }
 
   sendText(text: string) {
-    return this.sendBytes(new TextEncoder().encode(text));
+    return this.input.enqueue(new TextEncoder().encode(text));
   }
 
   sendBinary(text: string) {
-    return this.sendBytes(
+    return this.input.enqueue(
       Uint8Array.from(text, (character) => character.charCodeAt(0) & 255),
     );
   }
@@ -160,8 +158,7 @@ export class TerminalSession {
     if (this.disposed) return;
     this.disposed = true;
     this.stopConnection();
-    this.output = [];
-    this.outputBytes = 0;
+    this.output.clear();
   }
 
   private publish(state: TerminalState) {
@@ -178,12 +175,9 @@ export class TerminalSession {
 
   private stopConnection() {
     clearTimeout(this.connectTimer);
-    clearTimeout(this.inputTimer);
-    this.inputTimer = undefined;
     this.abort.abort();
     this.ready = false;
-    this.input = [];
-    this.inputBytes = 0;
+    this.input.clear();
     const socket = this.socket;
     this.socket = undefined;
     if (socket) {
@@ -211,7 +205,7 @@ export class TerminalSession {
             phase: 'connected',
             message: undefined,
           });
-          this.flushInput();
+          this.input.flush();
           return;
         }
       } catch {
@@ -225,66 +219,9 @@ export class TerminalSession {
       this.fail('The terminal server sent an invalid output frame.');
       return;
     }
-    if (this.outputBytes + data.byteLength > MAX_OUTPUT) {
+    if (!this.output.enqueue(data)) {
       this.fail(
         'The shell produced more output than this browser could display. The session was ended.',
-      );
-      return;
-    }
-    if (!data.byteLength) return;
-    this.output.push(new Uint8Array(data));
-    this.outputBytes += data.byteLength;
-    this.flushOutput();
-  }
-
-  private flushOutput() {
-    if (this.disposed || this.writing || !this.output.length) return;
-    const data = this.output.shift()!;
-    this.writing = true;
-    this.options.write(data, () => {
-      if (this.disposed) return;
-      this.outputBytes -= data.byteLength;
-      this.writing = false;
-      this.flushOutput();
-    });
-  }
-
-  private sendBytes(data: Uint8Array) {
-    if (this.disposed || !this.ready || !this.socket) return false;
-    if (
-      this.inputBytes + this.socket.bufferedAmount + data.byteLength >
-      MAX_INPUT
-    ) {
-      this.options.onInputRejected();
-      return false;
-    }
-    enqueueChunkedBytes(this.input, data);
-    this.inputBytes += data.byteLength;
-    this.flushInput();
-    return true;
-  }
-
-  private flushInput() {
-    const socket = this.socket;
-    if (this.disposed || !this.ready || !socket || socket.readyState !== 1)
-      return;
-    clearTimeout(this.inputTimer);
-    this.inputTimer = undefined;
-    try {
-      if (socket.bufferedAmount < SOCKET_HIGH_WATER && this.resizePending) {
-        socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
-        this.resizePending = false;
-      }
-      while (this.input.length && socket.bufferedAmount < SOCKET_HIGH_WATER) {
-        const data = this.input.shift()!;
-        this.inputBytes -= data.byteLength;
-        socket.send(data);
-      }
-      if (this.input.length || this.resizePending)
-        this.inputTimer = setTimeout(() => this.flushInput(), 16);
-    } catch {
-      this.fail(
-        'Input could not be sent to the host shell. The session was ended.',
       );
     }
   }

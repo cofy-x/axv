@@ -1,9 +1,7 @@
 import { APIError } from '../../shared/api/http';
 import {
-  enqueueChunkedBytes,
-  TERMINAL_HIGH_WATER,
-  TERMINAL_INPUT_LIMIT,
-  TERMINAL_OUTPUT_LIMIT,
+  TerminalInputQueue,
+  TerminalOutputQueue,
 } from '../../shared/terminal/ws-buffers';
 import { sessionIsLive } from './api';
 import type { CodexSessionRecord } from './api';
@@ -54,9 +52,6 @@ interface Options {
   onInputRejected: () => void;
 }
 
-const INPUT_LIMIT = TERMINAL_INPUT_LIMIT;
-const OUTPUT_LIMIT = TERMINAL_OUTPUT_LIMIT;
-const HIGH_WATER = TERMINAL_HIGH_WATER;
 const RESIZE_SETTLE_MS = 120;
 
 function dimension(value: number, min: number, max: number) {
@@ -75,22 +70,33 @@ export class CodexConnection {
   private started = false;
   private disposed = false;
   private generation = 0;
-  private outputGeneration = 0;
   private attempts = 0;
   private cols = 80;
   private rows = 24;
   private resizePending = true;
-  private input: Uint8Array<ArrayBuffer>[] = [];
-  private inputBytes = 0;
-  private output: Uint8Array[] = [];
-  private outputBytes = 0;
-  private writing = false;
+  private readonly input: TerminalInputQueue;
+  private readonly output: TerminalOutputQueue;
   private timeout?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
-  private inputTimer?: ReturnType<typeof setTimeout>;
   private resizeTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly options: Options) {}
+  constructor(private readonly options: Options) {
+    this.output = new TerminalOutputQueue(options.write);
+    this.input = new TerminalInputQueue({
+      connectedSocket: () =>
+        !this.disposed && this.state.phase === 'connected'
+          ? this.socket
+          : undefined,
+      resizeReady: (hasInput) =>
+        this.resizePending && (this.resizeTimer === undefined || hasInput),
+      sendResize: (socket) => this.flushResize(socket),
+      onRejected: options.onInputRejected,
+      onSendError: () =>
+        this.retry(
+          'Input was interrupted. Unsent input was discarded; reconnecting to the same session…',
+        ),
+    });
+  }
 
   getSnapshot() {
     return this.state;
@@ -184,16 +190,16 @@ export class CodexConnection {
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
       this.resizeTimer = undefined;
-      this.flushInput();
+      this.input.flush();
     }, RESIZE_SETTLE_MS);
   }
 
   sendText(text: string) {
-    return this.sendBytes(new TextEncoder().encode(text));
+    return this.input.enqueue(new TextEncoder().encode(text));
   }
 
   sendBinary(text: string) {
-    return this.sendBytes(
+    return this.input.enqueue(
       Uint8Array.from(text, (character) => character.charCodeAt(0) & 255),
     );
   }
@@ -256,7 +262,7 @@ export class CodexConnection {
     if (this.disposed) return;
     this.disposed = true;
     this.closeConnection();
-    this.clearOutput();
+    this.output.clear();
   }
 
   private publish(state: CodexConnectionState) {
@@ -269,12 +275,10 @@ export class CodexConnection {
     this.generation++;
     clearTimeout(this.timeout);
     clearTimeout(this.retryTimer);
-    clearTimeout(this.inputTimer);
     clearTimeout(this.resizeTimer);
     this.resizeTimer = undefined;
     this.abort?.abort();
-    this.input = [];
-    this.inputBytes = 0;
+    this.input.clear();
     this.resizePending = true;
     const socket = this.socket;
     this.socket = undefined;
@@ -284,17 +288,10 @@ export class CodexConnection {
     }
   }
 
-  private clearOutput() {
-    this.outputGeneration++;
-    this.output = [];
-    this.outputBytes = 0;
-    this.writing = false;
-  }
-
   private async connect() {
     if (this.disposed) return;
     this.closeConnection();
-    this.clearOutput();
+    this.output.clear();
     const generation = this.generation;
     const current = () => !this.disposed && generation === this.generation;
     const controller = new AbortController();
@@ -462,7 +459,7 @@ export class CodexConnection {
             message: undefined,
             retryable: true,
           });
-          this.flushInput();
+          this.input.flush();
           return;
         }
       } catch {
@@ -475,82 +472,18 @@ export class CodexConnection {
       this.fail('The host sent an invalid terminal output frame.');
       return;
     }
-    if (this.outputBytes + data.byteLength > OUTPUT_LIMIT) {
+    if (!this.output.enqueue(data)) {
       this.fail(
         'Output exceeded the browser buffer. The session is still running; choose Reconnect to restore its screen.',
       );
-      return;
     }
-    if (!data.byteLength) return;
-    this.output.push(new Uint8Array(data));
-    this.outputBytes += data.byteLength;
-    this.flushOutput();
   }
 
-  private flushOutput() {
-    if (this.disposed || this.writing || !this.output.length) return;
-    const generation = this.outputGeneration;
-    const data = this.output.shift()!;
-    this.writing = true;
-    this.options.write(data, () => {
-      if (this.disposed || generation !== this.outputGeneration) return;
-      this.outputBytes -= data.byteLength;
-      this.writing = false;
-      this.flushOutput();
-    });
-  }
-
-  private sendBytes(data: Uint8Array) {
-    if (this.disposed || this.state.phase !== 'connected' || !this.socket)
-      return false;
-    if (
-      this.inputBytes + this.socket.bufferedAmount + data.byteLength >
-      INPUT_LIMIT
-    ) {
-      this.options.onInputRejected();
-      return false;
-    }
-    enqueueChunkedBytes(this.input, data);
-    this.inputBytes += data.byteLength;
-    this.flushInput();
-    return true;
-  }
-
-  private flushResize(socket: CodexSocket) {
+  private flushResize(socket: Pick<CodexSocket, 'send'>) {
     if (!this.resizePending) return;
     socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
     this.resizePending = false;
     clearTimeout(this.resizeTimer);
     this.resizeTimer = undefined;
-  }
-
-  private flushInput() {
-    const socket = this.socket;
-    if (
-      this.disposed ||
-      this.state.phase !== 'connected' ||
-      !socket ||
-      socket.readyState !== 1
-    )
-      return;
-    clearTimeout(this.inputTimer);
-    try {
-      const resizeReady =
-        this.resizePending &&
-        (this.resizeTimer === undefined || this.input.length > 0);
-      if (resizeReady && socket.bufferedAmount < HIGH_WATER)
-        this.flushResize(socket);
-      while (this.input.length && socket.bufferedAmount < HIGH_WATER) {
-        const data = this.input.shift()!;
-        this.inputBytes -= data.byteLength;
-        socket.send(data);
-      }
-      if (this.input.length || (resizeReady && this.resizePending))
-        this.inputTimer = setTimeout(() => this.flushInput(), 16);
-    } catch {
-      this.retry(
-        'Input was interrupted. Unsent input was discarded; reconnecting to the same session…',
-      );
-    }
   }
 }

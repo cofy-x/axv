@@ -1,11 +1,8 @@
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
-import { applyCtrlModifier } from '../../shared/terminal/MobileTerminalKeybar';
-import { TERMINAL_THEME } from '../../shared/terminal/shell-terminal';
-import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
-import { isDesktopTerminalKey } from '../terminal/terminal-keys';
+import type { Terminal } from '@xterm/xterm';
+import { createShellTerminal } from '../../shared/terminal/shell-terminal';
+import { bindTerminalEvents } from '../../shared/terminal/terminal-events';
 import { codexAPI } from './api';
 import { vmCodexAPI } from './vm-api';
 import type { VMTarget } from './vm-api';
@@ -70,24 +67,9 @@ export function useCodexTerminalEmulator({
     if (!host) return;
     mounted.current = true;
     let disposed = false;
-    let opened = false;
-    let frame = 0;
     let wheelRemainder = 0;
     let touchY: number | null = null;
-    const term = new Terminal({
-      fontFamily:
-        getComputedStyle(host).getPropertyValue('--ns-mono').trim() ||
-        '"SFMono-Regular", Consolas, monospace',
-      fontSize: 13,
-      lineHeight: 1.15,
-      cursorBlink: true,
-      scrollback: 0,
-      screenReaderMode: true,
-      disableStdin: true,
-      theme: TERMINAL_THEME,
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
+    const { term, observeSize } = createShellTerminal(host, { scrollback: 0 });
     terminal.current = term;
     const target: VMTarget | null = isVM
       ? { hostId: vmHostId, machineId: vmMachineId, machineName: vmMachineName }
@@ -141,51 +123,17 @@ export function useCodexTerminalEmulator({
         scrolling.current = false;
       }
     };
-    const subscriptions = [
-      term.onData((data) => {
-        returnToLive();
-        if (ctrlActiveRef.current) {
-          const modified = applyCtrlModifier(data);
-          ctrlActiveRef.current = false;
-          setCtrlActive(false);
-          if (modified) {
-            recordPasteInput(session.sendText(modified));
-            return;
-          }
-        }
-        recordPasteInput(session.sendText(data));
-      }),
-      term.onBinary((data) => {
-        returnToLive();
-        session.sendBinary(data);
-      }),
-      term.onResize(({ cols, rows }) => {
-        setSize({ cols, rows });
-        session.resize(cols, rows);
-      }),
-      term.onSelectionChange(() => setHasSelection(term.hasSelection())),
-    ];
-    term.attachCustomKeyEventHandler((event) => {
-      if (isDesktopTerminalKey(event)) return false;
-      event.stopPropagation();
-      if (!interactiveRef.current) return false;
-      if (
-        event.type === 'keydown' &&
-        term.hasSelection() &&
-        event.key.toLowerCase() === 'c' &&
-        (event.metaKey || (event.ctrlKey && event.shiftKey))
-      ) {
-        event.preventDefault();
-        void navigator.clipboard.writeText(term.getSelection()).catch(() => {
-          if (!disposed)
-            setFeedback(
-              'Clipboard access was denied. Use the browser’s Copy command for selected text.',
-            );
-        });
-        return false;
-      }
-      return true;
+    const unbind = bindTerminalEvents(term, session, {
+      ctrlActiveRef,
+      interactiveRef,
+      setCtrlActive,
+      recordPasteInput,
+      setSize,
+      setHasSelection,
+      setFeedback,
+      beforeInput: returnToLive,
     });
+
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || !event.deltaY) return;
       event.preventDefault();
@@ -233,57 +181,24 @@ export function useCodexTerminalEmulator({
     host.addEventListener('touchend', touchEnd);
     host.addEventListener('touchcancel', touchEnd);
 
-    function fitScreen() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (disposed || host!.clientWidth <= 0 || host!.clientHeight <= 0)
-          return;
-        const firstOpen = !opened;
-        if (firstOpen) {
-          term.open(host!);
-          opened = true;
-          term.textarea?.setAttribute('aria-label', 'Codex terminal input');
-        }
-        const dimensions = fit.proposeDimensions();
-        if (dimensions)
-          term.resize(
-            Math.max(2, Math.min(500, dimensions.cols)),
-            Math.max(1, Math.min(200, dimensions.rows)),
-          );
-        if (firstOpen) {
-          session.resize(term.cols, term.rows);
-          void session.start();
-          if (
-            activeRef.current &&
-            interactiveRef.current &&
-            mayFocus() &&
-            canTransferWindowFocus(host!)
-          )
-            term.focus();
-        }
-      });
-    }
-
-    const observer = new ResizeObserver(fitScreen);
-    observer.observe(host);
-    fitScreen();
-    void document.fonts.ready.then(() => {
-      if (!disposed) fitScreen();
-    });
+    const stopObserving = observeSize(
+      'Codex terminal input',
+      session,
+      () => activeRef.current && interactiveRef.current && mayFocus(),
+    );
     return () => {
       disposed = true;
       invalidatePaste();
       mounted.current = false;
       reviewFocus.current = null;
-      cancelAnimationFrame(frame);
-      observer.disconnect();
+      stopObserving();
       host.removeEventListener('wheel', wheel, true);
       host.removeEventListener('touchstart', touchStart);
       host.removeEventListener('touchmove', touchMove);
       host.removeEventListener('touchend', touchEnd);
       host.removeEventListener('touchcancel', touchEnd);
       session.dispose();
-      for (const subscription of subscriptions) subscription.dispose();
+      unbind();
       term.dispose();
       terminal.current = null;
       connection.current = null;

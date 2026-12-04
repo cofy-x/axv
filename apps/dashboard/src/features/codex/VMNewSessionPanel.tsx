@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Button, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { SerialPoller } from '../../shared/api/serial-poller';
 import { machinesApi } from '../machines/api';
 import type { Machine } from '../machines/types';
 import { openGuestTerminal } from '../machines/open-terminal';
@@ -8,7 +16,11 @@ import { vmProjectsAPI } from '../project-files/vm-api';
 import type { VMProject } from '../project-files/vm-api';
 import type { CodexSessionRecord } from './api';
 import { vmCodexAPI } from './vm-api';
-import type { GuestCodexInfo, VMTarget } from './vm-api';
+import type {
+  GuestCodexInfo,
+  GuestCodexInstallStatus,
+  VMTarget,
+} from './vm-api';
 
 interface VMNewSessionPanelProps {
   desktop: DesktopAPI;
@@ -28,9 +40,39 @@ function vmTargetFor(machine: Machine): VMTarget {
   };
 }
 
-function vmSelectionKey(machine: Machine | null, hasCodexCap: boolean): string {
+function vmSelectionKey(machine: Machine | null): string {
   if (!machine) return '';
-  return `${machine.hostId}:${machine.id}:${machine.spec.volumeId || ''}:${hasCodexCap ? '1' : '0'}`;
+  return `${machine.hostId}:${machine.id}:${machine.spec.volumeId || ''}:${machine.guestCapabilities?.includes('codex') ? '1' : '0'}`;
+}
+
+export function startVMInstallPoller(
+  target: VMTarget,
+  isSelected: () => boolean,
+  onStatus: (status: GuestCodexInstallStatus) => void,
+  onError: (message: string) => void,
+) {
+  const poller = new SerialPoller({
+    intervalMs: 2000,
+    timeoutMs: 15000,
+    read: async ({ signal, isCurrent }) => {
+      const status = await vmCodexAPI.installStatus(target, signal);
+      if (isCurrent() && !signal.aborted && isSelected()) onStatus(status);
+    },
+    onError: (error, { signal }) => {
+      if (
+        (!signal.aborted || signal.reason?.name === 'TimeoutError') &&
+        isSelected() &&
+        !(error instanceof Error && error.name === 'AbortError')
+      )
+        onError(
+          error instanceof Error
+            ? error.message
+            : 'Could not check Codex CLI installation in VM.',
+        );
+    },
+  });
+  poller.start();
+  return () => poller.stop();
 }
 
 export function VMNewSessionPanel({
@@ -60,9 +102,11 @@ export function VMNewSessionPanel({
     runningMachines[0] ||
     null;
   const hasCodexCap = !!selected?.guestCapabilities?.includes('codex');
-  const selectedKey = vmSelectionKey(selected, hasCodexCap);
+  const selectedKey = vmSelectionKey(selected);
   const selectedRef = useRef(selected);
-  selectedRef.current = selected;
+  useLayoutEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   const [loadedKey, setLoadedKey] = useState('');
   const [vmInfo, setVmInfo] = useState<GuestCodexInfo | null>(null);
@@ -71,6 +115,7 @@ export function VMNewSessionPanel({
   const [projects, setProjects] = useState<VMProject[]>([]);
   const [projectPath, setProjectPath] = useState(initialProjectPath || '');
   const [installing, setInstalling] = useState(false);
+  const [requestingInstall, setRequestingInstall] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [startingStage, setStartingStage] = useState<
     null | 'syncing' | 'starting'
@@ -78,6 +123,7 @@ export function VMNewSessionPanel({
   const [openingTerminal, setOpeningTerminal] = useState(false);
   const [panelError, setPanelError] = useState('');
   const requestController = useRef<AbortController | null>(null);
+  const selectionController = useRef<AbortController | null>(null);
   const starting = startingStage !== null;
 
   useEffect(() => {
@@ -103,9 +149,17 @@ export function VMNewSessionPanel({
     async (
       machine: Machine,
       key: string,
-      signal?: AbortSignal,
+      owner: AbortSignal,
       preserveCurrent = false,
     ) => {
+      const isSelected = () =>
+        !owner.aborted && vmSelectionKey(selectedRef.current) === key;
+      if (!isSelected()) return;
+      requestController.current?.abort();
+      const controller = new AbortController();
+      requestController.current = controller;
+      const signal = AbortSignal.any([owner, controller.signal]);
+      const current = () => !signal.aborted && isSelected();
       if (!preserveCurrent) {
         setVmInfo(null);
         setProjects([]);
@@ -123,7 +177,7 @@ export function VMNewSessionPanel({
             .list(machine.hostId, signal)
             .catch(() => ({ projects: [] })),
         ]);
-        if (signal?.aborted) return;
+        if (!current()) return;
         setVmInfo(infoResult);
         const bound = (projectsResult.projects || []).filter(
           (project) =>
@@ -134,7 +188,7 @@ export function VMNewSessionPanel({
         setLoadedKey(key);
         setInstalling(infoResult?.install?.state === 'running');
       } catch (error) {
-        if (signal?.aborted) return;
+        if (!current()) return;
         if (!preserveCurrent) setVmInfo(null);
         setInfoError(
           error instanceof Error
@@ -142,119 +196,143 @@ export function VMNewSessionPanel({
             : 'Could not check Codex inside this VM.',
         );
       } finally {
-        if (!signal?.aborted) setLoadingInfo(false);
+        if (current()) setLoadingInfo(false);
       }
     },
     [],
   );
 
-  useEffect(() => {
-    requestController.current?.abort();
-    const current = selectedRef.current;
-    if (!selectedKey || !current) {
+  useLayoutEffect(() => {
+    const machine = selectedRef.current;
+    const controller = new AbortController();
+    selectionController.current = controller;
+    setInstalling(false);
+    setRequestingInstall(false);
+    setSyncing(false);
+    setOpeningTerminal(false);
+    setStartingStage(null);
+    if (machine) {
+      void loadVMDetails(machine, selectedKey, controller.signal);
+    } else {
       setLoadedKey('');
       setVmInfo(null);
       setProjects([]);
       setLoadingInfo(false);
-      return;
+      setPanelError('');
     }
-    const controller = new AbortController();
-    requestController.current = controller;
-    void loadVMDetails(current, selectedKey, controller.signal, false);
     return () => {
       controller.abort();
-      if (requestController.current === controller) {
-        requestController.current = null;
-      }
+      selectionController.current = null;
     };
   }, [selectedKey, loadVMDetails]);
 
-  useEffect(() => {
-    const current = selectedRef.current;
-    if (!installing || !selectedKey || !current || !hasCodexCap) return;
-    const target = vmTargetFor(current);
-    const timer = setInterval(() => {
-      void vmCodexAPI
-        .installStatus(target)
-        .then((status) => {
-          setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
-          if (status.state !== 'running') {
-            setInstalling(false);
-            if (status.state === 'succeeded' && selectedRef.current) {
-              void loadVMDetails(
-                selectedRef.current,
-                selectedKey,
-                undefined,
-                true,
-              );
-            }
-            if (status.state === 'failed' && status.message)
-              setPanelError(status.message);
-          }
-        })
-        .catch(() => {});
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [installing, selectedKey, hasCodexCap, loadVMDetails]);
+  useLayoutEffect(() => {
+    const machine = selectedRef.current;
+    const owner = selectionController.current?.signal;
+    if (
+      !installing ||
+      !machine ||
+      !owner ||
+      loadedKey !== selectedKey ||
+      !hasCodexCap
+    )
+      return;
+    let pollError = '';
+    return startVMInstallPoller(
+      vmTargetFor(machine),
+      () =>
+        !owner.aborted && vmSelectionKey(selectedRef.current) === selectedKey,
+      (status) => {
+        setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
+        if (status.state === 'failed') {
+          setPanelError(status.message || 'Codex CLI installation failed.');
+        } else if (pollError) {
+          const recovered = pollError;
+          setPanelError((message) => (message === recovered ? '' : message));
+        }
+        pollError = '';
+        if (status.state !== 'running') setInstalling(false);
+        if (status.state === 'succeeded')
+          void loadVMDetails(machine, selectedKey, owner, true);
+      },
+      (message) => {
+        pollError = message;
+        setPanelError(message);
+      },
+    );
+  }, [installing, selectedKey, loadedKey, hasCodexCap, loadVMDetails]);
 
   const recheckVM = () => {
-    if (!selected || !selectedKey || loadingInfo || starting) return;
-    requestController.current?.abort();
-    const controller = new AbortController();
-    requestController.current = controller;
-    void loadVMDetails(
-      selected,
-      selectedKey,
-      controller.signal,
-      loadedKey === selectedKey,
-    );
+    const owner = selectionController.current?.signal;
+    if (!selected || !owner || loadingInfo || starting) return;
+    void loadVMDetails(selected, selectedKey, owner, loadedKey === selectedKey);
   };
 
   const syncHostCLI = async () => {
-    if (!selected || !selectedKey || syncing || installing || starting) return;
+    const owner = selectionController.current?.signal;
+    if (
+      !selected ||
+      !owner ||
+      syncing ||
+      installing ||
+      requestingInstall ||
+      starting
+    )
+      return;
     setSyncing(true);
     setPanelError('');
     try {
       const status = await vmCodexAPI.sync(vmTargetFor(selected));
+      if (owner.aborted) return;
       setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
-      await loadVMDetails(selected, selectedKey, undefined, true);
+      await loadVMDetails(selected, selectedKey, owner, true);
     } catch (error) {
+      if (owner.aborted) return;
       setPanelError(
         error instanceof Error
           ? error.message
           : 'Could not sync Codex CLI from host to VM.',
       );
     } finally {
-      setSyncing(false);
+      if (!owner.aborted) setSyncing(false);
     }
   };
 
   const startInstall = async () => {
-    if (!selected || !selectedKey || installing || syncing) return;
-    setInstalling(true);
+    const owner = selectionController.current?.signal;
+    if (!selected || !owner || installing || requestingInstall || syncing)
+      return;
+    setRequestingInstall(true);
     setPanelError('');
     try {
       const status = await vmCodexAPI.install(vmTargetFor(selected));
+      if (owner.aborted) return;
       setVmInfo((prev) => (prev ? { ...prev, install: status } : prev));
       if (status.state === 'succeeded') {
         setInstalling(false);
-        await loadVMDetails(selected, selectedKey, undefined, true);
+        await loadVMDetails(selected, selectedKey, owner, true);
       } else if (status.state === 'failed') {
         setInstalling(false);
         if (status.message) setPanelError(status.message);
+      } else {
+        setInstalling(true);
       }
     } catch (error) {
+      if (owner.aborted) return;
       setInstalling(false);
       setPanelError(
         error instanceof Error
           ? error.message
           : 'Could not start Codex CLI installation in VM.',
       );
+    } finally {
+      if (!owner.aborted) setRequestingInstall(false);
     }
   };
 
   const openVMTerminalForSignIn = async () => {
-    if (!selected || openingTerminal) return;
+    const owner = selectionController.current?.signal;
+    if (!selected || !owner || openingTerminal) return;
     setOpeningTerminal(true);
     setPanelError('');
     try {
@@ -263,13 +341,14 @@ export function VMNewSessionPanel({
         crypto.randomUUID(),
         selected.hostId,
       );
-      openGuestTerminal(desktop, selected, terminal);
+      if (!owner.aborted) openGuestTerminal(desktop, selected, terminal);
     } catch (error) {
+      if (owner.aborted) return;
       setPanelError(
         error instanceof Error ? error.message : 'Could not open VM terminal.',
       );
     } finally {
-      setOpeningTerminal(false);
+      if (!owner.aborted) setOpeningTerminal(false);
     }
   };
 
@@ -281,13 +360,15 @@ export function VMNewSessionPanel({
   );
 
   const startVMSession = async () => {
-    if (!selected || !canStart || starting) return;
+    const owner = selectionController.current?.signal;
+    if (!selected || !owner || !canStart || starting) return;
     setPanelError('');
     const target = vmTargetFor(selected);
     try {
       if (!vmInfo?.ready && canAutoSync) {
         setStartingStage('syncing');
         await vmCodexAPI.sync(target);
+        if (owner.aborted) return;
       }
       setStartingStage('starting');
       const resolvedPath = projectPath
@@ -300,15 +381,16 @@ export function VMNewSessionPanel({
         crypto.randomUUID(),
         resolvedPath,
       );
-      onStarted(session);
+      if (!owner.aborted) onStarted(session);
     } catch (error) {
+      if (owner.aborted) return;
       setPanelError(
         error instanceof Error
           ? error.message
           : 'Could not start Codex in this VM.',
       );
     } finally {
-      setStartingStage(null);
+      if (!owner.aborted) setStartingStage(null);
     }
   };
 
@@ -433,10 +515,10 @@ export function VMNewSessionPanel({
                 )}
                 {!vmInfo.ready && !canAutoSync && (
                   <Button
-                    disabled={installing || starting}
+                    disabled={installing || requestingInstall || starting}
                     onClick={() => void startInstall()}
                   >
-                    {installing
+                    {installing || requestingInstall
                       ? 'Installing…'
                       : vmInfo.installed
                         ? 'Update Codex CLI'
