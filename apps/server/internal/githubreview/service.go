@@ -43,14 +43,6 @@ type observedConnection struct {
 // Provider adapters report only sanitized connection failures.
 type connectionError struct{ error }
 
-type discoveryObservation struct {
-	startedAt time.Time
-	successAt time.Time
-	requested bool
-	scanning  bool
-	error     string
-}
-
 type Service struct {
 	vm        VMTestRunner
 	store     *store
@@ -59,7 +51,7 @@ type Service struct {
 	runner    reviewer
 	ctx       context.Context
 	cancel    context.CancelFunc
-	wake      chan struct{}
+	scheduler discoveryScheduler
 	retryWake chan struct{}
 	done      chan struct{}
 
@@ -72,13 +64,6 @@ type Service struct {
 
 	vmTargetsMu sync.RWMutex
 	vmTargets   map[string]ReviewVMTarget
-
-	discoveryMu        sync.Mutex
-	selectedDuringScan map[string]bool
-	pollMu             sync.Mutex
-	discovery          discoveryObservation
-	pollAt             time.Time
-	pollError          string
 }
 
 func Open(parent context.Context, options Options) (*Service, error) {
@@ -105,7 +90,7 @@ func Open(parent context.Context, options Options) (*Service, error) {
 func newService(ctx context.Context, cancel context.CancelFunc, store *store, github githubProvider, auth authProvider, runner reviewer) *Service {
 	return &Service{
 		store: store, github: github, auth: auth, runner: runner, ctx: ctx, cancel: cancel,
-		wake: make(chan struct{}, 1), retryWake: make(chan struct{}, 1), done: make(chan struct{}),
+		scheduler: discoveryScheduler{wake: make(chan struct{}, 1)}, retryWake: make(chan struct{}, 1), done: make(chan struct{}),
 		enrolling: make(map[string]bool), observed: make(map[string]observedConnection),
 	}
 }
@@ -118,16 +103,6 @@ func (s *Service) Close() error {
 	return s.store.db.Close()
 }
 
-func (s *Service) schedule() {
-	s.pollMu.Lock()
-	s.discovery.requested = true
-	s.pollMu.Unlock()
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
 func (s *Service) requestRun(ctx context.Context) error {
 	current, err := s.store.settings(ctx)
 	if err != nil {
@@ -136,7 +111,7 @@ func (s *Service) requestRun(ctx context.Context) error {
 	if !current.active() {
 		return ErrInactive
 	}
-	s.schedule()
+	s.scheduler.request()
 	return nil
 }
 
@@ -176,10 +151,7 @@ func (s *Service) requestRetry(ctx context.Context, request RetryRequest) error 
 	if err != nil {
 		return err
 	}
-	select {
-	case s.retryWake <- struct{}{}:
-	default:
-	}
+	s.wakeReviews()
 	return nil
 }
 
@@ -243,6 +215,6 @@ func (s *Service) configure(ctx context.Context, config Config) error {
 		return err
 	}
 	s.setSavedVMTargets(config.RepositoryVMTargets)
-	s.schedule()
+	s.scheduler.request()
 	return nil
 }

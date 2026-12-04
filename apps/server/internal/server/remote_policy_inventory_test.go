@@ -59,8 +59,8 @@ func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 	}
 }
 
-// Desktop gateway routes can be served before the /v1 proxy. Walk both
-// the path-then-method guard (environment) and the method/path fallback (info).
+// Include the environment summary and info fallback served by the desktop
+// gateway itself in the inventory exercised on both remote transports.
 func readGatewayRoutes(t *testing.T, fn *ast.FuncDecl, found map[string]bool) {
 	t.Helper()
 	ast.Inspect(fn.Body, func(n ast.Node) bool {

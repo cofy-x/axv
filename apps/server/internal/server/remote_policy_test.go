@@ -58,7 +58,7 @@ func TestEvaluateRemoteAccessDefaultsAndBoundaries(t *testing.T) {
 
 // Patterns without a method are the private host's method-independent mounts.
 var remoteRouteInventory = map[string]remoteAccessLevel{
-	"GET /api/compute/environment":                                           remoteAccessLocalOnly,
+	"GET /api/compute/environment":                                           remoteAccessAllowed,
 	"GET /api/compute/images":                                                remoteAccessAllowed,
 	"POST /api/compute/images":                                               remoteAccessAllowed,
 	"POST /api/compute/images/import":                                        remoteAccessAllowed,
@@ -217,6 +217,7 @@ func TestRemoteRouteInventoryTransports(t *testing.T) {
 		check(t, http.MethodGet, path, remoteAccessDenied)
 		check(t, http.MethodPost, path, remoteAccessDenied)
 	}
+	check(t, http.MethodPost, "/api/compute/environment", remoteAccessDenied)
 	check(t, http.MethodDelete, "/api/compute/machines", remoteAccessDenied)
 	check(t, http.MethodGet, "/api/compute/projects/example/files/write", remoteAccessDenied)
 }

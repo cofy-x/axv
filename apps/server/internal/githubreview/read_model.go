@@ -31,7 +31,7 @@ func (s *Service) observeLocked(ctx context.Context, provider string) (Connectio
 				return Connection{}, err
 			}
 			delete(s.enrolling, provider)
-			s.schedule()
+			s.scheduler.request()
 		} else if view.Attempt != nil && view.Attempt.Status == "failed" {
 			delete(s.enrolling, provider)
 		}
@@ -103,23 +103,8 @@ func (s *Service) readSnapshot(ctx context.Context, summaryOnly bool) (Snapshot,
 	}
 	result := Snapshot{ReviewAccount: saved.account, ComparisonReady: s.comparisonReady(), RepositoryEnvironments: s.repositoryEnvironments(saved.Repositories),
 		Config: saved.Config, Budget: budget, GitHub: github, Codex: codex, Jobs: jobs, HasJobs: hasJobs}
-	s.pollMu.Lock()
-	result.Discovery = DiscoveryStatus{Scanning: s.discovery.scanning, Error: s.discovery.error}
-	if saved.active() && github.Connected && codex.Connected {
-		if next := s.discovery.nextScanAt(saved.IntervalMinutes); next.After(time.Now()) {
-			result.Discovery.NextScanAt = &next
-		}
-	}
-	if !s.discovery.successAt.IsZero() {
-		at := s.discovery.successAt
-		result.Discovery.LastSuccessAt = &at
-	}
-	if !s.pollAt.IsZero() {
-		at := s.pollAt
-		result.LastPollAt = &at
-	}
-	result.Error = s.pollError
-	s.pollMu.Unlock()
+	active := saved.active() && github.Connected && codex.Connected
+	result.Discovery, result.LastPollAt, result.Error = s.scheduler.status(active, saved.IntervalMinutes)
 	return result, nil
 }
 

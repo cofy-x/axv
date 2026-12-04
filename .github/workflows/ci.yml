@@ -79,8 +79,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check formatting and documentation links
         run: make format-check check-docs check-arch PNPM=pnpm
-      - &guest-shell-syntax
-        name: Check guest shell scripts
+      - name: Check guest shell scripts
         if: needs.changes.outputs.guest_scripts == 'true'
         run: |
           for script in images/guest/build-lima.sh images/guest/build-rootfs.sh; do
@@ -141,7 +140,15 @@ jobs:
             printf '%s\n' "$dependency_status"
             exit 1
           fi
-      - *guest-shell-syntax
+      - name: Check guest shell scripts
+        if: needs.changes.outputs.guest_scripts == 'true'
+        run: |
+          for script in images/guest/build-lima.sh images/guest/build-rootfs.sh; do
+            bash -n "$script"
+          done
+          for script in images/guest/install-base.sh images/guest/package-inventory.sh images/guest/prepare-guest.sh; do
+            sh -n "$script"
+          done
       - name: Check formatting, docs, unit tests, types, lint and production build
         run: make format-check check-docs check-arch test typecheck lint build PNPM=pnpm
       - name: Check production behavior

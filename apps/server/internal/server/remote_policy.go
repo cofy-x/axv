@@ -89,6 +89,8 @@ func evaluateRemoteAccess(r *http.Request) remoteAccessLevel {
 var computeRemoteRoutes = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
+		// Remote desktops use the environment summary for Compute and Cloudflare publishing.
+		"GET /api/compute/environment",
 		"GET /api/compute/images",
 		"POST /api/compute/images",
 		"POST /api/compute/images/import",
@@ -142,10 +144,8 @@ var computeRemoteRoutes = func() *http.ServeMux {
 	} {
 		mux.Handle(pattern, remoteAccessAllowed)
 	}
-	// Desktop preparation metadata stays local. SSH and raw preview forwarding
-	// belong to the private host socket.
+	// SSH and raw preview forwarding belong to the private host socket.
 	for _, pattern := range []string{
-		"GET /api/compute/environment",
 		"/api/compute/project-preview",
 		"GET /api/compute/machines/{id}/ssh",
 		"GET /api/compute/machines/{id}/ssh/attach",

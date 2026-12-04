@@ -28,8 +28,8 @@ func (s *Service) reviewSelected(ctx context.Context, request reviewPRRequest, d
 	if !request.valid() {
 		return selectedReview{}, ErrInvalid
 	}
-	s.discoveryMu.Lock()
-	defer s.discoveryMu.Unlock()
+	s.scheduler.selectionMu.Lock()
+	defer s.scheduler.selectionMu.Unlock()
 	settings, err := s.store.settings(ctx)
 	if err != nil {
 		return selectedReview{}, errStore
@@ -71,9 +71,7 @@ func (s *Service) reviewSelected(ctx context.Context, request reviewPRRequest, d
 			return selectedReview{}, errReviewNotReady
 		}
 	}
-	if s.selectedDuringScan != nil {
-		s.selectedDuringScan[targetKey(current)] = true
-	}
+	s.scheduler.markSelectedLocked(current)
 	now := time.Now()
 	if err := s.observeComparison(remote, settings.account, current, now); err != nil {
 		return selectedReview{}, err
