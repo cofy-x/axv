@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { startVMInstallPoller } from './VMNewSessionPanel';
-import { vmCodexAPI } from './vm-api';
-import type { GuestCodexInstallStatus } from './vm-api';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import type { GuestCodexInstallStatus } from '../../shared/domains/codex/vm-api';
 
 const target = { hostId: 'host', machineId: 'a', machineName: 'A' };
 

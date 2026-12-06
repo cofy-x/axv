@@ -3,8 +3,8 @@ import {
   startInitializationPolling,
   acceptInitializationReceipt,
 } from './initialization-polling';
-import { vmTasksAPI } from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+import { vmTasksAPI } from '../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../shared/domains/projects/vm-task-api';
 import {
   repositoryURLAllowed,
   validPendingInitialization,

@@ -1,6 +1,9 @@
 import { Button, Field, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { CodexProject, HostDirectories } from './api';
+import type {
+  CodexProject,
+  HostDirectories,
+} from '../../shared/domains/codex/api';
 
 export interface CodexFolderPickerProps {
   desktop: DesktopAPI;

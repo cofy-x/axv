@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIError } from '../../shared/api/http';
-import { machinesApi } from './api';
-import type { GuestTerminal } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
 import { GuestTerminalSession } from './guest-terminal-session';
 
 class FakeSocket {

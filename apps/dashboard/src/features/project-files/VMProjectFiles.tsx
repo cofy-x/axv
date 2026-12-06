@@ -2,10 +2,13 @@ import { useCallback, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../shared/code-editor';
-import { vmProjectsAPI } from './vm-api';
-import type { VMProjectBinding } from './vm-api';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
 import type { VMProjectFileProps } from './VMProjectWindows';
-import { sameVMProjectVolume, vmProjectVolumeScope } from './vm-project-volume';
+import {
+  sameVMProjectVolume,
+  vmProjectVolumeScope,
+} from '../../shared/domains/machines/vm-project-volume';
 import { VMProjectToolPanes } from './VMProjectToolPanes';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';

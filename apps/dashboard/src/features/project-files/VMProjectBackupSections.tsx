@@ -1,6 +1,6 @@
 import { Button, Select } from '@cofy-x/axv-nextstep';
-import type { Machine } from '../machines/api';
-import type { VMProject } from './vm-api';
+import type { Machine } from '../../shared/domains/machines/api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import { restoredMachineSpec } from './vm-backup-api';
 import type { ProjectBackup } from './vm-backup-api';
 import type { BackupIntent } from './useBackupOperationPolling';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from './vm-api';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
 import { vmFileBindingKey } from './vm-file-observer';
 import {
   githubChecksLabel,

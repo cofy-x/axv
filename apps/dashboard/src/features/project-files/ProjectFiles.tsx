@@ -1,6 +1,6 @@
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { deferWindow } from '../../shared/desktop/defer-window';
-import { vmProjectVolumeScope } from './vm-project-volume';
+import { vmProjectVolumeScope } from '../../shared/domains/machines/vm-project-volume';
 import { VMProjectFileWindow, VMProjectTaskWindow } from './VMProjectWindows';
 
 const ProjectLauncher = deferWindow(() =>

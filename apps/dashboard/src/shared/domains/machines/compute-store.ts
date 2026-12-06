@@ -1,6 +1,6 @@
 import { machinesApi } from './api';
-import { SerialPoller } from '../../shared/api/serial-poller';
-import type { PollContext } from '../../shared/api/serial-poller';
+import { SerialPoller } from '../../api/serial-poller';
+import type { PollContext } from '../../api/serial-poller';
 import type {
   ComputeEnvironment,
   HostInfo,

@@ -4,8 +4,8 @@ import { APIError } from '../../shared/api/http';
 import type { CodeEditorHandle } from '../../shared/code-editor';
 import { downloadDraft } from '../../shared/drafts/download';
 import { nameDialog, runCommand } from '../../shared/desktop/dialogs';
-import { vmProjectsAPI } from './vm-api';
-import type { VMProjectBinding } from './vm-api';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
 import type { VMFileDraft, VMFileEditorState } from './vm-file-draft';
 
 export interface VMProjectFeedback {

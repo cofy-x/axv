@@ -1,9 +1,9 @@
 import { desktopDatabase } from '../../shared/api/desktop';
-import { machinesApi } from '../machines/api';
+import { machinesApi } from '../../shared/domains/machines/api';
 import { mergeSessionSnapshot } from './activity';
-import { codexAPI, sessionKey } from './api';
-import type { CodexSessionRecord } from './api';
-import { vmCodexAPI } from './vm-api';
+import { codexAPI, sessionKey } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
 
 export async function loadSessionSources(signal: AbortSignal) {
   const [host, inventory] = await Promise.all([

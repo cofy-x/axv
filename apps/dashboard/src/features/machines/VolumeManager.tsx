@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { ComputeBinding, Operation, Volume } from './api';
-import { integer, nameError, resourceBusy } from './form-state';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type {
+  ComputeBinding,
+  Operation,
+  Volume,
+} from '../../shared/domains/machines/api';
+import {
+  integer,
+  nameError,
+  resourceBusy,
+} from '../../shared/domains/machines/form-state';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
-import { computeStore } from './compute-store';
-import { OperationRequest, operationError } from './operation-requests';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import {
+  OperationRequest,
+  operationError,
+} from '../../shared/domains/machines/operation-requests';
 import type { useCompute } from './useCompute';
-import { volumeActionAllowed } from './volume-policy';
-import type { VolumePolicyAction } from './volume-policy';
+import { volumeActionAllowed } from '../../shared/domains/machines/volume-policy';
+import type { VolumePolicyAction } from '../../shared/domains/machines/volume-policy';
 import { VolumeEditorForm } from './VolumeEditorForm';
 import type { VolumeEditor } from './VolumeEditorForm';
 import { VolumeInventoryTable } from './VolumeInventoryTable';

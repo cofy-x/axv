@@ -1,19 +1,23 @@
 import type { ReactNode } from 'react';
 import { Button, Field, PixelIcon, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Machine, Operation, Volume } from './api';
-import type { VMAction } from './lifecycle';
-import { activeVMOperation } from './lifecycle';
+import type {
+  Machine,
+  Operation,
+  Volume,
+} from '../../shared/domains/machines/api';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
+import { activeVMOperation } from '../../shared/domains/machines/lifecycle';
 import { MachineActions, MachineExpiry } from './MachineActions';
 import { VMOperationNotice } from './OperationFeedback';
-import { openMachineInspector } from './desktop-icons';
-import { canOpenVMProjectVolume } from '../project-files/vm-project-volume';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
+import { canOpenVMProjectVolume } from '../../shared/domains/machines/vm-project-volume';
 import {
   humanize,
   linuxVMSetupGuide,
   machineGuestStatus,
   machineTransition,
-} from './presentation';
+} from '../../shared/domains/machines/presentation';
 
 export interface MachinesGridViewProps {
   desktop: DesktopAPI;

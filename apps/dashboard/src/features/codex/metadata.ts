@@ -1,6 +1,6 @@
 import { desktopDatabase } from '../../shared/api/desktop';
-import { sessionKey } from './api';
-import type { CodexSessionRecord } from './api';
+import { sessionKey } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 
 type Listener = (session: CodexSessionRecord) => void;
 

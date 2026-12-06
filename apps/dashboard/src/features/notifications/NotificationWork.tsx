@@ -1,10 +1,13 @@
 import { useCallback } from 'react';
 import { Button, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { codexAPI } from '../codex/api';
-import { openCodexSession } from '../codex/definition';
-import { vmCodexAPI } from '../codex/vm-api';
-import { readVMTaskLog, vmTasksAPI } from '../project-files/vm-task-api';
+import { codexAPI } from '../../shared/domains/codex/api';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import {
+  readVMTaskLog,
+  vmTasksAPI,
+} from '../../shared/domains/projects/vm-task-api';
 import { notificationsAPI } from './api';
 import { TargetIdentity } from './NotificationDetails';
 import { kindLabel } from './presentation';

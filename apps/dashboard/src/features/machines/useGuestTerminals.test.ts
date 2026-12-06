@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { machinesApi } from './api';
-import type { GuestTerminal } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
 import { startGuestTerminalPolling } from './useGuestTerminals';
 
 afterEach(() => {

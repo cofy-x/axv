@@ -1,7 +1,7 @@
 import { Button, ButtonGroup, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { sessionKey, sessionTitle } from './api';
-import type { CodexSessionRecord } from './api';
+import { sessionKey, sessionTitle } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { CodexSessionRow } from './CodexSessionRow';
 import type { SessionContinuationRecovery } from './CodexSessionRow';
 

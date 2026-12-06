@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
-import { codexAPI, sessionTitle, sessionWindowTitle } from './api';
-import type { CodexSessionRecord } from './api';
+import {
+  codexAPI,
+  sessionTitle,
+  sessionWindowTitle,
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { renameSession, setSessionArchived } from './actions';
 import { mergeSessionMetadata, subscribeSessionMetadata } from './metadata';
 

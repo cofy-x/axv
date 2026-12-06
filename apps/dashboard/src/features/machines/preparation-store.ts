@@ -1,12 +1,15 @@
-import { machinesApi } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
 import type {
   PreparationCheck,
   PreparationJob,
   PreparationPlan,
   PreparationRequest,
-} from './api';
-import { computeStore } from './compute-store';
-import { OperationRequest, operationError } from './operation-requests';
+} from '../../shared/domains/machines/api';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import {
+  OperationRequest,
+  operationError,
+} from '../../shared/domains/machines/operation-requests';
 import { SerialPoller } from '../../shared/api/serial-poller';
 import type { PollContext } from '../../shared/api/serial-poller';
 

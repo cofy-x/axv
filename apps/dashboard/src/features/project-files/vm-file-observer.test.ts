@@ -6,7 +6,7 @@ import {
 } from './vm-file-observer';
 import { observeVMFileSurface } from './useVMFileObserver';
 import type { VMFileObservation } from './vm-file-observer';
-import type { VMProjectContent } from './vm-api';
+import type { VMProjectContent } from '../../shared/domains/projects/vm-api';
 
 const binding = {
   hostId: 'host-one',

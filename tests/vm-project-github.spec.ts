@@ -11,7 +11,7 @@ import type {
   GitHubObservation,
   GitHubRepository,
 } from '../apps/dashboard/src/features/project-files/vm-github-api';
-import type { VMProjectBinding } from '../apps/dashboard/src/features/project-files/vm-api';
+import type { VMProjectBinding } from '../apps/dashboard/src/shared/domains/projects/vm-api';
 
 const project = {
   id: 'github-project',

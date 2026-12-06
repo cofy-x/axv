@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { request } from '../../shared/api/http';
-import type { VMProject, VMProjectBinding } from '../project-files/vm-api';
+import type {
+  VMProject,
+  VMProjectBinding,
+} from '../../shared/domains/projects/vm-api';
 import { cloudflareAPI } from './api';
 import { CloudflarePublicationCard } from './CloudflarePublicationCard';
 import {

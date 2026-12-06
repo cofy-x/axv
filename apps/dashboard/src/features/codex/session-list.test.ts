@@ -1,15 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { desktopDatabase } from '../../shared/api/desktop';
-import { machinesApi } from '../machines/api';
-import type { Machine } from '../machines/types';
-import { codexAPI } from './api';
-import type { CodexSessionRecord } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { Machine } from '../../shared/domains/machines/types';
+import { codexAPI } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import {
   loadSessionSources,
   mergeSessionList,
   sessionsByCreationTime,
 } from './session-list';
-import { tagVMSession, vmCodexAPI } from './vm-api';
+import { tagVMSession, vmCodexAPI } from '../../shared/domains/codex/vm-api';
 
 const host: CodexSessionRecord = {
   id: 'conversation',

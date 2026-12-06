@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APIError } from '../../shared/api/http';
 import { CodexConnection } from './session';
 import type { CodexSocket } from './session';
-import type { CodexSessionRecord } from './api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { publishSessionActivity, subscribeSessionActivity } from './activity';
 
 class FakeSocket implements CodexSocket {

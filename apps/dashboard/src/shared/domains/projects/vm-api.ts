@@ -1,4 +1,4 @@
-import { request } from '../../shared/api/http';
+import { request } from '../../api/http';
 import type { ProjectFile } from './api';
 import type { VMProjectBinding } from './vm-project-binding';
 

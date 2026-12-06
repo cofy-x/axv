@@ -14,7 +14,7 @@ import { useDesktopResource as useResource } from '../../shared/api/useDesktopRe
 import { isMarkdownFilename } from '../../shared/markdown/filename';
 import type { MarkdownPreviewProps } from '../../shared/markdown';
 import { CodeEditor, preloadCodeEditor } from '../../shared/code-editor';
-import { projectsAPI } from './api';
+import { projectsAPI } from '../../shared/domains/projects/api';
 import { projectFileLocation } from './navigation';
 
 function MarkdownPreviewUnavailable() {

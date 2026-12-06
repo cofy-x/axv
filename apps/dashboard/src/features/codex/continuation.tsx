@@ -7,9 +7,9 @@ import {
   sessionCanEnd,
   sessionKey,
   sessionTitle,
-} from './api';
-import type { CodexSessionRecord } from './api';
-import { codexTargetAPI } from './vm-api';
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
 
 // These refusals follow request replay lookup and precede run reservation.
 // Shutdown, transport and reconciliation failures can describe an existing run.

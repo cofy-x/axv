@@ -1,5 +1,5 @@
-import { request as unboundRequest } from '../../shared/api/http';
-import { requestDesktop as request } from '../../shared/api/desktop';
+import { request as unboundRequest } from '../../api/http';
+import { requestDesktop as request } from '../../api/desktop';
 
 export interface CodexInfo {
   supported: boolean;

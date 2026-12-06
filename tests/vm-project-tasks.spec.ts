@@ -15,7 +15,7 @@ import {
 import type {
   VMTaskResult,
   VMTaskSubmission,
-} from '../apps/dashboard/src/features/project-files/vm-task-api';
+} from '../apps/dashboard/src/shared/domains/projects/vm-task-api';
 
 const project = {
   id: 'task-project',

@@ -7,15 +7,23 @@ import {
 } from 'react';
 import { Button, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { isVMSession, projectName, sessionTitle, sessionCanEnd } from './api';
+import {
+  isVMSession,
+  projectName,
+  sessionTitle,
+  sessionCanEnd,
+} from '../../shared/domains/codex/api';
 import { CodexFolderPicker } from './CodexFolderPicker';
 import { CodexManagerToolbar } from './CodexManagerToolbar';
 import { CodexSessionListSection } from './CodexSessionListSection';
 import { useCodexManagerActions } from './useCodexManagerActions';
 import { useCodexSessionInventory } from './useCodexSessionInventory';
 import { VMNewSessionPanel } from './VMNewSessionPanel';
-import { useCodexAvailability } from './CodexContext';
-import { openCodexEnvironment, openCodexSession } from './definition';
+import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
+import {
+  openCodexEnvironment,
+  openCodexSession,
+} from '../../shared/desktop/app-launchers';
 import { useHostFolderPicker } from './use-host-folder-picker';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';

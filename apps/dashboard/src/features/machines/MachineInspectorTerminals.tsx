@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
-import type { GuestTerminal } from './api';
-import { guestTerminalLabel } from './open-terminal';
-import { humanize } from './presentation';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
+import { guestTerminalLabel } from '../../shared/domains/machines/open-terminal';
+import { humanize } from '../../shared/domains/machines/presentation';
 
 export function MachineInspectorTerminals({
   error,

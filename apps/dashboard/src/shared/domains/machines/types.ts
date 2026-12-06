@@ -1,4 +1,4 @@
-import type { VMProject } from '../project-files/vm-api';
+import type { VMProject } from '../projects/vm-api';
 
 export interface Resources {
   cpus: number;

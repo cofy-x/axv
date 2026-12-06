@@ -1,5 +1,5 @@
 import { IconButton } from '@cofy-x/axv-nextstep';
-import { useCodexAvailability } from './CodexContext';
+import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
 
 export function CodexEnvironment() {
   const { info, loading, error, status, refresh } = useCodexAvailability();

@@ -1,4 +1,4 @@
-import { request } from '../../shared/api/http';
+import { request } from '../../api/http';
 import { codexAPI, isVMSession } from './api';
 import type { CodexInfo, CodexMetadataPatch, CodexSessionRecord } from './api';
 

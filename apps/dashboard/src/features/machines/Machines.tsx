@@ -10,9 +10,9 @@ import { Button, ButtonGroup, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useCompute } from './useCompute';
 import { RequestDetails } from './OperationFeedback';
-import { machineActionRequests } from './lifecycle';
-import { computeStore } from './compute-store';
-import { creationImages } from './form-state';
+import { machineActionRequests } from '../../shared/domains/machines/lifecycle';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import { creationImages } from '../../shared/domains/machines/form-state';
 import { VolumeManager } from './VolumeManager';
 import { ImageManager } from './ImageManager';
 import { MachineEnvironment } from './MachineEnvironment';
@@ -21,7 +21,10 @@ import { MachinesActivityTable } from './MachinesActivityTable';
 import { useMachineActions } from './useMachineActions';
 import { useMachineWindowCommands } from './useMachineWindowCommands';
 import { preparationRunning } from './preparation-store';
-import { humanize, operationPhase } from './presentation';
+import {
+  humanize,
+  operationPhase,
+} from '../../shared/domains/machines/presentation';
 
 export function Machines({
   window,

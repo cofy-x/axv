@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APIError } from '../../shared/api/http';
+import { APIError } from '../../api/http';
 import { OperationRequest } from './operation-requests';
 
 describe('compute form request identity', () => {

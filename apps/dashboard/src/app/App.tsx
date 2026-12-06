@@ -20,7 +20,7 @@ import { DraftNamespaceContext } from '../shared/drafts/context';
 import { clientIdentityKey } from './client-identity';
 import { useBootstrap } from './useBootstrap';
 import type { ReadyDesktop } from './useBootstrap';
-import { computeStore } from '../features/machines/compute-store';
+import { computeStore } from '../shared/domains/machines/compute-store';
 import {
   inactiveSubscription,
   usePageVisibility,
@@ -30,7 +30,7 @@ import {
   createMachineDesktopIcons,
   createMachineDesktopMenu,
 } from '../features/machines/desktop-icons';
-import { CodexProvider } from '../features/codex/CodexContext';
+import { CodexProvider } from '../shared/domains/codex/CodexContext';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
 import { createExtensionDefinitions } from '../features/extensions/ExtensionWindow';
 import { extensionStore } from '../features/extensions/store';

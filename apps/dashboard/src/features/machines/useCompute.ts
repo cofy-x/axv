@@ -3,7 +3,7 @@ import {
   inactiveSubscription,
   usePageVisibility,
 } from '../../shared/desktop/usePageVisibility';
-import { computeStore } from './compute-store';
+import { computeStore } from '../../shared/domains/machines/compute-store';
 import { preparationStore } from './preparation-store';
 
 function refresh() {
@@ -11,7 +11,7 @@ function refresh() {
   preparationStore.refresh();
 }
 
-export type { ComputeSnapshot } from './compute-store';
+export type { ComputeSnapshot } from '../../shared/domains/machines/compute-store';
 
 export function useCompute(visible = true) {
   const pageVisible = usePageVisibility();

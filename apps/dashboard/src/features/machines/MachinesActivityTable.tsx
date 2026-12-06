@@ -1,11 +1,15 @@
 import type { RefObject } from 'react';
-import type { Machine, Operation, Volume } from './api';
+import type {
+  Machine,
+  Operation,
+  Volume,
+} from '../../shared/domains/machines/api';
 import {
   humanize,
   operationLabel,
   operationPhase,
   operationTarget,
-} from './presentation';
+} from '../../shared/domains/machines/presentation';
 
 export interface MachinesActivityTableProps {
   operations: Operation[];

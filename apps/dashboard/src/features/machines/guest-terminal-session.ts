@@ -5,8 +5,8 @@ import {
   TERMINAL_OUTPUT_LIMIT,
 } from '../../shared/terminal/ws-buffers';
 import type { TerminalState } from '../../shared/terminal/terminal-state';
-import { machinesApi } from './api';
-import type { GuestTerminal } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
 
 interface Options {
   hostId: string;

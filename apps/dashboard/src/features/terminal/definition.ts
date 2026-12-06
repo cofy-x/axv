@@ -1,26 +1,10 @@
-import type { AppDefinition, DesktopAPI, MenuItem } from '@cofy-x/axv-nextstep';
+import type { AppDefinition, MenuItem } from '@cofy-x/axv-nextstep';
 import type {
   WindowCommand,
   WindowCommands,
 } from '../../shared/desktop/window-commands';
+import { openTerminalWindow } from '../../shared/desktop/app-launchers';
 import { TerminalWindow } from './TerminalWindow';
-
-export function openTerminalWindow(desktop: DesktopAPI, projectPath?: string) {
-  const titles = new Set(desktop.windows.map((window) => window.title));
-  const project = projectPath?.split(/[\\/]/).filter(Boolean).at(-1);
-  const baseTitle =
-    projectPath === undefined
-      ? 'Terminal'
-      : `Terminal · ${project || projectPath || 'Project'}`;
-  let number = 1;
-  let title = baseTitle;
-  while (titles.has(title)) title = `${baseTitle} ${++number}`;
-  const params = {
-    sessionId: crypto.randomUUID(),
-    ...(projectPath === undefined ? {} : { projectPath }),
-  };
-  return desktop.openApp('terminal', params, { title });
-}
 
 export function terminalSessionMenu(
   commands: WindowCommands,

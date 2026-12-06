@@ -8,15 +8,15 @@ import {
   sessionIsLive,
   sessionKey,
   sessionTitle,
-} from './api';
-import type { CodexSessionRecord } from './api';
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { CodexActivity } from './CodexActivity';
 import { canReviewActivity, hasActivityAction } from './activity';
-import { openCodexSession } from './definition';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { showSessionDetails } from './details';
-import { openTerminalWindow } from '../terminal/definition';
-import { machinesApi } from '../machines/api';
-import { openGuestTerminal } from '../machines/open-terminal';
+import { openTerminalWindow } from '../../shared/desktop/app-launchers';
+import { machinesApi } from '../../shared/domains/machines/api';
+import { openGuestTerminal } from '../../shared/domains/machines/open-terminal';
 
 export interface SessionContinuationRecovery {
   requestId?: string;

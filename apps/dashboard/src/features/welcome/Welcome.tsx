@@ -1,7 +1,7 @@
 import { lazy, Suspense, useId } from 'react';
 import { Button, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { openRemoteAccessPreferences } from '../appearance/definition';
+import { openRemoteAccessPreferences } from '../../shared/desktop/app-launchers';
 
 const WelcomeWorkspace = lazy(() =>
   import('./WelcomeWorkspace').then((module) => ({

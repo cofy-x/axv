@@ -1,8 +1,11 @@
 import { SerialPoller } from '../../shared/api/serial-poller';
 import { verifyInitializationReceipt } from './vm-init-api';
 import type { VMProjectInitialization } from './vm-init-api';
-import { taskFinished, vmTasksAPI } from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+import {
+  taskFinished,
+  vmTasksAPI,
+} from '../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../shared/domains/projects/vm-task-api';
 
 export function acceptInitializationReceipt(
   current: VMTaskResult | null,

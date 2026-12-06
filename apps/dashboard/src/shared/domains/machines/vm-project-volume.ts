@@ -1,5 +1,5 @@
 import type { WindowParams } from '@cofy-x/axv-nextstep';
-import type { Machine, Volume } from '../machines/api';
+import type { Machine, Volume } from './api';
 
 export interface VMProjectVolumeScope {
   hostId: string;

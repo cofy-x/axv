@@ -2,9 +2,9 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button, TextArea } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
-import { machinesApi } from './api';
-import type { DoctorReport } from './api';
-import { humanize } from './presentation';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { DoctorReport } from '../../shared/domains/machines/api';
+import { humanize } from '../../shared/domains/machines/presentation';
 import type { useCompute } from './useCompute';
 import './machine-diagnostics.css';
 

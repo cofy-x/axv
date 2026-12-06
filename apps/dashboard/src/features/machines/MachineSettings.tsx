@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Field, Select } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { HostInfo, Machine, MachineSpec, Operation } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type {
+  HostInfo,
+  Machine,
+  MachineSpec,
+  Operation,
+} from '../../shared/domains/machines/api';
 import {
   configurationDraft,
   configurationSpec,
@@ -9,10 +14,16 @@ import {
   integer,
   machineNameError,
   reconcileConfiguration,
-} from './form-state';
-import type { ConfigurationDraft, ConfigurationSubmission } from './form-state';
+} from '../../shared/domains/machines/form-state';
+import type {
+  ConfigurationDraft,
+  ConfigurationSubmission,
+} from '../../shared/domains/machines/form-state';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
-import { OperationRequest, operationError } from './operation-requests';
+import {
+  OperationRequest,
+  operationError,
+} from '../../shared/domains/machines/operation-requests';
 
 export function MachineSettings({
   machine,

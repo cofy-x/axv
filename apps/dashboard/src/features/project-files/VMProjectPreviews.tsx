@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useDraftNamespace } from '../../shared/drafts/context';
-import { openCloudflarePublishing } from '../cloudflare/definition';
-import type { VMProjectBinding } from './vm-api';
+import { openCloudflarePublishing } from '../../shared/desktop/app-launchers';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
 import {
   validPendingPreview,
   verifyPreviewReceipt,

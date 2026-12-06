@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { APIError } from '../../shared/api/http';
+import { APIError } from '../../api/http';
 import { machinesApi } from './api';
 import type { GuestTerminal } from './api';
 import {

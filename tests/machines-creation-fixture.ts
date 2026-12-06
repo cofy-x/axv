@@ -1,4 +1,4 @@
-import type { CreationDefaults } from '../apps/dashboard/src/features/machines/api';
+import type { CreationDefaults } from '../apps/dashboard/src/shared/domains/machines/api';
 
 export function creationDefaultsFixture(
   imageId: string,

@@ -1,12 +1,15 @@
 import { APIError } from '../../shared/api/http';
 import { RequestIdentity } from '../../shared/api/request-identity';
-import { sameProjectBinding } from './vm-project-binding';
-import { validVMTaskSubmission, vmTasksAPI } from './vm-task-api';
+import { sameProjectBinding } from '../../shared/domains/projects/vm-project-binding';
+import {
+  validVMTaskSubmission,
+  vmTasksAPI,
+} from '../../shared/domains/projects/vm-task-api';
 import type {
   VMTaskAttempt,
   VMTaskResult,
   VMTaskSubmission,
-} from './vm-task-api';
+} from '../../shared/domains/projects/vm-task-api';
 
 type TaskIntent = Omit<VMTaskSubmission, 'requestId'>;
 

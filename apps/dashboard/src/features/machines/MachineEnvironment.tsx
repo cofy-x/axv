@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGuestVersions } from './useGuestVersions';
 import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { PreparationPlan } from './api';
+import type { PreparationPlan } from '../../shared/domains/machines/api';
 import {
   defaultFirecrackerSocket,
   preparationDraft,
@@ -11,8 +11,8 @@ import {
 } from './preparation-form';
 import type { PreparationDraft } from './preparation-form';
 import { preparationRunning } from './preparation-store';
-import { operationError } from './operation-requests';
-import { humanize } from './presentation';
+import { operationError } from '../../shared/domains/machines/operation-requests';
+import { humanize } from '../../shared/domains/machines/presentation';
 import type { useCompute } from './useCompute';
 import { openMachineDiagnostics } from './MachineDiagnostics';
 import { EnvironmentChecks, HostOverview } from './HostOverview';

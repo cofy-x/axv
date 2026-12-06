@@ -1,8 +1,6 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
 import { Appearance } from './Appearance';
 
-export { openRemoteAccessPreferences } from './navigation';
-
 export const appearanceApp: AppDefinition = {
   id: 'appearance',
   title: 'Preferences',

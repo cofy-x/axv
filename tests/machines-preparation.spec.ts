@@ -6,7 +6,7 @@ import type {
   PreparationJob,
   PreparationPlan,
   PreparationRequest,
-} from '../apps/dashboard/src/features/machines/api';
+} from '../apps/dashboard/src/shared/domains/machines/api';
 import { activate, bounds, expect, launch, menuItem, test } from './helpers';
 import { applicationMenu } from './desktop-application-helpers';
 import { preparationCheckFixture } from './machines-preparation-fixture';

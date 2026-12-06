@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
-import type { Machine } from './api';
-import type { VMAction } from './lifecycle';
+import type { Machine } from '../../shared/domains/machines/api';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
 import { machineMenuCommand } from './menus';
 
 interface UseMachineWindowCommandsOptions {

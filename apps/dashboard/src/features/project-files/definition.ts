@@ -1,6 +1,6 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
 import { ProjectFiles } from './ProjectFiles';
-import { vmProjectVolumeScope } from './vm-project-volume';
+import { vmProjectVolumeScope } from '../../shared/domains/machines/vm-project-volume';
 import './project-files.css';
 
 export const projectFilesApp: AppDefinition = {

@@ -21,8 +21,8 @@ import {
   sessionCanEnd,
   sessionCanContinue,
   otherActiveRun,
-} from './api';
-import { vmCodexAPI } from './vm-api';
+} from '../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
 import type { CodexConnection, CodexConnectionState } from './session';
 import {
   confirmEndSession,
@@ -30,13 +30,13 @@ import {
   setSessionArchived,
 } from './actions';
 import { showSessionDetails } from './details';
-import { openCodexSession } from './definition';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { publishSessionMetadata } from './metadata';
-import { openTerminalWindow } from '../terminal/definition';
-import { openGuestTerminal } from '../machines/open-terminal';
-import { machinesApi } from '../machines/api';
+import { openTerminalWindow } from '../../shared/desktop/app-launchers';
+import { openGuestTerminal } from '../../shared/domains/machines/open-terminal';
+import { machinesApi } from '../../shared/domains/machines/api';
 import { CodexResumeRequests, continueConversation } from './continuation';
-import { useCodexAvailability } from './CodexContext';
+import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
 import { useCodexTerminalCommands } from './useCodexTerminalCommands';
 import { useCodexTerminalEmulator } from './useCodexTerminalEmulator';
 import { useCodexRunPolling } from './useCodexRunPolling';
@@ -44,7 +44,7 @@ import {
   CodexTerminalFooter,
   terminalConnectionLabel,
 } from './CodexTerminalFooter';
-import { projectsAPI } from '../project-files/api';
+import { projectsAPI } from '../../shared/domains/projects/api';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { CodexTerminalToolbar } from './CodexTerminalToolbar';
 import { CodexQuickInputBar } from './CodexQuickInputBar';

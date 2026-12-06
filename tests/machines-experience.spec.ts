@@ -9,7 +9,7 @@ import type {
   Machine,
   Operation,
   Volume,
-} from '../apps/dashboard/src/features/machines/api';
+} from '../apps/dashboard/src/shared/domains/machines/api';
 import {
   activate,
   actionMenu,

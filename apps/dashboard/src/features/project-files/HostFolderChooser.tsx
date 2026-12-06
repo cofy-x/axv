@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
-import { projectsAPI } from './api';
-import type { HostDirectories } from './api';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import type { HostDirectories } from '../../shared/domains/projects/api';
 
 export function HostFolderChooser({
   initialPath,

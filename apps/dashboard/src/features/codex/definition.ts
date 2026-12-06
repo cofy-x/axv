@@ -1,13 +1,12 @@
-import type { AppDefinition, DesktopAPI, MenuItem } from '@cofy-x/axv-nextstep';
+import type { AppDefinition, MenuItem } from '@cofy-x/axv-nextstep';
 import type {
   WindowCommand,
   WindowCommands,
 } from '../../shared/desktop/window-commands';
+import { openCodexEnvironment } from '../../shared/desktop/app-launchers';
 import { CodexApp } from './CodexApp';
 import { deferWindow } from '../../shared/desktop/defer-window';
 import { runCommand } from '../../shared/desktop/dialogs';
-import { isVMSession, sessionWindowTitle } from './api';
-import type { CodexSessionRecord } from './api';
 
 const CodexEnvironment = deferWindow(() =>
   import('./CodexEnvironment').then((module) => module.CodexEnvironment),
@@ -98,30 +97,6 @@ export function codexMoreMenu(
     { separator: true },
     ...sessionItems.filter((item) => item.id === 'codex:end'),
   ];
-}
-
-export function openCodexSession(
-  desktop: DesktopAPI,
-  session: CodexSessionRecord,
-) {
-  return desktop.openApp(
-    'codex',
-    isVMSession(session)
-      ? {
-          sessionId: session.id,
-          runId: session.runId,
-          target: 'vm',
-          hostId: session.hostId!,
-          machineId: session.machineId!,
-          machineName: session.machineName || session.machineId!,
-        }
-      : { sessionId: session.id, runId: session.runId },
-    { title: sessionWindowTitle(session) },
-  );
-}
-
-export function openCodexEnvironment(desktop: DesktopAPI) {
-  return desktop.openApp('codex-environment');
 }
 
 export const codexEnvironmentApp: AppDefinition = {

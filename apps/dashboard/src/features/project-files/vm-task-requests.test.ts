@@ -4,9 +4,9 @@ import type {
   VMTaskAttempt,
   VMTaskResult,
   VMTaskSubmission,
-} from './vm-task-api';
-import * as taskAPI from './vm-task-api';
-import { vmTasksAPI } from './vm-task-api';
+} from '../../shared/domains/projects/vm-task-api';
+import * as taskAPI from '../../shared/domains/projects/vm-task-api';
+import { vmTasksAPI } from '../../shared/domains/projects/vm-task-api';
 import { createVMTaskPolling } from './useVMTaskPolling';
 import { createVMTaskRequests } from './vm-task-requests';
 

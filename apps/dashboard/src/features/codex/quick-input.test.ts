@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CodexActivity } from './api';
+import type { CodexActivity } from '../../shared/domains/codex/api';
 import {
   QUICK_APPROVAL_KEYS,
   canSubmitComposerKey,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SerialPoller } from '../../shared/api/serial-poller';
-import { machinesApi } from './api';
-import type { GuestTerminal } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
 
 interface TerminalInventory {
   scope: string;

@@ -1,4 +1,4 @@
-import type { CodexActivity as Activity } from './api';
+import type { CodexActivity as Activity } from '../../shared/domains/codex/api';
 import { activityLabel, hasActivityAction } from './activity';
 
 export function CodexActivity({

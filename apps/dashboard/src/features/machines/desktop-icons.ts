@@ -1,17 +1,10 @@
 import type { DesktopAPI, DesktopIcon, MenuItem } from '@cofy-x/axv-nextstep';
-import type { Machine } from './api';
-import type { DesktopComputeSnapshot } from './compute-store';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
+import type { Machine } from '../../shared/domains/machines/api';
+import type { DesktopComputeSnapshot } from '../../shared/domains/machines/compute-store';
 
 export function machineDesktopId(machine: Pick<Machine, 'hostId' | 'id'>) {
   return `machine:${JSON.stringify([machine.hostId, machine.id])}`;
-}
-
-export function openMachineInspector(desktop: DesktopAPI, machine: Machine) {
-  return desktop.openApp(
-    'machine-inspector',
-    { hostId: machine.hostId, machineId: machine.id },
-    { title: `${machine.spec.name} — Inspector` },
-  );
 }
 
 export function closeMissingMachineInspectors(

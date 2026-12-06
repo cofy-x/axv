@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Machine } from './api';
-import type { VMAction } from './lifecycle';
+import type { Machine } from '../../shared/domains/machines/api';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
 
 export function MachineExpiry({ expiresAt }: { expiresAt?: string }) {
   if (!expiresAt) return null;

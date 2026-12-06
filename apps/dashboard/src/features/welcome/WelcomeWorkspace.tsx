@@ -7,26 +7,33 @@ import {
 } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { codexAPI, sessionKey, sessionWindowTitle } from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
-import { vmCodexAPI } from '../codex/vm-api';
-import { useCodexAvailability } from '../codex/CodexContext';
-import { openCodexSession } from '../codex/definition';
-import { computeStore } from '../machines/compute-store';
-import { openMachineInspector } from '../machines/desktop-icons';
+import {
+  codexAPI,
+  sessionKey,
+  sessionWindowTitle,
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
 import {
   currentGuestTerminalTarget,
   guestTerminalRequests,
   openGuestTerminal,
-} from '../machines/open-terminal';
-import { machinesApi } from '../machines/api';
-import type { Machine } from '../machines/api';
-import { guestTerminalReason, humanize } from '../machines/presentation';
-import { projectsAPI } from '../project-files/api';
-import type { Project } from '../project-files/api';
-import { projectLabel } from '../project-files/presentation';
-import { vmProjectsAPI } from '../project-files/vm-api';
-import type { VMProject } from '../project-files/vm-api';
+} from '../../shared/domains/machines/open-terminal';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { Machine } from '../../shared/domains/machines/api';
+import {
+  guestTerminalReason,
+  humanize,
+} from '../../shared/domains/machines/presentation';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import type { Project } from '../../shared/domains/projects/api';
+import { projectLabel } from '../../shared/domains/projects/presentation';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 
 export function WelcomeWorkspace({
   desktop,

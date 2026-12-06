@@ -6,8 +6,8 @@ import {
   mergeSessionActivity,
   subscribeSessionActivity,
 } from './activity';
-import { sessionIsLive, sessionKey } from './api';
-import type { CodexSessionRecord } from './api';
+import { sessionIsLive, sessionKey } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { mergeSessionMetadata, subscribeSessionMetadata } from './metadata';
 import {
   loadSessionSources,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { codexAPI } from './api';
-import type { HostDirectories } from './api';
+import { codexAPI } from '../../shared/domains/codex/api';
+import type { HostDirectories } from '../../shared/domains/codex/api';
 
 /** Directory observations never replace a newer, unsubmitted path draft. */
 export function useHostFolderPicker() {

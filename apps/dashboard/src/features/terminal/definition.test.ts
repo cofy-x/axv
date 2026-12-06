@@ -6,7 +6,8 @@ import type {
   WindowParams,
 } from '@cofy-x/axv-nextstep';
 import { createWindowCommands } from '../../shared/desktop/window-commands';
-import { createTerminalApp, openTerminalWindow } from './definition';
+import { openTerminalWindow } from '../../shared/desktop/app-launchers';
+import { createTerminalApp } from './definition';
 
 function menu(groups: MenuGroup[], label: string) {
   return groups

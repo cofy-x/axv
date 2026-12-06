@@ -1,4 +1,4 @@
-import type { VMProjectBinding } from './vm-project-binding';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-project-binding';
 
 export interface VMFileEditorState {
   path: string;

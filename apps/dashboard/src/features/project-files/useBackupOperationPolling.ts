@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { SerialPoller } from '../../shared/api/serial-poller';
 import { useDraftNamespace } from '../../shared/drafts/context';
-import type { Operation } from '../machines/api';
+import type { Operation } from '../../shared/domains/machines/api';
 import {
   backupActionLabel,
   backupOperation,

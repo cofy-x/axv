@@ -1,5 +1,5 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
-import type { PreparationPlan } from './api';
+import type { PreparationPlan } from '../../shared/domains/machines/api';
 import { preparationSize } from './preparation-form';
 import { EnvironmentChecks } from './HostOverview';
 

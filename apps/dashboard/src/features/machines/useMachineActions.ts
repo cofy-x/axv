@@ -1,21 +1,21 @@
 import { useCallback, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { GuestTerminal, Machine } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal, Machine } from '../../shared/domains/machines/api';
 import {
   currentGuestTerminalTarget,
   guestTerminalRequests,
   openGuestTerminal,
-} from './open-terminal';
+} from '../../shared/domains/machines/open-terminal';
 import {
   activeVMOperation,
   confirmVMAction,
   machineActionReason,
   machineActionRequests,
-} from './lifecycle';
-import type { VMAction } from './lifecycle';
-import { computeStore } from './compute-store';
-import { openMachineInspector } from './desktop-icons';
+} from '../../shared/domains/machines/lifecycle';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
 import type { useCompute } from './useCompute';
 import {
   canCopyLocalLimaShell,
@@ -23,7 +23,7 @@ import {
   latestVMFailure,
   machineGuidance,
   machineTransition,
-} from './presentation';
+} from '../../shared/domains/machines/presentation';
 
 interface UseMachineActionsOptions {
   desktop: DesktopAPI;

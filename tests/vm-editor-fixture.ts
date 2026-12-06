@@ -5,7 +5,7 @@ import { codeEditor } from './code-editor-helpers';
 import type {
   VMProject,
   VMProjectBinding,
-} from '../apps/dashboard/src/features/project-files/vm-api';
+} from '../apps/dashboard/src/shared/domains/projects/vm-api';
 
 export async function openVMEditorFixture(
   page: Page,

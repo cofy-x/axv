@@ -6,18 +6,18 @@ import {
   isVMSession,
   sessionKey,
   sessionWindowTitle,
-} from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
-import { openCodexSession } from '../codex/definition';
-import { vmCodexAPI } from '../codex/vm-api';
-import { computeStore } from '../machines/compute-store';
-import { openMachineInspector } from '../machines/desktop-icons';
-import { humanize } from '../machines/presentation';
-import { projectsAPI } from '../project-files/api';
-import type { Project } from '../project-files/api';
-import { projectLabel } from '../project-files/presentation';
-import { vmProjectsAPI } from '../project-files/vm-api';
-import type { VMProject } from '../project-files/vm-api';
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
+import { humanize } from '../../shared/domains/machines/presentation';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import type { Project } from '../../shared/domains/projects/api';
+import { projectLabel } from '../../shared/domains/projects/presentation';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import { filterQuickSwitcherItems } from './items';
 import type { QuickSwitcherItem } from './items';
 import './quick-switcher.css';

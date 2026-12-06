@@ -1,5 +1,5 @@
 import type { DesktopAPI, DesktopIcon } from '@cofy-x/axv-nextstep';
-import { openTerminalWindow } from '../features/terminal/definition';
+import { openTerminalWindow } from '../shared/desktop/app-launchers';
 
 export function createDesktopIcons(
   getDesktop: () => DesktopAPI | null,

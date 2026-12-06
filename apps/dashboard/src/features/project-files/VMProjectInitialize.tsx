@@ -3,8 +3,8 @@ import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
 import { useDraftNamespace } from '../../shared/drafts/context';
-import { vmProjectsAPI } from './vm-api';
-import type { VMProject } from './vm-api';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import {
   repositoryURLAllowed,
   vmInitializationAPI,
@@ -14,8 +14,11 @@ import {
   verifyInitializationReceipt,
 } from './vm-init-api';
 import type { PendingInitialization } from './vm-init-api';
-import { taskFinished, vmTasksAPI } from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+import {
+  taskFinished,
+  vmTasksAPI,
+} from '../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../shared/domains/projects/vm-task-api';
 import {
   acceptInitializationReceipt,
   startInitializationPolling,

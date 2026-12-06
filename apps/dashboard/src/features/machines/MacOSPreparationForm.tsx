@@ -1,5 +1,5 @@
 import { Button, Field, Select } from '@cofy-x/axv-nextstep';
-import type { GuestRelease } from './api';
+import type { GuestRelease } from '../../shared/domains/machines/api';
 import type { PreparationDraft } from './preparation-form';
 
 interface MacOSPreparationFormProps {

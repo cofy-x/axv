@@ -1,7 +1,10 @@
 import { MachineSettings } from './MachineSettings';
-import type { Machine, Volume } from './api';
-import type { ComputeSnapshot } from './compute-store';
-import { humanize, operationPhase } from './presentation';
+import type { Machine, Volume } from '../../shared/domains/machines/api';
+import type { ComputeSnapshot } from '../../shared/domains/machines/compute-store';
+import {
+  humanize,
+  operationPhase,
+} from '../../shared/domains/machines/presentation';
 
 export function MachineInspectorDetails({
   machine,

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
-import type { CodexActivity } from './api';
+import type { CodexActivity } from '../../shared/domains/codex/api';
 import type { CodexConnectionState } from './session';
 import {
   QUICK_APPROVAL_KEYS,

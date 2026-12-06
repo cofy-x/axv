@@ -3,14 +3,17 @@ import type { MutableRefObject } from 'react';
 import { useVisiblePoller } from '../../shared/api/useVisiblePoller';
 import type { PollContext } from '../../shared/api/serial-poller';
 import { desktopDatabase } from '../../shared/api/desktop';
-import { codexAPI } from './api';
-import type { CodexProject, CodexSessionRecord } from './api';
+import { codexAPI } from '../../shared/domains/codex/api';
+import type {
+  CodexProject,
+  CodexSessionRecord,
+} from '../../shared/domains/codex/api';
 import {
   loadSessionSources,
   mergeSessionList,
   sessionsByCreationTime,
 } from './session-list';
-import type { Machine } from '../machines/types';
+import type { Machine } from '../../shared/domains/machines/types';
 import {
   mergeSessionMetadata,
   publishSessionMetadata,

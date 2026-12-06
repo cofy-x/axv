@@ -1,5 +1,5 @@
 import { Button, Checkbox, Field } from '@cofy-x/axv-nextstep';
-import type { Machine, Volume } from './api';
+import type { Machine, Volume } from '../../shared/domains/machines/api';
 
 export type VolumeEditor = {
   kind: 'create' | 'copy' | 'rename' | 'resize' | 'retain';

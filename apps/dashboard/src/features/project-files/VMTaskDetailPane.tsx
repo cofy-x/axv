@@ -1,12 +1,16 @@
 import type { RefObject } from 'react';
 import { Button, Select } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from './vm-api';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
 import {
   currentTaskAttempt,
   taskFinished,
   vmTaskLogPageBytes,
-} from './vm-task-api';
-import type { readVMTaskLog, VMTaskAttempt, VMTaskResult } from './vm-task-api';
+} from '../../shared/domains/projects/vm-task-api';
+import type {
+  readVMTaskLog,
+  VMTaskAttempt,
+  VMTaskResult,
+} from '../../shared/domains/projects/vm-task-api';
 
 const dateLabel = (value: string) => new Date(value).toLocaleString();
 

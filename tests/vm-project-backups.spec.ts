@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, menuItem, persistedLayout, test } from './helpers';
-import type { VMProject } from '../apps/dashboard/src/features/project-files/vm-api';
+import type { VMProject } from '../apps/dashboard/src/shared/domains/projects/vm-api';
 
 const project: VMProject = {
   id: 'backup-source-project',

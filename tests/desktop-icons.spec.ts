@@ -10,7 +10,7 @@ import {
 import { showApplicationOnDesktop } from './desktop-application-helpers';
 import { captureWorkArea } from './work-area-helpers';
 import { preparationCheckFixture } from './machines-preparation-fixture';
-import type { Machine } from '../apps/dashboard/src/features/machines/api';
+import type { Machine } from '../apps/dashboard/src/shared/domains/machines/api';
 
 async function showDesktop(page: Page) {
   await page

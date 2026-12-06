@@ -1,6 +1,6 @@
 import { request } from '../../shared/api/http';
-import { sameProjectBinding } from './vm-project-binding';
-import type { VMProjectBinding } from './vm-project-binding';
+import { sameProjectBinding } from '../../shared/domains/projects/vm-project-binding';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-project-binding';
 
 export interface GitHubRepository {
   id: string;

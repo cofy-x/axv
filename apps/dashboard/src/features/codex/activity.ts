@@ -1,7 +1,10 @@
 import { desktopDatabase } from '../../shared/api/desktop';
-import { sessionKey } from './api';
-import type { CodexActivity, CodexSessionRecord } from './api';
-import { codexTargetAPI } from './vm-api';
+import { sessionKey } from '../../shared/domains/codex/api';
+import type {
+  CodexActivity,
+  CodexSessionRecord,
+} from '../../shared/domains/codex/api';
+import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
 import { mergeSessionMetadata } from './metadata';
 
 const labels: Record<CodexActivity['state'], string> = {

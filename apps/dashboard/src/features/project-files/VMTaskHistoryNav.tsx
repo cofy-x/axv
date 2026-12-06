@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
-import { currentTaskAttempt } from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+import { currentTaskAttempt } from '../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../shared/domains/projects/vm-task-api';
 
 const timeLabel = (value: string) =>
   new Date(value).toLocaleTimeString([], {

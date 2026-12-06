@@ -1,10 +1,17 @@
 import type { ReactNode } from 'react';
 import { Button, Checkbox, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { HostInfo, Machine, Volume } from './api';
+import type {
+  HostInfo,
+  Machine,
+  Volume,
+} from '../../shared/domains/machines/api';
 import type { VolumeEditor } from './VolumeEditorForm';
-import { isProjectBackup, volumeActionAllowed } from './volume-policy';
-import type { VolumePolicyAction } from './volume-policy';
+import {
+  isProjectBackup,
+  volumeActionAllowed,
+} from '../../shared/domains/machines/volume-policy';
+import type { VolumePolicyAction } from '../../shared/domains/machines/volume-policy';
 
 export type VolumeMenuAction = 'rename' | 'resize' | 'detach' | 'delete';
 

@@ -1,5 +1,5 @@
-import type { PreparationRequest } from './api';
-import { integer } from './form-state';
+import type { PreparationRequest } from '../../shared/domains/machines/api';
+import { integer } from '../../shared/domains/machines/form-state';
 
 export const defaultFirecrackerSocket = '/run/axv-host/control.sock';
 

@@ -1,9 +1,9 @@
-import { request as unboundRequest } from '../../shared/api/http';
+import { request as unboundRequest } from '../../api/http';
 import {
   requestDesktop as request,
   requestDesktopBlob,
   desktopDatabase,
-} from '../../shared/api/desktop';
+} from '../../api/desktop';
 
 export interface Project {
   id: string;

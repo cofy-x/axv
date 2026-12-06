@@ -7,22 +7,28 @@ import {
   Select,
 } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { ComputeBinding, MachineSpec } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type {
+  ComputeBinding,
+  MachineSpec,
+} from '../../shared/domains/machines/api';
 import {
   creationDefaults,
   creationImages,
   integer,
   machineNameError,
   normalizeMachineName,
-} from './form-state';
-import { OperationRequest, operationError } from './operation-requests';
+} from '../../shared/domains/machines/form-state';
+import {
+  OperationRequest,
+  operationError,
+} from '../../shared/domains/machines/operation-requests';
 import { useCompute } from './useCompute';
-import { computeStore } from './compute-store';
+import { computeStore } from '../../shared/domains/machines/compute-store';
 import { RequestDetails } from './OperationFeedback';
-import { openMachineInspector } from './desktop-icons';
-import { imageTerminalSummary } from './presentation';
-import { volumeAvailableForMachine } from './volume-policy';
+import { openMachineInspector } from '../../shared/desktop/app-launchers';
+import { imageTerminalSummary } from '../../shared/domains/machines/presentation';
+import { volumeAvailableForMachine } from '../../shared/domains/machines/volume-policy';
 
 export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
   const { setTitle } = desktop;

@@ -1,29 +1,29 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { GuestTerminal } from './api';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { GuestTerminal } from '../../shared/domains/machines/api';
 import { useCompute } from './useCompute';
 import { RequestDetails, VMOperationNotice } from './OperationFeedback';
 import {
   currentGuestTerminalTarget,
   guestTerminalRequests,
   openGuestTerminal,
-} from './open-terminal';
-import { computeStore } from './compute-store';
+} from '../../shared/domains/machines/open-terminal';
+import { computeStore } from '../../shared/domains/machines/compute-store';
 import { MachineActions } from './MachineActions';
 import { MachineInspectorDetails } from './MachineInspectorDetails';
 import { MachineInspectorHero } from './MachineInspectorHero';
 import { MachineInspectorTerminals } from './MachineInspectorTerminals';
 import { useGuestTerminals } from './useGuestTerminals';
-import { canOpenVMProjectVolume } from '../project-files/vm-project-volume';
+import { canOpenVMProjectVolume } from '../../shared/domains/machines/vm-project-volume';
 import {
   activeVMOperation,
   confirmVMAction,
   machineActionRequests,
   machineActionReason,
-} from './lifecycle';
-import type { VMAction } from './lifecycle';
+} from '../../shared/domains/machines/lifecycle';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
 import {
   canCopyLocalLimaShell,
   guestTerminalReason,
@@ -31,7 +31,7 @@ import {
   latestVMFailure,
   machineGuidance,
   machineTransition,
-} from './presentation';
+} from '../../shared/domains/machines/presentation';
 
 function showGuestTerminals(details: HTMLDetailsElement | null) {
   if (!details) return;

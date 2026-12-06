@@ -1,11 +1,11 @@
 import { request } from '../../shared/api/http';
-import type { VMProject } from './vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import {
   sameProjectBinding,
   validBoundProjectRequest,
-} from './vm-project-binding';
-import type { VMProjectBinding } from './vm-project-binding';
-import type { VMTaskResult } from './vm-task-api';
+} from '../../shared/domains/projects/vm-project-binding';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-project-binding';
+import type { VMTaskResult } from '../../shared/domains/projects/vm-task-api';
 
 export interface VMProjectInitialization {
   requestId: string;

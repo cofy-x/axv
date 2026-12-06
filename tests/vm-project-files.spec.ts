@@ -18,7 +18,7 @@ import {
 import type {
   VMProject,
   VMProjectBinding,
-} from '../apps/dashboard/src/features/project-files/vm-api';
+} from '../apps/dashboard/src/shared/domains/projects/vm-api';
 
 const project: VMProject = {
   id: 'vm-project-one',

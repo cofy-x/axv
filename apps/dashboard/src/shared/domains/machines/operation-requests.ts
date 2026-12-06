@@ -1,4 +1,4 @@
-import { APIError } from '../../shared/api/http';
+import { APIError } from '../../api/http';
 
 export function isDefiniteOperationRejection(error: unknown) {
   return (

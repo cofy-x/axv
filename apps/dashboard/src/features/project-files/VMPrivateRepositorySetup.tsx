@@ -5,7 +5,7 @@ import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import {
   guestTerminalRequests,
   openGuestTerminal,
-} from '../machines/open-terminal';
+} from '../../shared/domains/machines/open-terminal';
 import { repositoryURLAllowed, vmInitializationAPI } from './vm-init-api';
 
 export interface PrivateRepositoryTarget {

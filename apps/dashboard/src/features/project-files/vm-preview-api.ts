@@ -2,8 +2,8 @@ import { request } from '../../shared/api/http';
 import {
   sameProjectBinding,
   validBoundProjectRequest,
-} from './vm-project-binding';
-import type { VMProjectBinding } from './vm-project-binding';
+} from '../../shared/domains/projects/vm-project-binding';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-project-binding';
 
 export interface VMProjectPreview {
   id: string;

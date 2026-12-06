@@ -1,8 +1,11 @@
 import { Button, Field, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { PreparationCheck, PreparationPlan } from './api';
+import type {
+  PreparationCheck,
+  PreparationPlan,
+} from '../../shared/domains/machines/api';
 import type { PreparationDraft } from './preparation-form';
-import { linuxVMSetupGuide } from './presentation';
+import { linuxVMSetupGuide } from '../../shared/domains/machines/presentation';
 import { HostServiceGuidance } from './HostServiceGuidance';
 
 type LocalServiceCheck = NonNullable<PreparationCheck['localService']>;

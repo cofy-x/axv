@@ -1,13 +1,27 @@
 import { useRef, useState } from 'react';
 import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { ComputeBinding, ImageImport, ImageInfo, Operation } from './api';
-import { nameError, resourceBusy } from './form-state';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type {
+  ComputeBinding,
+  ImageImport,
+  ImageInfo,
+  Operation,
+} from '../../shared/domains/machines/api';
+import {
+  nameError,
+  resourceBusy,
+} from '../../shared/domains/machines/form-state';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
-import { computeStore } from './compute-store';
-import { OperationRequest, operationError } from './operation-requests';
-import { humanize, linuxVMSetupGuide } from './presentation';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import {
+  OperationRequest,
+  operationError,
+} from '../../shared/domains/machines/operation-requests';
+import {
+  humanize,
+  linuxVMSetupGuide,
+} from '../../shared/domains/machines/presentation';
 import type { useCompute } from './useCompute';
 import { useGuestVersions } from './useGuestVersions';
 

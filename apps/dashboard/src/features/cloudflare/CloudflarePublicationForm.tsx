@@ -1,5 +1,5 @@
 import { Button, Field, Select } from '@cofy-x/axv-nextstep';
-import type { VMProject } from '../project-files/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import type { CloudflarePublishTarget } from './types';
 
 export interface PublishDraft {
