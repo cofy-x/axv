@@ -44,7 +44,7 @@ func (s *Service) advanceComparison(ctx context.Context) error {
 	if current && run.ScenarioID != "" && run.Error == "" && needsAutomaticComparisonCheckout(run) {
 		target := Target{Repository: run.Repository, Number: run.Number, BaseSHA: run.BaseSHA, HeadSHA: run.HeadSHA}
 		live, err := s.github.Current(stepCtx, target, run.Account)
-		if err != nil || !live.valid() || live.Closed || live.Draft || !strings.EqualFold(live.Repository, target.Repository) || live.Number != target.Number || live.BaseSHA != target.BaseSHA || live.HeadSHA != target.HeadSHA {
+		if err != nil || !live.Valid() || live.Closed || live.Draft || !strings.EqualFold(live.Repository, target.Repository) || live.Number != target.Number || live.BaseSHA != target.BaseSHA || live.HeadSHA != target.HeadSHA {
 			run.Error = "The PR's exact commits could not be verified before submitting the approved assertion."
 		}
 		if run.Error == "" {

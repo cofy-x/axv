@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"time"
 )
 
@@ -69,26 +68,4 @@ func (s *store) recordChangedBase(ctx context.Context, account string, target Ta
  AND COALESCE(evidence_key,'')=? AND (observed_base_sha<>? OR status<>'stale')`,
 		reason, now.UnixMilli(), target.BaseSHA, merge, account, target.Repository, target.Number, target.HeadSHA, previousBase, evidenceKey, target.BaseSHA)
 	return err
-}
-
-func (g GitHubCLI) MergeBase(ctx context.Context, account string, t Target) (string, error) {
-	if !t.valid() {
-		return "", ErrInvalid
-	}
-	token, err := g.Token(ctx, account)
-	if err != nil {
-		return "", err
-	}
-	endpoint := fmt.Sprintf("repos/%s/compare/%s...%s?per_page=1", t.Repository, t.BaseSHA, t.HeadSHA)
-	var pair struct {
-		Base  string
-		Merge string
-	}
-	if err = g.api(ctx, token, &pair, nil, endpoint, "--jq", `{base:.base_commit.sha,merge:.merge_base_commit.sha}`); err != nil {
-		return "", err
-	}
-	if pair.Base != t.BaseSHA || !commitSHA.MatchString(pair.Merge) {
-		return "", errors.New("GitHub returned an inconsistent comparison base.")
-	}
-	return pair.Merge, nil
 }

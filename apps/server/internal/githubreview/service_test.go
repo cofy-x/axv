@@ -63,7 +63,7 @@ type countedReviewer struct {
 
 func (r *countedReviewer) Review(_ context.Context, target Target, _, _ string, _ func(string) error) ([]Finding, error) {
 	r.numbers = append(r.numbers, target.Number)
-	r.authorContext = target.authorContext
+	r.authorContext = target.AuthorContext
 	return []Finding{{Path: "main.go", Line: 12, Side: "head", Severity: "medium", Title: "Handle nil input", Body: "An empty input causes a panic."}}, nil
 }
 
@@ -351,7 +351,7 @@ func TestReviewUsesAuthorContextFromVerifiedRevision(t *testing.T) {
 	current := &AuthorContext{Title: "At review start", Description: "Reject stale profiles."}
 	github := &workerGitHub{targets: []Target{queued}, current: func(t Target) (Target, error) {
 		t.Title = current.Title
-		t.authorContext = current
+		t.AuthorContext = current
 		return t, nil
 	}}
 	runner := &countedReviewer{}
@@ -388,7 +388,7 @@ func TestReviewUsesAuthorContextFromVerifiedRevision(t *testing.T) {
 	s.scan(ctx, saved, now)
 	github.current = func(t Target) (Target, error) {
 		t.HeadSHA = strings.Repeat("d", 40)
-		t.authorContext = &AuthorContext{Title: "Different head", Description: "Different feature."}
+		t.AuthorContext = &AuthorContext{Title: "Different head", Description: "Different feature."}
 		return t, nil
 	}
 	if err := s.processNext(ctx, saved, now); err != nil {

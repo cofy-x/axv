@@ -25,7 +25,7 @@ func (g *profileGitHub) ChangedTestPaths(_ context.Context, _ string, t Target) 
 	return g.paths, g.changesError
 }
 
-func (g *profileGitHub) testEntryCheck(_ context.Context, _ string, t Target) (testEntryCheck, error) {
+func (g *profileGitHub) TestEntryCheck(_ context.Context, _ string, t Target) (testEntryCheck, error) {
 	g.trees = append(g.trees, t)
 	return func(path string, _ bool) (bool, error) {
 		g.inspected = append(g.inspected, path)

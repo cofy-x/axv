@@ -11,26 +11,21 @@ import (
 	"net/http"
 	"syscall"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
-type projectFileError struct {
-	status int
-	code   string
-	text   string
-}
-
-func (e *projectFileError) Error() string { return e.text }
+type projectFileError = projectfs.Error
 
 func projectProblem(status int, code, text string) error {
-	return &projectFileError{status: status, code: code, text: text}
+	return projectfs.Problem(status, code, text)
 }
 
 func projectFailure(w http.ResponseWriter, err error) {
 	var problem *projectFileError
 	if errors.As(err, &problem) {
-		fail(w, problem.status, problem.code, problem)
+		fail(w, problem.Status, problem.Code, problem)
 		return
 	}
 	code, status := "file_unavailable", http.StatusServiceUnavailable

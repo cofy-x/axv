@@ -26,19 +26,6 @@ func (p *TestProfile) UnmarshalJSON(data []byte) error {
 
 var testProfileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 
-func validTestPath(p string) bool {
-	if p == "" || len(p) > 512 || p == "." || path.IsAbs(p) || path.Clean(p) != p ||
-		strings.TrimSpace(p) != p || strings.ContainsAny(p, "\\*?[]") || strings.IndexFunc(p, unicode.IsControl) >= 0 {
-		return false
-	}
-	for _, component := range strings.Split(p, "/") {
-		if component == ".." || strings.EqualFold(component, ".git") {
-			return false
-		}
-	}
-	return true
-}
-
 func validTestCommand(argv []string) bool {
 	if len(argv) > 32 {
 		return false
@@ -179,9 +166,8 @@ func matchedTestScope(scopes, changes []string) string {
 
 // The provider checks an immutable Git tree. Transport and authentication
 // failures are errors; neither can prove that an entry is absent.
-type testEntryCheck func(path string, legacy bool) (bool, error)
 type testEntryProvider interface {
-	testEntryCheck(context.Context, string, Target) (testEntryCheck, error)
+	TestEntryCheck(context.Context, string, Target) (testEntryCheck, error)
 }
 type testChangeProvider interface {
 	ChangedTestPaths(context.Context, string, Target) ([]string, error)
@@ -231,7 +217,7 @@ func (s *Service) selectTest(ctx context.Context, job Job, policy RepositoryPoli
 				return errors.New("The test entry could not be checked at the PR head.")
 			}
 			var err error
-			check, err = provider.testEntryCheck(ctx, job.account, job.Target)
+			check, err = provider.TestEntryCheck(ctx, job.account, job.Target)
 			if err != nil {
 				return fmt.Errorf("Could not verify the test entry at %s: %w", head, err)
 			}

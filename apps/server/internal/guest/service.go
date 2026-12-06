@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/access"
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/tasks"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -22,7 +23,7 @@ type service struct {
 	instanceID     string
 	projectFilesMu sync.Mutex
 	terminals      *terminals
-	tasks          *projectTasks
+	tasks          *tasks.Manager
 	codex          *guestCodex
 	taskError      error
 	access         *access.Server
@@ -55,7 +56,7 @@ func (s *service) close() {
 		s.codex.close()
 	}
 	if s.tasks != nil {
-		s.tasks.close()
+		s.tasks.Close()
 	}
 }
 

@@ -186,7 +186,7 @@ func scenarioRuntimeMatches(policy RepositoryPolicy, original ComparisonRuntime)
 }
 
 func exactScenarioJob(j Job) bool {
-	return j.Target.valid() && comparisonEligible(j) && (j.equivalentBaseSHA == "" || j.equivalentBaseSHA == j.BaseSHA) &&
+	return j.Target.Valid() && comparisonEligible(j) && (j.equivalentBaseSHA == "" || j.equivalentBaseSHA == j.BaseSHA) &&
 		(j.ObservedBaseSHA == "" || j.ObservedBaseSHA == j.BaseSHA)
 }
 

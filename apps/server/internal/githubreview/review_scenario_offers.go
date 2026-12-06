@@ -5,16 +5,6 @@ import (
 	"strings"
 )
 
-const unrecognizedReviewScenario = "unrecognized"
-
-type reviewScenarioOffer struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Path  string `json:"path"`
-	Title string `json:"title"`
-	Side  string `json:"side"`
-}
-
 func (s *store) reviewScenarioOffers(ctx context.Context, started Job) ([]reviewScenarioOffer, error) {
 	if started.Evidence == nil || !started.Evidence.Policy.AutoCandidateValidation {
 		return nil, nil
@@ -33,32 +23,4 @@ func (s *store) reviewScenarioOffers(ctx context.Context, started Job) ([]review
 		offers = append(offers, reviewScenarioOffer{ID: entry.ID, Name: entry.Name, Path: entry.Path, Title: entry.Title, Side: entry.Side})
 	}
 	return offers, nil
-}
-
-func reviewScenarioOffersForDiff(offers []reviewScenarioOffer, anchors reviewAnchors) []reviewScenarioOffer {
-	var relevant []reviewScenarioOffer
-	for _, offer := range offers {
-		paths := anchors.head
-		if offer.Side == "base" {
-			paths = anchors.base
-		}
-		if len(paths[offer.Path]) != 0 {
-			relevant = append(relevant, offer)
-		}
-	}
-	return relevant
-}
-
-func bindReviewScenarioReferences(findings []Finding, offers []reviewScenarioOffer) {
-	offered := make(map[string]bool, len(offers))
-	for _, s := range offers {
-		offered[s.ID] = true
-	}
-	for i := range findings {
-		if id := findings[i].VerificationScenarioID; id != "" && !offered[id] {
-			// Preserve the distinction from omission without retaining model-supplied
-			// strings or allowing title fallback after a rejected reference.
-			findings[i].VerificationScenarioID = unrecognizedReviewScenario
-		}
-	}
 }

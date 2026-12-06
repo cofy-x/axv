@@ -191,7 +191,7 @@ func TestProjectFileDecoderRejectsLossyUnicode(t *testing.T) {
 			var in protocol.ProjectFileWriteRequest
 			err := decodeProjectFile(httptest.NewRecorder(), r, &in, true)
 			var problem *projectFileError
-			if !errors.As(err, &problem) || problem.status != 400 || problem.code != "invalid_request" {
+			if !errors.As(err, &problem) || problem.Status != 400 || problem.Code != "invalid_request" {
 				t.Fatalf("lossy Unicode decoded in %s: %q, %v", field, value, err)
 			}
 		}

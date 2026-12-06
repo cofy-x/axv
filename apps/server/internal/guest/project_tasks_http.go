@@ -21,26 +21,22 @@ func (s *service) projectTaskRequest(w http.ResponseWriter, r *http.Request, act
 	case "submit":
 		var in protocol.TaskSubmit
 		if err = decodeProjectJSON(w, r, &in, 256<<10, false); err == nil {
-			result, err = s.tasks.submit(in)
+			result, err = s.tasks.Submit(in)
 		}
-	case "inspect", "cancel":
+	case "inspect":
 		var in protocol.TaskIdentity
 		if err = decodeProjectFile(w, r, &in, false); err == nil {
-			if action == "cancel" {
-				result, err = s.tasks.cancel(in)
-			} else {
-				s.tasks.mu.Lock()
-				var record *guestTaskRecord
-				if record, err = s.tasks.inspectLocked(in); err == nil {
-					result = copyTaskExecution(record)
-				}
-				s.tasks.mu.Unlock()
-			}
+			result, err = s.tasks.Inspect(in)
+		}
+	case "cancel":
+		var in protocol.TaskIdentity
+		if err = decodeProjectFile(w, r, &in, false); err == nil {
+			result, err = s.tasks.Cancel(in)
 		}
 	case "logs":
 		var in protocol.TaskLogRequest
 		if err = decodeProjectFile(w, r, &in, false); err == nil {
-			result, err = s.tasks.logs(in)
+			result, err = s.tasks.Logs(in)
 		}
 	}
 	if err != nil {

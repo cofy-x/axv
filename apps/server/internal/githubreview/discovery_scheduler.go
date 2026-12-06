@@ -1,8 +1,6 @@
 package githubreview
 
 import (
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -62,10 +60,6 @@ func (d *discoveryScheduler) beginScan(now time.Time) {
 	d.startedAt = now
 	d.scanning = true
 	d.mu.Unlock()
-}
-
-func targetKey(t Target) string {
-	return strings.ToLower(t.Repository) + "#" + strconv.Itoa(t.Number)
 }
 
 func (d *discoveryScheduler) markSelectedLocked(target Target) {

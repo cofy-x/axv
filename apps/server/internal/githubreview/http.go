@@ -280,7 +280,7 @@ func (s *Service) serveReviewJob(w http.ResponseWriter, r *http.Request) {
 	query, err := allowedQuery(r.URL.RawQuery, "repository", "number", "baseSha", "headSha")
 	number, numberErr := strconv.Atoi(query.Get("number"))
 	target := Target{Repository: query.Get("repository"), Number: number, BaseSHA: query.Get("baseSha"), HeadSHA: query.Get("headSha")}
-	if err != nil || numberErr != nil || strconv.Itoa(number) != query.Get("number") || !target.valid() {
+	if err != nil || numberErr != nil || strconv.Itoa(number) != query.Get("number") || !target.Valid() {
 		writeFailure(w, ErrInvalid)
 		return
 	}

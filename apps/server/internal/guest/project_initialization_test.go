@@ -10,22 +10,23 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/tasks"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
 func TestTypedInitializationRestartKeepsCreatedRootWithoutReexecution(t *testing.T) {
 	s, in := typedInitialization(t, "captured-before-restart", "")
-	if _, err := s.tasks.submit(in); err != nil {
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
-	final := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
-	root, groups := s.tasks.root, s.tasks.groups
-	s.tasks.close()
+	final := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
+	root, groups := s.tasks.Root(), s.tasks.Groups()
+	s.tasks.Close()
 	data, err := os.ReadFile(filepath.Join(root, "state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var journal guestTaskJournal
+	var journal tasks.Journal
 	if err := json.Unmarshal(data, &journal); err != nil {
 		t.Fatal(err)
 	}
@@ -39,11 +40,11 @@ func TestTypedInitializationRestartKeepsCreatedRootWithoutReexecution(t *testing
 	if err := atomicfile.Write(filepath.Join(root, "state.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.tasks, err = openProjectTasks(s, root, groups, uint32(os.Geteuid()))
+	s.tasks, err = tasks.Open(s.taskHost(), root, groups, uint32(os.Geteuid()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	recovered, err := s.tasks.submit(in)
+	recovered, err := s.tasks.Submit(in)
 	if err != nil || recovered.Status != "interrupted" || recovered.CreatedRoot == nil || *recovered.CreatedRoot != *final.CreatedRoot {
 		t.Fatalf("restart lost captured root or reexecuted initialization: %+v %v", recovered, err)
 	}
@@ -77,10 +78,10 @@ exit 128
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("AXV_INIT_CAPTURE", marker)
 	s, in := typedInitialization(t, "literal';touch marker;#", "https://example.com/repo.git")
-	if _, err := s.tasks.submit(in); err != nil {
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
-	result := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	result := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if result.Status != "failed" || result.CreatedRoot == nil || !strings.Contains(result.Reason, "Clone failed") {
 		t.Fatalf("typed clone result: %+v", result)
 	}
@@ -95,11 +96,11 @@ exit 128
 		t.Fatal("raw remote credentials entered task history")
 	}
 	// Journal result identity is durable even when clone failed.
-	state, err := os.ReadFile(filepath.Join(s.tasks.root, "state.json"))
+	state, err := os.ReadFile(filepath.Join(s.tasks.Root(), "state.json"))
 	if err != nil || !strings.Contains(string(state), result.CreatedRoot.RootIdentity) {
 		t.Fatal("created root receipt was not persisted", err)
 	}
-	replay, err := s.tasks.submit(in)
+	replay, err := s.tasks.Submit(in)
 	if err != nil || replay.CreatedRoot == nil || *replay.CreatedRoot != *result.CreatedRoot {
 		t.Fatalf("replay changed created root: %+v %v", replay, err)
 	}
@@ -122,10 +123,10 @@ mkdir -- "$AXV_INIT_CHILD"
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("AXV_INIT_CHILD", child)
-	if _, err := s.tasks.submit(in); err != nil {
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
-	result := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	result := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if result.Status != "failed" || result.CreatedRoot == nil || !strings.Contains(result.Reason, "registered identity") {
 		t.Fatalf("replacement was adopted: %+v", result)
 	}
@@ -133,26 +134,26 @@ mkdir -- "$AXV_INIT_CHILD"
 
 func TestTypedInitializationCreateOnlyAndOrdinaryArgvAreDistinct(t *testing.T) {
 	s, in := typedInitialization(t, "new-project", "")
-	if _, err := s.tasks.submit(in); err != nil {
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
-	result := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	result := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if result.Status != "succeeded" || result.CreatedRoot == nil {
 		t.Fatalf("empty project not captured: %+v", result)
 	}
 	second := in
 	second.TaskID = "task-typed-init-next"
 	second.AttemptID = "attempt-typed-init-next"
-	if _, err := s.tasks.submit(second); err != nil {
+	if _, err := s.tasks.Submit(second); err != nil {
 		t.Fatal(err)
 	}
-	failed := waitTask(t, s, taskSubmitIdentity(second), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	failed := waitTask(t, s, tasks.SubmitIdentity(second), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if failed.Status != "failed" || failed.CreatedRoot != nil {
 		t.Fatalf("existing destination was reused: %+v", failed)
 	}
 	forged := in
 	forged.Spec.Argv = []string{"/bin/true"}
-	if err := validateGuestTaskSpec(forged.Spec); err == nil {
+	if err := tasks.ValidateSpec(forged.Spec); err == nil {
 		t.Fatal("ordinary argv mixed with initialization intent")
 	}
 }

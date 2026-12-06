@@ -55,7 +55,7 @@ func commentDraftAnchor(j Job, f Finding) string {
 }
 
 func (r candidateCommentDraftRequest) valid() bool {
-	return r.Target.valid() && githubAccountPattern.MatchString(r.Account) && candidateIDPattern.MatchString(r.CandidateID) && r.Revision >= 0
+	return r.Target.Valid() && githubAccountPattern.MatchString(r.Account) && candidateIDPattern.MatchString(r.CandidateID) && r.Revision >= 0
 }
 
 func (s *store) saveCandidateCommentDraft(ctx context.Context, r candidateCommentDraftRequest, now time.Time) error {

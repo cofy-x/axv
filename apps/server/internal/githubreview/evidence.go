@@ -85,7 +85,7 @@ func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Ti
 			return s.writeChecks(ctx, job, key, job.Evidence.Checks, nil)
 		}
 		observing := job.Evidence.Checks
-		if !observing.hasObservation() {
+		if !hasCheckObservation(observing) {
 			observing.Status = "running"
 		}
 		if err := s.writeChecks(ctx, job, key, observing, now.UnixMilli()); err != nil {
@@ -98,7 +98,7 @@ func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Ti
 		observed := time.Now().UTC()
 		if err != nil {
 			result = job.Evidence.Checks
-			if !result.hasObservation() {
+			if !hasCheckObservation(result) {
 				result = Checks{Status: "error"}
 			}
 			result.Error = safeError(err)
@@ -113,7 +113,7 @@ func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Ti
 	return s.advanceTest(ctx, job, key, now)
 }
 
-func (c Checks) hasObservation() bool {
+func hasCheckObservation(c Checks) bool {
 	return c.UpdatedAt != nil && (c.Status == "passed" || c.Status == "failed" || c.Status == "empty" || c.Status == "neutral" || c.Status == "pending")
 }
 
@@ -169,7 +169,7 @@ func (s *Service) advanceTest(ctx context.Context, job Job, key string, now time
 				latest.Status, latest.Error = "error", safeError(err)
 			} else if !matchesJob(settings.Config, job, current) {
 				s.policyMu.Lock()
-				if current.valid() && !current.Closed && !current.Draft && strings.EqualFold(job.Repository, current.Repository) &&
+				if current.Valid() && !current.Closed && !current.Draft && strings.EqualFold(job.Repository, current.Repository) &&
 					job.Number == current.Number && job.HeadSHA == current.HeadSHA && job.BaseSHA != current.BaseSHA {
 					// Preflight can see the new base before discovery does. Preserve the
 					// completed review so selecting its exact comparison can reuse it.
@@ -372,4 +372,37 @@ func queueQuickTest(ctx context.Context, tx *sql.Tx, job Job, policy RepositoryP
 		return errStore
 	}
 	return nil
+}
+
+func (s *Service) refreshChecks(ctx context.Context, req RetryRequest) error {
+	if !req.valid() {
+		return ErrInvalid
+	}
+	tx, err := s.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return errStore
+	}
+	defer tx.Rollback()
+	settings, err := readSettings(ctx, tx)
+	if err != nil {
+		return errStore
+	}
+	if settings.Revision != req.Revision {
+		return ErrConflict
+	}
+	job, err := readJob(ctx, tx, settings.account, req.Repository, req.Number, req.HeadSHA)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrRetryStale
+	}
+	if err != nil {
+		return errStore
+	}
+	if job.Evidence == nil || job.Status == "stale" || job.BaseSHA != req.BaseSHA || settings.account == "" {
+		return ErrRetryStale
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE review_jobs SET checks_due=COALESCE(checks_due, ?) WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=?`, time.Now().UnixMilli(), settings.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA)
+	if err != nil {
+		return errStore
+	}
+	return tx.Commit()
 }

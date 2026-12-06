@@ -143,7 +143,7 @@ func vmError(a VMTestAttempt, message string) (VMTestAttempt, error) {
 // the original request receipt, even after a Compute Task retry, owns this result.
 func (v ComputeVMTests) Poll(ctx context.Context, t Target, argv []string, key string, a VMTestAttempt) (VMTestAttempt, error) {
 	a.UpdatedAt = time.Now().UTC()
-	if !t.valid() || key == "" || len(argv) == 0 || argv[0] == "" {
+	if !t.Valid() || key == "" || len(argv) == 0 || argv[0] == "" {
 		return vmError(a, "Invalid review target or test command.")
 	}
 	hostID, projectID := v.HostID, v.ProjectID

@@ -1,61 +1,27 @@
 package guest
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io/fs"
 	"os"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
 func projectRelative(value string, allowRoot bool) (string, error) {
-	if value == "" && allowRoot {
-		return ".", nil
-	}
-	if value == "." || len(value) > 4096 || !utf8.ValidString(value) || strings.ContainsAny(value, "\\\x00") || !fs.ValidPath(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
-		return "", projectProblem(400, "invalid_path", "Use a canonical relative project path.")
-	}
-	for _, part := range strings.Split(value, "/") {
-		if part == ".axv" || strings.HasPrefix(part, ".axv-") {
-			return "", projectProblem(400, "invalid_path", "AXV internal paths are reserved.")
-		}
-	}
-	return value, nil
+	return projectfs.Relative(value, allowRoot)
 }
 
-func projectDigest(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
+func projectDigest(data []byte) string { return projectfs.Digest(data) }
 
-func projectText(data []byte) bool {
-	return utf8.Valid(data) && strings.IndexFunc(string(data), func(r rune) bool {
-		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' && r != '\f'
-	}) < 0
-}
+func projectText(data []byte) bool { return projectfs.Text(data) }
 
 func projectDirectory(root *os.Root, name string) (*os.Root, fs.FileInfo, error) {
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !info.IsDir() {
-		return nil, nil, projectProblem(400, "invalid_directory", "Choose an existing directory; symbolic links are not project roots or selected directories.")
-	}
-	dir, err := root.OpenRoot(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	opened, err := dir.Stat(".")
-	if err != nil || !os.SameFile(info, opened) {
-		dir.Close()
-		return nil, nil, projectProblem(409, "project_changed", "The project directory changed while it was opened.")
-	}
-	return dir, opened, nil
+	return projectfs.Directory(root, name)
+}
+
+func projectRegular(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
+	return projectfs.Regular(root, name)
 }
 
 func (s *service) openProjectFiles(scope protocol.ProjectFileScope, inspect bool) (*os.Root, fs.FileInfo, string, error) {
@@ -95,7 +61,7 @@ func (s *service) openProjectFiles(scope protocol.ProjectFileScope, inspect bool
 	if err != nil {
 		return nil, nil, "", err
 	}
-	identity, err := projectFileRootIdentity(root, info)
+	identity, err := projectfs.RootIdentity(root, info)
 	if err != nil || (scope.RootIdentity != "" && scope.RootIdentity != identity) {
 		root.Close()
 		if err != nil {

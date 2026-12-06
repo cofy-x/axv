@@ -25,7 +25,7 @@ func enqueueJobs(ctx context.Context, tx *sql.Tx, account string, observations, 
 	// A newer head also invalidates older evidence if this particular PR is
 	// currently a draft and therefore cannot enter the analysis queue.
 	for _, t := range observations {
-		if !t.valid() {
+		if !t.Valid() {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -84,7 +84,7 @@ func (s *store) startReview(ctx context.Context, job Job, now time.Time) error {
 	if budget.Used >= settings.DailyLimit {
 		return ErrDailyLimit
 	}
-	stage, err := json.Marshal(ReviewStage{AuthorContext: job.authorContext, Status: "running", StartedAt: now.UTC(), UpdatedAt: now.UTC(), Messages: []ReviewMessage{{At: now.UTC(), Text: "Reserved a local Codex review for this revision."}}})
+	stage, err := json.Marshal(ReviewStage{AuthorContext: job.AuthorContext, Status: "running", StartedAt: now.UTC(), UpdatedAt: now.UTC(), Messages: []ReviewMessage{{At: now.UTC(), Text: "Reserved a local Codex review for this revision."}}})
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (s *store) retry(ctx context.Context, account string, request RetryRequest,
 	if !request.valid() {
 		return ErrInvalid
 	}
-	if !current.valid() || current.Closed || current.Draft || !strings.EqualFold(request.Repository, current.Repository) ||
+	if !current.Valid() || current.Closed || current.Draft || !strings.EqualFold(request.Repository, current.Repository) ||
 		request.Number != current.Number || request.HeadSHA != current.HeadSHA {
 		return ErrRetryStale
 	}

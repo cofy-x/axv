@@ -3,25 +3,58 @@ package githubreview
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/auth"
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/codexrunner"
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/ghcli"
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
 )
 
 const (
-	sourceRepository = "repository"
-	sourceRequested  = "requested"
+	sourceRepository           = reviewmodel.SourceRepository
+	sourceRequested            = reviewmodel.SourceRequested
+	unrecognizedReviewScenario = reviewmodel.UnrecognizedReviewScenario
 )
 
 var (
-	ErrInvalid    = errors.New("review the repository list, polling interval, and daily limit")
-	ErrConflict   = errors.New("review settings changed; reload them before saving")
-	ErrInactive   = errors.New("connect GitHub and Codex and enable polling first")
-	ErrDailyLimit = errors.New("the daily review limit has been reached")
-	ErrRetryStale = errors.New("this pull request version is no longer available to retry")
-	repoName      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
-	commitSHA     = regexp.MustCompile(`^[a-f0-9]{40}$`)
+	ErrInvalid             = reviewmodel.ErrInvalid
+	ErrConflict            = errors.New("review settings changed; reload them before saving")
+	ErrInactive            = errors.New("connect GitHub and Codex and enable polling first")
+	ErrDailyLimit          = errors.New("the daily review limit has been reached")
+	ErrRetryStale          = errors.New("this pull request version is no longer available to retry")
+	ErrGitHubLoginRequired = ghcli.ErrGitHubLoginRequired
+	ErrGitHubAccountChange = ghcli.ErrGitHubAccountChange
+	ErrGitHubRateLimited   = ghcli.ErrGitHubRateLimited
+	ErrGitHubForbidden     = ghcli.ErrGitHubForbidden
+	ErrGitHubNotFound      = ghcli.ErrGitHubNotFound
+	ErrCodexUsageLimited   = codexrunner.ErrCodexUsageLimited
+	ErrCodexTransient      = codexrunner.ErrCodexTransient
+	repoName               = reviewmodel.RepoName
+	commitSHA              = reviewmodel.CommitSHA
+	githubAccountPattern   = reviewmodel.AccountName
+	validRepository        = reviewmodel.ValidRepository
+	validReviewPath        = reviewmodel.ValidReviewPath
+	validTestPath          = reviewmodel.ValidTestPath
+	targetKey              = reviewmodel.TargetKey
+	checksStatus           = ghcli.ChecksStatus
+)
+
+type (
+	Target              = reviewmodel.Target
+	Finding             = reviewmodel.Finding
+	CheckRun            = reviewmodel.CheckRun
+	Checks              = reviewmodel.Checks
+	AuthorContext       = reviewmodel.AuthorContext
+	LoginAttempt        = reviewmodel.LoginAttempt
+	Connection          = reviewmodel.Connection
+	testEntryCheck      = reviewmodel.TestEntryCheck
+	reviewScenarioOffer = reviewmodel.ReviewScenarioOffer
+	GitHubCLI           = ghcli.Client
+	CodexRunner         = codexrunner.Runner
+	Auth                = auth.Manager
 )
 
 type RepositoryPolicy struct {
@@ -76,58 +109,9 @@ type selectedReview struct {
 	Status     string `json:"status"`
 }
 
-type Target struct {
-	authorContext *AuthorContext
-	Repository    string `json:"repository"`
-	Number        int    `json:"number"`
-	Title         string `json:"title,omitempty"`
-	BaseSHA       string `json:"baseSha"`
-	HeadSHA       string `json:"headSha"`
-	Source        string `json:"source"`
-	Draft         bool   `json:"-"`
-	Closed        bool   `json:"-"`
-	Requested     bool   `json:"-"`
-}
-
-type Finding struct {
-	Path                   string `json:"path"`
-	Line                   int    `json:"line"`
-	Side                   string `json:"side,omitempty"`
-	Severity               string `json:"severity"`
-	Title                  string `json:"title"`
-	Body                   string `json:"body"`
-	VerificationScenarioID string `json:"verificationScenarioId,omitempty"`
-}
-
-type CheckRun struct {
-	ExecutionSHA  string `json:"executionSha,omitempty"`
-	ExecutionRef  string `json:"executionRef,omitempty"`
-	Scope         string `json:"scope,omitempty"`
-	ProvenanceURL string `json:"provenanceUrl,omitempty"`
-
-	Name       string `json:"name"`
-	Status     string `json:"status"`
-	Conclusion string `json:"conclusion,omitempty"`
-	URL        string `json:"url,omitempty"`
-}
-type Checks struct {
-	RefreshErrorAt *time.Time `json:"refreshErrorAt,omitempty"`
-	Status         string     `json:"status"`
-	Runs           []CheckRun `json:"runs,omitempty"`
-	Error          string     `json:"error,omitempty"`
-	UpdatedAt      *time.Time `json:"updatedAt,omitempty"`
-}
 type ReviewMessage struct {
 	At   time.Time `json:"at"`
 	Text string    `json:"text"`
-}
-
-// AuthorContext captures GitHub metadata returned with the verified PR head.
-type AuthorContext struct {
-	Title                string `json:"title"`
-	Description          string `json:"description"`
-	TitleTruncated       bool   `json:"titleTruncated,omitempty"`
-	DescriptionTruncated bool   `json:"descriptionTruncated,omitempty"`
 }
 
 type ReviewStage struct {
@@ -168,21 +152,6 @@ type Job struct {
 	attempts    int
 }
 
-type LoginAttempt struct {
-	Status string `json:"status"`
-	URL    string `json:"url,omitempty"`
-	Code   string `json:"code,omitempty"`
-	Error  string `json:"error,omitempty"`
-}
-
-type Connection struct {
-	Available bool          `json:"available"`
-	Connected bool          `json:"connected"`
-	Account   string        `json:"account,omitempty"`
-	Attempt   *LoginAttempt `json:"attempt,omitempty"`
-	Error     string        `json:"error,omitempty"`
-}
-
 type DiscoveryStatus struct {
 	Scanning      bool       `json:"scanning"`
 	NextScanAt    *time.Time `json:"nextScanAt,omitempty"`
@@ -206,18 +175,9 @@ type Snapshot struct {
 	Error                  string                         `json:"error,omitempty"`
 }
 
-func validRepository(repo string) bool {
-	_, name, _ := strings.Cut(repo, "/")
-	return repoName.MatchString(repo) && name != "." && name != ".."
-}
-
-func (t Target) valid() bool {
-	return validRepository(t.Repository) && t.Number > 0 && commitSHA.MatchString(t.BaseSHA) && commitSHA.MatchString(t.HeadSHA)
-}
-
 func (r RetryRequest) valid() bool {
 	target := Target{Repository: r.Repository, Number: r.Number, BaseSHA: r.BaseSHA, HeadSHA: r.HeadSHA}
-	return r.Revision > 0 && target.valid()
+	return r.Revision > 0 && target.Valid()
 }
 
 func (c Config) normalized() (Config, error) {

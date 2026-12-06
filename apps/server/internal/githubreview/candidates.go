@@ -298,7 +298,7 @@ func validCandidateNote(note string) bool {
 }
 
 func (s *store) saveCandidate(ctx context.Context, r candidateDecision) error {
-	if !r.Target.valid() || !githubAccountPattern.MatchString(r.Account) || !candidateIDPattern.MatchString(r.CandidateID) || r.Revision < 1 || !validCandidateNote(r.Note) ||
+	if !r.Target.Valid() || !githubAccountPattern.MatchString(r.Account) || !candidateIDPattern.MatchString(r.CandidateID) || r.Revision < 1 || !validCandidateNote(r.Note) ||
 		r.EvidenceIDs == nil || len(r.EvidenceIDs) > 16 || (r.Status != "pending" && r.Status != "confirmed" && r.Status != "false_positive" && r.Status != "resolved") ||
 		(r.PreviousID != "" && !candidateIDPattern.MatchString(r.PreviousID)) {
 		return ErrInvalid
@@ -405,7 +405,7 @@ func (s *store) saveCandidate(ctx context.Context, r candidateDecision) error {
 // Only a local reviewer can carry a previously reported issue into a reviewed
 // revision where the model did not report it. Leave the model's findings intact.
 func (s *store) followCandidate(ctx context.Context, r candidateDecision) error {
-	if !r.Target.valid() || !githubAccountPattern.MatchString(r.Account) || !candidateIDPattern.MatchString(r.PreviousID) {
+	if !r.Target.Valid() || !githubAccountPattern.MatchString(r.Account) || !candidateIDPattern.MatchString(r.PreviousID) {
 		return ErrInvalid
 	}
 	tx, err := s.db.BeginTx(ctx, nil)

@@ -107,7 +107,7 @@ func (s *Service) scan(ctx context.Context, settings savedSettings, now time.Tim
 	s.scheduler.selectionMu.Lock()
 	targets = s.scheduler.filterSelectedLocked(targets)
 	for _, t := range targets {
-		if t.valid() {
+		if t.Valid() {
 			err = errors.Join(err, s.observeComparison(check, settings.account, t, now))
 		}
 	}
@@ -126,7 +126,7 @@ func chooseTargets(config Config, targets []Target) []Target {
 	selected := make([]Target, 0, len(targets))
 	keys := make(map[string]int, len(targets))
 	for _, target := range targets {
-		if !target.valid() || target.Closed || target.Draft {
+		if !target.Valid() || target.Closed || target.Draft {
 			continue
 		}
 		if !config.WatchOnly && (target.Requested || target.Source == sourceRequested) {
@@ -212,7 +212,7 @@ func (s *Service) processNext(ctx context.Context, saved savedSettings, now time
 		return s.setOutcome(ctx, job, "stale", errOutdated)
 	}
 	job.Requested = current.Requested
-	job.authorContext = current.authorContext
+	job.AuthorContext = current.AuthorContext
 	return s.review(ctx, saved, job)
 }
 
@@ -264,8 +264,8 @@ func (s *Service) review(ctx context.Context, saved savedSettings, job Job) erro
 			cancel()
 			return s.setOutcome(ctx, job, "failed", errStore)
 		}
-		local.scenarios = offers
-		local.recordMergeBase = func(sha string) error {
+		local.Scenarios = offers
+		local.RecordMergeBase = func(sha string) error {
 			_, err := s.store.db.ExecContext(run, `UPDATE review_jobs SET merge_base_sha=? WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND evidence_key=?`, sha, job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA, job.evidenceKey)
 			return err
 		}

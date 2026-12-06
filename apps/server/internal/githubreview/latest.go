@@ -57,7 +57,7 @@ func (s *Service) reviewSelected(ctx context.Context, request reviewPRRequest, d
 		}
 		return selectedReview{}, err
 	}
-	if !current.valid() || !strings.EqualFold(current.Repository, selected.Repository) || current.Number != selected.Number {
+	if !current.Valid() || !strings.EqualFold(current.Repository, selected.Repository) || current.Number != selected.Number {
 		if displayed == nil {
 			return selectedReview{}, errReviewLookup
 		}

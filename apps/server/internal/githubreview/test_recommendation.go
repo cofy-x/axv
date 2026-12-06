@@ -131,7 +131,7 @@ func needsQuickTestEvidence(j Job, policy RepositoryPolicy, vm ComputeVMTests) b
 func recommendQuickTest(j Job, saved savedSettings, vm ComputeVMTests) *QuickTestRecommendation {
 	if j.Evidence == nil || j.evidenceKey == "" || j.account == "" || !strings.EqualFold(j.account, saved.account) || !saved.watches(j.Repository) ||
 		(j.ObservedBaseSHA != "" && j.ObservedBaseSHA != j.BaseSHA) || (j.equivalentBaseSHA != "" && j.equivalentBaseSHA != j.BaseSHA) ||
-		!j.Target.valid() || (j.Status != "analyzed" && j.Status != "clean" && j.Status != "published") || vm.HostID == "" || vm.MachineID == "" || vm.ProjectID == "" {
+		!j.Target.Valid() || (j.Status != "analyzed" && j.Status != "clean" && j.Status != "published") || vm.HostID == "" || vm.MachineID == "" || vm.ProjectID == "" {
 		return nil
 	}
 	policy := saved.policy(j.Repository)

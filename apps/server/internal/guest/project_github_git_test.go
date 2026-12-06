@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/githubread"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -48,7 +49,7 @@ func assertGitHubMetadataError(t *testing.T, s *service, scope protocol.ProjectF
 	t.Helper()
 	_, err := s.projectGitHubGit(scope)
 	var problem *projectFileError
-	if !errors.As(err, &problem) || problem.code != code {
+	if !errors.As(err, &problem) || problem.Code != code {
 		t.Fatalf("metadata error = %v; want %s", err, code)
 	}
 }
@@ -225,13 +226,13 @@ func TestProjectGitHubGitRejectsUnsafeOrUnsupportedMetadata(t *testing.T) {
 				githubGitWrite(t, s, "repo/.git/config", "[core]\n repositoryFormatVersion = 42\n")
 				code = "github_git_unsupported"
 			case "large-config":
-				githubGitWrite(t, s, "repo/.git/config", strings.Repeat("#", githubGitConfigLimit+1))
+				githubGitWrite(t, s, "repo/.git/config", strings.Repeat("#", githubread.ConfigLimit+1))
 				code = "github_git_unsupported"
 			case "large-packed-refs":
 				if err := os.Remove(filepath.Join(root, "repo/.git/refs/heads/feature/main")); err != nil {
 					t.Fatal(err)
 				}
-				githubGitWrite(t, s, "repo/.git/packed-refs", strings.Repeat("#", githubGitRefsLimit+1))
+				githubGitWrite(t, s, "repo/.git/packed-refs", strings.Repeat("#", githubread.RefsLimit+1))
 				code = "github_git_unsupported"
 			}
 			assertGitHubMetadataError(t, s, scope, code)
@@ -246,7 +247,7 @@ func TestProjectGitHubGitSnapshotDetectsReplacementEvenWithSameHead(t *testing.T
 		t.Fatal(err)
 	}
 	unchanged, err := s.projectGitHubGitSnapshot(scope)
-	if err != nil || !sameGitHubGitSnapshot(before, unchanged) {
+	if err != nil || !githubread.SameGitSnapshot(before, unchanged) {
 		t.Fatalf("unchanged metadata failed comparison: %v", err)
 	}
 	filename := filepath.Join(s.config.ProjectRoot, "repo/.git/HEAD")
@@ -255,21 +256,8 @@ func TestProjectGitHubGitSnapshotDetectsReplacementEvenWithSameHead(t *testing.T
 	}
 	githubGitWrite(t, s, "repo/.git/HEAD", "ref: refs/heads/feature/main\n")
 	after, err := s.projectGitHubGitSnapshot(scope)
-	if err != nil || !reflect.DeepEqual(before.state, after.state) || sameGitHubGitSnapshot(before, after) {
+	if err != nil || !reflect.DeepEqual(before.State, after.State) || githubread.SameGitSnapshot(before, after) {
 		t.Fatalf("replaced HEAD metadata was accepted: %v", err)
-	}
-}
-
-func TestGitHubRemoteRepositoryAcceptsOnlyCleanGitHubSelectors(t *testing.T) {
-	for _, value := range []string{"https://github.com/cofy-x/axv.git", "https://github.com/cofy-x/axv", "ssh://git@github.com/cofy-x/axv.git", "git@github.com:cofy-x/axv.git"} {
-		if got := gitHubRemoteRepository(value); got != "cofy-x/axv" {
-			t.Errorf("clean remote %q = %q", value, got)
-		}
-	}
-	for _, value := range []string{"https://secret@github.com/o/r", "https://github.com/o/r?secret", "https://github.com/o/r?", "https://github.com/o/r#secret", "https://github.com/o/r#", "https://github.com/o%2Fr", "https://github.com:443/o/r", "https://github.com.attacker.example/o/r", "ssh://git:secret@github.com/o/r", "ssh://other@github.com/o/r", "git@github.com:o/r/extra", "file:///private/repo", "../private/repo", "https://github.com/o/.."} {
-		if got := gitHubRemoteRepository(value); got != "" {
-			t.Errorf("unsafe remote %q = %q", value, got)
-		}
 	}
 }
 

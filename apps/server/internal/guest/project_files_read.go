@@ -12,26 +12,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
-func projectRegular(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, nil, projectProblem(400, "not_file", "Choose a regular project file; symbolic links and special files cannot be opened.")
-	}
-	file, err := projectFileOpen(root, name)
-	if err != nil {
-		return nil, nil, err
-	}
-	opened, err := file.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		file.Close()
-		return nil, nil, projectProblem(409, "file_conflict", "The project file changed while it was opened.")
-	}
-	return file, opened, nil
-}
-
 func projectRead(root *os.Root, name string) (protocol.ProjectFile, fs.FileInfo, error) {
 	file, info, err := projectRegular(root, name)
 	if err != nil {

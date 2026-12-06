@@ -8,8 +8,26 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/githubread"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
+
+func (s *service) githubScopeOps() githubread.ScopeOps {
+	return githubread.ScopeOps{
+		ProjectRoot:    s.config.ProjectRoot,
+		Open:           s.openProjectFiles,
+		Verify:         s.verifyProjectFiles,
+		RestoreGitPath: s.restoreGitPath,
+	}
+}
+
+func (s *service) projectGitHubGit(scope protocol.ProjectFileScope) (protocol.GitHubGitState, error) {
+	return githubread.ReadGitState(s.githubScopeOps(), scope)
+}
+
+func (s *service) projectGitHubGitSnapshot(scope protocol.ProjectFileScope) (githubread.GitSnapshot, error) {
+	return githubread.ReadGitSnapshot(s.githubScopeOps(), scope)
+}
 
 func (s *service) projectGitHub(w http.ResponseWriter, r *http.Request) {
 	var req protocol.ProjectGitHubRequest
@@ -33,17 +51,22 @@ func (s *service) projectGitHub(w http.ResponseWriter, r *http.Request) {
 		projectGitHubFailure(w, err)
 		return
 	}
-	observation := protocol.ProjectGitHubObservation{Git: before.state, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	observation := protocol.ProjectGitHubObservation{Git: before.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	if action != "git" {
-		observation, err = s.readProjectGitHub(r.Context(), req, before.state)
+		provider := githubread.Provider{
+			Ctx:                s.ctx,
+			Executions:         s.executions,
+			ConfigureExecution: configureExecution,
+		}
+		observation, err = provider.Read(r.Context(), req, before.State)
 		if err != nil {
 			projectGitHubFailure(w, err)
 			return
 		}
 	}
 	after, err := s.projectGitHubGitSnapshot(req.ProjectFileScope)
-	if err == nil && !sameGitHubGitSnapshot(before, after) {
-		err = githubGitChanged()
+	if err == nil && !githubread.SameGitSnapshot(before, after) {
+		err = githubread.GitChanged()
 	}
 	if err == nil {
 		err = s.verifyProjectFiles(req.ProjectFileScope, original)
@@ -52,7 +75,7 @@ func (s *service) projectGitHub(w http.ResponseWriter, r *http.Request) {
 		projectGitHubFailure(w, err)
 		return
 	}
-	observation.Git = before.state
+	observation.Git = before.State
 	respond(w, http.StatusOK, observation)
 }
 
@@ -75,7 +98,7 @@ func validateProjectGitHubRequest(action string, req protocol.ProjectGitHubReque
 	case "git":
 		valid = req.Repository == "" && req.RepositoryID == "" && req.AccountID == ""
 	case "review":
-		valid = gitHubRemoteRepository("https://github.com/"+req.Repository) == req.Repository && req.Repository != "" && req.RepositoryID == "" && req.AccountID == ""
+		valid = githubread.RemoteRepository("https://github.com/"+req.Repository) == req.Repository && req.Repository != "" && req.RepositoryID == "" && req.AccountID == ""
 	case "snapshot":
 		valid = req.Repository == "" && req.RepositoryID != "" && req.AccountID != ""
 	}
