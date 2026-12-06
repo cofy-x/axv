@@ -13,12 +13,15 @@ import type {
   ReviewSnapshot,
   TestRecommendation,
 } from './api';
-import { reviewProviderNames } from './ReviewGlobalSettings';
-import { configFromDraft } from './review-settings';
-import type { SettingsDraft } from './review-settings';
-import type { AssessmentControls, DecisionDraft } from './CandidateDecisions';
-import type { ComparisonDraft } from './CandidateComparisons';
-import type { CommentDraftEdit } from './CommentDraft';
+import { reviewProviderNames } from './settings/ReviewGlobalSettings';
+import { configFromDraft } from './settings/review-settings';
+import type { SettingsDraft } from './settings/review-settings';
+import type {
+  AssessmentControls,
+  DecisionDraft,
+} from './candidates/CandidateDecisions';
+import type { ComparisonDraft } from './candidates/CandidateComparisons';
+import type { CommentDraftEdit } from './candidates/CommentDraft';
 
 interface UseGitHubReviewActionsOptions {
   desktop: DesktopAPI;

@@ -1,7 +1,7 @@
 @import './machines-base.css';
-@import './machines-environment.css';
+@import './inspector/machines-environment.css';
 @import './machines-selection.css';
 @import './machines-create.css';
-@import './machines-preparation.css';
+@import './preparation/machines-preparation.css';
 @import './machines-grid.css';
-@import './machines-inspector.css';
+@import './inspector/machines-inspector.css';

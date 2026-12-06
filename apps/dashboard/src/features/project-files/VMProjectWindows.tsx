@@ -20,10 +20,10 @@ export interface VMProjectFileProps extends VMProjectTaskProps {
 }
 
 const VMProjectFiles = deferWindow(() =>
-  import('./VMProjectFiles').then((module) => module.VMProjectFiles),
+  import('./editor/VMProjectFiles').then((module) => module.VMProjectFiles),
 );
 const VMProjectTasks = deferWindow(() =>
-  import('./VMProjectTasks').then((module) => module.VMProjectTasks),
+  import('./tasks/VMProjectTasks').then((module) => module.VMProjectTasks),
 );
 
 function readRecovery(key: string) {

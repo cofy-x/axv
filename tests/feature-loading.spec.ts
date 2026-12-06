@@ -398,7 +398,7 @@ for (const kind of ['host', 'vm'] as const) {
         kind,
       );
       const source =
-        kind === 'host' ? 'HostProjectFiles.tsx' : 'VMProjectFiles.tsx';
+        kind === 'host' ? 'HostProjectFiles.tsx' : 'editor/VMProjectFiles.tsx';
       const asset = routeAsset(await featureAsset(`project-files/${source}`));
       const gate = moduleGate();
       await page.route(asset, gate.handler);
@@ -549,7 +549,9 @@ codexTest(
   'loading a Codex terminal preserves desktop focus and its exact run',
   async ({ page, hasTouch }) => {
     const manager = await openCodexManager(page, hasTouch);
-    const asset = routeAsset(await featureAsset('codex/CodexTerminal.tsx'));
+    const asset = routeAsset(
+      await featureAsset('codex/terminal/CodexTerminal.tsx'),
+    );
     const gate = moduleGate();
     await page.route(asset, gate.handler);
     try {
@@ -658,7 +660,9 @@ test('a restored guest terminal preserves desktop focus and its recorded binding
       socket.send(JSON.stringify({ ready: true, bootId: params.bootId }));
     },
   );
-  const asset = routeAsset(await featureAsset('machines/GuestTerminalApp.tsx'));
+  const asset = routeAsset(
+    await featureAsset('machines/terminal/GuestTerminalApp.tsx'),
+  );
   const gate = moduleGate();
   await page.route(asset, gate.handler);
   try {

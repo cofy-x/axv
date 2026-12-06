@@ -13,14 +13,14 @@ import { RequestDetails } from './OperationFeedback';
 import { machineActionRequests } from '../../shared/domains/machines/lifecycle';
 import { computeStore } from '../../shared/domains/machines/compute-store';
 import { creationImages } from '../../shared/domains/machines/form-state';
-import { VolumeManager } from './VolumeManager';
-import { ImageManager } from './ImageManager';
-import { MachineEnvironment } from './MachineEnvironment';
+import { VolumeManager } from './resources/VolumeManager';
+import { ImageManager } from './resources/ImageManager';
+import { MachineEnvironment } from './inspector/MachineEnvironment';
 import { MachinesGridView } from './MachinesGridView';
 import { MachinesActivityTable } from './MachinesActivityTable';
 import { useMachineActions } from './useMachineActions';
 import { useMachineWindowCommands } from './useMachineWindowCommands';
-import { preparationRunning } from './preparation-store';
+import { preparationRunning } from './preparation/preparation-store';
 import {
   humanize,
   operationPhase,

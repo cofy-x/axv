@@ -217,8 +217,8 @@ async function expectOnlyLauncherCode(page: Page, vmOpened = false) {
     }[];
   };
   const workspaceSources = [
-    'VMProjectFiles.tsx',
-    'VMProjectTasks.tsx',
+    'editor/VMProjectFiles.tsx',
+    'tasks/VMProjectTasks.tsx',
     'HostProjectFiles.tsx',
     ...(vmOpened ? [] : ['VMProjectLauncher.tsx']),
   ].map((name) => `apps/dashboard/src/features/project-files/${name}`);

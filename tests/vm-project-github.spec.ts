@@ -10,7 +10,7 @@ import type {
   GitHubAssociationState,
   GitHubObservation,
   GitHubRepository,
-} from '../apps/dashboard/src/features/project-files/vm-github-api';
+} from '../apps/dashboard/src/features/project-files/integrations/vm-github-api';
 import type { VMProjectBinding } from '../apps/dashboard/src/shared/domains/projects/vm-api';
 
 const project = {

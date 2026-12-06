@@ -11,7 +11,7 @@ import { openMachineInspector } from '../../shared/desktop/app-launchers';
 import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
 import type { VMProjectVolumeScope } from '../../shared/domains/machines/vm-project-volume';
 import type { VMProject } from '../../shared/domains/projects/vm-api';
-import { VMProjectInitialize } from './VMProjectInitialize';
+import { VMProjectInitialize } from './initialize/VMProjectInitialize';
 import {
   canOpenVMProjectVolume,
   sameVMProjectVolume,

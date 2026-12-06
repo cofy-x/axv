@@ -4,7 +4,7 @@ import type {
   ReviewJob,
   ReviewSnapshot,
 } from '../apps/dashboard/src/features/github-review/api';
-import { reviewStageStates } from '../apps/dashboard/src/features/github-review/review-evidence';
+import { reviewStageStates } from '../apps/dashboard/src/features/github-review/inbox/review-evidence';
 
 type InboxGroup = 'action' | 'active' | 'recent' | 'earlier';
 
