@@ -13,11 +13,13 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
 export const MAX_GO_FILE_LINES = 650;
 export const MAX_TS_FILE_LINES = 600;
 export const MAX_CSS_FILE_LINES = 550;
+export const MAX_SCRIPT_FILE_LINES = 700;
+export const MAX_E2E_FILE_LINES = 1000;
 
 export const OVERSIZED_FILE_ALLOWLIST = {};
 
 const GUEST_RUNTIME_IMPORT =
-  /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest["']/;
+  /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest(?:\/internal\/[^"']*)?["']/;
 const NEXTSTEP_DASHBOARD_IMPORT =
   /(?:from\s+['"]|import\s*\(\s*['"]|import\s+['"])[^'"]*apps\/dashboard/;
 const DIRECT_JSON_ENCODER_RE = /\bjson\.NewEncoder\(\s*w\s*\)\.Encode\(/;
@@ -61,6 +63,22 @@ function isTSTest(name) {
 function isDashboardSource(name) {
   if (name.endsWith('.css')) return true;
   return !isTSTest(name);
+}
+
+function isScriptSource(name) {
+  return (
+    (name.endsWith('.mjs') || name.endsWith('.js') || name.endsWith('.sh')) &&
+    !/\.test\.[cm]?js$/.test(name)
+  );
+}
+
+function isE2ESource(name) {
+  return (
+    name.endsWith('.ts') ||
+    name.endsWith('.tsx') ||
+    name.endsWith('.mjs') ||
+    name.endsWith('.js')
+  );
 }
 
 function stripGoLineComment(line) {
@@ -376,6 +394,28 @@ export function checkArchitecture(
         violations,
       );
     }
+  }
+  for (const file of walkFiles(join(root, 'scripts'), isScriptSource)) {
+    const relPath = relative(root, file).replace(/\\/g, '/');
+    const lines = countLines(readFileSync(file, 'utf8'));
+    checkFileLineCeiling(
+      relPath,
+      lines,
+      MAX_SCRIPT_FILE_LINES,
+      oversizedAllowlist,
+      violations,
+    );
+  }
+  for (const file of walkFiles(join(root, 'tests'), isE2ESource)) {
+    const relPath = relative(root, file).replace(/\\/g, '/');
+    const lines = countLines(readFileSync(file, 'utf8'));
+    checkFileLineCeiling(
+      relPath,
+      lines,
+      MAX_E2E_FILE_LINES,
+      oversizedAllowlist,
+      violations,
+    );
   }
 
   return violations;

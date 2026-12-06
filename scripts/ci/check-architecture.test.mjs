@@ -23,6 +23,7 @@ describe('check-architecture', () => {
   it('flags host/guest coupling, nextstep boundary breaks, raw json encoders, wildcard packs, and stray top-level scripts', () => {
     withTempRepo((dir) => {
       mkdirSync(join(dir, 'apps/server/cmd/server'), { recursive: true });
+      mkdirSync(join(dir, 'apps/server/internal/server'), { recursive: true });
       mkdirSync(join(dir, 'apps/server/internal/api'), { recursive: true });
       mkdirSync(join(dir, 'apps/server/internal/httpx'), { recursive: true });
       mkdirSync(join(dir, 'packages/nextstep/src'), { recursive: true });
@@ -32,6 +33,16 @@ describe('check-architecture', () => {
       writeFileSync(
         join(dir, 'apps/server/cmd/server/main.go'),
         'package main\nimport _ "github.com/cofy-x/axv/apps/server/internal/guest"\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/server/internal/server/bad.go'),
+        [
+          'package server',
+          'import _ "github.com/cofy-x/axv/apps/server/internal/guest/protocol"',
+          'import _ "github.com/cofy-x/axv/apps/server/internal/guest/image"',
+          'import _ "github.com/cofy-x/axv/apps/server/internal/guest/sshkey"',
+          'import _ "github.com/cofy-x/axv/apps/server/internal/guest/internal/tasks"',
+        ].join('\n'),
       );
       writeFileSync(
         join(dir, 'apps/server/internal/api/handler.go'),
@@ -53,8 +64,11 @@ describe('check-architecture', () => {
       writeFileSync(join(dir, 'scripts/stray.mjs'), 'console.log(1);\n');
 
       const violations = checkArchitecture(dir);
-      expect(violations).toHaveLength(5);
-      expect(violations.some((v) => v.includes('internal/guest'))).toBe(true);
+      expect(violations).toHaveLength(6);
+      expect(violations.filter((v) => v.includes('internal/guest'))).toEqual([
+        'apps/server/cmd/server/main.go: host package must not import internal/guest',
+        'apps/server/internal/server/bad.go: host package must not import internal/guest',
+      ]);
       expect(violations.some((v) => v.includes('packages/nextstep'))).toBe(
         true,
       );
@@ -158,6 +172,20 @@ describe('check-architecture', () => {
         join(dir, 'apps/dashboard/src/features/alpha/StaleAllowlist.ts'),
         'export const z = 1;\n',
       );
+      mkdirSync(join(dir, 'scripts/verify'), { recursive: true });
+      mkdirSync(join(dir, 'tests'), { recursive: true });
+      writeFileSync(
+        join(dir, 'scripts/verify/bloated.mjs'),
+        `${'export const x = 1;\n'.repeat(701)}`,
+      );
+      writeFileSync(
+        join(dir, 'scripts/verify/bloated.test.mjs'),
+        `${'export const x = 1;\n'.repeat(701)}`,
+      );
+      writeFileSync(
+        join(dir, 'tests/bloated.spec.ts'),
+        `${'export const x = 1;\n'.repeat(1001)}`,
+      );
 
       const violations = checkArchitecture(dir, {
         oversizedAllowlist: {
@@ -166,7 +194,7 @@ describe('check-architecture', () => {
         },
       });
 
-      expect(violations).toHaveLength(13);
+      expect(violations).toHaveLength(15);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
       expect(
@@ -226,6 +254,19 @@ describe('check-architecture', () => {
           v.includes(
             'StaleAllowlist.ts: 1 lines is now <= 600; remove it from OVERSIZED_FILE_ALLOWLIST',
           ),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('bloated.mjs: 701 lines exceeds ceiling of 700'),
+        ),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('bloated.test.mjs'))).toBe(
+        false,
+      );
+      expect(
+        violations.some((v) =>
+          v.includes('bloated.spec.ts: 1001 lines exceeds ceiling of 1000'),
         ),
       ).toBe(true);
     });
