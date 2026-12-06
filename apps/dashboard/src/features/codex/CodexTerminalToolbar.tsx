@@ -1,12 +1,20 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
-import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import type { DesktopAPI, MenuItem } from '@cofy-x/axv-nextstep';
 import type { WindowCommands } from '../../shared/desktop/window-commands';
 import { runCommand } from '../../shared/desktop/dialogs';
-import { sessionCanContinue, sessionCanEnd } from './api';
+import {
+  isVMSession,
+  projectName,
+  sessionCanContinue,
+  sessionCanEnd,
+  sessionTitle,
+} from './api';
+import type { CodexSessionRecord } from './api';
 import type { CodexConnectionState } from './session';
 import { CodexActivity } from './CodexActivity';
-import { canReviewActivity } from './activity';
-import { codexMoreMenu } from './definition';
+import { activityLabel, canReviewActivity } from './activity';
+import { codexMoreMenu, openCodexSession } from './definition';
+import type { SwitchableSessions } from './useCodexSessionSwitcher';
 
 export interface CodexTerminalToolbarProps {
   desktop: DesktopAPI;
@@ -24,12 +32,61 @@ export interface CodexTerminalToolbarProps {
   feedback: string;
   resumeRecoveryError: string;
   reviewing: boolean;
+  switcher: SwitchableSessions & { refresh: () => void };
   onInterrupt: () => void;
   onReconnect: () => void;
   onContinue: () => void;
   onOpenRunning: () => void;
   onReview: (button: HTMLButtonElement) => void;
   onProjectFiles: () => Promise<boolean>;
+}
+
+function sessionSwitchLabel(session: CodexSessionRecord, attention: boolean) {
+  const title = sessionTitle(session);
+  const target = isVMSession(session)
+    ? `VM · ${session.machineName || session.machineId}`
+    : projectName(session.projectPath);
+  const detail = attention
+    ? activityLabel(session.activity)
+    : session.status === 'ended'
+      ? 'Ended'
+      : activityLabel(session.activity);
+  return `${attention ? '! ' : ''}${title} — ${target} (${detail})`;
+}
+
+function buildSwitchMenu(
+  desktop: DesktopAPI,
+  switcher: SwitchableSessions,
+): MenuItem[] {
+  const toItem = (
+    session: CodexSessionRecord,
+    attention = false,
+  ): MenuItem => ({
+    label: sessionSwitchLabel(session, attention),
+    action: () => {
+      openCodexSession(desktop, session);
+    },
+  });
+  const items: MenuItem[] = [];
+  if (switcher.attention.length > 0) {
+    items.push(...switcher.attention.map((session) => toItem(session, true)));
+  }
+  if (switcher.active.length > 0) {
+    if (items.length > 0) items.push({ separator: true });
+    items.push(...switcher.active.map((session) => toItem(session)));
+  }
+  if (switcher.recent.length > 0) {
+    if (items.length > 0) items.push({ separator: true });
+    items.push(...switcher.recent.map((session) => toItem(session)));
+  }
+  if (items.length > 0) items.push({ separator: true });
+  items.push({
+    label: 'All Sessions…',
+    action: () => {
+      desktop.openApp('codex');
+    },
+  });
+  return items;
 }
 
 export function CodexTerminalToolbar({
@@ -48,6 +105,7 @@ export function CodexTerminalToolbar({
   feedback,
   resumeRecoveryError,
   reviewing,
+  switcher,
   onInterrupt,
   onReconnect,
   onContinue,
@@ -60,6 +118,34 @@ export function CodexTerminalToolbar({
       <div className="app-toolbar terminal-toolbar codex-primary-toolbar">
         <div className="codex-toolbar-actions">
           <Button onClick={() => desktop.openApp('codex')}>Sessions</Button>
+          {switcher.all.length > 0 && (
+            <Button
+              aria-haspopup="menu"
+              aria-label="Switch Codex session"
+              data-testid="codex-session-switcher"
+              onClick={(event) => {
+                switcher.refresh();
+                const rect = event.currentTarget.getBoundingClientRect();
+                desktop.contextMenu(
+                  buildSwitchMenu(desktop, switcher),
+                  { x: rect.left, y: rect.bottom },
+                  { title: 'Switch Session' },
+                );
+              }}
+            >
+              Switch
+            </Button>
+          )}
+          {switcher.nextAttention && (
+            <Button
+              className="codex-action-link codex-next-alert-btn"
+              data-testid="codex-next-alert"
+              aria-label={`Open next session needing attention (${switcher.attention.length})`}
+              onClick={() => openCodexSession(desktop, switcher.nextAttention!)}
+            >
+              Alert · {switcher.attention.length}
+            </Button>
+          )}
           <Button disabled={state.phase !== 'connected'} onClick={onInterrupt}>
             Interrupt
           </Button>

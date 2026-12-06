@@ -2231,3 +2231,130 @@ test('compares a candidate on both recorded checkouts with one assertion and one
   ).toHaveCount(0);
   await expect(headDetails.getByLabel('PR head output')).toBeVisible();
 });
+
+test('supports one-click candidate confirmation and false positive marking at desktop and mobile widths', async ({
+  page,
+}) => {
+  await page.route('**/api/github-review**', async (route) => {
+    if (await answerReviewRead(route, snapshot)) return;
+    const req = route.request();
+    if (
+      req.method() === 'POST' &&
+      new URL(req.url()).pathname === '/api/github-review/candidate'
+    ) {
+      const body = req.postDataJSON() as CandidateDecision;
+      const candidate = snapshot.jobs[0].candidates!.find(
+        (item) => item.id === body.candidateId,
+      )!;
+      candidate.status = body.status;
+      candidate.note = body.note;
+      candidate.revision += 1;
+      return route.fulfill({ json: snapshot });
+    }
+    return route.fulfill({ json: snapshot });
+  });
+
+  const repository = 'example/quick-review';
+  const headSha = 'a'.repeat(40);
+  const baseSha = 'b'.repeat(40);
+  const snapshot: ReviewSnapshot = {
+    config: {
+      revision: 1,
+      repositories: [repository],
+      publishRepositories: [],
+      enabled: false,
+      dailyLimit: 10,
+      intervalMinutes: 10,
+      repositoryPolicies: {},
+    },
+    github: { connected: true, available: true, account: 'octocat' },
+    codex: { connected: true, available: true },
+    jobs: [
+      {
+        repository,
+        number: 88,
+        baseSha,
+        headSha,
+        mergeBaseSha: baseSha,
+        source: 'repository',
+        status: 'analyzed',
+        updatedAt: '2026-12-06T01:00:00Z',
+        title: 'Quick decision test PR',
+        findings: [
+          {
+            title: 'Handle nil response cleanly',
+            body: 'Response may be nil on timeout.',
+            path: 'client.go',
+            line: 24,
+            severity: 'medium',
+          },
+        ],
+        candidates: [
+          {
+            id: 'cand-quick-1',
+            trackId: 'track-quick-1',
+            index: 0,
+            status: 'pending',
+            note: '',
+            revision: 1,
+            evidence: [],
+          },
+        ],
+        evidence: {
+          policy: { testCommand: [], rules: '' },
+          checks: { status: 'empty', runs: [] },
+          tests: [],
+        },
+      },
+    ],
+    budget: { used: 0, resetsAt: '2026-12-07T00:00:00Z' },
+  };
+
+  await page.goto('/');
+  await page
+    .getByRole('button', { name: 'Workspace menu', exact: true })
+    .click();
+  await menuItem(page, 'Applications').click();
+  await page
+    .getByRole('menu', { name: 'Applications', exact: true })
+    .getByRole('menuitem', { name: 'GitHub Review', exact: true })
+    .click();
+
+  const panel = page.locator('[data-app-id="github-review"]');
+  await panel
+    .getByRole('button', {
+      name: 'Open example/quick-review #88 at aaaaaaaaaaaa',
+    })
+    .click();
+  const findings = panel.getByRole('region', {
+    name: 'Local candidate comments',
+  });
+
+  const confirmButton = findings.getByRole('button', {
+    name: 'Confirm',
+    exact: true,
+  });
+  const falsePositiveButton = findings.getByRole('button', {
+    name: 'Mark false positive',
+    exact: true,
+  });
+
+  await confirmButton.click();
+  await expect(findings.getByText('Confirmed', { exact: true })).toBeVisible();
+  await expect(confirmButton).toBeDisabled();
+  await expect(
+    findings.getByRole('button', { name: 'Edit assessment', exact: true }),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await falsePositiveButton.click();
+  await expect(
+    findings.getByText('False positive', { exact: true }),
+  ).toBeVisible();
+  await expect(falsePositiveButton).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});

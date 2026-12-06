@@ -14,6 +14,7 @@ import {
   FindingLocation,
   LinkedEvidence,
   PreviousDecisions,
+  quickDecisionDraft,
   startDraft,
 } from './CandidateDecisionEditor';
 import type {
@@ -188,6 +189,17 @@ export function SelectedCandidateCard({
       />
     );
   const hasDraft = !!(candidate?.commentDraft || commentEdit);
+  const quickAssess = (
+    status: 'confirmed' | 'false_positive',
+    noteOverride?: string,
+  ) => {
+    if (!candidate || controls.disabled || !complete || stale) return;
+    controls.onSave(
+      job,
+      candidate.id,
+      quickDecisionDraft(candidate, status, noteOverride),
+    );
+  };
   return (
     <li className="github-review-finding" id={id}>
       <div className="github-review-row github-review-finding-title">
@@ -225,13 +237,27 @@ export function SelectedCandidateCard({
               onSuggestion={
                 hasSuggestion
                   ? () =>
-                      controls.onEdit(candidate.id, {
-                        ...startDraft(candidate),
-                        status: 'confirmed',
-                        note: candidate.note || validation.reason,
-                        changed: true,
-                      })
+                      controls.onEdit(
+                        candidate.id,
+                        quickDecisionDraft(
+                          candidate,
+                          'confirmed',
+                          candidate.note || validation.reason,
+                        ),
+                      )
                   : undefined
+              }
+              onConfirmSuggestion={
+                hasSuggestion
+                  ? () =>
+                      quickAssess(
+                        'confirmed',
+                        candidate.note || validation.reason,
+                      )
+                  : undefined
+              }
+              onRejectSuggestion={
+                hasSuggestion ? () => quickAssess('false_positive') : undefined
               }
               onViewComparison={
                 validationComparison
@@ -262,7 +288,33 @@ export function SelectedCandidateCard({
               draft={draft}
             />
           ) : !stale && !hasSuggestion ? (
-            <div ref={assessmentTrigger} className="app-actions">
+            <div
+              ref={assessmentTrigger}
+              className="app-actions github-review-quick-actions"
+            >
+              <Button
+                primary={candidate.status === 'pending'}
+                aria-pressed={candidate.status === 'confirmed'}
+                disabled={
+                  controls.disabled ||
+                  !complete ||
+                  candidate.status === 'confirmed'
+                }
+                onClick={() => quickAssess('confirmed')}
+              >
+                Confirm
+              </Button>
+              <Button
+                aria-pressed={candidate.status === 'false_positive'}
+                disabled={
+                  controls.disabled ||
+                  !complete ||
+                  candidate.status === 'false_positive'
+                }
+                onClick={() => quickAssess('false_positive')}
+              >
+                Mark false positive
+              </Button>
               <Button
                 disabled={controls.disabled || !complete}
                 onClick={() =>

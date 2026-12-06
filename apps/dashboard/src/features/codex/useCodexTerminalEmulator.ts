@@ -32,6 +32,7 @@ interface UseCodexTerminalEmulatorOptions {
   setState: Dispatch<SetStateAction<CodexConnectionState>>;
   setSize: Dispatch<SetStateAction<{ cols: number; rows: number }>>;
   setHasSelection: Dispatch<SetStateAction<boolean>>;
+  setScrolling: Dispatch<SetStateAction<boolean>>;
   setFeedback: Dispatch<SetStateAction<string>>;
   setCtrlActive: Dispatch<SetStateAction<boolean>>;
 }
@@ -59,6 +60,7 @@ export function useCodexTerminalEmulator({
   setState,
   setSize,
   setHasSelection,
+  setScrolling,
   setFeedback,
   setCtrlActive,
 }: UseCodexTerminalEmulatorOptions) {
@@ -103,6 +105,7 @@ export function useCodexTerminalEmulator({
           if (!disposed) term.reset();
         });
         scrolling.current = false;
+        setScrolling(false);
       },
       onState: (next) => {
         if (disposed) return;
@@ -121,6 +124,7 @@ export function useCodexTerminalEmulator({
       if (scrolling.current) {
         session.scroll(0);
         scrolling.current = false;
+        setScrolling(false);
       }
     };
     const unbind = bindTerminalEvents(term, session, {
@@ -148,7 +152,9 @@ export function useCodexTerminalEmulator({
       wheelRemainder -= pixels / 15;
       const lines = Math.trunc(wheelRemainder);
       if (lines) {
-        scrolling.current = session.scroll(lines);
+        const nextScrolling = session.scroll(lines);
+        scrolling.current = nextScrolling;
+        setScrolling(nextScrolling);
         wheelRemainder -= lines;
       }
     };
@@ -170,7 +176,9 @@ export function useCodexTerminalEmulator({
       const lines = Math.trunc((next - touchY) / 15);
       if (!lines) return;
       event.preventDefault();
-      scrolling.current = session.scroll(lines);
+      const nextScrolling = session.scroll(lines);
+      scrolling.current = nextScrolling;
+      setScrolling(nextScrolling);
       touchY += lines * 15;
     };
     const touchEnd = () => {
@@ -226,6 +234,7 @@ export function useCodexTerminalEmulator({
     setState,
     setSize,
     setHasSelection,
+    setScrolling,
     setFeedback,
     setCtrlActive,
   ]);

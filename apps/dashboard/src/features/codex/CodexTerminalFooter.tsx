@@ -18,12 +18,16 @@ export function terminalConnectionLabel(phase: CodexConnectionState['phase']) {
 interface CodexTerminalFooterProps {
   phase: CodexConnectionState['phase'];
   rows: number;
+  composerOpen: boolean;
+  onToggleComposer: () => void;
   onScroll: (lines: number) => void;
 }
 
 export function CodexTerminalFooter({
   phase,
   rows,
+  composerOpen,
+  onToggleComposer,
   onScroll,
 }: CodexTerminalFooterProps) {
   const disconnected = phase !== 'connected';
@@ -48,6 +52,14 @@ export function CodexTerminalFooter({
         />
         <Button disabled={disconnected} onClick={() => onScroll(0)}>
           Live
+        </Button>
+        <Button
+          disabled={disconnected}
+          aria-pressed={composerOpen}
+          data-testid="codex-compose-toggle"
+          onClick={onToggleComposer}
+        >
+          Compose
         </Button>
       </div>
       <StatusBar className="codex-connection-status">

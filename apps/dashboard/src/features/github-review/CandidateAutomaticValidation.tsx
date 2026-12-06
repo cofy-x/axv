@@ -16,6 +16,8 @@ export function CandidateAutomaticValidation({
   title,
   historical,
   onSuggestion,
+  onConfirmSuggestion,
+  onRejectSuggestion,
   suggestionButton,
   onViewComparison,
   disabled,
@@ -25,6 +27,8 @@ export function CandidateAutomaticValidation({
   title: string;
   historical?: boolean;
   onSuggestion?: () => void;
+  onConfirmSuggestion?: () => void;
+  onRejectSuggestion?: () => void;
   suggestionButton?: Ref<HTMLDivElement>;
   onViewComparison?: () => void;
   disabled?: boolean;
@@ -53,10 +57,29 @@ export function CandidateAutomaticValidation({
           : validation.reason}
       </p>
       {suggested && <strong>Suggested decision · Confirmed</strong>}
-      {((suggested && onSuggestion) || onViewComparison) && (
-        <div className="app-actions" ref={suggestionButton}>
+      {((suggested &&
+        (onSuggestion || onConfirmSuggestion || onRejectSuggestion)) ||
+        onViewComparison) && (
+        <div
+          className="app-actions github-review-quick-actions"
+          ref={suggestionButton}
+        >
+          {suggested && onConfirmSuggestion && (
+            <Button primary onClick={onConfirmSuggestion} disabled={disabled}>
+              Confirm
+            </Button>
+          )}
+          {suggested && onRejectSuggestion && (
+            <Button onClick={onRejectSuggestion} disabled={disabled}>
+              Mark false positive
+            </Button>
+          )}
           {suggested && onSuggestion && (
-            <Button primary onClick={onSuggestion} disabled={disabled}>
+            <Button
+              primary={!onConfirmSuggestion}
+              onClick={onSuggestion}
+              disabled={disabled}
+            >
               Review suggestion
             </Button>
           )}

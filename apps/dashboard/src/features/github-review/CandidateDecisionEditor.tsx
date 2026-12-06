@@ -87,6 +87,19 @@ export function startDraft(candidate: Candidate): DecisionDraft {
   };
 }
 
+export function quickDecisionDraft(
+  candidate: Candidate,
+  status: 'confirmed' | 'false_positive',
+  noteOverride?: string,
+): DecisionDraft {
+  return {
+    ...startDraft(candidate),
+    status,
+    note: noteOverride ?? candidate.note,
+    changed: true,
+  };
+}
+
 export function DecisionBadge({
   candidate,
   comparison,

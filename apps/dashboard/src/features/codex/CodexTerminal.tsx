@@ -47,7 +47,10 @@ import {
 import { projectsAPI } from '../project-files/api';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { CodexTerminalToolbar } from './CodexTerminalToolbar';
+import { CodexQuickInputBar } from './CodexQuickInputBar';
+import { isWaitingActivityState } from './quick-input';
 import { canReviewActivity, reviewSessionActivity } from './activity';
+import { useCodexSessionSwitcher } from './useCodexSessionSwitcher';
 
 function mayFocus() {
   return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');
@@ -93,6 +96,8 @@ export function CodexTerminal({
   });
   const [size, setSize] = useState({ cols: 80, rows: 24 });
   const [hasSelection, setHasSelection] = useState(false);
+  const [scrollingState, setScrollingState] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [ctrlActive, setCtrlActive] = useState(false);
   const ctrlActiveRef = useRef(false);
@@ -203,6 +208,7 @@ export function CodexTerminal({
     setState,
     setSize,
     setHasSelection,
+    setScrolling: setScrollingState,
     setFeedback,
     setCtrlActive,
   });
@@ -219,6 +225,25 @@ export function CodexTerminal({
     connection,
     setMetadataError,
   });
+
+  const switcher = useCodexSessionSwitcher({
+    currentSessionKey,
+    currentRunId: runId,
+    visible,
+  });
+
+  const activityState = state.session?.activity?.state;
+  useEffect(() => {
+    if (
+      state.phase === 'connected' &&
+      isWaitingActivityState(activityState) &&
+      scrolling.current
+    ) {
+      connection.current?.scroll(0);
+      scrolling.current = false;
+      setScrollingState(false);
+    }
+  }, [state.phase, activityState]);
 
   const review = async (button: HTMLButtonElement) => {
     const session = connection.current?.getSnapshot().session;
@@ -513,9 +538,67 @@ export function CodexTerminal({
     projectTerminal,
     end,
   });
-  const scroll = (lines: number) => {
-    if (connection.current?.scroll(lines)) scrolling.current = lines !== 0;
-  };
+  const scroll = useCallback((lines: number) => {
+    const nextScrolling = connection.current?.scroll(lines) ?? false;
+    scrolling.current = lines !== 0 && nextScrolling;
+    setScrollingState(scrolling.current);
+  }, []);
+
+  const returnTerminalFocus = useCallback(() => {
+    if (interactiveRef.current && mayFocus()) terminal.current?.focus();
+  }, []);
+
+  const sendSequence = useCallback((sequence: string) => {
+    const current = connection.current;
+    if (current?.getSnapshot().phase !== 'connected') return false;
+    if (scrolling.current) {
+      current.scroll(0);
+      scrolling.current = false;
+      setScrollingState(false);
+    }
+    if (!current.sendText(sequence)) {
+      setFeedback('Could not send input to the terminal.');
+      return false;
+    }
+    return true;
+  }, []);
+
+  const sendPrompt = useCallback((text: string, submit: boolean) => {
+    const current = connection.current;
+    if (current?.getSnapshot().phase !== 'connected') return false;
+    if (scrolling.current) {
+      current.scroll(0);
+      scrolling.current = false;
+      setScrollingState(false);
+    }
+    if (ctrlActiveRef.current) {
+      ctrlActiveRef.current = false;
+      setCtrlActive(false);
+    }
+    if (text.includes('\n') && terminal.current) {
+      const term = terminal.current;
+      const prevDisabled = term.options.disableStdin;
+      term.options.disableStdin = false;
+      try {
+        term.paste(text);
+      } catch {
+        setFeedback('Could not send input to the terminal.');
+        return false;
+      } finally {
+        term.options.disableStdin =
+          current.getSnapshot().phase === 'connected' ? prevDisabled : true;
+      }
+    } else if (text && !current.sendText(text)) {
+      setFeedback('Could not send input to the terminal.');
+      return false;
+    }
+    if (submit && !current.sendText('\r')) {
+      setFeedback('Could not send input to the terminal.');
+      return false;
+    }
+    setFeedback('');
+    return true;
+  }, []);
   return (
     <div
       className="terminal-app codex-terminal"
@@ -550,6 +633,7 @@ export function CodexTerminal({
         feedback={feedback}
         resumeRecoveryError={resumeRecoveryError}
         reviewing={reviewing}
+        switcher={switcher}
         onInterrupt={() => void interrupt()}
         onReconnect={() => void reconnect()}
         onContinue={() => void continueSession()}
@@ -563,31 +647,38 @@ export function CodexTerminal({
       >
         <div className="terminal-emulator" ref={screen} />
       </div>
+      <CodexQuickInputBar
+        phase={state.phase}
+        activity={state.session?.activity}
+        composerOpen={composerOpen}
+        scrolling={scrollingState}
+        onSetComposerOpen={setComposerOpen}
+        onJumpLive={() => scroll(0)}
+        onSendSequence={sendSequence}
+        onSendPrompt={sendPrompt}
+        onReturnFocus={returnTerminalFocus}
+      />
       <MobileTerminalKeybar
         disabled={state.phase !== 'connected'}
         ctrlActive={ctrlActive}
         onToggleCtrl={() => setCtrlActive((active) => !active)}
         onSend={(sequence) => {
-          const current = connection.current;
-          if (current?.getSnapshot().phase !== 'connected') return;
-          if (scrolling.current) {
-            current.scroll(0);
-            scrolling.current = false;
-          }
+          const payload = ctrlActiveRef.current
+            ? (applyCtrlModifier(sequence) ?? sequence)
+            : sequence;
           if (ctrlActiveRef.current) {
-            const modified = applyCtrlModifier(sequence);
             ctrlActiveRef.current = false;
             setCtrlActive(false);
-            current.sendText(modified ?? sequence);
-          } else {
-            current.sendText(sequence);
           }
-          if (interactiveRef.current && mayFocus()) terminal.current?.focus();
+          sendSequence(payload);
+          returnTerminalFocus();
         }}
       />
       <CodexTerminalFooter
         phase={state.phase}
         rows={size.rows}
+        composerOpen={composerOpen}
+        onToggleComposer={() => setComposerOpen((open) => !open)}
         onScroll={scroll}
       />
     </div>

@@ -157,3 +157,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.github-review-quick-actions {
+  gap: 8px;
+}
+
+.github-review-quick-actions .ns-button[aria-pressed='true'] {
+  border-color: #365b47;
+  background: #d9e8dc;
+  color: #214936;
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .github-review-quick-actions {
+    gap: 8px;
+  }
+
+  .github-review-quick-actions .ns-button {
+    min-height: 36px;
+  }
+}

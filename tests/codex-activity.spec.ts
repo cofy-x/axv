@@ -681,3 +681,83 @@ test('action needed appears only for unresolved work, finds archived runs and re
   ).toHaveCount(0);
   await page.keyboard.press('Escape');
 });
+
+test('quick approval bar, IME composer, and toolbar session switcher work across desktop and narrow viewports', async ({
+  page,
+  request,
+}, info) => {
+  const touch = Boolean(info.project.use.hasTouch);
+  await dismissCodexAlerts(request);
+  const first = await startCodex(page, touch);
+  await runCodex(first.window, 'message First active run');
+  await runCodex(first.window, 'activity approval');
+
+  const actionBar = first.window.getByTestId('codex-action-bar');
+  await expect(actionBar).toBeVisible();
+  await expect(actionBar).toHaveAttribute(
+    'data-waiting-state',
+    'waiting_approval',
+  );
+  await expect(
+    actionBar.getByRole('button', { name: 'Confirm / Enter', exact: true }),
+  ).toBeVisible();
+  await expect(first.window.getByTestId('codex-composer')).toHaveCount(0);
+
+  await runCodex(first.window, 'activity resolve');
+  await expect(actionBar).toHaveCount(0);
+
+  await runCodex(first.window, 'activity input');
+  await expect(actionBar).toHaveAttribute(
+    'data-waiting-state',
+    'waiting_input',
+  );
+  const composer = first.window.getByTestId('codex-composer');
+  await expect(composer).toBeVisible();
+  const quickInput = first.window.getByTestId('codex-quick-input');
+  await quickInput.fill('steer 回复测试');
+  await choose(
+    composer.getByRole('button', { name: 'Send', exact: true }),
+    touch,
+  );
+  await expect(codexOutput(first.window)).toContainText(
+    'TURN_INPUT [{"type":"text","text":"回复测试","text_elements":[]}]',
+  );
+
+  await runCodex(first.window, 'activity resolve');
+  await runCodex(first.window, 'activity approval');
+  await expect(actionBar).toHaveAttribute(
+    'data-waiting-state',
+    'waiting_approval',
+  );
+
+  // Start a second session and verify toolbar Switch menu + Alert jump.
+  const second = await startCodex(page, touch);
+  await runCodex(second.window, 'message Second active run');
+  const nextAlert = second.window.getByTestId('codex-next-alert');
+  await expect(nextAlert).toBeVisible({ timeout: 10_000 });
+  await expect(nextAlert).toContainText('Alert · 1');
+
+  const switcher = second.window.getByTestId('codex-session-switcher');
+  await expect(switcher).toBeVisible();
+  await choose(switcher, touch);
+  const switchMenu = page.getByRole('menu', {
+    name: 'Switch Session',
+    exact: true,
+  });
+  await expect(switchMenu).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await choose(nextAlert, touch);
+  await expect(first.window).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(first.window.getByTestId('codex-action-bar')).toBeVisible();
+  const composeToggle = first.window.getByTestId('codex-compose-toggle');
+  await choose(composeToggle, touch);
+  await expect(first.window.getByTestId('codex-composer')).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
