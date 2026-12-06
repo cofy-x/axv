@@ -34,6 +34,7 @@ import type { Project } from '../../shared/domains/projects/api';
 import { projectLabel } from '../../shared/domains/projects/presentation';
 import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../shared/domains/projects/vm-api';
+import { summarizeWorkspace } from './workspace-summary';
 
 export function WelcomeWorkspace({
   desktop,
@@ -144,30 +145,19 @@ export function WelcomeWorkspace({
     return () => controller.abort();
   }, [active, loadWorkspace, codexMachineIds]);
 
-  const attentionSessions = sessions.filter(
-    (session) => !session.archivedAt && session.activity?.needsAttention,
-  );
-  const activeSessions = sessions.filter(
-    (session) =>
-      !session.archivedAt &&
-      !session.activity?.needsAttention &&
-      (session.status === 'running' || session.status === 'starting'),
-  );
-  const sortedMachines = [...compute.machines].sort((a, b) => {
-    const rank = (status: string) =>
-      status === 'running' ? 0 : status === 'starting' ? 1 : 2;
-    return rank(a.status) - rank(b.status);
+  const {
+    attentionSessions,
+    activeSessions,
+    visibleMachines,
+    totalProjects,
+    hasContent,
+    summaryParts,
+  } = summarizeWorkspace({
+    sessions,
+    machines: compute.machines,
+    vmProjectsCount: vmProjects.length,
+    hostProjectsCount: hostProjects.length,
   });
-  const visibleMachines = sortedMachines.slice(0, 4);
-  const runningMachinesCount = compute.machines.filter(
-    (machine) => machine.status === 'running',
-  ).length;
-  const totalProjects = vmProjects.length + hostProjects.length;
-  const hasContent =
-    attentionSessions.length > 0 ||
-    activeSessions.length > 0 ||
-    visibleMachines.length > 0 ||
-    totalProjects > 0;
 
   if (!hasContent) return null;
 
@@ -200,20 +190,6 @@ export function WelcomeWorkspace({
       if (mounted.current) setOpeningTerminalId('');
     }
   }
-
-  const summaryParts = [
-    runningMachinesCount > 0
-      ? `${runningMachinesCount} VM${runningMachinesCount === 1 ? '' : 's'} running`
-      : visibleMachines.length > 0
-        ? `${compute.machines.length} VM${compute.machines.length === 1 ? '' : 's'}`
-        : '',
-    totalProjects > 0
-      ? `${totalProjects} project${totalProjects === 1 ? '' : 's'}`
-      : '',
-    activeSessions.length + attentionSessions.length > 0
-      ? `${activeSessions.length + attentionSessions.length} active session${activeSessions.length + attentionSessions.length === 1 ? '' : 's'}`
-      : '',
-  ].filter(Boolean);
 
   return (
     <section className="welcome-workspace" aria-label="Workspace overview">
