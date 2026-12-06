@@ -11,9 +11,9 @@ import { reviewStageStates } from './review-evidence';
 import {
   CheckRuns,
   ComparisonOverview,
-  QuickTestStage,
   checkoutsHint,
-} from './ReviewEvidenceStages';
+} from './ReviewCheckRunsSection';
+import { QuickTestStage } from './ReviewEvidenceStages';
 import type { ConfirmTestRecommendation } from './ReviewEvidenceStages';
 import type { ReviewFocus } from './ReviewInboxList';
 import {

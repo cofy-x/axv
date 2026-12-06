@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import {
+  sameProjectBinding,
+  validBoundProjectRequest,
+} from './vm-project-binding';
+import type { VMProjectBinding } from './vm-project-binding';
+
+const binding: VMProjectBinding = {
+  hostId: 'host-1',
+  projectId: 'proj-1',
+  projectRevision: 1,
+  volumeId: 'vol-1',
+  volumeRevision: 2,
+  machineId: 'vm-1',
+  bootId: 'boot-1',
+  instanceId: 'inst-1',
+};
+
+describe('vm-project-binding', () => {
+  it('validates bound project requests and rejects stale or malformed fields', () => {
+    expect(
+      validBoundProjectRequest(
+        { requestId: 'req-12345678', binding },
+        'host-1',
+        'proj-1',
+      ),
+    ).toBe(true);
+    expect(
+      validBoundProjectRequest(
+        { requestId: 'short', binding },
+        'host-1',
+        'proj-1',
+      ),
+    ).toBe(false);
+    expect(
+      validBoundProjectRequest(
+        { requestId: 'req-12345678', binding: { ...binding, bootId: '' } },
+        'host-1',
+        'proj-1',
+      ),
+    ).toBe(false);
+    expect(
+      validBoundProjectRequest(
+        {
+          requestId: 'req-12345678',
+          binding: { ...binding, projectRevision: 0 },
+        },
+        'host-1',
+        'proj-1',
+      ),
+    ).toBe(false);
+  });
+
+  it('compares full binding identity across all fields', () => {
+    expect(sameProjectBinding(binding, { ...binding })).toBe(true);
+    expect(sameProjectBinding(binding, { ...binding, bootId: 'boot-2' })).toBe(
+      false,
+    );
+  });
+});

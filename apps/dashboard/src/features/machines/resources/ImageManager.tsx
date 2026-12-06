@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
+import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import type {
@@ -18,12 +18,11 @@ import {
   OperationRequest,
   operationError,
 } from '../../../shared/domains/machines/operation-requests';
-import {
-  humanize,
-  linuxVMSetupGuide,
-} from '../../../shared/domains/machines/presentation';
+import { linuxVMSetupGuide } from '../../../shared/domains/machines/presentation';
 import type { useCompute } from '../useCompute';
 import { useGuestVersions } from '../useGuestVersions';
+import { ImageImportForm } from './ImageImportForm';
+import { ImageInventoryTable } from './ImageInventoryTable';
 
 type ImageInput = { binding: ComputeBinding } & (
   | { kind: 'import'; spec: ImageImport; file?: File }
@@ -467,206 +466,46 @@ export function ImageManager({
         </p>
       )}
       {editing && (
-        <form
-          className="app-pad machines-form machines-volume-editor"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
+        <ImageImportForm
+          arch={arch}
+          mode={mode}
+          locked={locked}
+          busy={busy}
+          uploading={uploading}
+          hasError={!!data.error}
+          available={available}
+          name={name}
+          url={url}
+          sha256={sha256}
+          selectedVersion={selectedVersion}
+          availableVersions={availableVersions}
+          validation={validation}
+          upload={upload}
+          onModeChange={(nextMode) => {
+            setMode(nextMode);
+            setFile(null);
           }}
-        >
-          <fieldset disabled={locked}>
-            <legend>New image version · {arch}</legend>
-            <Select
-              label="Source"
-              value={mode}
-              onChange={(event) => {
-                setMode(event.target.value as typeof mode);
-                setFile(null);
-              }}
-            >
-              <option value="guest">Official AXV Guest</option>
-              <option value="url">HTTPS download</option>
-              <option value="file">Local image file</option>
-            </Select>
-            {mode === 'guest' ? (
-              <Select
-                label="Guest version"
-                value={selectedVersion}
-                onChange={(event) => setGuestVersion(event.target.value)}
-              >
-                {!selectedVersion && (
-                  <option value="">No versions available</option>
-                )}
-                {selectedVersion &&
-                  !availableVersions.includes(selectedVersion) && (
-                    <option value={selectedVersion}>
-                      {selectedVersion} (unavailable)
-                    </option>
-                  )}
-                {availableVersions.map((version) => (
-                  <option key={version} value={version}>
-                    {version}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <>
-                <Field
-                  label="Image name"
-                  value={name}
-                  maxLength={80}
-                  required
-                  onChange={(event) => setName(event.target.value)}
-                />
-                {mode === 'url' ? (
-                  <Field
-                    label="Image URL"
-                    type="url"
-                    value={url}
-                    required
-                    onChange={(event) => setURL(event.target.value)}
-                  />
-                ) : (
-                  <Field
-                    label="Linux cloud image"
-                    type="file"
-                    accept=".img,.qcow2,.raw"
-                    required
-                    onChange={(event) =>
-                      setFile(event.target.files?.[0] || null)
-                    }
-                  />
-                )}
-                <Field
-                  label="Expected SHA-256"
-                  value={sha256}
-                  minLength={64}
-                  maxLength={64}
-                  pattern="[a-fA-F0-9]{64}"
-                  required
-                  onChange={(event) => setSHA256(event.target.value.trim())}
-                />
-                <p className="machines-form-help">
-                  Use a native {arch} Linux cloud image with cloud-init, systemd
-                  and apt. Files are limited to 8 GiB. Compare the checksum with
-                  the publisher’s value. Existing VMs keep their current image
-                  version.
-                </p>
-              </>
-            )}
-            {validation && <p className="machines-warning">{validation}</p>}
-            <div className="machines-form-actions">
-              <Button
-                type="submit"
-                disabled={!!validation || !!data.error || !available}
-              >
-                {mode === 'file' ? 'Upload and Verify' : 'Download and Verify'}
-              </Button>
-              <Button onClick={() => setEditing(false)}>Cancel</Button>
-            </div>
-          </fieldset>
-          {busy && (
-            <p role="status">
-              {uploading ? 'Uploading image…' : 'Submitting request…'}{' '}
-              {uploading && (
-                <Button onClick={() => upload.current?.abort()}>
-                  Cancel Upload
-                </Button>
-              )}
-            </p>
-          )}
-        </form>
+          onGuestVersionChange={setGuestVersion}
+          onNameChange={setName}
+          onURLChange={setURL}
+          onFileChange={setFile}
+          onSHA256Change={setSHA256}
+          onSubmit={submit}
+          onCancel={() => setEditing(false)}
+        />
       )}
-      <table className="machines-table machines-inventory-table">
-        <colgroup>
-          <col />
-          <col className="machines-inventory-secondary-column" />
-          <col className="machines-details-column" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col">Image</th>
-            <th scope="col">Status</th>
-            <th scope="col" aria-label="Details" />
-          </tr>
-        </thead>
-        <tbody>
-          {data.images.map((image) => {
-            const imageStatus =
-              !image.status ||
-              image.status === 'configured' ||
-              image.status === 'ready'
-                ? providers.some(
-                    (provider) =>
-                      provider.provider === image.provider &&
-                      provider.available,
-                  ) &&
-                  (!hostArch || image.arch === hostArch)
-                  ? 'Ready'
-                  : 'Registered'
-                : humanize(image.status);
-            const dotStatus =
-              imageStatus === 'Ready'
-                ? 'running'
-                : image.status === 'failed'
-                  ? 'failed'
-                  : imageStatus === 'Registered'
-                    ? 'stopped'
-                    : 'transitioning';
-            return (
-              <tr key={image.id} data-selected={selected?.id === image.id}>
-                <td>
-                  {administratorImages ? (
-                    <strong>{image.name}</strong>
-                  ) : (
-                    <button
-                      className="machines-select"
-                      aria-pressed={selected?.id === image.id}
-                      onClick={() => {
-                        setSelected(image.id);
-                        setSelectedHost(hostId);
-                      }}
-                    >
-                      {image.name}
-                    </button>
-                  )}
-                  <small>
-                    {image.guestVersion ? `${image.guestVersion} · ` : ''}
-                    {humanize(image.provider)} · {image.arch}
-                  </small>
-                </td>
-                <td>
-                  <span className="machines-status-dot" data-status={dotStatus}>
-                    {imageStatus}
-                  </span>
-                  {image.reason && (
-                    <small className="machines-failure">{image.reason}</small>
-                  )}
-                </td>
-                <td className="machines-inventory-action">
-                  <Button
-                    className="machines-text-button"
-                    aria-label={`Image details for ${image.name}`}
-                    aria-haspopup="dialog"
-                    onClick={() => void showDetails(image)}
-                  >
-                    Details
-                  </Button>
-                </td>
-              </tr>
-            );
-          })}
-          {!data.images.length && (
-            <tr>
-              <td colSpan={3}>
-                {administratorImages
-                  ? 'No Firecracker guest images are registered.'
-                  : 'No registered images. Add a verified Linux cloud image.'}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <ImageInventoryTable
+        images={data.images}
+        providers={providers}
+        hostArch={hostArch}
+        selectedId={selected?.id}
+        administratorImages={administratorImages}
+        onSelect={(imageId) => {
+          setSelected(imageId);
+          setSelectedHost(hostId);
+        }}
+        onShowDetails={(image) => void showDetails(image)}
+      />
     </div>
   );
 }
