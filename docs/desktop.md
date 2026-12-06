@@ -8,7 +8,7 @@ This reference owns application registration, lazy view loading, mounted window 
 | --- | --- |
 | Public Nextstep API & dashboard registry | [`packages/nextstep/src/types.ts`](../packages/nextstep/src/types.ts), [`index.ts`](../packages/nextstep/src/index.ts), [`apps/dashboard/src/app/registry.ts`](../apps/dashboard/src/app/registry.ts) |
 | Window, workspace & layout model | [`useDesktopController.ts`](../packages/nextstep/src/desktop/useDesktopController.ts), [`model.ts`](../packages/nextstep/src/model.ts), [`WindowFrame.tsx`](../packages/nextstep/src/desktop/WindowFrame.tsx) |
-| Menus & window-owned commands | [`menus.ts`](../packages/nextstep/src/desktop/menus.ts), [`MenuPanels.tsx`](../packages/nextstep/src/desktop/MenuPanels.tsx), [`window-commands.ts`](../apps/dashboard/src/shared/desktop/window-commands.ts) |
+| Menus, launchers & window-owned commands | [`menus.ts`](../packages/nextstep/src/desktop/menus.ts), [`MenuPanels.tsx`](../packages/nextstep/src/desktop/MenuPanels.tsx), [`window-commands.ts`](../apps/dashboard/src/shared/desktop/window-commands.ts), [`app-launchers.ts`](../apps/dashboard/src/shared/desktop/app-launchers.ts) |
 | Lazy window loading & startup | [`entry.ts`](../apps/dashboard/src/entry.ts), [`defer-window.tsx`](../apps/dashboard/src/shared/desktop/defer-window.tsx) |
 | Installed extensions host & broker | [`features/extensions/registry.ts`](../apps/dashboard/src/features/extensions/registry.ts), [`ExtensionWindow.tsx`](../apps/dashboard/src/features/extensions/ExtensionWindow.tsx), [`runtime.ts`](../apps/dashboard/src/features/extensions/runtime.ts) |
 | Client layout & session probe | [`useLayoutPersistence.ts`](../apps/dashboard/src/app/useLayoutPersistence.ts), [`layout-persistence.ts`](../apps/dashboard/src/app/layout-persistence.ts), [`useDesktopSession.ts`](../apps/dashboard/src/app/useDesktopSession.ts), [`storage/settings.go`](../apps/server/internal/storage/settings.go) |
@@ -19,7 +19,7 @@ Key cross-layer E2E specs: [`desktop.spec.ts`](../tests/desktop.spec.ts), [`work
 ## Register an application
 
 1. Keep `AppDefinition`, views, styles and tests under `apps/dashboard/src/features/<feature>` (see [`appearance/definition.ts`](../apps/dashboard/src/features/appearance/definition.ts) or [`terminal/definition.ts`](../apps/dashboard/src/features/terminal/definition.ts)).
-2. Import generic controls/types only from `@cofy-x/axv-nextstep`; features never import composition (`app/`) or other features' internal startup wiring.
+2. Import generic controls/types only from `@cofy-x/axv-nextstep` and shared contracts, launchers or domains from `shared/`; features never import composition (`app/`) or other features. Keep pure cross-feature window openers in [`app-launchers.ts`](../apps/dashboard/src/shared/desktop/app-launchers.ts) without `.tsx` or feature `definition.ts` imports.
 3. Add the definition to [`registry.ts`](../apps/dashboard/src/app/registry.ts). Nextstep uses generic host callbacks/capabilities and never hard-codes AXV app IDs.
 
 Key registration invariants:

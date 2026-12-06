@@ -6,7 +6,7 @@ AXV runs VMs on the deployment machine for one trusted local user (Lima/VZ on ma
 
 | Change | Start here |
 | --- | --- |
-| Desktop UI, polling & request state | [`features/machines`](../apps/dashboard/src/features/machines) (`useCompute.ts`, `lifecycle.ts`, `operation-requests.ts`, `open-terminal.ts`) |
+| Desktop UI, polling & request state | [`features/machines`](../apps/dashboard/src/features/machines) (`useCompute.ts`) and [`shared/domains/machines`](../apps/dashboard/src/shared/domains/machines) (`lifecycle.ts`, `operation-requests.ts`, `open-terminal.ts`) |
 | Shared compute contracts & policy | [`compute/model.go`](../apps/server/internal/compute/model.go), [`policy.go`](../apps/server/internal/compute/policy.go), [`driver.go`](../apps/server/internal/compute/driver.go), [`image_validation.go`](../apps/server/internal/compute/image_validation.go) |
 | Desktop gateway, host API & CLI client | [`compute/gateway`](../apps/server/internal/compute/gateway), [`compute/httpapi`](../apps/server/internal/compute/httpapi), [`compute/client`](../apps/server/internal/compute/client), [`compute/internal/hostconn`](../apps/server/internal/compute/internal/hostconn), [`cli/vm.go`](../apps/server/internal/cli/vm.go) |
 | Environment preparation & activation | [`compute/prepare`](../apps/server/internal/compute/prepare), [`prepare/httpapi`](../apps/server/internal/compute/prepare/httpapi), [`compute/artifacts`](../apps/server/internal/compute/artifacts), [`compute/ubuntusources`](../apps/server/internal/compute/ubuntusources), [`app`](../apps/server/internal/app) |

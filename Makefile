@@ -2,10 +2,10 @@ PNPM ?= $(shell command -v pnpm 2>/dev/null || echo npx --yes pnpm@12.11.2)
 GO ?= go
 E2E_ARGS ?=
 
-.PHONY: help deps install dev build build-dashboard build-go test test-go test-macos typecheck format format-check check-docs check-arch lint lint-go lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
+.PHONY: help deps install dev build build-dashboard build-go test test-go test-macos typecheck format format-check check-docs check-arch check lint lint-go lint-fix lint-fix-format test-e2e test-vm-ui smoke-production verify-codex-live security audit-js audit-go clean
 
 help:
-	@echo "make deps | install | dev | build | test | test-macos | typecheck | format | format-check | check-docs | check-arch | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
+	@echo "make deps | install | dev | build | test | test-macos | typecheck | format | format-check | check-docs | check-arch | check | lint | lint-fix | lint-fix-format | test-e2e | test-vm-ui | smoke-production | verify-codex-live | security"
 	@echo "make build-dashboard  Build the dashboard assets"
 	@echo "make build-go         Build the development server"
 	@echo "make test-go          Run the server and VM probe Go tests"
@@ -61,6 +61,8 @@ check-docs:
 
 check-arch:
 	node scripts/ci/check-architecture.mjs
+
+check: format-check check-docs check-arch typecheck lint
 
 lint: lint-go check-arch
 	$(PNPM) run lint

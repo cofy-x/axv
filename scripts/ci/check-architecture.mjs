@@ -11,7 +11,8 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
 ]);
 
 export const MAX_GO_FILE_LINES = 650;
-export const MAX_TS_FILE_LINES = 700;
+export const MAX_TS_FILE_LINES = 600;
+export const MAX_CSS_FILE_LINES = 550;
 
 export const OVERSIZED_FILE_ALLOWLIST = {};
 
@@ -25,7 +26,7 @@ const TMUX_GLOBAL_MUTATION_RE =
   /(?:["`](?:set-option|set-environment)["`].*["`]-g["`]|["`]-g["`].*["`](?:set-option|set-environment)["`]|(?:set-option|set-environment)\s+-g\b)/;
 const IMPORT_SPECIFIER_RE =
   /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
-const ALLOWED_CROSS_FEATURE_TSX = new Set(['codex/CodexContext.tsx']);
+const CSS_IMPORT_RE = /@import\s+['"]([^'"]+)['"]/g;
 
 function walkFiles(dir, predicate, out = []) {
   if (!existsSync(dir)) return out;
@@ -57,6 +58,11 @@ function isTSTest(name) {
   );
 }
 
+function isDashboardSource(name) {
+  if (name.endsWith('.css')) return true;
+  return !isTSTest(name);
+}
+
 function stripGoLineComment(line) {
   const index = line.indexOf('//');
   return index === -1 ? line : line.slice(0, index);
@@ -67,19 +73,54 @@ function countLines(content) {
   return content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
 }
 
-function resolveFeatureTSXImport(featuresRoot, importingFile, specifier) {
-  if (!specifier.startsWith('.')) return null;
-  const basePath = normalize(join(dirname(importingFile), specifier));
-  const candidates = specifier.endsWith('.tsx')
-    ? [basePath]
-    : [`${basePath}.tsx`, join(basePath, 'index.tsx')];
-  for (const candidate of candidates) {
-    if (!existsSync(candidate)) continue;
-    const rel = relative(featuresRoot, candidate).replace(/\\/g, '/');
-    if (rel.startsWith('..')) return null;
-    return rel;
+function extractRelativeSpecifiers(file, content) {
+  const re = file.endsWith('.css') ? CSS_IMPORT_RE : IMPORT_SPECIFIER_RE;
+  const specs = [];
+  for (const match of content.matchAll(re)) {
+    if (match[1].startsWith('.')) specs.push(match[1]);
   }
-  return null;
+  return specs;
+}
+
+function resolveDashboardParts(dashboardSrcRoot, importingFile, specifier) {
+  const resolved = normalize(join(dirname(importingFile), specifier));
+  const rel = relative(dashboardSrcRoot, resolved).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..')) return null;
+  return rel.split('/');
+}
+
+function findDomainCycles(edges) {
+  const state = new Map();
+  const stack = [];
+  const reported = new Set();
+  const cycles = [];
+
+  function visit(node) {
+    state.set(node, 1);
+    stack.push(node);
+    const targets = [...(edges.get(node) ?? [])].sort();
+    for (const next of targets) {
+      const nextState = state.get(next) ?? 0;
+      if (nextState === 1) {
+        const start = stack.indexOf(next);
+        const cycle = [...stack.slice(start), next];
+        const key = cycle.join(' -> ');
+        if (!reported.has(key)) {
+          reported.add(key);
+          cycles.push(key);
+        }
+      } else if (nextState === 0) {
+        visit(next);
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+  }
+
+  for (const node of [...edges.keys()].sort()) {
+    if ((state.get(node) ?? 0) === 0) visit(node);
+  }
+  return cycles;
 }
 
 function checkFileLineCeiling(relPath, lines, limit, allowlist, violations) {
@@ -236,25 +277,63 @@ export function checkArchitecture(
     }
   }
 
-  // 7. Keep dashboard features decoupled from other features' .tsx UI components.
-  const featuresRoot = join(root, 'apps/dashboard/src/features');
-  for (const file of walkFiles(featuresRoot, (name) => !isTSTest(name))) {
+  // 7. Enforce strict unidirectional dashboard layering (app -> features -> shared) and acyclic shared/domains.
+  const dashboardSrcRoot = join(root, 'apps/dashboard/src');
+  const featuresRoot = join(dashboardSrcRoot, 'features');
+  for (const file of walkFiles(featuresRoot, isDashboardSource)) {
     const sourceRel = relative(featuresRoot, file).replace(/\\/g, '/');
     const sourceFeature = sourceRel.split('/')[0];
     const content = readFileSync(file, 'utf8');
-    for (const match of content.matchAll(IMPORT_SPECIFIER_RE)) {
-      const targetRel = resolveFeatureTSXImport(featuresRoot, file, match[1]);
-      if (!targetRel) continue;
-      const targetFeature = targetRel.split('/')[0];
-      if (
-        targetFeature !== sourceFeature &&
-        !ALLOWED_CROSS_FEATURE_TSX.has(targetRel)
-      ) {
+    for (const spec of extractRelativeSpecifiers(file, content)) {
+      const parts = resolveDashboardParts(dashboardSrcRoot, file, spec);
+      if (!parts) continue;
+      if (parts[0] === 'features' && parts[1] && parts[1] !== sourceFeature) {
         violations.push(
-          `${relative(root, file)}: cross-feature .tsx import '${targetRel}' is disallowed; share a non-UI contract or promote to shared/`,
+          `${relative(root, file)}: cross-feature import '${spec}' (${sourceFeature} -> ${parts[1]}) is disallowed; promote shared contracts to shared/`,
+        );
+      } else if (parts[0] === 'app') {
+        violations.push(
+          `${relative(root, file)}: feature must not import composition layer app/ ('${spec}')`,
         );
       }
     }
+  }
+
+  const sharedRoot = join(dashboardSrcRoot, 'shared');
+  const domainsRoot = join(sharedRoot, 'domains');
+  const domainEdges = new Map();
+  for (const file of walkFiles(sharedRoot, isDashboardSource)) {
+    const content = readFileSync(file, 'utf8');
+    const relToDomains = relative(domainsRoot, file).replace(/\\/g, '/');
+    const sourceDomain =
+      relToDomains && !relToDomains.startsWith('..')
+        ? relToDomains.split('/')[0]
+        : null;
+    for (const spec of extractRelativeSpecifiers(file, content)) {
+      const parts = resolveDashboardParts(dashboardSrcRoot, file, spec);
+      if (!parts) continue;
+      if (parts[0] === 'features' || parts[0] === 'app') {
+        violations.push(
+          `${relative(root, file)}: shared/ must not import ${parts[0]}/ ('${spec}')`,
+        );
+      } else if (
+        sourceDomain &&
+        parts[0] === 'shared' &&
+        parts[1] === 'domains' &&
+        parts[2] &&
+        parts[2] !== sourceDomain
+      ) {
+        if (!domainEdges.has(sourceDomain)) {
+          domainEdges.set(sourceDomain, new Set());
+        }
+        domainEdges.get(sourceDomain).add(parts[2]);
+      }
+    }
+  }
+  for (const cycle of findDomainCycles(domainEdges)) {
+    violations.push(
+      `apps/dashboard/src/shared/domains: circular dependency detected across shared domains: ${cycle}`,
+    );
   }
 
   // 8. Enforce non-test file line-count ceilings with a shrinking allowlist.
@@ -280,6 +359,19 @@ export function checkArchitecture(
         relPath,
         lines,
         MAX_TS_FILE_LINES,
+        oversizedAllowlist,
+        violations,
+      );
+    }
+    for (const file of walkFiles(join(root, dir), (name) =>
+      name.endsWith('.css'),
+    )) {
+      const relPath = relative(root, file).replace(/\\/g, '/');
+      const lines = countLines(readFileSync(file, 'utf8'));
+      checkFileLineCeiling(
+        relPath,
+        lines,
+        MAX_CSS_FILE_LINES,
         oversizedAllowlist,
         violations,
       );

@@ -73,11 +73,11 @@ Each run writes a report directory under `.data/test` (`--binary` compares retai
 
 ```bash
 make format
-make format-check check-docs check-arch test typecheck lint build
+make check test build
 make smoke-production
 ```
 
-[AGENTS.md](../AGENTS.md#verify-and-finish) sets the full static baseline of `make format-check check-docs check-arch typecheck lint`. The local runtime sequence above includes that baseline. CI also runs the opt-in production install test (`AXV_TEST_PRODUCTION_INSTALL=1`), `make security` and a macOS arm64 cross-build. See [focused checks](#focused-checks) to reproduce the install test locally.
+[AGENTS.md](../AGENTS.md#verify-and-finish) sets the full static baseline of `make check` (`format-check check-docs check-arch typecheck lint`). The local runtime sequence above includes that baseline. CI also runs the opt-in production install test (`AXV_TEST_PRODUCTION_INSTALL=1`), `make security` and a macOS arm64 cross-build. See [focused checks](#focused-checks) to reproduce the install test locally.
 
 For desktop or cross-layer changes, also run `make test-e2e` and complete visual/interaction acceptance. For live-provider, physical-device, or native hypervisor changes, run the applicable checks in [acceptance](acceptance.md).
 

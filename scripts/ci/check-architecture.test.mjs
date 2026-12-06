@@ -68,18 +68,25 @@ describe('check-architecture', () => {
     });
   });
 
-  it('flags tmux global mutations, cross-feature tsx imports, and line-ceiling violations', () => {
+  it('flags tmux global mutations, cross-feature imports, reverse layer edges, domain cycles, and line-ceiling violations', () => {
     withTempRepo((dir) => {
       mkdirSync(join(dir, 'apps/server/internal/tmuxwrap'), {
         recursive: true,
       });
+      mkdirSync(join(dir, 'apps/dashboard/src/app'), { recursive: true });
       mkdirSync(join(dir, 'apps/dashboard/src/features/alpha'), {
         recursive: true,
       });
       mkdirSync(join(dir, 'apps/dashboard/src/features/beta'), {
         recursive: true,
       });
-      mkdirSync(join(dir, 'apps/dashboard/src/features/codex'), {
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/domains/projects'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/domains/machines'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/domains/codex'), {
         recursive: true,
       });
 
@@ -97,23 +104,55 @@ describe('check-architecture', () => {
         'export const Panel = () => null;\n',
       );
       writeFileSync(
-        join(dir, 'apps/dashboard/src/features/codex/CodexContext.tsx'),
-        'export const CodexContext = {};\n',
+        join(dir, 'apps/dashboard/src/features/beta/api.ts'),
+        'export const betaApi = {};\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/beta/styles.css'),
+        '.beta {}\n',
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/View.tsx'),
         [
           "import { Panel } from '../beta/Panel';",
-          "import { CodexContext } from '../codex/CodexContext';",
+          "export { betaApi } from '../beta/api';",
+          "import { App } from '../../app/App';",
         ].join('\n'),
       );
       writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/styles.css'),
+        "@import '../beta/styles.css';\n",
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/helper.ts'),
+        [
+          "import { betaApi } from '../features/beta/api';",
+          "import { App } from '../app/App';",
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/domains/machines/api.ts'),
+        "import type { P } from '../projects/api';\nimport type { C } from '../codex/api';\n",
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/domains/projects/api.ts'),
+        'export type P = string;\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/domains/codex/api.ts'),
+        "import type { M } from '../machines/api';\nexport type C = M;\n",
+      );
+      writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/Bloated.ts'),
-        `${'export const x = 1;\n'.repeat(701)}`,
+        `${'export const x = 1;\n'.repeat(601)}`,
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/bloated.css'),
+        `${'.a { color: red; }\n'.repeat(551)}`,
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/GrowingAllowlist.ts'),
-        `${'export const y = 1;\n'.repeat(751)}`,
+        `${'export const y = 1;\n'.repeat(651)}`,
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/StaleAllowlist.ts'),
@@ -122,32 +161,70 @@ describe('check-architecture', () => {
 
       const violations = checkArchitecture(dir, {
         oversizedAllowlist: {
-          'apps/dashboard/src/features/alpha/GrowingAllowlist.ts': 750,
-          'apps/dashboard/src/features/alpha/StaleAllowlist.ts': 720,
+          'apps/dashboard/src/features/alpha/GrowingAllowlist.ts': 650,
+          'apps/dashboard/src/features/alpha/StaleAllowlist.ts': 620,
         },
       });
 
-      expect(violations).toHaveLength(6);
+      expect(violations).toHaveLength(13);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
-      expect(violations.some((v) => v.includes("'beta/Panel.tsx'"))).toBe(true);
-      expect(violations.some((v) => v.includes('CodexContext'))).toBe(false);
       expect(
         violations.some((v) =>
-          v.includes('Bloated.ts: 701 lines exceeds ceiling of 700'),
+          v.includes("cross-feature import '../beta/Panel' (alpha -> beta)"),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes("cross-feature import '../beta/api' (alpha -> beta)"),
         ),
       ).toBe(true);
       expect(
         violations.some((v) =>
           v.includes(
-            'GrowingAllowlist.ts: 751 lines exceeds allowlisted cap 750',
+            "cross-feature import '../beta/styles.css' (alpha -> beta)",
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('feature must not import composition layer app/'),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) => v.includes('shared/ must not import features/')),
+      ).toBe(true);
+      expect(
+        violations.some((v) => v.includes('shared/ must not import app/')),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes(
+            'circular dependency detected across shared domains: codex -> machines -> codex',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('Bloated.ts: 601 lines exceeds ceiling of 600'),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('bloated.css: 551 lines exceeds ceiling of 550'),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes(
+            'GrowingAllowlist.ts: 651 lines exceeds allowlisted cap 650',
           ),
         ),
       ).toBe(true);
       expect(
         violations.some((v) =>
           v.includes(
-            'StaleAllowlist.ts: 1 lines is now <= 700; remove it from OVERSIZED_FILE_ALLOWLIST',
+            'StaleAllowlist.ts: 1 lines is now <= 600; remove it from OVERSIZED_FILE_ALLOWLIST',
           ),
         ),
       ).toBe(true);
