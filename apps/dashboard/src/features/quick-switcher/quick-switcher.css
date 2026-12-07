@@ -41,12 +41,32 @@
   outline: 2px solid #2763a5;
   outline-offset: -1px;
 }
+.quick-switcher-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #fff6d8;
+  border-bottom: 1px solid var(--ns-shadow);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ns-text);
+}
 .quick-switcher-list {
   flex: 1;
   overflow: auto;
   list-style: none;
   margin: 0;
   padding: 4px;
+}
+.quick-switcher-group-header {
+  padding: 6px 8px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4f4f4f;
 }
 .quick-switcher-item {
   display: flex;

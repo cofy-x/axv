@@ -16,6 +16,7 @@ import { WindowCommandsContext } from '../shared/desktop/WindowCommandsContext';
 import { createAppRegistry } from './registry';
 import { createDesktopIcons } from './desktop-items';
 import { useDesktopSession } from './useDesktopSession';
+import { useDesktopAttention } from './useDesktopAttention';
 import { DraftNamespaceContext } from '../shared/drafts/context';
 import { clientIdentityKey } from './client-identity';
 import { useBootstrap } from './useBootstrap';
@@ -30,7 +31,13 @@ import {
   createMachineDesktopIcons,
   createMachineDesktopMenu,
 } from '../features/machines/desktop-icons';
-import { CodexProvider } from '../features/codex/CodexContext';
+import {
+  CodexProvider,
+  useCodexAvailability,
+} from '../features/codex/CodexContext';
+import { openCodexSession } from '../features/codex/definition';
+import { openGitHubReviewTarget } from '../features/github-review/definition';
+import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
 import { createExtensionDefinitions } from '../features/extensions/ExtensionWindow';
 import { extensionStore } from '../features/extensions/store';
@@ -107,7 +114,10 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
     retryAuthentication,
   } = useDesktopSession({ bootstrap, clientId });
   const [identityError, setIdentityError] = useState('');
-  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [quickSwitcher, setQuickSwitcher] = useState<{
+    open: boolean;
+    filter: QuickSwitcherFilter;
+  }>({ open: false, filter: 'all' });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.altKey) return;
@@ -120,7 +130,11 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
         return;
       event.preventDefault();
       event.stopPropagation();
-      setQuickSwitcherOpen((open) => !open);
+      setQuickSwitcher((current) =>
+        current.open
+          ? { open: false, filter: 'all' }
+          : { open: true, filter: 'all' },
+      );
     };
     globalThis.addEventListener('keydown', onKeyDown, true);
     return () => globalThis.removeEventListener('keydown', onKeyDown, true);
@@ -184,10 +198,16 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
   const [commands] = useState(createWindowCommands);
   useSyncExternalStore(commands.subscribe, commands.getSnapshot);
   const pageVisible = usePageVisibility();
+  const { info: codexInfo } = useCodexAvailability();
   const compute = useSyncExternalStore(
     pageVisible ? computeStore.subscribeDesktop : inactiveSubscription,
     computeStore.getDesktopSnapshot,
   );
+  const attention = useDesktopAttention({
+    enabled: pageVisible,
+    codexReady: codexInfo?.ready === true,
+    machines: compute.machines,
+  });
   useEffect(() => {
     if (pageVisible && desktopRef.current)
       closeMissingMachineInspectors(compute, desktopRef.current);
@@ -262,17 +282,48 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
                 <img src="/favicon.svg" alt="" width={17} height={17} />
               }
               headerActions={
-                <button
-                  type="button"
-                  className="desktop-quick-switcher-trigger"
-                  aria-label="Quick Switcher"
-                  title="Quick Switcher (⌘K / Ctrl+K)"
-                  aria-keyshortcuts="Meta+K Control+Shift+K"
-                  onClick={() => setQuickSwitcherOpen(true)}
-                >
-                  <span className="desktop-quick-switcher-label">Jump</span>
-                  <kbd>⌘K</kbd>
-                </button>
+                <div className="desktop-header-actions">
+                  {attention.items.length > 0 && (
+                    <button
+                      type="button"
+                      className={`desktop-attention-trigger${attention.summary.hasApproval ? ' is-urgent' : ''}`}
+                      data-testid="desktop-attention-trigger"
+                      aria-label={attention.summary.ariaLabel}
+                      title={attention.summary.ariaLabel}
+                      onClick={() => {
+                        const desktop = desktopRef.current;
+                        if (!desktop) return;
+                        if (attention.items.length === 1) {
+                          const only = attention.items[0]!;
+                          if (only.kind === 'codex')
+                            openCodexSession(desktop, only.session);
+                          else openGitHubReviewTarget(desktop, only.job);
+                        } else {
+                          setQuickSwitcher({ open: true, filter: 'attention' });
+                        }
+                      }}
+                    >
+                      <span
+                        className="desktop-attention-dot"
+                        aria-hidden="true"
+                      />
+                      <span>{attention.summary.label}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="desktop-quick-switcher-trigger"
+                    aria-label="Quick Switcher"
+                    title="Quick Switcher (⌘K / Ctrl+K)"
+                    aria-keyshortcuts="Meta+K Control+Shift+K"
+                    onClick={() =>
+                      setQuickSwitcher({ open: true, filter: 'all' })
+                    }
+                  >
+                    <span className="desktop-quick-switcher-label">Jump</span>
+                    <kbd>⌘K</kbd>
+                  </button>
+                </div>
               }
               wallpaper={preferences.wallpaper}
               clock24Hour={preferences.clock24Hour}
@@ -383,12 +434,16 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
               onHelp={() => getDesktop()?.openApp('welcome')}
               helpLabel="Welcome"
             />
-            {quickSwitcherOpen && desktopRef.current && (
+            {quickSwitcher.open && desktopRef.current && (
               <Suspense fallback={null}>
                 <QuickSwitcher
                   apps={apps}
                   desktop={desktopRef.current}
-                  onClose={() => setQuickSwitcherOpen(false)}
+                  initialFilter={quickSwitcher.filter}
+                  initialAttention={attention.items}
+                  onClose={() =>
+                    setQuickSwitcher({ open: false, filter: 'all' })
+                  }
                 />
               </Suspense>
             )}

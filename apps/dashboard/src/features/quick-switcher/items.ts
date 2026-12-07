@@ -2,11 +2,14 @@ import type { IconName } from '@cofy-x/axv-nextstep';
 
 export type QuickSwitcherGroup =
   | 'Action needed'
+  | 'Open windows'
   | 'Codex'
   | 'Virtual Machines'
   | 'Projects'
   | 'Applications'
   | 'Actions';
+
+export type QuickSwitcherFilter = 'all' | 'attention';
 
 export interface QuickSwitcherItem {
   id: string;
@@ -21,11 +24,12 @@ export interface QuickSwitcherItem {
 
 const GROUP_PRIORITY: Record<QuickSwitcherGroup, number> = {
   'Action needed': 0,
-  Codex: 1,
-  'Virtual Machines': 2,
-  Projects: 3,
-  Applications: 4,
-  Actions: 5,
+  'Open windows': 1,
+  Codex: 2,
+  'Virtual Machines': 3,
+  Projects: 4,
+  Applications: 5,
+  Actions: 6,
 };
 
 function scoreItem(item: QuickSwitcherItem, tokens: string[]): number {
@@ -57,9 +61,14 @@ function scoreItem(item: QuickSwitcherItem, tokens: string[]): number {
 export function filterQuickSwitcherItems(
   items: QuickSwitcherItem[],
   query: string,
+  filter: QuickSwitcherFilter = 'all',
 ): QuickSwitcherItem[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return items
+  const pool =
+    filter === 'attention' && tokens.length === 0
+      ? items.filter((item) => item.group === 'Action needed')
+      : items;
+  return pool
     .map((item, index) => ({ item, index, score: scoreItem(item, tokens) }))
     .filter((entry) => entry.score >= 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)
