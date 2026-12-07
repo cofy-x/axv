@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/wspty"
 )
 
 const maxSessions = 4
@@ -113,21 +114,21 @@ func (m *Manager) Connect(w http.ResponseWriter, r *http.Request) {
 	}
 	config, err := m.resolve()
 	if err != nil {
-		writeControl(ctx, conn, map[string]string{"error": err.Error()})
+		_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": err.Error()})
 		closeSocket(conn, websocket.StatusInternalError, "Shell unavailable")
 		return
 	}
 	if project, provided := query["projectPath"]; provided {
 		config.dir, err = m.directory(project[0])
 		if err != nil {
-			writeControl(ctx, conn, map[string]string{"error": err.Error(), "code": "terminal_project_unavailable"})
+			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": err.Error(), "code": "terminal_project_unavailable"})
 			closeSocket(conn, websocket.StatusPolicyViolation, "Project directory unavailable")
 			return
 		}
 	}
 	shell, err := m.start(config, cols, rows)
 	if err != nil {
-		writeControl(ctx, conn, map[string]string{"error": "Could not start the host shell: " + err.Error()})
+		_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": "Could not start the host shell: " + err.Error()})
 		closeSocket(conn, websocket.StatusInternalError, "Shell failed to start")
 		return
 	}
@@ -142,7 +143,7 @@ func localRequest(r *http.Request, requireOrigin bool) bool {
 	return httpaccess.AllowRequest(r, requireOrigin)
 }
 
-func validSize(cols, rows int) bool { return cols >= 2 && cols <= 500 && rows >= 1 && rows <= 200 }
+func validSize(cols, rows int) bool { return wspty.ValidSize(cols, rows) }
 
 func dimensions(query url.Values) (int, int, bool) {
 	cols, rows := 80, 24

@@ -1,11 +1,13 @@
 import { desktopDatabase } from '../../shared/api/desktop';
-import { sessionKey } from '../../shared/domains/codex/api';
+import { hasActivityAction, sessionKey } from '../../shared/domains/codex/api';
 import type {
   CodexActivity,
   CodexSessionRecord,
 } from '../../shared/domains/codex/api';
 import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
 import { mergeSessionMetadata } from './metadata';
+
+export { hasActivityAction };
 
 const labels: Record<CodexActivity['state'], string> = {
   unknown: 'Activity unavailable',
@@ -20,15 +22,6 @@ const labels: Record<CodexActivity['state'], string> = {
 
 export function activityLabel(activity?: CodexActivity) {
   return labels[activity?.state || 'unknown'];
-}
-
-export function hasActivityAction(activity?: CodexActivity) {
-  return (
-    !!activity?.needsAttention &&
-    ['waiting_approval', 'waiting_input', 'failed', 'interrupted'].includes(
-      activity.state,
-    )
-  );
 }
 
 export function canReviewActivity(activity?: CodexActivity) {
@@ -106,6 +99,7 @@ export function mergeSessionActivity(
 
 type Listener = (session: CodexSessionRecord) => void;
 const listeners = new Set<Listener>();
+const passiveListeners = new Set<Listener>();
 
 // Views share only their current observations, so an accepted review can reach
 // a window whose initial read is still pending. Nothing survives the last view.
@@ -118,7 +112,8 @@ const observations = new Map<string, CachedActivity>();
 
 export function publishSessionActivity(session: CodexSessionRecord) {
   desktopDatabase.assertUnchanged();
-  if (!listeners.size || !session.activity) return session;
+  if ((!listeners.size && !passiveListeners.size) || !session.activity)
+    return session;
   const key = JSON.stringify([sessionKey(session), session.runId]);
   const previous = observations.get(key);
   const incoming = session.activity;
@@ -139,11 +134,14 @@ export function publishSessionActivity(session: CodexSessionRecord) {
     activity?.observation?.instanceId === instance;
   const retiredInstances = previous?.retiredInstances || new Set<string>();
   if (changedInstance) retiredInstances.add(previousInstance);
-  observations.set(key, {
-    session: snapshot,
-    retiredInstances,
-  });
+  if (listeners.size) {
+    observations.set(key, {
+      session: snapshot,
+      retiredInstances,
+    });
+  }
   for (const listener of listeners) listener(snapshot);
+  for (const listener of passiveListeners) listener(snapshot);
   return snapshot;
 }
 
@@ -152,6 +150,13 @@ export function subscribeSessionActivity(listener: Listener) {
   return () => {
     listeners.delete(listener);
     if (!listeners.size) observations.clear();
+  };
+}
+
+export function subscribeSessionActivityPassive(listener: Listener) {
+  passiveListeners.add(listener);
+  return () => {
+    passiveListeners.delete(listener);
   };
 }
 

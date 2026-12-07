@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
@@ -21,7 +22,7 @@ func New(store *storage.Store, ui http.Handler) http.Handler {
 			fail(w, err)
 			return
 		}
-		write(w, http.StatusOK, map[string]string{"status": "ok"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
 	boundHealth := bindDatabase(store, health)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,7 @@ func New(store *storage.Store, ui http.Handler) http.Handler {
 		respond(w, map[string]bool{"ok": true}, store.SaveLayout(r.Context(), in.ClientID, in.Layout))
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
 	})
 	mux.Handle("/", ui)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +71,7 @@ func New(store *storage.Store, ui http.Handler) http.Handler {
 			if origin := r.Header.Get("Origin"); origin != "" {
 				u, err := url.Parse(origin)
 				if err != nil || (u.Host != r.Host && !loopback(u.Hostname())) {
-					writeError(w, http.StatusForbidden, "invalid_origin", "Cross-origin changes are not allowed.")
+					httpx.WriteError(w, http.StatusForbidden, "invalid_origin", "Cross-origin changes are not allowed.")
 					return
 				}
 			}

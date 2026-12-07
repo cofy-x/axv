@@ -10,13 +10,23 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
   'verify',
 ]);
 
-export const MAX_GO_FILE_LINES = 650;
+export const MAX_GO_FILE_LINES = 600;
 export const MAX_TS_FILE_LINES = 600;
 export const MAX_CSS_FILE_LINES = 550;
 export const MAX_SCRIPT_FILE_LINES = 700;
 export const MAX_E2E_FILE_LINES = 1000;
 
 export const OVERSIZED_FILE_ALLOWLIST = {};
+
+export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
+  'apps/dashboard/src/features/project-files/editor/vm-file-observer.ts',
+  'apps/dashboard/src/features/project-files/initialize/initialization-polling.ts',
+  'apps/dashboard/src/features/project-files/integrations/preview-polling.ts',
+  'apps/dashboard/src/features/machines/preparation/preparation-store.ts',
+  'apps/dashboard/src/shared/domains/machines/compute-store.ts',
+]);
+
+const DIRECT_SERIAL_POLLER_RE = /\bnew\s+SerialPoller\s*\(/;
 
 const GUEST_RUNTIME_IMPORT =
   /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest(?:\/internal\/[^"']*)?["']/;
@@ -416,6 +426,29 @@ export function checkArchitecture(
       oversizedAllowlist,
       violations,
     );
+  }
+
+  // 9. Keep feature-level polling converged on shared/api primitives.
+  for (const file of walkFiles(
+    join(root, 'apps/dashboard/src'),
+    (name) => !isTSTest(name),
+  )) {
+    const relPath = relative(root, file).replace(/\\/g, '/');
+    if (
+      relPath.startsWith('apps/dashboard/src/shared/api/') ||
+      ALLOWED_DIRECT_SERIAL_POLLER.has(relPath)
+    ) {
+      continue;
+    }
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    lines.forEach((rawLine, index) => {
+      const line = rawLine.trimStart().startsWith('//') ? '' : rawLine;
+      if (DIRECT_SERIAL_POLLER_RE.test(line)) {
+        violations.push(
+          `${relPath}:${index + 1}: use shared/api/useVisiblePoller or shared/api/polling-task instead of direct new SerialPoller`,
+        );
+      }
+    });
   }
 
   return violations;

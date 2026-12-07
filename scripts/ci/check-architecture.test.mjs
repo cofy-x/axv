@@ -165,6 +165,27 @@ describe('check-architecture', () => {
         `${'.a { color: red; }\n'.repeat(551)}`,
       );
       writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/DirectPoll.ts'),
+        'export const poller = new SerialPoller({});\n',
+      );
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/api'), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/api/polling-task.ts'),
+        'export const shared = new SerialPoller({});\n',
+      );
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/domains/machines'), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(
+          dir,
+          'apps/dashboard/src/shared/domains/machines/compute-store.ts',
+        ),
+        'export const store = new SerialPoller({});\n',
+      );
+      writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/GrowingAllowlist.ts'),
         `${'export const y = 1;\n'.repeat(651)}`,
       );
@@ -194,7 +215,7 @@ describe('check-architecture', () => {
         },
       });
 
-      expect(violations).toHaveLength(15);
+      expect(violations).toHaveLength(16);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
       expect(
@@ -242,6 +263,15 @@ describe('check-architecture', () => {
           v.includes('bloated.css: 551 lines exceeds ceiling of 550'),
         ),
       ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('DirectPoll.ts:1: use shared/api/useVisiblePoller'),
+        ),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('polling-task.ts'))).toBe(false);
+      expect(violations.some((v) => v.includes('compute-store.ts'))).toBe(
+        false,
+      );
       expect(
         violations.some((v) =>
           v.includes(

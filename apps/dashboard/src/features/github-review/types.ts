@@ -1,3 +1,10 @@
+import type {
+  ReviewInboxView,
+  ReviewTarget,
+} from '../../shared/domains/github-review/inbox';
+
+export type { ReviewInboxView, ReviewTarget };
+
 export type ReviewProvider = 'github' | 'codex';
 
 export interface TestProfile {
@@ -296,18 +303,11 @@ export interface ReviewJob {
   updatedAt: string;
 }
 
-export type ReviewInboxView = 'action' | 'active' | 'history';
-
 export interface ReviewInboxPage {
   account: string;
   jobs: ReviewJob[];
   nextCursor?: string;
 }
-
-export type ReviewTarget = Pick<
-  ReviewJob,
-  'repository' | 'number' | 'headSha' | 'baseSha'
->;
 
 export interface RepositoryReviewEnvironment {
   name: string;

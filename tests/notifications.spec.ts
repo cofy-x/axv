@@ -577,7 +577,10 @@ test('stale approval links inspect the exact Codex run without connecting input 
     const request = route.request();
     const method = request.method();
     const path = new URL(request.url()).pathname;
-    if (method === 'GET' && path === '/api/host/codex/info')
+    if (
+      method === 'GET' &&
+      (path === '/api/host/codex/info' || path === '/api/host/codex/sessions')
+    )
       return route.fallback();
     requests.push({ method, path });
     return route.fulfill({

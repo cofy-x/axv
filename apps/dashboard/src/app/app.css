@@ -46,6 +46,55 @@
   }
 }
 
+.desktop-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.desktop-attention-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 20px;
+  padding: 0 7px;
+  white-space: nowrap;
+  background: #4b3912;
+  color: #fff4d2;
+  border: 1px solid #c89d3c;
+  box-shadow: none;
+  font: 600 11px/1 var(--ns-font);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.desktop-attention-trigger.is-urgent {
+  background: #5b3e0d;
+  border-color: #e3b341;
+  color: #ffffff;
+}
+.desktop-attention-trigger:hover {
+  background: #674b14;
+  border-color: #ebc25d;
+  color: #ffffff;
+}
+.desktop-attention-trigger:active {
+  background: #3b2b0a;
+  border-color: #b48a2c;
+}
+.desktop-attention-trigger:focus-visible {
+  outline: 2px solid #a8cce9;
+  outline-offset: -2px;
+}
+.desktop-attention-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background: #ffcf5c;
+  border: 1px solid #2b2108;
+}
+
 .desktop-quick-switcher-trigger {
   display: inline-flex;
   align-items: center;
@@ -87,7 +136,8 @@
   .desktop-quick-switcher-trigger kbd {
     display: none;
   }
-  .desktop-quick-switcher-trigger {
+  .desktop-quick-switcher-trigger,
+  .desktop-attention-trigger {
     padding: 0 6px;
   }
 }

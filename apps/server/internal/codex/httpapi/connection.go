@@ -1,12 +1,9 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -16,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/wspty"
 )
 
 func dimensions(raw string) (int, int, bool) {
@@ -41,11 +39,7 @@ func dimensions(raw string) (int, int, bool) {
 			rows = n
 		}
 	}
-	return cols, rows, validSize(cols, rows)
-}
-
-func validSize(cols, rows int) bool {
-	return cols >= 2 && cols <= 500 && rows >= 1 && rows <= 200
+	return cols, rows, wspty.ValidSize(cols, rows)
 }
 
 func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +69,7 @@ func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &service) {
 			message = service.Message
 		}
-		_ = writeControl(r.Context(), conn, map[string]string{"error": message, "code": "attach_failed"})
+		_ = wspty.WriteControl(r.Context(), conn, 5*time.Second, map[string]string{"error": message, "code": "attach_failed"})
 		return
 	}
 	bridge(r.Context(), conn, lease, runID, func(ctx context.Context) (codex.Session, error) {
@@ -114,37 +108,24 @@ func readInput(ctx context.Context, conn *websocket.Conn, queue chan<- inputFram
 		}
 		frame := inputFrame{data: data}
 		if kind == websocket.MessageText {
-			var control struct {
-				Resize []int `json:"resize"`
-				Scroll *int  `json:"scroll"`
-			}
-			decoder := json.NewDecoder(bytes.NewReader(data))
-			decoder.DisallowUnknownFields()
-			var trailing any
-			if decoder.Decode(&control) != nil || decoder.Decode(&trailing) != io.EOF {
-				return fmt.Errorf("Send one valid resize or scroll control.")
-			}
-			if control.Scroll != nil {
-				if control.Resize != nil || *control.Scroll < -200 || *control.Scroll > 200 {
+			control, err := wspty.DecodeControl(data, true)
+			if err != nil {
+				switch {
+				case errors.Is(err, wspty.ErrInvalidScroll):
 					return fmt.Errorf("Scroll must be an integer from -200 to 200 without resize.")
-				}
-				frame = inputFrame{scroll: control.Scroll}
-			} else {
-				if len(control.Resize) != 2 || !validSize(control.Resize[0], control.Resize[1]) {
+				case errors.Is(err, wspty.ErrInvalidResize):
 					return fmt.Errorf("Use columns 2–500 and rows 1–200.")
+				default:
+					return fmt.Errorf("Send one valid resize or scroll control.")
 				}
-				frame = inputFrame{cols: control.Resize[0], rows: control.Resize[1]}
 			}
+			frame = inputFrame{cols: control.Cols, rows: control.Rows, scroll: control.Scroll}
 		}
-		timer := time.NewTimer(500 * time.Millisecond)
-		select {
-		case queue <- frame:
-			timer.Stop()
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-			return fmt.Errorf("Codex input is arriving faster than the terminal can accept it.")
+		if err := wspty.Enqueue(ctx, queue, frame, 500*time.Millisecond); err != nil {
+			if errors.Is(err, wspty.ErrInputQueueFull) {
+				return fmt.Errorf("Codex input is arriving faster than the terminal can accept it.")
+			}
+			return err
 		}
 	}
 }
@@ -171,33 +152,20 @@ func applyInput(ctx context.Context, p attachment, queue <-chan inputFrame) erro
 	}
 }
 
-func writeControl(ctx context.Context, conn *websocket.Conn, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return writeMessage(ctx, conn, websocket.MessageText, data)
-}
-
-func writeMessage(ctx context.Context, conn *websocket.Conn, kind websocket.MessageType, data []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	return conn.Write(ctx, kind, data)
-}
-
 func final(status string) bool {
 	return status == "ended" || status == "lost" || status == "failed"
 }
 
 func bridge(parent context.Context, conn *websocket.Conn, p attachment, runID string, inspect func(context.Context) (codex.Session, error)) {
+	const writeTimeout = 5 * time.Second
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	defer p.Detach()
-	conn.SetReadLimit(32 << 10)
+	conn.SetReadLimit(wspty.DefaultMaxMessageBytes)
 	watchDone := make(chan struct{})
 	go func() { defer close(watchDone); <-ctx.Done(); _ = conn.CloseNow() }()
 	defer func() { cancel(); <-watchDone }()
-	if writeControl(ctx, conn, map[string]bool{"ready": true}) != nil {
+	if wspty.WriteControl(ctx, conn, writeTimeout, map[string]bool{"ready": true}) != nil {
 		return
 	}
 	queue := make(chan inputFrame, 8)
@@ -210,7 +178,7 @@ func bridge(parent context.Context, conn *websocket.Conn, p attachment, runID st
 		for {
 			n, err := p.Read(buffer)
 			if n > 0 {
-				if writeErr := writeMessage(ctx, conn, websocket.MessageBinary, buffer[:n]); writeErr != nil {
+				if writeErr := wspty.WriteMessage(ctx, conn, writeTimeout, websocket.MessageBinary, buffer[:n]); writeErr != nil {
 					output <- outputResult{err: writeErr}
 					return
 				}
@@ -223,7 +191,7 @@ func bridge(parent context.Context, conn *websocket.Conn, p attachment, runID st
 	}()
 	ticker := time.NewTicker(750 * time.Millisecond)
 	defer ticker.Stop()
-	ping := time.NewTicker(20 * time.Second)
+	ping := time.NewTicker(wspty.DefaultPingInterval)
 	defer ping.Stop()
 	var inputFinished, writeFinished, outputFinished bool
 	var result, attachmentErr error
@@ -251,10 +219,7 @@ loop:
 		case <-ctx.Done():
 			break loop
 		case <-ping.C:
-			pingCtx, done := context.WithTimeout(ctx, 5*time.Second)
-			err := conn.Ping(pingCtx)
-			done()
-			if err != nil {
+			if err := wspty.Ping(ctx, conn, writeTimeout); err != nil {
 				result = err
 				break loop
 			}
@@ -290,7 +255,7 @@ loop:
 				case <-time.After(5 * time.Second):
 				}
 			}
-			_ = writeControl(ctx, conn, map[string]any{"ended": true, "message": message})
+			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]any{"ended": true, "message": message})
 		} else if result != nil && websocket.CloseStatus(result) == -1 {
 			detail := result.Error()
 			if attachmentErr != nil {
@@ -300,7 +265,7 @@ loop:
 					detail = "The terminal connection closed while this Codex run is still active. Reconnect to continue."
 				}
 			}
-			_ = writeControl(ctx, conn, map[string]string{"error": detail, "code": "connection_failed"})
+			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": detail, "code": "connection_failed"})
 		}
 	}
 	cancel()

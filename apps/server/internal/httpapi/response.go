@@ -9,24 +9,16 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
-func write(w http.ResponseWriter, status int, value any) {
-	httpx.WriteJSON(w, status, value)
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	httpx.WriteError(w, status, code, message)
-}
-
 func fail(w http.ResponseWriter, err error) {
 	var e *storage.Error
 	if errors.As(err, &e) {
 		if status := storageErrorStatus(e.Code); status != http.StatusInternalServerError {
-			writeError(w, status, e.Code, e.Message)
+			httpx.WriteError(w, status, e.Code, e.Message)
 			return
 		}
 	}
 	log.Printf("request failed: %v", err)
-	writeError(w, http.StatusInternalServerError, "internal_error", "The operation could not be saved. Please try again.")
+	httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "The operation could not be saved. Please try again.")
 }
 
 // storageErrorStatus keeps protocol choices at the HTTP boundary. Unknown errors
@@ -45,7 +37,7 @@ func respond(w http.ResponseWriter, value any, err error) {
 		fail(w, err)
 		return
 	}
-	write(w, http.StatusOK, value)
+	httpx.WriteJSON(w, http.StatusOK, value)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {

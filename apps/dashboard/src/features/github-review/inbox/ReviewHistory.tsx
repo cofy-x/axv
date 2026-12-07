@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../../shared/api/serial-poller';
+import { useVisiblePoller } from '../../../shared/api/useVisiblePoller';
 import { githubReviewAPI, reviewError, reviewPRURL } from '../api';
 import type {
   RepositoryPolicy,
@@ -40,6 +40,8 @@ export function ReviewHistory({
   inboxControls,
   refreshStatus,
   dailyLimitReached,
+  requestedTarget,
+  onConsumeRequestedTarget,
 }: {
   onLatest: (job: ReviewJob, select: (target: ReviewTarget) => void) => void;
   latestDisabled: boolean;
@@ -59,6 +61,8 @@ export function ReviewHistory({
   onRefreshChecks: (job: ReviewJob) => void;
   checksDisabled: boolean;
   interactive: boolean;
+  requestedTarget?: ReviewTarget & { requestId: string };
+  onConsumeRequestedTarget?: (requestId: string) => void;
 }) {
   const [view, setView] = useState<ReviewInboxView>('action');
   const [cursors, setCursors] = useState(['']);
@@ -89,49 +93,55 @@ export function ReviewHistory({
   const groups = groupInbox(page?.jobs ?? [], savedPolicy, dailyLimitReached);
   const visibleGroups: InboxGroup[] =
     view === 'history' ? ['recent', 'earlier'] : [view];
+  const handledTargetRequest = useRef('');
 
   useEffect(() => {
-    if (!interactive) return;
-    const poll = new SerialPoller({
-      timeoutMs: 15000,
-      intervalMs: 2500,
-      read: async ({ signal, isCurrent }) => {
-        const result = target
-          ? await githubReviewAPI.job(target, signal)
-          : await githubReviewAPI.inbox(view, cursor, signal);
-        if (!isCurrent() || signal.aborted) return;
-        if (result.account.toLowerCase() !== account.toLowerCase()) {
-          setReadError({
-            key: resourceKey,
-            message:
-              'The review account changed. Refresh to load the current account.',
-          });
-          return;
-        }
-        if ('job' in result) {
-          if (jobKey(result.job) !== selectedKey) return;
-          setDetail({ key: selectedKey, job: result.job });
-        } else {
-          setListing({ key: listKey, page: result });
-        }
-        setReadError(undefined);
+    if (!requestedTarget) return;
+    if (handledTargetRequest.current === requestedTarget.requestId) return;
+    handledTargetRequest.current = requestedTarget.requestId;
+    setView('action');
+    setCursors(['']);
+    setDetail(undefined);
+    setSelection({
+      target: {
+        repository: requestedTarget.repository,
+        number: requestedTarget.number,
+        baseSha: requestedTarget.baseSha,
+        headSha: requestedTarget.headSha,
       },
-      onError: (failure) =>
-        setReadError({ key: resourceKey, message: reviewError(failure) }),
     });
-    poll.start();
-    return () => poll.stop();
-  }, [
-    account,
-    cursor,
-    interactive,
-    listKey,
-    refreshKey,
-    resourceKey,
-    selectedKey,
-    target,
-    view,
-  ]);
+    onConsumeRequestedTarget?.(requestedTarget.requestId);
+  }, [onConsumeRequestedTarget, requestedTarget]);
+
+  useVisiblePoller({
+    enabled: interactive,
+    resetKey: `${account}:${resourceKey}:${refreshKey}`,
+    timeoutMs: 15000,
+    intervalMs: 2500,
+    read: async ({ signal, isCurrent }) => {
+      const result = target
+        ? await githubReviewAPI.job(target, signal)
+        : await githubReviewAPI.inbox(view, cursor, signal);
+      if (!isCurrent() || signal.aborted) return;
+      if (result.account.toLowerCase() !== account.toLowerCase()) {
+        setReadError({
+          key: resourceKey,
+          message:
+            'The review account changed. Refresh to load the current account.',
+        });
+        return;
+      }
+      if ('job' in result) {
+        if (jobKey(result.job) !== selectedKey) return;
+        setDetail({ key: selectedKey, job: result.job });
+      } else {
+        setListing({ key: listKey, page: result });
+      }
+      setReadError(undefined);
+    },
+    onError: (failure) =>
+      setReadError({ key: resourceKey, message: reviewError(failure) }),
+  });
 
   function open(target: ReviewTarget, focus?: ReviewFocus, action?: string) {
     const { repository, number, headSha, baseSha } = target;

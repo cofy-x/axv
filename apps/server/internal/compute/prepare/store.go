@@ -10,7 +10,6 @@ import (
 
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
-	_ "modernc.org/sqlite"
 )
 
 var errNoChange = errors.New("preparation state unchanged")
@@ -49,16 +48,13 @@ type record struct {
 type taskStore struct{ db *sql.DB }
 
 func openStore(dir string) (*taskStore, error) {
-	db, err := sql.Open("sqlite", filepath.Join(dir, "preparation.sqlite"))
+	ctx := context.Background()
+	db, err := sqlitemigrate.OpenSingleWriter(ctx, filepath.Join(dir, "preparation.sqlite"), sqlitemigrate.OpenOptions{ForeignKeys: true, WAL: true})
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	s := &taskStore{db: db}
-	if _, err = db.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;"); err == nil {
-		err = sqlitemigrate.Apply(context.Background(), db, migrationFiles, databaseApplicationID, nil)
-	}
-	if err != nil {
+	if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, nil); err != nil {
 		_ = db.Close()
 		return nil, err
 	}

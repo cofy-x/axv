@@ -1,40 +1,54 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
-import {
-  codexAPI,
-  isVMSession,
-  sessionKey,
-  sessionWindowTitle,
-} from '../../shared/domains/codex/api';
+import type { DesktopAttentionItem } from '../../shared/desktop/attention';
+import { codexAPI } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import { fetchReviewInbox } from '../../shared/domains/github-review/inbox';
+import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
 import { computeStore } from '../../shared/domains/machines/compute-store';
-import { openMachineInspector } from '../../shared/desktop/app-launchers';
-import { humanize } from '../../shared/domains/machines/presentation';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import type { Project } from '../../shared/domains/projects/api';
-import { projectLabel } from '../../shared/domains/projects/presentation';
 import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../shared/domains/projects/vm-api';
+import { buildQuickSwitcherItems } from './build-items';
 import { filterQuickSwitcherItems } from './items';
-import type { QuickSwitcherItem } from './items';
+import type { QuickSwitcherFilter, QuickSwitcherItem } from './items';
 import './quick-switcher.css';
 
 interface QuickSwitcherProps {
   apps: AppDefinition[];
   desktop: DesktopAPI;
+  initialFilter?: QuickSwitcherFilter;
+  initialAttention?: DesktopAttentionItem[];
   onClose: () => void;
 }
 
-export function QuickSwitcher({ apps, desktop, onClose }: QuickSwitcherProps) {
+export function QuickSwitcher({
+  apps,
+  desktop,
+  initialFilter = 'all',
+  initialAttention = [],
+  onClose,
+}: QuickSwitcherProps) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<QuickSwitcherFilter>(initialFilter);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [sessions, setSessions] = useState<CodexSessionRecord[]>([]);
+  const [sessions, setSessions] = useState<CodexSessionRecord[]>(() =>
+    initialAttention.flatMap((item) =>
+      item.kind === 'codex' ? [item.session] : [],
+    ),
+  );
+  const [reviewJobs, setReviewJobs] = useState<ReviewJobSummary[]>(() =>
+    initialAttention.flatMap((item) =>
+      item.kind === 'github-review' ? [item.job] : [],
+    ),
+  );
   const [hostProjects, setHostProjects] = useState<Project[]>([]);
   const [vmProjects, setVMProjects] = useState<VMProject[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const compute = computeStore.getDesktopSnapshot();
   const hostId = compute.info?.configured ? compute.info.hostId || '' : '';
@@ -51,6 +65,7 @@ export function QuickSwitcher({ apps, desktop, onClose }: QuickSwitcherProps) {
 
     void Promise.allSettled([
       codexAPI.list(controller.signal),
+      fetchReviewInbox('action', '', controller.signal),
       projectsAPI.list(),
       hostId
         ? vmProjectsAPI.list(hostId, controller.signal)
@@ -70,16 +85,30 @@ export function QuickSwitcher({ apps, desktop, onClose }: QuickSwitcherProps) {
             .catch(() => [] as CodexSessionRecord[]),
         ),
       ),
-    ]).then(([hostCodex, hostProj, vmProj, vmCodex]) => {
+    ]).then(([hostCodex, reviewInbox, hostProj, vmProj, vmCodex]) => {
       if (controller.signal.aborted) return;
-      const hostSessions =
-        hostCodex.status === 'fulfilled' &&
-        Array.isArray(hostCodex.value?.sessions)
-          ? hostCodex.value.sessions
-          : [];
-      const vmSessions =
-        vmCodex.status === 'fulfilled' ? vmCodex.value.flat() : [];
-      setSessions([...hostSessions, ...vmSessions]);
+      if (hostCodex.status === 'fulfilled' || vmCodex.status === 'fulfilled') {
+        const hostSessions =
+          hostCodex.status === 'fulfilled' &&
+          Array.isArray(hostCodex.value?.sessions)
+            ? hostCodex.value.sessions
+            : null;
+        const vmSessions =
+          vmCodex.status === 'fulfilled' ? vmCodex.value.flat() : null;
+        setSessions((previous) => {
+          const nextHost =
+            hostSessions ?? previous.filter((item) => !item.machineId);
+          const nextVM =
+            vmSessions ?? previous.filter((item) => !!item.machineId);
+          return [...nextHost, ...nextVM];
+        });
+      }
+      if (
+        reviewInbox.status === 'fulfilled' &&
+        Array.isArray(reviewInbox.value?.jobs)
+      ) {
+        setReviewJobs(reviewInbox.value.jobs);
+      }
       if (
         hostProj.status === 'fulfilled' &&
         Array.isArray(hostProj.value?.projects)
@@ -95,157 +124,47 @@ export function QuickSwitcher({ apps, desktop, onClose }: QuickSwitcherProps) {
     return () => controller.abort();
   }, [compute.machines, hostId]);
 
-  const allItems = useMemo<QuickSwitcherItem[]>(() => {
-    const items: QuickSwitcherItem[] = [];
-
-    for (const session of sessions) {
-      if (session.archivedAt) continue;
-      const needsAttention = !!session.activity?.needsAttention;
-      if (
-        !needsAttention &&
-        session.status !== 'running' &&
-        session.status !== 'starting'
-      )
-        continue;
-      const vm = isVMSession(session);
-      items.push({
-        id: `codex:${sessionKey(session)}`,
-        group: needsAttention ? 'Action needed' : 'Codex',
-        title: sessionWindowTitle(session),
-        subtitle: `${vm ? `VM · ${session.machineName || session.machineId}` : 'Host'} · ${session.projectPath}`,
-        badge: needsAttention ? 'Action needed' : vm ? 'VM Codex' : 'Codex',
-        keywords: `${session.projectPath} ${session.machineName || ''}`,
-        icon: 'companion',
-        onSelect: () => {
-          openCodexSession(desktop, session);
-          onClose();
-        },
-      });
-    }
-
-    for (const machine of compute.machines) {
-      items.push({
-        id: `vm:${machine.hostId}:${machine.id}`,
-        group: 'Virtual Machines',
-        title: machine.spec.name || machine.id,
-        subtitle: `${humanize(machine.status)} · ${machine.spec.resources.cpus} CPU · ${machine.spec.resources.memoryMiB} MiB`,
-        badge: 'VM',
-        keywords: `${machine.id} ${machine.status} virtual machine`,
-        icon: 'virtual-machine',
-        onSelect: () => {
-          openMachineInspector(desktop, machine);
-          onClose();
-        },
-      });
-    }
-
-    for (const project of vmProjects) {
-      items.push({
-        id: `vm-project:${project.id}`,
-        group: 'Projects',
-        title: project.name,
-        subtitle: `VM · /projects/${project.root}`,
-        badge: 'VM Project',
-        keywords: `${project.root} vm project`,
-        icon: 'project',
-        onSelect: () => {
-          desktop.openApp(
-            'project-files',
-            { vmProjectId: project.id, hostId: project.hostId },
-            { title: `VM · ${project.name}` },
-          );
-          onClose();
-        },
-      });
-    }
-
-    for (const project of hostProjects) {
-      const label = projectLabel(project, hostProjects);
-      items.push({
-        id: `host-project:${project.id}`,
-        group: 'Projects',
-        title: label,
-        subtitle: `Host · ${project.rootPath}`,
-        badge: 'Host Project',
-        keywords: `${project.rootPath} host project`,
-        icon: 'folder',
-        onSelect: () => {
-          desktop.openApp(
-            'project-files',
-            { projectId: project.id },
-            { title: label },
-          );
-          onClose();
-        },
-      });
-    }
-
-    for (const app of apps) {
-      if (app.launchable === false || app.unavailable) continue;
-      items.push({
-        id: `app:${app.id}`,
-        group: 'Applications',
-        title: app.title,
-        subtitle: 'Open application',
-        badge: 'App',
-        keywords: app.id,
-        icon: app.icon,
-        onSelect: () => {
-          if (app.launch) void app.launch(desktop);
-          else desktop.openApp(app.id);
-          onClose();
-        },
-      });
-    }
-
-    items.push(
-      {
-        id: 'action:new-vm',
-        group: 'Actions',
-        title: 'New Virtual Machine',
-        subtitle: 'Open Create VM wizard',
-        badge: 'Action',
-        keywords: 'create vm machine firecracker lima',
-        icon: 'new-virtual-machine',
-        onSelect: () => {
-          desktop.openApp('machines', { section: 'create' });
-          onClose();
-        },
-      },
-      {
-        id: 'action:new-terminal',
-        group: 'Actions',
-        title: 'New Host Terminal',
-        subtitle: 'Launch a fresh host shell',
-        badge: 'Action',
-        keywords: 'shell bash terminal',
-        icon: 'terminal',
-        onSelect: () => {
-          desktop.launchApp('terminal');
-          onClose();
-        },
-      },
-    );
-
-    return items;
-  }, [
-    apps,
-    compute.machines,
-    desktop,
-    hostProjects,
-    onClose,
-    sessions,
-    vmProjects,
-  ]);
+  const allItems = useMemo<QuickSwitcherItem[]>(
+    () =>
+      buildQuickSwitcherItems({
+        apps,
+        desktop,
+        sessions,
+        reviewJobs,
+        hostProjects,
+        vmProjects,
+        machines: compute.machines,
+        onClose,
+      }),
+    [
+      apps,
+      compute.machines,
+      desktop,
+      hostProjects,
+      onClose,
+      reviewJobs,
+      sessions,
+      vmProjects,
+    ],
+  );
 
   const filtered = useMemo(
-    () => filterQuickSwitcherItems(allItems, query),
-    [allItems, query],
+    () => filterQuickSwitcherItems(allItems, query, filter),
+    [allItems, filter, query],
   );
   const clampedIndex = Math.min(
     selectedIndex,
     Math.max(0, filtered.length - 1),
   );
+
+  useEffect(() => {
+    const active = listRef.current?.querySelector<HTMLElement>(
+      '.quick-switcher-item.is-selected',
+    );
+    active?.scrollIntoView?.({ block: 'nearest' });
+  }, [clampedIndex, filtered.length]);
+
+  const showingAttentionOnly = filter === 'attention' && !query.trim();
 
   return (
     <div
@@ -288,27 +207,59 @@ export function QuickSwitcher({ apps, desktop, onClose }: QuickSwitcherProps) {
             ref={inputRef}
             type="search"
             className="quick-switcher-input"
-            placeholder="Jump to VM, project, Codex session, or app…"
+            placeholder="Jump to attention, window, Codex session, VM, project, or app…"
             aria-label="Search workspace"
             value={query}
             onChange={(event) => {
-              setQuery(event.target.value);
+              const value = event.target.value;
+              setQuery(value);
+              if (value.trim() && filter !== 'all') setFilter('all');
               setSelectedIndex(0);
             }}
           />
         </div>
+        {showingAttentionOnly && (
+          <div className="quick-switcher-filter-bar" role="status">
+            <span>Showing action needed ({filtered.length})</span>
+            <button
+              type="button"
+              className="ns-button"
+              onClick={() => {
+                setFilter('all');
+                setSelectedIndex(0);
+                inputRef.current?.focus();
+              }}
+            >
+              Show all
+            </button>
+          </div>
+        )}
         <ul
+          ref={listRef}
           className="quick-switcher-list"
           role="listbox"
           aria-label="Quick Switcher results"
         >
           {filtered.length === 0 ? (
-            <li className="quick-switcher-empty">No matching items.</li>
+            <li className="quick-switcher-empty">
+              {showingAttentionOnly
+                ? 'No items need attention.'
+                : 'No matching items.'}
+            </li>
           ) : (
             filtered.map((item, index) => {
               const selected = index === clampedIndex;
+              const prevGroup = index > 0 ? filtered[index - 1]!.group : null;
               return (
                 <li key={item.id} role="option" aria-selected={selected}>
+                  {item.group !== prevGroup && (
+                    <div
+                      className="quick-switcher-group-header"
+                      role="presentation"
+                    >
+                      {item.group}
+                    </div>
+                  )}
                   <button
                     type="button"
                     className={`quick-switcher-item${selected ? ' is-selected' : ''}`}

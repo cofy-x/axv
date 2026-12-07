@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
-	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -51,11 +50,10 @@ func openStore(ctx context.Context, filename string) (*store, error) {
 	default:
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filename)
+	db, err := sqlitemigrate.OpenSingleWriter(ctx, filename, sqlitemigrate.OpenOptions{})
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	s := &store{db: db}
 	if err := s.initialize(ctx); err != nil {
 		_ = db.Close()
@@ -65,9 +63,6 @@ func openStore(ctx context.Context, filename string) (*store, error) {
 }
 
 func (s *store) initialize(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, "PRAGMA busy_timeout=5000;"); err != nil {
-		return err
-	}
 	if err := sqlitemigrate.Apply(ctx, s.db, migrations, reviewDatabaseFormat, nil); err != nil {
 		return err
 	}

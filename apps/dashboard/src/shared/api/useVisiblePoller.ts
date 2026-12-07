@@ -34,7 +34,12 @@ export function startVisiblePoller({
   canPoll,
   visibility = document,
   focus = globalThis,
-}: VisiblePollControllerOptions): { refresh: () => void; stop: () => void } {
+}: VisiblePollControllerOptions): {
+  start: () => void;
+  pause: () => void;
+  refresh: () => void;
+  stop: () => void;
+} {
   const poller = new SerialPoller({
     intervalMs,
     timeoutMs,
@@ -45,9 +50,10 @@ export function startVisiblePoller({
     onError,
   });
   let disposed = false;
+  let paused = false;
 
   const isVisible = () =>
-    !disposed && enabled && visibility.visibilityState === 'visible';
+    !disposed && !paused && enabled && visibility.visibilityState === 'visible';
 
   const sync = () => {
     if (isVisible()) {
@@ -77,6 +83,14 @@ export function startVisiblePoller({
   focus.addEventListener('focus', onFocus);
 
   return {
+    start: () => {
+      paused = false;
+      sync();
+    },
+    pause: () => {
+      paused = true;
+      poller.stop();
+    },
     refresh: () => {
       if (isVisible()) poller.refresh();
     },

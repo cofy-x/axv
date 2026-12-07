@@ -10,10 +10,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	httpx.WriteJSON(w, status, value)
-}
-
 func failure(w http.ResponseWriter, err error) {
 	status, code, message := 503, "notification_store_unavailable", "Notification storage is unavailable. Existing records were preserved."
 	switch {
@@ -26,7 +22,7 @@ func failure(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrMissing):
 		status, code, message = 404, "notification_unavailable", "The original notification is unavailable."
 	}
-	writeJSON(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func (m *Manager) Register(mux *http.ServeMux) {
@@ -36,7 +32,7 @@ func (m *Manager) Register(mux *http.ServeMux) {
 
 func (m *Manager) serve(w http.ResponseWriter, r *http.Request) {
 	if !httpaccess.AllowRequest(r, r.Method != http.MethodGet) {
-		writeJSON(w, 403, map[string]string{"code": "forbidden", "error": "Owner access is required."})
+		httpx.WriteError(w, 403, "forbidden", "Owner access is required.")
 		return
 	}
 	local := httpaccess.LocalRequest(r, false)
@@ -55,7 +51,7 @@ func (m *Manager) serve(w http.ResponseWriter, r *http.Request) {
 		if !local {
 			snapshot.Config = Config{Enabled: snapshot.Config.Enabled, EventTypes: snapshot.Config.EventTypes}
 		}
-		writeJSON(w, 200, snapshot)
+		httpx.WriteJSON(w, 200, snapshot)
 		return
 	}
 	if r.Method == http.MethodGet && path != "" {
@@ -69,11 +65,11 @@ func (m *Manager) serve(w http.ResponseWriter, r *http.Request) {
 			failure(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"storeId": query, "event": event, "resolution": resolution})
+		httpx.WriteJSON(w, 200, map[string]any{"storeId": query, "event": event, "resolution": resolution})
 		return
 	}
 	if r.Method != http.MethodPost || !httpaccess.LocalRequest(r, true) {
-		writeJSON(w, 403, map[string]string{"code": "forbidden", "error": "Configure notifications on the local AXV host."})
+		httpx.WriteError(w, 403, "forbidden", "Configure notifications on the local AXV host.")
 		return
 	}
 	if r.URL.RawQuery != "" || strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
@@ -109,7 +105,7 @@ func (m *Manager) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	snapshot := m.Snapshot()
 	snapshot.CanConfigure = true
-	writeJSON(w, 200, snapshot)
+	httpx.WriteJSON(w, 200, snapshot)
 }
 
 func parseDetail(r *http.Request) (string, error) {

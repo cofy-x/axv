@@ -1,4 +1,6 @@
-import { expect, test } from './helpers';
+import type { ReviewSnapshot } from '../apps/dashboard/src/features/github-review/types';
+import { expect, switchWorkspace, test } from './helpers';
+import { answerReviewRead } from './github-review-fixtures';
 import { openTerminal, output, run } from './terminal-helpers';
 
 test('Quick Switcher trigger fits cleanly on one line inside the top bar', async ({
@@ -63,4 +65,153 @@ test('Quick Switcher preserves Ctrl+K for terminal shell and opens via Ctrl+Shif
   await expect(page.getByTestId('quick-switcher')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('quick-switcher')).toHaveCount(0);
+});
+
+function sampleReviewSnapshot(account = 'reviewer'): ReviewSnapshot {
+  const updatedAt = '2026-12-07T10:00:00Z';
+  const baseSha = 'a'.repeat(40);
+  const headSha = 'b'.repeat(40);
+  return {
+    reviewAccount: account,
+    config: {
+      repositories: ['example/service'],
+      publishRepositories: [],
+      intervalMinutes: 15,
+      dailyLimit: 20,
+      revision: 1,
+      enabled: true,
+    },
+    github: { available: true, connected: true, account },
+    codex: { available: true, connected: true, account },
+    budget: { used: 1, resetsAt: updatedAt },
+    jobs: [
+      {
+        repository: 'example/service',
+        number: 88,
+        title: 'Validate edge token refresh',
+        baseSha,
+        headSha,
+        source: 'requested',
+        status: 'analyzed',
+        updatedAt,
+        findings: [
+          {
+            path: 'auth.go',
+            line: 24,
+            severity: 'high',
+            title: 'Missing lock around refresh',
+            body: 'Concurrent callers can race.',
+          },
+        ],
+        candidates: [
+          {
+            id: 'cand-1',
+            trackId: 'track-1',
+            index: 0,
+            status: 'pending',
+            note: '',
+            revision: 1,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+test('Top-bar attention pill hides at zero and deep-links to a single actionable PR', async ({
+  page,
+}) => {
+  await expect(page.getByTestId('desktop-attention-trigger')).toHaveCount(0);
+
+  const reviewSnapshot = sampleReviewSnapshot();
+  await page.route('**/api/github-review**', async (route) => {
+    if (await answerReviewRead(route, reviewSnapshot)) return;
+    await route.fulfill({ json: reviewSnapshot });
+  });
+
+  await page.reload();
+  const pill = page.getByTestId('desktop-attention-trigger');
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('1 review');
+
+  await pill.click();
+  const reviewWindow = page.locator('[data-app-id="github-review"]');
+  await expect(reviewWindow).toBeVisible();
+  await expect(
+    reviewWindow.getByRole('heading', { name: 'Validate edge token refresh' }),
+  ).toBeVisible();
+});
+
+test('Top-bar attention pill opens filtered Quick Switcher for multiple items and Show all reaches open windows', async ({
+  page,
+}) => {
+  const reviewSnapshot = sampleReviewSnapshot();
+  await page.route('**/api/github-review**', async (route) => {
+    if (await answerReviewRead(route, reviewSnapshot)) return;
+    await route.fulfill({ json: reviewSnapshot });
+  });
+  await page.route('**/api/host/codex/info', (route) =>
+    route.fulfill({
+      json: {
+        supported: true,
+        installed: true,
+        ready: true,
+        guidance: [],
+        defaultProjectPath: '/tmp',
+        configPath: '/tmp/config.toml',
+        network: { proxySource: 'direct' },
+      },
+    }),
+  );
+  await page.route('**/api/host/codex/sessions', (route) =>
+    route.fulfill({
+      json: {
+        sessions: [
+          {
+            id: 'codex-attn-1',
+            runId: 'run-attn-1',
+            title: 'Fix auth middleware',
+            projectPath: '/work/api',
+            status: 'running',
+            createdAt: '2026-12-07T10:05:00Z',
+            metadataRevision: 1,
+            activity: {
+              state: 'waiting_approval',
+              needsAttention: true,
+              updatedAt: '2026-12-07T10:05:00Z',
+              observation: { instanceId: 'inst-1', revision: 1 },
+            },
+          },
+        ],
+      },
+    }),
+  );
+
+  await page.reload();
+  await openTerminal(page);
+  await switchWorkspace(page, 2);
+
+  const pill = page.getByTestId('desktop-attention-trigger');
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('2 attention');
+
+  await pill.click();
+  const switcher = page.getByTestId('quick-switcher');
+  await expect(switcher).toBeVisible();
+  await expect(switcher.getByRole('status')).toContainText(
+    'Showing action needed (2)',
+  );
+  await expect(switcher).toContainText('Fix auth middleware');
+  await expect(switcher).toContainText('example/service #88');
+  await expect(switcher).not.toContainText('Open windows');
+
+  await switcher.getByRole('button', { name: 'Show all' }).click();
+  await expect(switcher).toContainText('Open windows');
+  await switcher
+    .getByRole('searchbox', { name: 'Search workspace' })
+    .fill('Workspace 1');
+  await page.keyboard.press('Enter');
+
+  await expect(switcher).toHaveCount(0);
+  await expect(page.locator('[data-app-id="terminal"]').last()).toBeVisible();
 });

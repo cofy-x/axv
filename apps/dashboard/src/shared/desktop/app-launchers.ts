@@ -1,6 +1,7 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { isVMSession, sessionWindowTitle } from '../domains/codex/api';
 import type { CodexSessionRecord } from '../domains/codex/api';
+import type { ReviewTarget } from '../domains/github-review/inbox';
 import type { Machine } from '../domains/machines/api';
 import type { VMProjectBinding } from '../domains/projects/vm-api';
 
@@ -95,4 +96,23 @@ export function openMachineInspector(desktop: DesktopAPI, machine: Machine) {
     { hostId: machine.hostId, machineId: machine.id },
     { title: `${machine.spec.name} — Inspector` },
   );
+}
+
+export function openGitHubReviewTarget(
+  desktop: DesktopAPI,
+  target: ReviewTarget,
+) {
+  const id = desktop.openApp('github-review');
+  if (!id) return;
+  desktop.updateWindowState(id, (state) => ({
+    ...state,
+    githubReviewTab: 'history',
+    githubReviewTarget: {
+      repository: target.repository,
+      number: target.number,
+      baseSha: target.baseSha,
+      headSha: target.headSha,
+      requestId: crypto.randomUUID(),
+    },
+  }));
 }

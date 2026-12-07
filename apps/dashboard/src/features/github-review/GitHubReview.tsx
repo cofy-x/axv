@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { startVisiblePoller } from '../../shared/api/useVisiblePoller';
 import { githubReviewAPI, reviewError } from './api';
-import type { ReviewSnapshot } from './api';
+import type { ReviewSnapshot, ReviewTarget } from './api';
 import { ReviewHistory } from './inbox/ReviewHistory';
 import { ReviewAutomationStatus } from './inbox/ReviewAutomationStatus';
 import { ReviewIntake } from './inbox/ReviewIntake';
@@ -16,6 +16,29 @@ import type { ComparisonDraft } from './candidates/CandidateComparisons';
 import type { CommentDraftEdit } from './candidates/CommentDraft';
 import { useGitHubReviewActions } from './useGitHubReviewActions';
 import './github-review.css';
+
+function parseRequestedReviewTarget(
+  raw: unknown,
+): (ReviewTarget & { requestId: string }) | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.repository !== 'string' ||
+    typeof candidate.number !== 'number' ||
+    typeof candidate.baseSha !== 'string' ||
+    typeof candidate.headSha !== 'string' ||
+    typeof candidate.requestId !== 'string' ||
+    !candidate.requestId
+  )
+    return undefined;
+  return {
+    repository: candidate.repository,
+    number: candidate.number,
+    baseSha: candidate.baseSha,
+    headSha: candidate.headSha,
+    requestId: candidate.requestId,
+  };
+}
 
 function confirmDiscard(desktop: AppWindowProps['desktop']) {
   return desktop.dialog({
@@ -53,8 +76,27 @@ export function GitHubReview({
     Record<string, Record<string, CommentDraftEdit>>
   >({});
   const operation = useRef<AbortController>(null);
-  const poller = useRef<SerialPoller>(null);
+  const poller = useRef<{
+    start: () => void;
+    stop: () => void;
+    refresh: () => void;
+  }>(null);
   const hasReviews = snapshot?.hasJobs ?? Boolean(snapshot?.jobs?.length);
+  const requestedTarget = parseRequestedReviewTarget(
+    window.viewState.githubReviewTarget,
+  );
+  const consumeRequestedTarget = useCallback(
+    (requestId: string) => {
+      desktop.updateWindowState(window.id, (state) => {
+        const current = parseRequestedReviewTarget(state.githubReviewTarget);
+        if (current?.requestId !== requestId) return state;
+        const next = { ...state };
+        delete next.githubReviewTarget;
+        return next;
+      });
+    },
+    [desktop, window.id],
+  );
   const tab =
     window.viewState.githubReviewTab === 'settings' ||
     window.viewState.githubReviewTab === 'history'
@@ -69,7 +111,8 @@ export function GitHubReview({
 
   useEffect(() => {
     if (!interactive) return;
-    const current = new SerialPoller({
+    const current = startVisiblePoller({
+      enabled: true,
       timeoutMs: 15000,
       intervalMs: 2500,
       read: async ({ signal, isCurrent }) => {
@@ -81,8 +124,13 @@ export function GitHubReview({
       },
       onError: (error) => setReadError(reviewError(error)),
     });
-    poller.current = current;
-    if (!operation.current) current.start();
+    const handle = {
+      start: current.start,
+      stop: current.pause,
+      refresh: current.refresh,
+    };
+    poller.current = handle;
+    if (operation.current) current.pause();
     return () => {
       current.stop();
       poller.current = null;
@@ -369,6 +417,8 @@ export function GitHubReview({
                 onConfirmRecommendation={confirmTestRecommendation}
                 onRefreshChecks={refreshChecks}
                 checksDisabled={disabled || !snapshot.github.connected}
+                requestedTarget={requestedTarget}
+                onConsumeRequestedTarget={consumeRequestedTarget}
               />
             </div>
           </>

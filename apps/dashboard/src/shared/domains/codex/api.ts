@@ -223,6 +223,15 @@ export function sessionKey(session: CodexSessionRecord) {
     : session.id;
 }
 
+export function hasActivityAction(activity?: CodexActivity) {
+  return (
+    !!activity?.needsAttention &&
+    ['waiting_approval', 'waiting_input', 'failed', 'interrupted'].includes(
+      activity.state,
+    )
+  );
+}
+
 export function sessionWindowTitle(session: CodexSessionRecord) {
   const project = projectName(session.projectPath);
   const name = sessionTitle(session);

@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/wspty"
 )
 
 type terminals struct {
@@ -266,15 +267,13 @@ func (t *terminals) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	conn.SetReadLimit(32 << 10)
+	conn.SetReadLimit(wspty.DefaultMaxMessageBytes)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	stop := context.AfterFunc(t.service.ctx, cancel)
 	defer stop()
 	write := func(kind websocket.MessageType, data []byte) error {
-		timeout, done := context.WithTimeout(ctx, 10*time.Second)
-		defer done()
-		return conn.Write(timeout, kind, data)
+		return wspty.WriteMessage(ctx, conn, 10*time.Second, kind, data)
 	}
 	ready, _ := json.Marshal(map[string]any{"ready": true, "bootId": t.service.bootID, "replayTruncated": truncated})
 	if write(websocket.MessageText, ready) != nil {
@@ -300,13 +299,11 @@ func (t *terminals) attach(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			} else {
-				var resize struct {
-					Resize [2]uint16 `json:"resize"`
-				}
-				if json.Unmarshal(b, &resize) != nil || resize.Resize[0] < 2 || resize.Resize[0] > 500 || resize.Resize[1] < 1 || resize.Resize[1] > 200 {
+				resize, err := wspty.DecodeControl(b, false)
+				if err != nil {
 					return
 				}
-				if s.resize(resize.Resize[0], resize.Resize[1]) != nil {
+				if s.resize(uint16(resize.Cols), uint16(resize.Rows)) != nil {
 					return
 				}
 			}

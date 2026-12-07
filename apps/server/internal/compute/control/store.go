@@ -13,7 +13,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/ubuntusources"
-	_ "modernc.org/sqlite"
+	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
 )
 
 type Store struct {
@@ -31,16 +31,12 @@ func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, "compute.sqlite"))
+	db, err := sqlitemigrate.OpenSingleWriter(context.Background(), filepath.Join(dir, "compute.sqlite"), sqlitemigrate.OpenOptions{ForeignKeys: true, WAL: true})
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	s := &Store{db: db, directory: dir}
-	if _, err = db.Exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;"); err == nil {
-		err = s.migrate()
-	}
-	if err != nil {
+	if err = s.migrate(); err != nil {
 		db.Close()
 		return nil, err
 	}
