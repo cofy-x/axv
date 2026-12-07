@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { createPollingTask } from '../../shared/api/polling-task';
 import { RequestIdentity } from '../../shared/api/request-identity';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { usePageVisibility } from '../../shared/desktop/usePageVisibility';
@@ -71,7 +71,7 @@ export function createVMProjectPoller(
   },
 ) {
   let booting = false;
-  return new SerialPoller({
+  return createPollingTask({
     timeoutMs: 15000,
     intervalMs: () => (booting ? 1500 : 0),
     onStart: callbacks.onStart,

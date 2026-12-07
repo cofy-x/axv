@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
+import { StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../shared/code-editor';
 import { vmProjectsAPI } from './vm-api';
@@ -8,16 +8,11 @@ import type { VMProjectFileProps } from './VMProjectWindows';
 import { sameVMProjectVolume, vmProjectVolumeScope } from './vm-project-volume';
 import { VMProjectToolPanes } from './VMProjectToolPanes';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
-import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';
-import { VMProjectEditorPane } from './VMProjectEditorPane';
+import { VMProjectFilesPane } from './VMProjectFilesPane';
 import { VMProjectNoticesBar } from './VMProjectNoticesBar';
-import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
 import { VMProjectToolbar } from './VMProjectToolbar';
 import { openVMProjectMoreMenu } from './vm-project-menu';
-import {
-  needsVMProjectReconnect,
-  useVMProjectFileSync,
-} from './useVMProjectFileSync';
+import { useVMProjectFileSync } from './useVMProjectFileSync';
 import { useVMProjectFileActions } from './useVMProjectFileActions';
 import type {
   VMProjectFeedback,
@@ -26,7 +21,6 @@ import type {
 import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
-import { vmFileTargetKey } from './vm-file-observer';
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -312,7 +306,7 @@ export function VMProjectFiles({
   const fileErrors = Array.from(
     new Set(
       [error?.message, connection.error, listing.error, draftError].filter(
-        Boolean,
+        (item): item is string => !!item,
       ),
     ),
   );
@@ -325,19 +319,6 @@ export function VMProjectFiles({
         ? 'error'
         : '';
   const menuTitle = `${project?.name || 'VM project'} · ${id.slice(0, 8)}`;
-  const downloadAction = editor &&
-    dirty &&
-    !pendingRecovery &&
-    !blockedRecovery && (
-      <Button
-        disabled={composing || !interactive}
-        onClick={() =>
-          downloadFileDraft(binding, editor.path, navigationGeneration.current)
-        }
-      >
-        Download Draft
-      </Button>
-    );
   const {
     openingTerminal,
     openingCodex,
@@ -442,178 +423,64 @@ export function VMProjectFiles({
             githubNotice={githubNotice}
             onSelectSection={selectSection}
           />
-          <section
-            className="vm-project-pane vm-project-files-pane"
-            aria-label="Project files"
-            hidden={section !== 'files'}
-            inert={!interactive}
-          >
-            <VMProjectRecoveryBanners
-              interactive={interactive}
-              saving={saving}
-              reading={reading}
-              composing={composing}
-              hasEditor={!!editor}
-              fileErrors={fileErrors}
-              errorOperation={error?.operation}
-              errorNeedsReconnect={needsVMProjectReconnect(error)}
-              hasConnectionError={!!connection.error}
-              hasListingError={!!listing.error}
-              existingReconnect={existingReconnect}
-              connecting={!connection.data && !connection.error}
-              actionFeedback={
-                feedback?.kind === 'action' ? feedback.message : undefined
-              }
-              blockedRecovery={blockedRecovery}
-              pendingRecoveryPath={pendingRecovery?.editor.path}
-              visibleNotice={visibleNotice}
-              downloadAction={downloadAction}
-              onRetryRead={() => {
-                focusContent();
-                setReadRequest((value) => value + 1);
-              }}
-              onReloadFile={() => {
-                if (!editor) return;
-                focusContent();
-                void reloadFile(
-                  binding,
-                  editor.path,
-                  navigationGeneration.current,
-                );
-              }}
-              onRefreshListing={() => {
-                focusContent();
-                setRefresh((value) => value + 1);
-              }}
-              onReconnect={() => {
-                focusContent();
-                void reconnectProject();
-              }}
-              onDiscardBlockedRecovery={() =>
-                void (async () => {
-                  const answer = await desktop.dialog({
-                    title: 'Discard stored recovery?',
-                    message:
-                      'This removes the unreadable VM project recovery record from this tab. Its contents cannot be recovered by AXV afterward.',
-                    buttons: [
-                      { label: 'Cancel', value: 'cancel', cancel: true },
-                      { label: 'Discard', value: 'discard', default: true },
-                    ],
-                  });
-                  if (answer?.button === 'discard' && persist(null))
-                    setBlockedRecovery(false);
-                })()
-              }
-              onRestoreDraft={() => {
-                if (!pendingRecovery) return;
-                navigationGeneration.current++;
-                setOriginalBinding(pendingRecovery.binding);
-                setEditor(pendingRecovery.editor);
-                setManualFile(pendingRecovery.editor.path);
-                desktop.updateWindowState(window.id, {
-                  file: pendingRecovery.editor.path,
-                  folder: pendingRecovery.editor.path
-                    .split('/')
-                    .slice(0, -1)
-                    .join('/'),
-                  reading: true,
-                });
-                setPendingRecovery(null);
-              }}
-              onDiscardDraft={() => {
-                if (persist(null)) setPendingRecovery(null);
-              }}
-              onRetryCheck={checkFile}
-            />
-            <div className={`project-content${isReading ? ' is-reading' : ''}`}>
-              <VMProjectDirectoryPane
-                directoryRef={directory}
-                binding={binding}
-                pendingRecovery={!!pendingRecovery}
-                listingData={listing.data}
-                listingError={listing.error}
-                folder={folder}
-                file={file}
-                cursor={cursor}
-                interactive={interactive}
-                saving={saving}
-                composing={composing}
-                onNavigate={(path, nextFile) => void navigate(path, nextFile)}
-                onCursorChange={(nextCursor) =>
-                  desktop.updateWindowState(window.id, { cursor: nextCursor })
-                }
-              />
-              <VMProjectEditorPane
-                previewRef={preview}
-                editorRef={editorInput}
-                file={file}
-                editor={editor}
-                pendingRecovery={!!pendingRecovery}
-                blockedRecovery={blockedRecovery}
-                observedTarget={observedTarget}
-                dirty={dirty}
-                editing={editing}
-                saving={saving}
-                reading={reading}
-                composing={composing}
-                unavailable={unavailable}
-                interactive={interactive}
-                readFailed={error?.operation === 'read'}
-                onBack={(event) => {
-                  if (!filesActive.current || inputPending()) return;
-                  event.currentTarget.focus({ preventScroll: true });
-                  navigationGeneration.current++;
-                  returnToDirectory.current = true;
-                  desktop.updateWindowState(window.id, {
-                    reading: false,
-                  });
-                }}
-                onReload={() => {
-                  if (editor)
-                    void reloadFile(
-                      binding,
-                      editor.path,
-                      navigationGeneration.current,
-                    );
-                }}
-                onSave={() => void save()}
-                onFinishEditing={() => void finishEditing()}
-                onStartEditing={() => {
-                  if (!filesActive.current || !editor) return;
-                  setManualFile(editor.path);
-                  latest.current = {
-                    ...latest.current,
-                    manualFile: editor.path,
-                  };
-                  editorInput.current?.focus();
-                }}
-                onCompositionChange={compositionChanged}
-                onEditorChange={(text, change) => {
-                  const current = latest.current;
-                  if (
-                    (!filesActive.current && change.source !== 'composition') ||
-                    current.blockedRecovery ||
-                    !current.editor ||
-                    !current.binding ||
-                    current.manualFile !== current.editor.path ||
-                    change.documentId !==
-                      vmFileTargetKey(id, current.binding, current.editor.path)
-                  )
-                    return;
-                  inputGeneration.current++;
-                  const next = { ...current.editor, text };
-                  setEditor(next);
-                  latest.current = {
-                    ...latest.current,
-                    editor: next,
-                    dirty: next.text !== next.saved,
-                  };
-                  persist(next);
-                  setFeedback(null);
-                }}
-              />
-            </div>
-          </section>
+          <VMProjectFilesPane
+            desktop={desktop}
+            windowId={window.id}
+            id={id}
+            binding={binding}
+            section={section}
+            folder={folder}
+            file={file}
+            cursor={cursor}
+            isReading={isReading}
+            interactive={interactive}
+            unavailable={unavailable}
+            saving={saving}
+            reading={reading}
+            composing={composing}
+            dirty={dirty}
+            editing={editing}
+            editor={editor}
+            pendingRecovery={pendingRecovery}
+            blockedRecovery={blockedRecovery}
+            fileErrors={fileErrors}
+            error={error}
+            connectionDataPresent={!!connection.data}
+            connectionError={connection.error}
+            listingData={listing.data}
+            listingError={listing.error}
+            existingReconnect={existingReconnect}
+            feedback={feedback}
+            visibleNotice={visibleNotice}
+            observedTarget={observedTarget}
+            filesActive={filesActive}
+            navigationGeneration={navigationGeneration}
+            inputGeneration={inputGeneration}
+            returnToDirectory={returnToDirectory}
+            latest={latest}
+            directory={directory}
+            preview={preview}
+            editorInput={editorInput}
+            inputPending={inputPending}
+            focusContent={focusContent}
+            persist={persist}
+            downloadFileDraft={downloadFileDraft}
+            navigate={navigate}
+            save={save}
+            finishEditing={finishEditing}
+            reloadFile={reloadFile}
+            reconnectProject={reconnectProject}
+            checkFile={checkFile}
+            setReadRequest={setReadRequest}
+            setRefresh={setRefresh}
+            setBlockedRecovery={setBlockedRecovery}
+            setOriginalBinding={setOriginalBinding}
+            setEditor={setEditor}
+            setManualFile={setManualFile}
+            setPendingRecovery={setPendingRecovery}
+            setFeedback={setFeedback}
+            onCompositionChange={compositionChanged}
+          />
           <VMProjectToolPanes
             desktop={desktop}
             id={id}

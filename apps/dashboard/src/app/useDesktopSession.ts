@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { usePreferences } from '../features/appearance/usePreferences';
 import type { ConnectionStatus } from '../shared/api/connection';
-import { SerialPoller } from '../shared/api/serial-poller';
+import { createPollingTask } from '../shared/api/polling-task';
 import { desktopDatabase } from '../shared/api/desktop';
 import { APIError } from '../shared/api/http';
 import { desktopApi } from './api';
@@ -41,7 +41,7 @@ export function startDesktopHealthChecks(
     if (retryLayout) void flushLayout();
   }
 
-  const poller = new SerialPoller({
+  const poller = createPollingTask({
     intervalMs: 5000,
     timeoutMs: 15000,
     read: async ({ signal }) => {

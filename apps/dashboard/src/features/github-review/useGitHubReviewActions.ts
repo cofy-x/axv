@@ -1,5 +1,4 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { SerialPoller } from '../../shared/api/serial-poller';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import {
   githubReviewAPI,
@@ -27,7 +26,7 @@ interface UseGitHubReviewActionsOptions {
   stale: boolean;
   disabled: boolean;
   operation: MutableRefObject<AbortController | null>;
-  poller: MutableRefObject<SerialPoller | null>;
+  poller: MutableRefObject<{ start: () => void; stop: () => void } | null>;
   assessmentDrafts: Record<string, Record<string, DecisionDraft>>;
   comparisonDrafts: Record<string, ComparisonDraft>;
   commentEdits: Record<string, Record<string, CommentDraftEdit>>;
