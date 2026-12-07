@@ -109,11 +109,33 @@ describe('check-architecture', () => {
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/Bloated.ts'),
-        `${'export const x = 1;\n'.repeat(701)}`,
+        `${'export const x = 1;\n'.repeat(601)}`,
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/Bloated.css'),
+        `${'.a { color: red; }\n'.repeat(551)}`,
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/alpha/DirectPoll.ts'),
+        'export const poller = new SerialPoller({});\n',
+      );
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/api'), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/api/polling-task.ts'),
+        'export const shared = new SerialPoller({});\n',
+      );
+      mkdirSync(join(dir, 'apps/dashboard/src/features/machines'), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/machines/compute-store.ts'),
+        'export const store = new SerialPoller({});\n',
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/GrowingAllowlist.ts'),
-        `${'export const y = 1;\n'.repeat(751)}`,
+        `${'export const y = 1;\n'.repeat(651)}`,
       );
       writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/StaleAllowlist.ts'),
@@ -122,32 +144,46 @@ describe('check-architecture', () => {
 
       const violations = checkArchitecture(dir, {
         oversizedAllowlist: {
-          'apps/dashboard/src/features/alpha/GrowingAllowlist.ts': 750,
-          'apps/dashboard/src/features/alpha/StaleAllowlist.ts': 720,
+          'apps/dashboard/src/features/alpha/GrowingAllowlist.ts': 650,
+          'apps/dashboard/src/features/alpha/StaleAllowlist.ts': 620,
         },
       });
 
-      expect(violations).toHaveLength(6);
+      expect(violations).toHaveLength(8);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
       expect(violations.some((v) => v.includes("'beta/Panel.tsx'"))).toBe(true);
       expect(violations.some((v) => v.includes('CodexContext'))).toBe(false);
       expect(
         violations.some((v) =>
-          v.includes('Bloated.ts: 701 lines exceeds ceiling of 700'),
+          v.includes('Bloated.ts: 601 lines exceeds ceiling of 600'),
         ),
       ).toBe(true);
       expect(
         violations.some((v) =>
+          v.includes('Bloated.css: 551 lines exceeds ceiling of 550'),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) =>
+          v.includes('DirectPoll.ts:1: use shared/api/useVisiblePoller'),
+        ),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('polling-task.ts'))).toBe(false);
+      expect(violations.some((v) => v.includes('compute-store.ts'))).toBe(
+        false,
+      );
+      expect(
+        violations.some((v) =>
           v.includes(
-            'GrowingAllowlist.ts: 751 lines exceeds allowlisted cap 750',
+            'GrowingAllowlist.ts: 651 lines exceeds allowlisted cap 650',
           ),
         ),
       ).toBe(true);
       expect(
         violations.some((v) =>
           v.includes(
-            'StaleAllowlist.ts: 1 lines is now <= 700; remove it from OVERSIZED_FILE_ALLOWLIST',
+            'StaleAllowlist.ts: 1 lines is now <= 600; remove it from OVERSIZED_FILE_ALLOWLIST',
           ),
         ),
       ).toBe(true);
