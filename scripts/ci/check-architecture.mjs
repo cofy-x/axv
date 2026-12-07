@@ -15,8 +15,10 @@ export const MAX_TS_FILE_LINES = 600;
 export const MAX_CSS_FILE_LINES = 550;
 export const MAX_SCRIPT_FILE_LINES = 700;
 export const MAX_E2E_FILE_LINES = 1000;
+export const MAX_GO_PACKAGE_PROD_FILES = 12;
 
 export const OVERSIZED_FILE_ALLOWLIST = {};
+export const OVERSIZED_GO_PACKAGE_ALLOWLIST = {};
 
 export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
   'apps/dashboard/src/features/project-files/editor/vm-file-observer.ts',
@@ -179,7 +181,10 @@ function checkFileLineCeiling(relPath, lines, limit, allowlist, violations) {
 
 export function checkArchitecture(
   rootDir,
-  { oversizedAllowlist = OVERSIZED_FILE_ALLOWLIST } = {},
+  {
+    oversizedAllowlist = OVERSIZED_FILE_ALLOWLIST,
+    oversizedGoPackageAllowlist = OVERSIZED_GO_PACKAGE_ALLOWLIST,
+  } = {},
 ) {
   const root = resolve(rootDir);
   const violations = [];
@@ -236,7 +241,7 @@ export function checkArchitecture(
     lines.forEach((line, index) => {
       if (DIRECT_JSON_ENCODER_RE.test(line)) {
         violations.push(
-          `${relative(root, file)}:${index + 1}: use internal/httpx.WriteJSON or WriteError instead of json.NewEncoder(w).Encode`,
+          `${relative(root, file)}:${index + 1}: use internal/platform/httpx.WriteJSON or WriteError instead of json.NewEncoder(w).Encode`,
         );
       }
     });
@@ -449,6 +454,98 @@ export function checkArchitecture(
         );
       }
     });
+  }
+
+  const serverDir = join(root, 'apps/server');
+  if (existsSync(serverDir)) {
+    const serverGoFiles = walkFiles(
+      serverDir,
+      (name, fullPath) => name.endsWith('.go') && !isGoTest(name, fullPath),
+    );
+    const goPackageFiles = new Map();
+    for (const file of serverGoFiles) {
+      const relFile = relative(root, file).replaceAll('\\', '/');
+      if (relFile.split('/').includes('testdata')) {
+        continue;
+      }
+      const pkgDir = relFile.slice(0, relFile.lastIndexOf('/'));
+      goPackageFiles.set(pkgDir, (goPackageFiles.get(pkgDir) ?? 0) + 1);
+    }
+
+    for (const [pkgDir, fileCount] of [...goPackageFiles.entries()].sort(
+      (a, b) => a[0].localeCompare(b[0]),
+    )) {
+      const allowedMax = oversizedGoPackageAllowlist[pkgDir];
+      if (allowedMax !== undefined) {
+        if (fileCount > allowedMax) {
+          violations.push(
+            `${pkgDir}: ${fileCount} non-test .go files exceeds allowlisted cap ${allowedMax}`,
+          );
+        } else if (fileCount <= MAX_GO_PACKAGE_PROD_FILES) {
+          violations.push(
+            `${pkgDir}: ${fileCount} non-test .go files is now <= ${MAX_GO_PACKAGE_PROD_FILES}; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST`,
+          );
+        }
+        continue;
+      }
+      if (fileCount > MAX_GO_PACKAGE_PROD_FILES) {
+        violations.push(
+          `${pkgDir}: ${fileCount} non-test .go files exceeds ceiling of ${MAX_GO_PACKAGE_PROD_FILES}`,
+        );
+      }
+    }
+
+    for (const pkgDir of Object.keys(oversizedGoPackageAllowlist).sort()) {
+      if (!goPackageFiles.has(pkgDir)) {
+        violations.push(
+          `${pkgDir}: package missing or has 0 non-test .go files; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST`,
+        );
+      }
+    }
+  }
+
+  const platformDir = join(root, 'apps/server/internal/platform');
+  if (existsSync(platformDir)) {
+    const platformFiles = walkFiles(
+      platformDir,
+      (name, fullPath) => name.endsWith('.go') && !isGoTest(name, fullPath),
+    );
+    for (const file of platformFiles) {
+      const content = readFileSync(file, 'utf8');
+      let inBlockComment = false;
+      content.split('\n').forEach((rawLine, index) => {
+        let line = rawLine;
+        if (inBlockComment) {
+          const endIdx = line.indexOf('*/');
+          if (endIdx < 0) {
+            return;
+          }
+          inBlockComment = false;
+          line = line.slice(endIdx + 2);
+        }
+        line = line.replace(/\/\*[\s\S]*?\*\//g, '');
+        const startIdx = line.indexOf('/*');
+        if (startIdx >= 0) {
+          inBlockComment = true;
+          line = line.slice(0, startIdx);
+        }
+        const trimmed = line.trim();
+        if (trimmed === '' || trimmed.startsWith('//')) {
+          return;
+        }
+        const matches = trimmed.matchAll(
+          /"github\.com\/cofy-x\/axv\/apps\/server\/internal\/([^"]+)"/g,
+        );
+        for (const match of matches) {
+          const pkg = match[1];
+          if (pkg !== 'platform' && !pkg.startsWith('platform/')) {
+            violations.push(
+              `${relative(root, file)}:${index + 1}: platform package must not import internal/${pkg}`,
+            );
+          }
+        }
+      });
+    }
   }
 
   return violations;

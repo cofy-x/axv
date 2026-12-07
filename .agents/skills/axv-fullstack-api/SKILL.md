@@ -8,11 +8,11 @@ description: >-
 
 ## 1. Go Server HTTP & Lifecycle Checklist
 
-- **Shared JSON & error helpers (`apps/server/internal/httpx`)**: Use `httpx.WriteJSON`, `httpx.WriteError`, and `httpx.DecodeJSON` with explicit `DecodeOptions` (`MaxBytes`, `ErrContentType`, `ErrBodyTooLarge`, `ErrInvalidJSON`) instead of writing `json.NewEncoder(w).Encode(...)` in feature packages (enforced by `make check-arch`). Reserve custom decoders strictly for exact-key/null invariants (`extensions/manifest.go`, `guest/project_files.go`, `compute/httpapi/projects.go`).
-- **Local access checks (`apps/server/internal/httpaccess`)**: Require loopback peers, valid `Host`, and exact `Origin` matching for mutations and WebSocket upgrades; never honor forwarded headers as trust roots.
+- **Shared JSON & error helpers (`apps/server/internal/platform/httpx`)**: Use `httpx.WriteJSON`, `httpx.WriteError`, and `httpx.DecodeJSON` with explicit `DecodeOptions` (`MaxBytes`, `ErrContentType`, `ErrBodyTooLarge`, `ErrInvalidJSON`) instead of writing `json.NewEncoder(w).Encode(...)` in feature packages (enforced by `make check-arch`). Reserve custom decoders strictly for exact-key/null invariants (`extensions/manifest.go`, `guest/internal/projectfs/write.go`, `compute/httpapi/projects.go`).
+- **Local access checks (`apps/server/internal/platform/httpaccess`)**: Require loopback peers, valid `Host`, and exact `Origin` matching for mutations and WebSocket upgrades; never honor forwarded headers as trust roots.
 - **Declarative remote ACLs (`apps/server/internal/server/remote_policy.go`)**: Add new `/api/*` or `/v1/*` routes explicitly to `evaluateRemoteAccess` (unmatched routes default-deny on Tailscale/Cloudflare). Keep machine-local administration (account connections, remote setup, VM preparation, extension management) loopback-only.
 - **Reverse-order startup teardown (`apps/server/internal/server/server.go`)**: Register newly acquired resources on `lifecycleStack` so shutdown tears down services cleanly in reverse order.
-- **File size & host/guest isolation**: Keep all non-test `.go` files `<= 650` LOC and keep `cmd/server`, `internal/cli`, and `internal/server` decoupled from `internal/guest` and `internal/guest/internal/...` (only shared `internal/guest/{protocol,sshkey,image}` contracts may be imported).
+- **File size, package ceiling & host/guest isolation**: Keep all non-test `.go` files `<= 600` LOC and every Go package under `apps/server` `<= 12` non-test `.go` files, keep `internal/platform/*` leaf utilities free of non-platform `internal/*` imports, and keep `cmd/server`, `internal/cli`, and `internal/server` decoupled from `internal/guest` and `internal/guest/internal/...` (only shared `internal/guest/{protocol,sshkey,image}` contracts may be imported).
 
 ## 2. Persistence Boundaries
 

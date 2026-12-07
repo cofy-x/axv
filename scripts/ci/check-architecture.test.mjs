@@ -303,4 +303,69 @@ describe('check-architecture', () => {
       ).toBe(true);
     });
   });
+
+  it('enforces Go package file-count ceilings and platform leaf boundaries', () => {
+    withTempRepo((dir) => {
+      const oversizedDir = join(dir, 'apps/server/internal/oversizedpkg');
+      const growingDir = join(dir, 'apps/server/internal/growingpkg');
+      const shrunkDir = join(dir, 'apps/server/internal/shrunkpkg');
+      const platformDir = join(dir, 'apps/server/internal/platform/sample');
+      mkdirSync(join(oversizedDir, 'testdata'), { recursive: true });
+      mkdirSync(growingDir, { recursive: true });
+      mkdirSync(shrunkDir, { recursive: true });
+      mkdirSync(platformDir, { recursive: true });
+
+      for (let i = 1; i <= 13; i += 1) {
+        writeFileSync(join(oversizedDir, `f${i}.go`), 'package oversizedpkg\n');
+      }
+      writeFileSync(
+        join(oversizedDir, 'oversized_test.go'),
+        'package oversizedpkg\n',
+      );
+      writeFileSync(
+        join(oversizedDir, 'testdata/fixture.go'),
+        'package testdata\n',
+      );
+
+      for (let i = 1; i <= 15; i += 1) {
+        writeFileSync(join(growingDir, `g${i}.go`), 'package growingpkg\n');
+      }
+      for (let i = 1; i <= 3; i += 1) {
+        writeFileSync(join(shrunkDir, `s${i}.go`), 'package shrunkpkg\n');
+      }
+
+      writeFileSync(
+        join(platformDir, 'sample.go'),
+        [
+          'package sample',
+          'import (',
+          '  _ "github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"',
+          '  // "github.com/cofy-x/axv/apps/server/internal/codex"',
+          '  /* "github.com/cofy-x/axv/apps/server/internal/cli" */',
+          '  _ "github.com/cofy-x/axv/apps/server/internal/storage"',
+          ')',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(platformDir, 'sample_test.go'),
+        'package sample\nimport _ "github.com/cofy-x/axv/apps/server/internal/storage"\n',
+      );
+
+      const violations = checkArchitecture(dir, {
+        oversizedGoPackageAllowlist: {
+          'apps/server/internal/growingpkg': 14,
+          'apps/server/internal/shrunkpkg': 13,
+          'apps/server/internal/missingpkg': 13,
+        },
+      });
+
+      expect(violations).toEqual([
+        'apps/server/internal/growingpkg: 15 non-test .go files exceeds allowlisted cap 14',
+        'apps/server/internal/oversizedpkg: 13 non-test .go files exceeds ceiling of 12',
+        'apps/server/internal/shrunkpkg: 3 non-test .go files is now <= 12; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST',
+        'apps/server/internal/missingpkg: package missing or has 0 non-test .go files; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST',
+        'apps/server/internal/platform/sample/sample.go:6: platform package must not import internal/storage',
+      ]);
+    });
+  });
 });

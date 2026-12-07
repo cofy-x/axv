@@ -97,17 +97,17 @@ node scripts/ci/test-go.mjs -race ./apps/server/internal/guest/...
 
 # Startup, config precedence, launch snapshots, supervision and CLI
 node scripts/ci/test-go.mjs -race \
-  ./apps/server/internal/profile/... ./apps/server/internal/diagnostics \
+  ./apps/server/internal/profile/... ./apps/server/internal/platform/diagnostics \
   ./apps/server/internal/artifactcache ./apps/server/internal/config \
   ./apps/server/internal/app/... ./apps/server/internal/daemon \
-  ./apps/server/internal/cli ./apps/server/internal/setup
+  ./apps/server/internal/cli/... ./apps/server/internal/setup
 
 # Remote transports (Tailscale, Cloudflare), access guards and route composition
 node scripts/ci/test-go.mjs -race \
   ./apps/server/internal/tailnet/... \
   ./apps/server/internal/cloudflare/... \
-  ./apps/server/internal/httpaccess ./apps/server/internal/server \
-  ./apps/server/internal/profile ./apps/server/internal/config ./apps/server/internal/cli
+  ./apps/server/internal/platform/httpaccess ./apps/server/internal/server \
+  ./apps/server/internal/profile ./apps/server/internal/config ./apps/server/internal/cli/...
 ```
 
 - **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs` (pass `VERSION` for custom versions).
