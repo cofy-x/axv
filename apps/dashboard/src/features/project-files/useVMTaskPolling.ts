@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { createPollingTask } from '../../shared/api/polling-task';
+import type { PollingTaskHandle } from '../../shared/api/polling-task';
 import {
   currentTaskAttempt,
   readVMTaskLog,
@@ -43,14 +44,14 @@ export function createVMTaskPolling({
   onError: (message: string) => void;
   onReceipt: () => void;
 }) {
-  let active: SerialPoller | null = null;
+  let active: PollingTaskHandle | null = null;
 
   function start(
     { projectId, hostId, selectedId, attemptId }: Selection,
     view: LogView,
   ) {
     active?.stop();
-    const poller = new SerialPoller({
+    const poller = createPollingTask({
       intervalMs: 2000,
       // Allow separate 30s requests for list, detail and a page with UTF-8 context.
       timeoutMs: 7 * 30000,

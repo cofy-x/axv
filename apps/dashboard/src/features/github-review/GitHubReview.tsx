@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { startVisiblePoller } from '../../shared/api/useVisiblePoller';
 import { githubReviewAPI, reviewError } from './api';
 import type { ReviewSnapshot } from './api';
 import { ReviewHistory } from './ReviewHistory';
@@ -53,7 +53,11 @@ export function GitHubReview({
     Record<string, Record<string, CommentDraftEdit>>
   >({});
   const operation = useRef<AbortController>(null);
-  const poller = useRef<SerialPoller>(null);
+  const poller = useRef<{
+    start: () => void;
+    stop: () => void;
+    refresh: () => void;
+  }>(null);
   const hasReviews = snapshot?.hasJobs ?? Boolean(snapshot?.jobs?.length);
   const tab =
     window.viewState.githubReviewTab === 'settings' ||
@@ -69,7 +73,8 @@ export function GitHubReview({
 
   useEffect(() => {
     if (!interactive) return;
-    const current = new SerialPoller({
+    const current = startVisiblePoller({
+      enabled: true,
       timeoutMs: 15000,
       intervalMs: 2500,
       read: async ({ signal, isCurrent }) => {
@@ -81,8 +86,13 @@ export function GitHubReview({
       },
       onError: (error) => setReadError(reviewError(error)),
     });
-    poller.current = current;
-    if (!operation.current) current.start();
+    const handle = {
+      start: current.start,
+      stop: current.pause,
+      refresh: current.refresh,
+    };
+    poller.current = handle;
+    if (operation.current) current.pause();
     return () => {
       current.stop();
       poller.current = null;

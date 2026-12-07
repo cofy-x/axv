@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { createPollingTask } from '../../shared/api/polling-task';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import type { Operation } from '../machines/api';
 import {
@@ -28,7 +28,7 @@ export function startBackupOperationPolling(
 ) {
   const { action, operationId } = receipt;
   if (!operationId) return;
-  const poller = new SerialPoller({
+  const task = createPollingTask({
     intervalMs: 1500,
     timeoutMs: 15000,
     async read({ signal, isCurrent }) {
@@ -44,13 +44,13 @@ export function startBackupOperationPolling(
         await persist(null, receiptRaw);
         if (!isCurrent()) return;
         finish(current);
-        poller.stop();
+        task.stop();
       }
     },
     onError: fail,
   });
-  poller.start();
-  return () => poller.stop();
+  task.start();
+  return () => task.stop();
 }
 
 export function useBackupOperationPolling({

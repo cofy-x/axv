@@ -3,11 +3,16 @@ import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { machinesApi } from './api';
 import type { ComputeBinding, ImageImport, ImageInfo, Operation } from './api';
-import { nameError, resourceBusy } from './form-state';
+import { nameError } from './form-state';
+import {
+  canRemoveManagedImage,
+  ImageInventoryTable,
+  showImageDetails,
+} from './ImageInventoryTable';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
 import { computeStore } from './compute-store';
 import { OperationRequest, operationError } from './operation-requests';
-import { humanize, linuxVMSetupGuide } from './presentation';
+import { linuxVMSetupGuide } from './presentation';
 import type { useCompute } from './useCompute';
 import { useGuestVersions } from './useGuestVersions';
 
@@ -127,11 +132,14 @@ export function ImageManager({
   const canVersion =
     !locked && !editing && !data.error && !!available && !!selected;
   const canRemoveImage = (image: ImageInfo, hasUsers: boolean) =>
-    !locked &&
-    !editing &&
-    !data.error &&
-    !resourceBusy(data.operations, image.id) &&
-    !hasUsers;
+    canRemoveManagedImage(
+      image,
+      hasUsers,
+      locked,
+      editing,
+      !!data.error,
+      data.operations,
+    );
   const canRemove = !!selected && canRemoveImage(selected, !!usedBy.length);
   const validation =
     (editing && editingHost !== hostId
@@ -257,61 +265,16 @@ export function ImageManager({
     );
   }
 
-  async function showDetails(image: ImageInfo) {
+  function openDetails(image: ImageInfo) {
     const imageMachines = imageUsers(image);
-    const answer = await desktop.dialog({
-      title: 'Image Details',
-      showIcon: false,
-      message: (
-        <div className="machines-resource-details">
-          <strong>{image.name}</strong>
-          <dl className="info-list">
-            <dt>Source</dt>
-            <dd>
-              {image.source ||
-                (image.managed ? 'Managed' : 'Host configuration')}
-            </dd>
-            {!!image.minRootGiB && (
-              <>
-                <dt>Minimum root disk</dt>
-                <dd>{image.minRootGiB} GiB</dd>
-              </>
-            )}
-            {!!image.sizeBytes && (
-              <>
-                <dt>Image size</dt>
-                <dd>{(image.sizeBytes / 1024 ** 2).toFixed(0)} MiB</dd>
-              </>
-            )}
-            <dt>Image ID</dt>
-            <dd>
-              <code>{image.id}</code>
-            </dd>
-            {image.sha256 && (
-              <>
-                <dt>SHA-256</dt>
-                <dd>
-                  <code>{image.sha256}</code>
-                </dd>
-              </>
-            )}
-          </dl>
-          {administratorImages && !!imageMachines.length && (
-            <p>
-              Used by{' '}
-              {imageMachines.map((machine) => machine.spec.name).join(', ')}.
-            </p>
-          )}
-        </div>
-      ),
-      buttons: [
-        ...(administratorImages && canRemoveImage(image, !!imageMachines.length)
-          ? [{ label: 'Remove', value: 'remove' }]
-          : []),
-        { label: 'Close', value: 'close', default: true, cancel: true },
-      ],
+    void showImageDetails({
+      desktop,
+      image,
+      imageMachines,
+      administratorImages,
+      canRemove: canRemoveImage(image, !!imageMachines.length),
+      onRemove: remove,
     });
-    if (answer?.button === 'remove') await remove(image);
   }
 
   const current = useRef({
@@ -563,96 +526,18 @@ export function ImageManager({
           )}
         </form>
       )}
-      <table className="machines-table machines-inventory-table">
-        <colgroup>
-          <col />
-          <col className="machines-inventory-secondary-column" />
-          <col className="machines-details-column" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col">Image</th>
-            <th scope="col">Status</th>
-            <th scope="col" aria-label="Details" />
-          </tr>
-        </thead>
-        <tbody>
-          {data.images.map((image) => {
-            const imageStatus =
-              !image.status ||
-              image.status === 'configured' ||
-              image.status === 'ready'
-                ? providers.some(
-                    (provider) =>
-                      provider.provider === image.provider &&
-                      provider.available,
-                  ) &&
-                  (!hostArch || image.arch === hostArch)
-                  ? 'Ready'
-                  : 'Registered'
-                : humanize(image.status);
-            const dotStatus =
-              imageStatus === 'Ready'
-                ? 'running'
-                : image.status === 'failed'
-                  ? 'failed'
-                  : imageStatus === 'Registered'
-                    ? 'stopped'
-                    : 'transitioning';
-            return (
-              <tr key={image.id} data-selected={selected?.id === image.id}>
-                <td>
-                  {administratorImages ? (
-                    <strong>{image.name}</strong>
-                  ) : (
-                    <button
-                      className="machines-select"
-                      aria-pressed={selected?.id === image.id}
-                      onClick={() => {
-                        setSelected(image.id);
-                        setSelectedHost(hostId);
-                      }}
-                    >
-                      {image.name}
-                    </button>
-                  )}
-                  <small>
-                    {image.guestVersion ? `${image.guestVersion} · ` : ''}
-                    {humanize(image.provider)} · {image.arch}
-                  </small>
-                </td>
-                <td>
-                  <span className="machines-status-dot" data-status={dotStatus}>
-                    {imageStatus}
-                  </span>
-                  {image.reason && (
-                    <small className="machines-failure">{image.reason}</small>
-                  )}
-                </td>
-                <td className="machines-inventory-action">
-                  <Button
-                    className="machines-text-button"
-                    aria-label={`Image details for ${image.name}`}
-                    aria-haspopup="dialog"
-                    onClick={() => void showDetails(image)}
-                  >
-                    Details
-                  </Button>
-                </td>
-              </tr>
-            );
-          })}
-          {!data.images.length && (
-            <tr>
-              <td colSpan={3}>
-                {administratorImages
-                  ? 'No Firecracker guest images are registered.'
-                  : 'No registered images. Add a verified Linux cloud image.'}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <ImageInventoryTable
+        images={data.images}
+        providers={providers}
+        hostArch={hostArch}
+        selected={selected}
+        administratorImages={administratorImages}
+        onSelect={(image) => {
+          setSelected(image.id);
+          setSelectedHost(hostId);
+        }}
+        onShowDetails={openDetails}
+      />
     </div>
   );
 }

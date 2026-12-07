@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { Button, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { startPollingTask } from '../../shared/api/polling-task';
 import { machinesApi } from '../machines/api';
 import type { Machine } from '../machines/types';
 import { openGuestTerminal } from '../machines/open-terminal';
@@ -51,7 +51,7 @@ export function startVMInstallPoller(
   onStatus: (status: GuestCodexInstallStatus) => void,
   onError: (message: string) => void,
 ) {
-  const poller = new SerialPoller({
+  return startPollingTask({
     intervalMs: 2000,
     timeoutMs: 15000,
     read: async ({ signal, isCurrent }) => {
@@ -71,8 +71,6 @@ export function startVMInstallPoller(
         );
     },
   });
-  poller.start();
-  return () => poller.stop();
 }
 
 export function VMNewSessionPanel({

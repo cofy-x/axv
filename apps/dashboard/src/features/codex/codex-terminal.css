@@ -1,0 +1,214 @@
+.codex-terminal .terminal-toolbar .ns-button:not(.ns-icon-button) {
+  min-width: 0;
+}
+.codex-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.codex-toolbar-actions,
+.codex-toolbar-status {
+  max-width: 100%;
+}
+.codex-toolbar-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 7px;
+  min-width: 0;
+  margin-left: auto;
+}
+.codex-primary-toolbar .codex-more-actions {
+  flex-shrink: 0;
+}
+.codex-archived-label {
+  font-weight: bold;
+}
+.codex-session-details {
+  font-size: var(--ns-font-size-secondary);
+  line-height: 1.45;
+}
+.codex-session-details code {
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.codex-session-details > p {
+  margin: 12px 0 0;
+}
+.codex-attach-command code {
+  display: block;
+  margin: 5px 0 8px;
+  padding: 6px;
+  background: var(--ns-light);
+  box-shadow: var(--ns-recessed);
+  user-select: text;
+}
+.codex-terminal-screen {
+  touch-action: none;
+}
+.codex-terminal-footer {
+  flex-wrap: nowrap;
+  min-height: var(--ns-control-height);
+  padding-block: 3px;
+}
+.codex-scroll-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 7px;
+}
+.codex-terminal .codex-connection-status {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: right;
+  white-space: nowrap;
+}
+.codex-terminal .codex-connection-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-button.codex-next-alert-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--ns-text);
+  background: #fff3cf;
+  color: var(--ns-text);
+  box-shadow: var(--ns-raised);
+  font-weight: bold;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.ns-button.codex-next-alert-btn:hover:not(:disabled) {
+  background: #ffe9a8;
+}
+.codex-action-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-top: 1px solid var(--ns-shadow);
+  background: var(--ns-surface);
+  font-size: 12px;
+}
+.codex-action-bar[data-waiting-state='waiting_approval'],
+.codex-action-bar[data-waiting-state='waiting_input'] {
+  background: #fff6d8;
+}
+.codex-action-bar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.codex-action-bar-status {
+  font-weight: bold;
+  color: var(--ns-text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.codex-action-bar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.codex-quick-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.codex-quick-key {
+  min-width: 32px;
+  min-height: 28px;
+  padding: 2px 8px;
+  font: 600 12px var(--ns-mono);
+  touch-action: manipulation;
+}
+.codex-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.codex-composer-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 52px;
+  max-height: 140px;
+  resize: vertical;
+  font: 13px/1.4 var(--ns-mono);
+}
+.codex-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+.codex-composer-note {
+  font-size: var(--ns-font-size-secondary);
+  color: #444;
+}
+.codex-composer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+@media (max-width: 599px) {
+  .codex-primary-toolbar {
+    padding: 4px 6px;
+    gap: 4px 6px;
+  }
+  .codex-toolbar-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .codex-toolbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .codex-toolbar-actions .ns-button:not(.ns-icon-button) {
+    flex-shrink: 0;
+    padding-inline: 7px;
+  }
+  .codex-toolbar-status {
+    gap: 4px 6px;
+  }
+  .codex-terminal-footer {
+    min-height: 28px;
+    gap: 5px;
+    padding: 2px 6px;
+  }
+  .codex-scroll-controls {
+    gap: 4px;
+  }
+  .codex-scroll-controls .ns-button:not(.ns-icon-button) {
+    padding-inline: 7px;
+  }
+  .codex-quick-key,
+  .codex-composer-buttons .ns-button,
+  .codex-action-bar-controls .ns-button {
+    min-height: 36px;
+  }
+  .codex-composer-input {
+    font-size: 16px;
+  }
+}

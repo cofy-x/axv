@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { useVisiblePoller } from '../../shared/api/useVisiblePoller';
 import { githubReviewAPI, reviewError, reviewPRURL } from './api';
 import type {
   RepositoryPolicy,
@@ -90,48 +90,35 @@ export function ReviewHistory({
   const visibleGroups: InboxGroup[] =
     view === 'history' ? ['recent', 'earlier'] : [view];
 
-  useEffect(() => {
-    if (!interactive) return;
-    const poll = new SerialPoller({
-      timeoutMs: 15000,
-      intervalMs: 2500,
-      read: async ({ signal, isCurrent }) => {
-        const result = target
-          ? await githubReviewAPI.job(target, signal)
-          : await githubReviewAPI.inbox(view, cursor, signal);
-        if (!isCurrent() || signal.aborted) return;
-        if (result.account.toLowerCase() !== account.toLowerCase()) {
-          setReadError({
-            key: resourceKey,
-            message:
-              'The review account changed. Refresh to load the current account.',
-          });
-          return;
-        }
-        if ('job' in result) {
-          if (jobKey(result.job) !== selectedKey) return;
-          setDetail({ key: selectedKey, job: result.job });
-        } else {
-          setListing({ key: listKey, page: result });
-        }
-        setReadError(undefined);
-      },
-      onError: (failure) =>
-        setReadError({ key: resourceKey, message: reviewError(failure) }),
-    });
-    poll.start();
-    return () => poll.stop();
-  }, [
-    account,
-    cursor,
-    interactive,
-    listKey,
-    refreshKey,
-    resourceKey,
-    selectedKey,
-    target,
-    view,
-  ]);
+  useVisiblePoller({
+    enabled: interactive,
+    resetKey: `${account}:${resourceKey}:${refreshKey}`,
+    timeoutMs: 15000,
+    intervalMs: 2500,
+    read: async ({ signal, isCurrent }) => {
+      const result = target
+        ? await githubReviewAPI.job(target, signal)
+        : await githubReviewAPI.inbox(view, cursor, signal);
+      if (!isCurrent() || signal.aborted) return;
+      if (result.account.toLowerCase() !== account.toLowerCase()) {
+        setReadError({
+          key: resourceKey,
+          message:
+            'The review account changed. Refresh to load the current account.',
+        });
+        return;
+      }
+      if ('job' in result) {
+        if (jobKey(result.job) !== selectedKey) return;
+        setDetail({ key: selectedKey, job: result.job });
+      } else {
+        setListing({ key: listKey, page: result });
+      }
+      setReadError(undefined);
+    },
+    onError: (failure) =>
+      setReadError({ key: resourceKey, message: reviewError(failure) }),
+  });
 
   function open(target: ReviewTarget, focus?: ReviewFocus, action?: string) {
     const { repository, number, headSha, baseSha } = target;

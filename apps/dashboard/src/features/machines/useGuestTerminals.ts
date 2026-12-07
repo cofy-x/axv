@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SerialPoller } from '../../shared/api/serial-poller';
+import { startPollingTask } from '../../shared/api/polling-task';
 import { machinesApi } from './api';
 import type { GuestTerminal } from './api';
 
@@ -15,7 +15,7 @@ export function startGuestTerminalPolling(
   scope: string,
   publish: (value: TerminalInventory) => void,
 ) {
-  const poller = new SerialPoller({
+  return startPollingTask({
     timeoutMs: 15000,
     intervalMs: 5000,
     read: async ({ signal, isCurrent }) => {
@@ -37,8 +37,6 @@ export function startGuestTerminalPolling(
         error: error instanceof Error ? error.message : String(error),
       }),
   });
-  poller.start();
-  return () => poller.stop();
 }
 
 export function useGuestTerminals({

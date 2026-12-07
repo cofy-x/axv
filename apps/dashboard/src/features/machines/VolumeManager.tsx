@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { machinesApi } from './api';
-import type { ComputeBinding, Operation, Volume } from './api';
+import type { Volume } from './api';
 import { integer, nameError, resourceBusy } from './form-state';
 import { OperationFeedback, RequestDetails } from './OperationFeedback';
-import { computeStore } from './compute-store';
-import { OperationRequest, operationError } from './operation-requests';
 import type { useCompute } from './useCompute';
 import { volumeActionAllowed } from './volume-policy';
 import type { VolumePolicyAction } from './volume-policy';
@@ -15,14 +12,10 @@ import type { VolumeEditor } from './VolumeEditorForm';
 import { VolumeInventoryTable } from './VolumeInventoryTable';
 import { VolumeSelectionPanel } from './VolumeSelectionPanel';
 import type { VolumeMenuAction } from './VolumeSelectionPanel';
-
-type VolumeChange = Parameters<typeof machinesApi.volumeAction>[1];
-
-type VolumeInput = { binding: ComputeBinding } & (
-  | { kind: 'create'; spec: Parameters<typeof machinesApi.createVolume>[0] }
-  | { kind: 'action'; volume: Volume; change: VolumeChange }
-  | { kind: 'delete'; volume: Volume }
-);
+import {
+  useVolumeManagerActions,
+  volumeResourceKey,
+} from './useVolumeManagerActions';
 
 export function VolumeManager({
   data,
@@ -58,75 +51,13 @@ export function VolumeManager({
     },
     [reveal],
   );
-  const [busy, setBusy] = useState(false);
-  const [lastChanges, setLastChanges] = useState<Record<string, VolumeChange>>(
-    {},
-  );
-  const [error, setError] = useState('');
-  const [accepted, setAccepted] = useState<{
-    operation: Operation;
-    label: string;
-    hostId: string;
-    deletedVolumeId?: string;
-  }>();
-  const currentOperation =
-    accepted &&
-    (data.operations.find(
-      (operation) => operation.id === accepted.operation.id,
-    ) ||
-      accepted.operation);
-  const deleted =
-    !!accepted?.deletedVolumeId &&
-    currentOperation?.status === 'succeeded' &&
-    data.info?.hostId === accepted.hostId &&
-    !data.volumes.some((volume) => volume.id === accepted.deletedVolumeId);
-  useEffect(() => {
-    if (!deleted || !accepted) return;
-    selectVolume((current) =>
-      current?.id === accepted.deletedVolumeId &&
-      current?.hostId === accepted.hostId
-        ? undefined
-        : current,
-    );
-    const clear = () =>
-      setAccepted((current) => (current === accepted ? undefined : current));
-    if (!visible) {
-      clear();
-      return;
-    }
-    const timer = setTimeout(clear, 5000);
-    return () => clearTimeout(timer);
-  }, [accepted, deleted, visible]);
-  const [requests] = useState(
-    () =>
-      new OperationRequest<
-        VolumeInput,
-        { operation: Operation; volume?: Volume }
-      >(async (input, id) => {
-        if (input.kind === 'create')
-          return machinesApi.createVolume(input.spec, id, input.binding);
-        if (input.kind === 'action')
-          return machinesApi.volumeAction(
-            input.volume,
-            input.change,
-            id,
-            input.binding,
-          );
-        return {
-          operation: await machinesApi.deleteVolume(
-            input.volume,
-            id,
-            input.binding,
-          ),
-        };
-      }),
-  );
   const hostId = data.info?.hostId || '';
   const selected =
     selectedVolume?.hostId === hostId
       ? data.volumes.find((volume) => volume.id === selectedVolume.id)
       : undefined;
-  const resourceKey = (id: string, host = hostId) => JSON.stringify([host, id]);
+  const resourceKey = (id: string, host = hostId) =>
+    volumeResourceKey(id, host);
   const selectedKey = selected && resourceKey(selected.id);
   const attachOpen = !!selectedKey && attachment === selectedKey;
   const showAttach =
@@ -145,6 +76,29 @@ export function VolumeManager({
     data.info?.providers?.some(
       (item) => item.provider === 'firecracker' && item.persistentVolumes,
     );
+  const {
+    busy,
+    error,
+    accepted,
+    deleted,
+    requests,
+    openEditor,
+    run,
+    applyEditor,
+    confirmAction,
+  } = useVolumeManagerActions({
+    data,
+    desktop,
+    visible,
+    hostId,
+    selected,
+    attached,
+    availableProvider,
+    editor,
+    selectVolume,
+    setEditor,
+    setAttachment,
+  });
   const locked = busy || !!requests.pending;
   const volumeBusy = (volume: Volume) =>
     !['ready', 'failed'].includes(volume.status) ||
@@ -243,196 +197,6 @@ export function VolumeManager({
         ? `Enter a whole disk size of at least ${minimumSize} GiB within the host capacity.`
         : '');
 
-  function openEditor(kind: VolumeEditor['kind'], retain?: boolean) {
-    if (
-      kind !== 'create' &&
-      (!selected || !volumeActionAllowed(selected, kind))
-    )
-      return;
-    const previous =
-      selected?.status === 'failed' &&
-      selected.pendingAction === `${kind}-volume`
-        ? lastChanges[resourceKey(selected.id)]
-        : undefined;
-    setEditor({
-      kind,
-      hostId,
-      provider:
-        kind === 'create'
-          ? availableProvider?.provider || ''
-          : selected!.provider,
-      ...(kind !== 'create'
-        ? {
-            volume: structuredClone(selected),
-            machine: attached ? structuredClone(attached) : undefined,
-          }
-        : {}),
-      name:
-        kind === 'copy'
-          ? `${selected?.name || 'Project'} copy`
-          : kind === 'create'
-            ? 'Project volume'
-            : previous?.name || selected?.name || '',
-      size: String(
-        kind === 'create'
-          ? 4
-          : selected?.pendingSizeGiB || selected?.sizeGiB || 4,
-      ),
-      retain: retain ?? previous?.retain ?? selected?.retain ?? true,
-    });
-    setError('');
-  }
-
-  async function run(input?: VolumeInput, label?: string) {
-    const originalInput = input || requests.pending?.input;
-    const latest = computeStore.getSnapshot();
-    if (
-      !latest.info?.hostId ||
-      originalInput?.binding.hostId !== latest.info.hostId
-    ) {
-      setError(
-        'This request belongs to another VM host. Reconnect to its original host to resolve it.',
-      );
-      return;
-    }
-    if (latest.error) {
-      setError('Reconnect to the host before making changes.');
-      return;
-    }
-    if (input) {
-      const sourceId =
-        input.kind === 'create' ? input.spec.sourceVolumeId : input.volume.id;
-      const action =
-        input.kind === 'create'
-          ? 'copy'
-          : input.kind === 'delete'
-            ? 'delete'
-            : input.change.action;
-      const source = latest.volumes.find((volume) => volume.id === sourceId);
-      if (source && !volumeActionAllowed(source, action)) {
-        setError(
-          'This protected project volume cannot use this action. Use the backup and restore workflow in Project Files.',
-        );
-        return;
-      }
-    }
-    setBusy(true);
-    setError('');
-    const requestLabel = label || requests.pending?.label || 'Volume operation';
-    try {
-      const result = input
-        ? await requests.submit(input, requestLabel)
-        : await requests.retry();
-      setAccepted({
-        operation: result.operation,
-        label: requestLabel,
-        hostId: latest.info.hostId,
-        deletedVolumeId:
-          originalInput.kind === 'delete' ? originalInput.volume.id : undefined,
-      });
-      if (originalInput?.kind === 'action')
-        setLastChanges((current) => ({
-          ...current,
-          [resourceKey(originalInput.volume.id, originalInput.binding.hostId)]:
-            originalInput.change,
-        }));
-      if (
-        originalInput?.kind === 'action' &&
-        originalInput.change.action === 'attach'
-      )
-        setAttachment('');
-      if (result.volume)
-        selectVolume({ id: result.volume.id, hostId: latest.info.hostId });
-      setEditor(undefined);
-      data.refresh();
-    } catch (failure) {
-      setError(operationError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function applyEditor() {
-    if (!editor || editorReason) return;
-    if (editor.kind === 'create' || editor.kind === 'copy') {
-      void run(
-        {
-          kind: 'create',
-          binding: { hostId: editor.hostId },
-          spec: {
-            name: editor.name.trim(),
-            provider: editor.provider,
-            sizeGiB: Number(editor.size),
-            retain: editor.retain,
-            ...(editor.volume ? { sourceVolumeId: editor.volume.id } : {}),
-          },
-        },
-        `${editor.kind === 'copy' ? 'Copy' : 'Create'} “${editor.name.trim()}”`,
-      );
-    } else {
-      const change: VolumeChange = {
-        action: editor.kind,
-        ...(editor.kind === 'rename'
-          ? { name: editor.name.trim() }
-          : editor.kind === 'resize'
-            ? {
-                sizeGiB: Number(editor.size),
-                machineRevision: editor.machine?.revision,
-              }
-            : { retain: editor.retain }),
-      };
-      void run(
-        {
-          kind: 'action',
-          volume: editor.volume!,
-          change,
-          binding: { hostId: editor.hostId },
-        },
-        `${editor.kind === 'rename' ? 'Rename' : editor.kind === 'resize' ? 'Grow' : 'Change retention for'} “${editor.volume!.name}”`,
-      );
-    }
-  }
-
-  async function confirmAction(action: 'delete' | 'detach', volume: Volume) {
-    const answer = await desktop.dialog({
-      title:
-        action === 'delete'
-          ? 'Delete project volume?'
-          : 'Detach project volume?',
-      message:
-        action === 'delete'
-          ? `Permanently delete “${volume.name || volume.id}” and all of its files?`
-          : `Detach this disk from “${attached?.spec.name}”? Its data stays on the volume. The VM needs a project volume before it can start again.`,
-      buttons: [
-        { label: 'Cancel', value: 'cancel', default: true, cancel: true },
-        {
-          label: action === 'delete' ? 'Delete Volume' : 'Detach',
-          value: 'continue',
-        },
-      ],
-    });
-    if (answer?.button !== 'continue') return;
-    if (action === 'delete')
-      await run(
-        { kind: 'delete', volume, binding: { hostId } },
-        `Delete “${volume.name}”`,
-      );
-    else if (attached)
-      await run(
-        {
-          kind: 'action',
-          binding: { hostId },
-          volume,
-          change: {
-            action: 'detach',
-            machineId: attached.id,
-            machineRevision: attached.revision,
-          },
-        },
-        `Detach “${volume.name}”`,
-      );
-  }
-
   const actions = {
     hostId,
     selected,
@@ -442,8 +206,8 @@ export function VolumeManager({
     openEditor,
     confirmAction,
   };
-  const current = useRef(actions);
-  current.current = actions;
+  const currentRef = useRef(actions);
+  currentRef.current = actions;
 
   function openVolumeActions(anchor: HTMLButtonElement, volume: Volume) {
     const rect = anchor.getBoundingClientRect();
@@ -452,7 +216,7 @@ export function VolumeManager({
         {
           label: 'Delete',
           action: () => {
-            const latest = current.current;
+            const latest = currentRef.current;
             const target = latest.volumes.find((item) => item.id === volume.id);
             if (
               latest.hostId === hostId &&
@@ -560,7 +324,7 @@ export function VolumeManager({
       }
       onOpenEditor={openEditor}
       onInvokeMenuAction={(action) => {
-        const latest = current.current;
+        const latest = currentRef.current;
         if (
           latest.hostId !== hostId ||
           latest.selected?.id !== selected.id ||
@@ -607,7 +371,7 @@ export function VolumeManager({
           hostId={hostId}
           revealRef={reveal}
           onChange={setEditor}
-          onSubmit={applyEditor}
+          onSubmit={() => applyEditor(editorReason)}
           onCancel={() => setEditor(undefined)}
         />
       )}
