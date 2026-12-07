@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	guestcodex "github.com/cofy-x/axv/apps/server/internal/guest/internal/codex"
 )
 
 func TestGuestCodexInfoAndCapabilityGating(t *testing.T) {
@@ -26,12 +28,12 @@ func TestGuestCodexInfoAndCapabilityGating(t *testing.T) {
 
 	// With "codex" capability, /v1/codex/info succeeds and reports defaults.
 	s := testService(t, "exec", "terminals", "codex")
-	defer s.codex.close()
+	defer s.codex.Close()
 	w := guestRequest(s, http.MethodGet, "/v1/codex/info", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /v1/codex/info = %d: %s", w.Code, w.Body.String())
 	}
-	var info guestCodexInfo
+	var info guestcodex.Info
 	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil {
 		t.Fatalf("decode guestCodexInfo: %v", err)
 	}
@@ -68,7 +70,7 @@ func TestGuestCodexCreateSessionConfinesProjectPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	s := testService(t, "exec", "terminals", "codex")
-	defer s.codex.close()
+	defer s.codex.Close()
 
 	w := guestRequest(s, http.MethodPost, "/v1/codex/sessions", `{"projectPath":"../../etc"}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_directory") {
@@ -80,7 +82,7 @@ func TestGuestCodexBinaryPushVerifiesELFAndDigest(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	s := testService(t, "exec", "terminals", "codex")
-	defer s.codex.close()
+	defer s.codex.Close()
 
 	payload := make([]byte, 128)
 	copy(payload[0:4], []byte{0x7f, 'E', 'L', 'F'})
@@ -159,7 +161,7 @@ func TestGuestCodexRejectsInvalidBodies(t *testing.T) {
 func TestGuestCodexForwardsRewrittenProjectPath(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := testService(t, "codex")
-	if _, _, err := s.codex.ensure(); err != nil {
+	if err := s.codex.Ensure(); err != nil {
 		t.Fatal(err)
 	}
 	project := filepath.Join(s.config.ProjectRoot, "work")
@@ -167,8 +169,8 @@ func TestGuestCodexForwardsRewrittenProjectPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Capture the rewritten body at the handoff without starting a Codex run.
-	s.codex.mux = http.NewServeMux()
-	s.codex.mux.HandleFunc("POST /v1/codex/sessions", func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/codex/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]string
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Fatal(err)
@@ -178,6 +180,7 @@ func TestGuestCodexForwardsRewrittenProjectPath(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	s.codex.SetMuxForTest(mux)
 	w := guestRequest(s, http.MethodPost, "/v1/codex/sessions", `{"projectPath":"work","requestId":"example"}`)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("session handoff: %d %s", w.Code, w.Body)

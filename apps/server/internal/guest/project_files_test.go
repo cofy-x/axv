@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -85,7 +86,7 @@ func TestProjectFilesCreateReadReplaceAndDirectory(t *testing.T) {
 		t.Fatalf("mkdir: %d: %s", w.Code, w.Body)
 	}
 	file := decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "src/main.go", "package main\n", "")))
-	if file.Path != "src/main.go" || file.Content != "package main\n" || file.SHA256 != projectDigest([]byte(file.Content)) || file.Size != int64(len(file.Content)) || file.ModifiedAt.IsZero() {
+	if file.Path != "src/main.go" || file.Content != "package main\n" || file.SHA256 != projectfs.Digest([]byte(file.Content)) || file.Size != int64(len(file.Content)) || file.ModifiedAt.IsZero() {
 		t.Fatalf("created file: %+v", file)
 	}
 	name := filepath.Join(s.config.ProjectRoot, "repository", "src", "main.go")
@@ -144,7 +145,7 @@ func TestProjectFileWritesRequireExplicitContentWithoutTruncation(t *testing.T) 
 		}
 	}
 	empty := decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "file", "", created.SHA256)))
-	if empty.Content != "" || empty.Size != 0 || empty.SHA256 != projectDigest(nil) {
+	if empty.Content != "" || empty.Size != 0 || empty.SHA256 != projectfs.Digest(nil) {
 		t.Fatalf("explicit empty content was not written: %+v", empty)
 	}
 }
@@ -189,8 +190,8 @@ func TestProjectFileDecoderRejectsLossyUnicode(t *testing.T) {
 			r := httptest.NewRequest("POST", "/v1/project-files/write", strings.NewReader(body))
 			r.Header.Set("Content-Type", "application/json")
 			var in protocol.ProjectFileWriteRequest
-			err := decodeProjectFile(httptest.NewRecorder(), r, &in, true)
-			var problem *projectFileError
+			err := projectfs.DecodeFile(httptest.NewRecorder(), r, &in, true)
+			var problem *projectfs.Error
 			if !errors.As(err, &problem) || problem.Status != 400 || problem.Code != "invalid_request" {
 				t.Fatalf("lossy Unicode decoded in %s: %q, %v", field, value, err)
 			}
@@ -410,7 +411,7 @@ func TestProjectFilesLateConflictsDoNotReplaceReviewedContent(t *testing.T) {
 			} else if change == "unavailable" {
 				status, code = 503, "project_unavailable"
 			}
-			assertProblem(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "src/file", "replacement", projectDigest([]byte("reviewed")))), status, code)
+			assertProblem(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "src/file", "replacement", projectfs.Digest([]byte("reviewed")))), status, code)
 			if change == "parent" {
 				parent = parent + "-old"
 			} else if change == "root" {
@@ -436,7 +437,7 @@ func TestProjectFilesLateConflictsDoNotReplaceReviewedContent(t *testing.T) {
 func TestProjectFileDiskErrorsAreVisible(t *testing.T) {
 	for _, err := range []error{syscall.ENOSPC, syscall.EDQUOT, fmt.Errorf("sync file: %w", syscall.ENOSPC)} {
 		w := httptest.NewRecorder()
-		projectFailure(w, err)
+		projectfs.WriteFailure(w, err)
 		assertProblem(t, w, 507, "disk_full")
 	}
 }

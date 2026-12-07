@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/daemon"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
@@ -27,7 +28,7 @@ func TestRemoteEnableAndDisableOfflineAndLive(t *testing.T) {
 	if err := Execute(context.Background(), []string{"remote", "enable", "--hostname", "work-box", "--json"}, nil, &out, nil, "dev"); err != nil {
 		t.Fatal(err)
 	}
-	var st remoteStatus
+	var st remotecmd.RemoteStatus
 	if err := json.Unmarshal(out.Bytes(), &st); err != nil || st.State != "stopped" || st.Enabled == nil || !*st.Enabled || st.Hostname != "work-box" {
 		t.Fatalf("offline enable = %+v, %v", st, err)
 	}

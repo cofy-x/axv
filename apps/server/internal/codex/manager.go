@@ -8,8 +8,103 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
+
+// Options contains resolved inputs supplied by the desktop composition root.
+// Codex does not resolve profiles or depend on desktop listener configuration.
+type Options struct {
+	DataDir          string
+	ProfileHome      string
+	ConfigPath       string
+	WorkspaceDir     string
+	ProxyURL         string
+	TmuxSocket       string
+	RunnerExecutable string
+	RunnerSubcommand string
+	DefaultFullAuto  bool
+	ExtraEnv         func() []string
+	ExtraConfig      func() []string
+	HistoryHome      func() string
+	Logger           *diagnostics.Logger
+}
+
+// ErrorKind classifies service failures independently of a transport protocol.
+type ErrorKind uint8
+
+const (
+	Invalid ErrorKind = iota + 1
+	Conflict
+	Unavailable
+)
+
+// Error carries the stable feature code and user-facing reason for a failure.
+type Error struct {
+	Kind    ErrorKind
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+func failure(kind ErrorKind, code, message string) error {
+	return &Error{Kind: kind, Code: code, Message: message}
+}
+
+type runGate struct {
+	token chan struct{}
+	users int
+}
+
+// Gates serialize one run and release their memory when no callers remain.
+type runGates struct {
+	mu    sync.Mutex
+	gates map[string]*runGate
+}
+
+func (g *runGates) acquire(ctx context.Context, id string) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	if g.gates == nil {
+		g.gates = make(map[string]*runGate)
+	}
+	gate := g.gates[id]
+	if gate == nil {
+		gate = &runGate{token: make(chan struct{}, 1)}
+		g.gates[id] = gate
+	}
+	gate.users++
+	g.mu.Unlock()
+	forget := func() {
+		g.mu.Lock()
+		gate.users--
+		if gate.users == 0 {
+			delete(g.gates, id)
+		}
+		g.mu.Unlock()
+	}
+	select {
+	case gate.token <- struct{}{}:
+		release := func() { <-gate.token; forget() }
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
+	case <-ctx.Done():
+		forget()
+		return nil, ctx.Err()
+	}
+}
+
+func (m *Manager) connectionCount(id string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.connections[id])
+}
 
 type Manager struct {
 	store         *storage.Store

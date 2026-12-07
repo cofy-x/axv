@@ -96,7 +96,7 @@ func TestProjectFileReplacementDoesNotModifyOutsideHardlink(t *testing.T) {
 	if err := os.Link(outside, filepath.Join(s.config.ProjectRoot, "linked")); err != nil {
 		t.Fatal(err)
 	}
-	decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "linked", "replacement", projectDigest([]byte("original")))))
+	decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "linked", "replacement", projectfs.Digest([]byte("original")))))
 	data, err := os.ReadFile(outside)
 	if err != nil || string(data) != "original" {
 		t.Fatalf("atomic replacement changed hardlink alias: %q, %v", data, err)

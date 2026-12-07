@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	guestterminal "github.com/cofy-x/axv/apps/server/internal/guest/internal/terminal"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -122,17 +123,15 @@ func TestEndedTerminalKeepsOnlyBoundedReplayTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer.Close()
-	session := &terminal{id: "terminal-test", file: reader, cmd: cmd, done: make(chan struct{})}
-	go session.run()
-	t.Cleanup(session.terminate)
+	session := guestterminal.StartSessionForTest("terminal-test", reader, cmd)
+	t.Cleanup(session.Terminate)
 	select {
-	case <-session.done:
+	case <-session.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("terminal fixture did not finish")
 	}
-	session.mu.Lock()
-	defer session.mu.Unlock()
-	if !session.ended || !session.truncated || len(session.ring) != 16<<10 || !strings.HasSuffix(string(session.ring), "tail") {
-		t.Fatalf("ended replay: ended %v, truncated %v, bytes %d", session.ended, session.truncated, len(session.ring))
+	ended, truncated, ring := session.ReplaySnapshot()
+	if !ended || !truncated || len(ring) != 16<<10 || !strings.HasSuffix(string(ring), "tail") {
+		t.Fatalf("ended replay: ended %v, truncated %v, bytes %d", ended, truncated, len(ring))
 	}
 }

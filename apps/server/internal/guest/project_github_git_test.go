@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/githubread"
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -48,7 +49,7 @@ func githubGitState(t *testing.T, s *service, scope protocol.ProjectFileScope) p
 func assertGitHubMetadataError(t *testing.T, s *service, scope protocol.ProjectFileScope, code string) {
 	t.Helper()
 	_, err := s.projectGitHubGit(scope)
-	var problem *projectFileError
+	var problem *projectfs.Error
 	if !errors.As(err, &problem) || problem.Code != code {
 		t.Fatalf("metadata error = %v; want %s", err, code)
 	}

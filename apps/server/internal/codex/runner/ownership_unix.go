@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -74,4 +75,28 @@ func ownershipPrivate(info os.FileInfo) bool {
 	owner, ok := info.Sys().(*syscall.Stat_t)
 	return ok && owner.Uid == uint32(os.Getuid()) && info.Mode().Perm()&0o077 == 0 &&
 		(info.IsDir() || owner.Nlink == 1)
+}
+
+func configureServerProcess(command *exec.Cmd) {
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
+func terminateProcess(process *ownedProcess) {
+	if process.group {
+		if syscall.Kill(-process.cmd.Process.Pid, syscall.SIGTERM) != nil {
+			_ = process.cmd.Process.Signal(syscall.SIGTERM)
+		}
+	} else {
+		_ = process.cmd.Process.Signal(syscall.SIGTERM)
+	}
+}
+
+func killProcess(process *ownedProcess) {
+	if process.group {
+		if syscall.Kill(-process.cmd.Process.Pid, syscall.SIGKILL) != nil {
+			_ = process.cmd.Process.Kill()
+		}
+	} else {
+		_ = process.cmd.Process.Kill()
+	}
 }
