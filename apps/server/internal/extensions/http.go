@@ -70,9 +70,6 @@ func (m *Manager) guard(localOnly bool, next http.HandlerFunc) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	httpx.WriteJSON(w, status, value)
-}
 func writeError(w http.ResponseWriter, err error) {
 	status, code, message := http.StatusInternalServerError, "extension_unavailable", "The extension operation could not complete. Try again."
 	var e *Error
@@ -114,7 +111,7 @@ func (m *Manager) catalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"storeId": m.store.ID(), "apps": apps})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"storeId": m.store.ID(), "apps": apps})
 }
 
 func (m *Manager) install(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +137,7 @@ func (m *Manager) install(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, map[string]Record{"app": app})
+	httpx.WriteJSON(w, status, map[string]Record{"app": app})
 }
 
 func (m *Manager) enable(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +159,7 @@ func (m *Manager) enable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
-	writeJSON(w, http.StatusOK, map[string]Record{"app": app})
+	httpx.WriteJSON(w, http.StatusOK, map[string]Record{"app": app})
 }
 
 func queryRevision(r *http.Request, key string) (int64, error) {
@@ -189,7 +186,7 @@ func (m *Manager) uninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
-	writeJSON(w, http.StatusOK, map[string]Record{"app": app})
+	httpx.WriteJSON(w, http.StatusOK, map[string]Record{"app": app})
 }
 
 func (m *Manager) data(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +195,7 @@ func (m *Manager) data(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, doc)
+	httpx.WriteJSON(w, http.StatusOK, doc)
 }
 func (m *Manager) purge(w http.ResponseWriter, r *http.Request) {
 	revision, err := queryRevision(r, "revision")
@@ -211,7 +208,7 @@ func (m *Manager) purge(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, doc)
+	httpx.WriteJSON(w, http.StatusOK, doc)
 }
 
 func (m *Manager) create(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +223,7 @@ func (m *Manager) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"sessionId": key, "contentUrl": "/api/extensions/" + id + "/content/" + m.store.ID() + "/" + input.Digest})
+	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"sessionId": key, "contentUrl": "/api/extensions/" + id + "/content/" + m.store.ID() + "/" + input.Digest})
 }
 
 func (m *Manager) call(w http.ResponseWriter, r *http.Request) {
@@ -255,7 +252,7 @@ func (m *Manager) call(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, doc)
+	httpx.WriteJSON(w, http.StatusOK, doc)
 }
 
 func (m *Manager) destroy(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +260,7 @@ func (m *Manager) destroy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 func (m *Manager) content(w http.ResponseWriter, r *http.Request) {
 	html, err := m.store.Content(r.Context(), r.PathValue("id"), r.PathValue("digest"))

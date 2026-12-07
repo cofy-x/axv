@@ -156,7 +156,7 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		writeError(w, http.StatusServiceUnavailable, "cloudflare_stopping", "Cloudflare access is stopping.")
+		httpx.WriteError(w, http.StatusServiceUnavailable, "cloudflare_stopping", "Cloudflare access is stopping.")
 		return
 	}
 	s.requests.Add(1)
@@ -177,26 +177,26 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	requireOrigin := r.Method != http.MethodGet && r.Method != http.MethodHead || len(r.Header.Values("Upgrade")) != 0
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil || !peer.Addr().IsLoopback() || r.TLS != nil || r.Host != s.options.Origin[len("https://"):] || !validOrigin(r, s.options.Origin, requireOrigin) {
-		writeError(w, http.StatusForbidden, "cloudflare_forbidden", "This request is not authorized for Cloudflare access.")
+		httpx.WriteError(w, http.StatusForbidden, "cloudflare_forbidden", "This request is not authorized for Cloudflare access.")
 		return
 	}
 	values := r.Header.Values("Cf-Access-Jwt-Assertion")
 	if len(values) != 1 {
-		writeError(w, http.StatusUnauthorized, "cloudflare_unauthorized", "Cloudflare Access authentication is required.")
+		httpx.WriteError(w, http.StatusUnauthorized, "cloudflare_unauthorized", "Cloudflare Access authentication is required.")
 		return
 	}
 	expires, err := s.verifier.Verify(r.Context(), values[0])
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "cloudflare_unauthorized", "Cloudflare Access authentication is required.")
+		httpx.WriteError(w, http.StatusUnauthorized, "cloudflare_unauthorized", "Cloudflare Access authentication is required.")
 		return
 	}
 	r = access.StripCredentials(r)
 	if s.options.LocalOnlyRoute != nil && s.options.LocalOnlyRoute(r) {
-		writeError(w, http.StatusForbidden, "remote_local_only", "Perform this operation on the computer running AXV.")
+		httpx.WriteError(w, http.StatusForbidden, "remote_local_only", "Perform this operation on the computer running AXV.")
 		return
 	}
 	if !s.options.AllowRoute(r) {
-		writeError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
 		return
 	}
 	// This is a finite signed lease, not provider revocation introspection. Its
@@ -225,7 +225,7 @@ func (s *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 	authenticated, err := httpaccess.WithAuthenticatedTunnel(r, s.options.Origin)
 	if err != nil || !httpaccess.AllowRequest(authenticated, requireOrigin) {
-		writeError(w, http.StatusForbidden, "cloudflare_forbidden", "This request is not authorized for Cloudflare access.")
+		httpx.WriteError(w, http.StatusForbidden, "cloudflare_forbidden", "This request is not authorized for Cloudflare access.")
 		return
 	}
 	s.options.Handler.ServeHTTP(w, authenticated)
@@ -237,10 +237,6 @@ func validOrigin(r *http.Request, origin string, required bool) bool {
 		return !required
 	}
 	return len(values) == 1 && values[0] == origin
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	httpx.WriteError(w, status, code, message)
 }
 
 func validateOptions(options Options) error {

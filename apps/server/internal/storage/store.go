@@ -8,31 +8,27 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	_ "modernc.org/sqlite"
+	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
 )
 
 type Store struct{ db *sql.DB }
 
 func Open(filename string) (*Store, error) {
-	db, err := sql.Open("sqlite", filename)
+	ctx := context.Background()
+	db, err := sqlitemigrate.OpenSingleWriter(ctx, filename, sqlitemigrate.OpenOptions{ForeignKeys: true})
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if _, err = db.Exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("configure database: %w", err)
-	}
-	if err = s.migrate(context.Background()); err != nil {
+	if err = s.migrate(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
 	// WAL mode persists in the database header. Change it only after accepting
 	// this database so a rejected format is left intact for recovery.
-	if _, err = db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+	if err = sqlitemigrate.EnableWAL(ctx, db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("configure database journal: %w", err)
+		return nil, err
 	}
 	return s, nil
 }

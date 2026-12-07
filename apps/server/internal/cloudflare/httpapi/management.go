@@ -14,9 +14,6 @@ import (
 type Handler struct{ service *management.Service }
 
 func New(service *management.Service) *Handler { return &Handler{service: service} }
-func writeJSON(w http.ResponseWriter, value any) {
-	httpx.WriteJSON(w, http.StatusOK, value)
-}
 
 // WriteError emits the safe Cloudflare error shape, including unavailable feature fallbacks.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
@@ -57,7 +54,7 @@ func (m *Handler) Register(mux *http.ServeMux) {
 			WriteError(w, 403, "cloudflare_forbidden", "Authenticated desktop access is required.")
 			return
 		}
-		writeJSON(w, map[string]bool{"configure": httpaccess.LocalRequest(r, false), "publish": true, "health": true, "traffic": true})
+		httpx.WriteJSON(w, http.StatusOK, map[string]bool{"configure": httpaccess.LocalRequest(r, false), "publish": true, "health": true, "traffic": true})
 	})
 }
 
@@ -150,7 +147,7 @@ func reply(w http.ResponseWriter, r *http.Request, value any, err error) {
 		return
 	}
 	if err == nil {
-		writeJSON(w, value)
+		httpx.WriteJSON(w, http.StatusOK, value)
 		return
 	}
 	var failure *management.Problem

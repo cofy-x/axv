@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/httpx"
 )
 
 // Push subscriptions belong to the authenticated browser origin. Pocket Alert
@@ -15,7 +16,7 @@ func (m *Manager) servePush(w http.ResponseWriter, r *http.Request, path string)
 			failure(w, ErrInput)
 			return
 		}
-		writeJSON(w, http.StatusOK, m.PushSnapshot())
+		httpx.WriteJSON(w, http.StatusOK, m.PushSnapshot())
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -23,7 +24,7 @@ func (m *Manager) servePush(w http.ResponseWriter, r *http.Request, path string)
 		return
 	}
 	if !httpaccess.AllowRequest(r, true) || path == "/rotate" && !httpaccess.LocalRequest(r, true) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"code": "forbidden", "error": "Owner access and the exact AXV origin are required. Key rotation is machine-local."})
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "Owner access and the exact AXV origin are required. Key rotation is machine-local.")
 		return
 	}
 	media, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -71,5 +72,5 @@ func (m *Manager) servePush(w http.ResponseWriter, r *http.Request, path string)
 		failure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, snapshot)
+	httpx.WriteJSON(w, http.StatusOK, snapshot)
 }

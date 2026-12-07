@@ -1,18 +1,17 @@
 package terminal
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/cofy-x/axv/apps/server/internal/wspty"
 )
 
 const (
-	maxMessageBytes = 32 << 10
+	maxMessageBytes = wspty.DefaultMaxMessageBytes
 	writeTimeout    = 5 * time.Second
 	inputQueueWait  = 500 * time.Millisecond
 )
@@ -27,7 +26,6 @@ func runSession(parent context.Context, conn *websocket.Conn, shell process) {
 	outputDone := make(chan struct{})
 	outputStart := make(chan struct{})
 	outputError := make(chan error, 1)
-	pingDone := make(chan struct{})
 	// Exactly one reader owns PTY output, including during ConPTY shutdown.
 	go func() {
 		defer close(outputDone)
@@ -37,7 +35,7 @@ func runSession(parent context.Context, conn *websocket.Conn, shell process) {
 		for {
 			n, err := shell.Read(buffer)
 			if n > 0 && forward {
-				if writeErr := writeMessage(ctx, conn, websocket.MessageBinary, buffer[:n]); writeErr != nil {
+				if writeErr := wspty.WriteMessage(ctx, conn, writeTimeout, websocket.MessageBinary, buffer[:n]); writeErr != nil {
 					outputError <- writeErr
 					forward = false
 				}
@@ -48,7 +46,7 @@ func runSession(parent context.Context, conn *websocket.Conn, shell process) {
 		}
 	}()
 	// Ready is the first frame; start draining even if delivering it fails.
-	ready := writeControl(ctx, conn, map[string]bool{"ready": true})
+	ready := wspty.WriteControl(ctx, conn, writeTimeout, map[string]bool{"ready": true}) == nil
 	close(outputStart)
 	if !ready {
 		cancel()
@@ -58,36 +56,18 @@ func runSession(parent context.Context, conn *websocket.Conn, shell process) {
 	}
 	go func() { inputDone <- readInput(ctx, conn, input) }()
 	go func() { writeDone <- applyInput(ctx, shell, input) }()
-	go func() {
-		defer close(pingDone)
-		ticker := time.NewTicker(20 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				pingCtx, done := context.WithTimeout(ctx, writeTimeout)
-				err := conn.Ping(pingCtx)
-				done()
-				if err != nil {
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	pingDone := wspty.StartPing(ctx, conn, wspty.DefaultPingInterval, writeTimeout, cancel)
 	var inputFinished, writeFinished, natural bool
 	select {
 	case err := <-inputDone:
 		inputFinished = true
 		if err != nil && websocket.CloseStatus(err) == -1 && ctx.Err() == nil {
-			writeControl(ctx, conn, map[string]string{"error": err.Error()})
+			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": err.Error()})
 		}
 	case err := <-writeDone:
 		writeFinished = true
 		if err != nil && ctx.Err() == nil {
-			writeControl(ctx, conn, map[string]string{"error": err.Error()})
+			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": err.Error()})
 		}
 	case <-shell.Done():
 		natural = true
@@ -146,45 +126,21 @@ func readInput(ctx context.Context, conn *websocket.Conn, input chan<- terminalI
 		}
 		frame := terminalInput{data: data}
 		if kind == websocket.MessageText {
-			var control struct {
-				Resize []int `json:"resize"`
-			}
-			decoder := json.NewDecoder(bytes.NewReader(data))
-			decoder.DisallowUnknownFields()
-			if decoder.Decode(&control) != nil || len(control.Resize) != 2 || !validSize(control.Resize[0], control.Resize[1]) {
+			control, err := wspty.DecodeControl(data, false)
+			if err != nil {
+				if errors.Is(err, wspty.ErrTrailingControl) {
+					return fmt.Errorf("Send one resize control at a time.")
+				}
 				return fmt.Errorf("Send binary terminal input or a resize control with cols 2–500 and rows 1–200.")
 			}
-			var trailing any
-			if decoder.Decode(&trailing) != io.EOF {
-				return fmt.Errorf("Send one resize control at a time.")
-			}
-			frame = terminalInput{cols: control.Resize[0], rows: control.Resize[1]}
+			frame = terminalInput{cols: control.Cols, rows: control.Rows}
 		}
-		if err = enqueueInput(ctx, input, frame); err != nil {
+		if err = wspty.Enqueue(ctx, input, frame, inputQueueWait); err != nil {
+			if errors.Is(err, wspty.ErrInputQueueFull) {
+				return fmt.Errorf("Terminal input is arriving faster than the shell can accept it.")
+			}
 			return err
 		}
-	}
-}
-
-func enqueueInput(ctx context.Context, input chan<- terminalInput, frame terminalInput) error {
-	select {
-	case input <- frame:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
-	// Character-sized browser frames can briefly outrun the PTY writer. Keep
-	// the same bounded queue, but give healthy bursts time to drain before failing.
-	timer := time.NewTimer(inputQueueWait)
-	defer timer.Stop()
-	select {
-	case input <- frame:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return fmt.Errorf("Terminal input is arriving faster than the shell can accept it.")
 	}
 }
 
@@ -209,17 +165,6 @@ func applyInput(ctx context.Context, shell process, input <-chan terminalInput) 
 			}
 		}
 	}
-}
-
-func writeMessage(ctx context.Context, conn *websocket.Conn, kind websocket.MessageType, data []byte) error {
-	deadline, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-	return conn.Write(deadline, kind, data)
-}
-
-func writeControl(ctx context.Context, conn *websocket.Conn, value any) bool {
-	data, _ := json.Marshal(value)
-	return writeMessage(ctx, conn, websocket.MessageText, data) == nil
 }
 
 func closeSocket(conn *websocket.Conn, code websocket.StatusCode, reason string) {

@@ -114,7 +114,7 @@ func (m *Middleware) acquire() bool {
 func (m *Middleware) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !m.acquire() {
-			writeError(w, http.StatusServiceUnavailable, "remote_stopping", "Remote access is stopping.")
+			httpx.WriteError(w, http.StatusServiceUnavailable, "remote_stopping", "Remote access is stopping.")
 			return
 		}
 		requestContext, cancel := context.WithCancel(r.Context())
@@ -145,11 +145,11 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// Require Origin for every upgrade rather than trusting the first value.
 		requireOrigin := r.Method != http.MethodGet && r.Method != http.MethodHead || len(r.Header.Values("Upgrade")) > 0
 		if !m.requestOrigin(r, requireOrigin) {
-			writeError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
 			return
 		}
 		if _, err := netip.ParseAddrPort(r.RemoteAddr); err != nil {
-			writeError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
 			return
 		}
 		identityContext, stopIdentity := context.WithTimeout(requestContext, m.identityTimeout)
@@ -160,24 +160,24 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		if identityContextError != nil {
-			writeError(w, http.StatusServiceUnavailable, "remote_identity_unavailable", "The connection identity could not be verified. Try again.")
+			httpx.WriteError(w, http.StatusServiceUnavailable, "remote_identity_unavailable", "The connection identity could not be verified. Try again.")
 			return
 		}
 		if err != nil || !m.authorized(identity) {
-			writeError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
 			return
 		}
 		if m.localOnlyRoute != nil && m.localOnlyRoute(r) {
-			writeError(w, http.StatusForbidden, "remote_local_only", "Perform this operation on the computer running AXV.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_local_only", "Perform this operation on the computer running AXV.")
 			return
 		}
 		if !m.allowRoute(r) {
-			writeError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
+			httpx.WriteError(w, http.StatusNotFound, "not_found", "Unknown API endpoint.")
 			return
 		}
 		authenticated, err := httpaccess.WithAuthenticatedRemote(r, m.origin)
 		if err != nil || !httpaccess.AllowRequest(authenticated, requireOrigin) {
-			writeError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
+			httpx.WriteError(w, http.StatusForbidden, "remote_forbidden", "This request is not authorized for remote access.")
 			return
 		}
 		// An upgraded connection can survive a network-policy change. Keep its
@@ -239,8 +239,4 @@ func canonicalUserID(value string) bool {
 
 func stableNodeID(value string) bool {
 	return value != "" && value != "0" && len(value) <= 256 && !strings.ContainsAny(value, " \t\r\n\x00")
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	httpx.WriteError(w, status, code, message)
 }

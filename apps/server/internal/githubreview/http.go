@@ -13,7 +13,6 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
 )
 
 const route = "/api/github-review"
@@ -312,11 +311,13 @@ func parseConfig(w http.ResponseWriter, r *http.Request) (Config, error) {
 }
 
 func readObject(w http.ResponseWriter, r *http.Request, maxBytes int64, fields map[string]any, optional ...string) error {
-	if strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0] != "application/json" {
-		return ErrInvalid
-	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
-	if err != nil || !jsonunicode.Valid(data) {
+	data, err := httpx.ReadJSONBody(w, r, httpx.DecodeOptions{
+		MaxBytes:           maxBytes,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	})
+	if err != nil {
 		return ErrInvalid
 	}
 	return decodeFields(data, fields, optional...)
