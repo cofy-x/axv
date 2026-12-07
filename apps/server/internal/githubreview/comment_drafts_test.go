@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 func TestCandidateCommentDraftRevisionsAndHistory(t *testing.T) {
@@ -18,21 +20,21 @@ func TestCandidateCommentDraftRevisionsAndHistory(t *testing.T) {
 	finding := Finding{Path: "app/config.go", Side: "base", Line: 80, Title: "Missing defaults prevent initialization", Body: "Unconfigured instances fail to start.", Severity: "medium"}
 	original := reviewedCandidates(t, db, first, []Finding{finding}).Candidates[0]
 	assessment := candidateDecision{Account: "owner", Target: first, CandidateID: original.ID, Revision: original.Revision, Status: "confirmed", Note: "My internal note", EvidenceIDs: []string{}}
-	if err := db.saveCandidate(ctx, assessment); err != nil {
+	if err := db.SaveCandidate(ctx, assessment); err != nil {
 		t.Fatal(err)
 	}
 	req := candidateCommentDraftRequest{Account: "owner", Target: first, CandidateID: original.ID, Body: "Example\r\n\r\n    go test ./app\r\n"}
 	now := time.Now().Truncate(time.Millisecond)
-	if err := db.saveCandidateCommentDraft(ctx, req, now); !errors.Is(err, errCandidateDraftConflict) {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now); !errors.Is(err, errCandidateDraftConflict) {
 		t.Fatalf("accepted a base-side draft with no recorded diff merge base: %v", err)
 	}
 	merge := strings.Repeat("c", 40)
-	if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET merge_base_sha=? WHERE number=?", merge, first.Number); err != nil {
+	if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET merge_base_sha=? WHERE number=?", merge, first.Number); err != nil {
 		t.Fatal(err)
 	}
 	s := newService(ctx, func() {}, db, &workerGitHub{}, connectedCLI{}, &countedReviewer{})
 	mux := http.NewServeMux()
-	s.Register(mux)
+	githubreviewhttp.New(s).Register(mux)
 	params := map[string]any{"account": req.Account, "repository": req.Repository, "number": req.Number, "baseSha": req.BaseSHA, "headSha": req.HeadSHA, "revision": req.Revision, "candidateId": req.CandidateID, "body": req.Body}
 	post := func(origin string, want int) {
 		t.Helper()
@@ -61,14 +63,14 @@ func TestCandidateCommentDraftRevisionsAndHistory(t *testing.T) {
 	}
 	req.Revision = 1
 	req.Body = strings.Repeat("é", maxCommentDraftBytes/2+1)
-	if err := db.saveCandidateCommentDraft(ctx, req, now); !errors.Is(err, ErrInvalid) {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("accepted draft over UTF-8 byte limit: %v", err)
 	}
 	req.Body = "A revised draft"
-	if err := db.saveCandidateCommentDraft(ctx, req, now); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.db.Close(); err != nil {
+	if err := db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
@@ -84,7 +86,7 @@ func TestCandidateCommentDraftRevisionsAndHistory(t *testing.T) {
 		t.Fatalf("draft history changed: %+v", history)
 	}
 	req.Revision = 2
-	if err := db.saveCandidateCommentDraft(ctx, req, now); !errors.Is(err, errCandidateDraftConflict) {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now); !errors.Is(err, errCandidateDraftConflict) {
 		t.Fatalf("accepted a draft save for an old revision: %v", err)
 	}
 }
@@ -97,12 +99,12 @@ func TestCandidateCommentDraftReviewedIsExactAndLocal(t *testing.T) {
 	candidate := reviewedCandidates(t, db, first, []Finding{finding}).Candidates[0]
 	req := candidateCommentDraftRequest{Account: "owner", Target: first, CandidateID: candidate.ID, Body: "A local comment draft"}
 	now := time.Now().Truncate(time.Millisecond)
-	if err := db.saveCandidateCommentDraft(ctx, req, now); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now); err != nil {
 		t.Fatal(err)
 	}
 	s := newService(ctx, func() {}, db, &workerGitHub{}, connectedCLI{}, &countedReviewer{})
 	mux := http.NewServeMux()
-	s.Register(mux)
+	githubreviewhttp.New(s).Register(mux)
 	params := map[string]any{"account": req.Account, "repository": req.Repository, "number": req.Number, "baseSha": req.BaseSHA, "headSha": req.HeadSHA,
 		"candidateId": req.CandidateID, "revision": 1, "reviewed": true}
 	post := func(origin string, want int) {
@@ -140,7 +142,7 @@ func TestCandidateCommentDraftReviewedIsExactAndLocal(t *testing.T) {
 	params["reviewed"] = true
 	post("http://localhost", http.StatusOK)
 	req.Revision, req.Body = 1, "Edited draft"
-	if err := db.saveCandidateCommentDraft(ctx, req, now.Add(time.Second)); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, req, now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	post("http://localhost", http.StatusConflict)

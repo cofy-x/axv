@@ -54,7 +54,7 @@ func TestReviewPRWhileDiscoveryIsFetchingKeepsNewerTarget(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	ref, err := service.reviewSelected(ctx, reviewPRRequest{Repository: latest.Repository, Number: latest.Number, Revision: saved.Revision}, nil)
+	ref, err := service.ReviewSelected(ctx, reviewPRRequest{Repository: latest.Repository, Number: latest.Number, Revision: saved.Revision}, nil)
 	if err != nil || ref.HeadSHA != latest.HeadSHA {
 		t.Fatalf("manual review waited for scan or selected the wrong head: %+v %v", ref, err)
 	}
@@ -66,7 +66,7 @@ func TestReviewPRWhileDiscoveryIsFetchingKeepsNewerTarget(t *testing.T) {
 	}
 	workerJob(t, ledger, latest, "queued")
 	workerJob(t, ledger, other, "queued")
-	if _, err := ledger.job(ctx, saved.account, older.Repository, older.Number, older.HeadSHA); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ledger.Job(ctx, saved.Account, older.Repository, older.Number, older.HeadSHA); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("stale scan result reached the queue: %v", err)
 	}
 }
@@ -84,7 +84,7 @@ func TestDiscoveryStatusRetainsLastSuccessAndTracksNextScan(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	takeSnapshot := func() Snapshot {
 		t.Helper()
-		value, err := service.snapshot(ctx)
+		value, err := service.Snapshot(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func TestDiscoveryStatusRetainsLastSuccessAndTracksNextScan(t *testing.T) {
 	if service.scheduler.due(retry, saved.IntervalMinutes) {
 		t.Fatal("discovery due before the next interval")
 	}
-	if err := service.requestRun(ctx); err != nil {
+	if err := service.RequestRun(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if queued := takeSnapshot().Discovery; queued.NextScanAt != nil || !service.scheduler.due(retry, saved.IntervalMinutes) {
@@ -119,7 +119,7 @@ func TestDiscoveryStatusRetainsLastSuccessAndTracksNextScan(t *testing.T) {
 	}
 	config := saved.Config
 	config.Enabled = false
-	if err := service.configure(ctx, config); err != nil {
+	if err := service.Configure(ctx, config); err != nil {
 		t.Fatal(err)
 	}
 	if paused := takeSnapshot().Discovery; paused.NextScanAt != nil || paused.LastSuccessAt == nil || !paused.LastSuccessAt.Equal(now) {

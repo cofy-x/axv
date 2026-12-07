@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 func latestReviewRef(target Target, revision uint64) RetryRequest {
@@ -29,7 +31,7 @@ func TestReviewLatestWhilePausedSurvivesRestartAndHonorsBudget(t *testing.T) {
 	unselected := workerTestTarget("other/repo", 2, sourceRequested)
 	next := workerTestTarget("owner/beta", 9, sourceRepository)
 	targets := []Target{old, unselected, next}
-	if err := ledger.enqueue(ctx, saved.account, targets, targets, time.Now()); err != nil {
+	if err := ledger.Enqueue(ctx, saved.Account, targets, targets, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	remote := &workerGitHub{current: func(target Target) (Target, error) {
@@ -46,7 +48,7 @@ func TestReviewLatestWhilePausedSurvivesRestartAndHonorsBudget(t *testing.T) {
 	reviewer := &countedReviewer{}
 	service := newService(ctx, func() {}, ledger, remote, connectedCLI{}, reviewer)
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	request := latestReviewRef(old, saved.Revision)
 	body, err := json.Marshal(request)
 	if err != nil {
@@ -65,7 +67,7 @@ func TestReviewLatestWhilePausedSurvivesRestartAndHonorsBudget(t *testing.T) {
 	}
 	workerJob(t, ledger, old, "stale")
 	workerJob(t, ledger, current, "queued")
-	if err := ledger.db.Close(); err != nil {
+	if err := ledger.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	ledger = testReviewStore(t, filename, false)
@@ -75,20 +77,20 @@ func TestReviewLatestWhilePausedSurvivesRestartAndHonorsBudget(t *testing.T) {
 	}
 	workerJob(t, ledger, current, "analyzed")
 	workerJob(t, ledger, unselected, "queued")
-	if _, err := service.reviewLatest(ctx, request); err != nil {
+	if _, err := service.ReviewLatest(ctx, request); err != nil {
 		t.Fatal(err)
 	}
 	workerJob(t, ledger, current, "analyzed")
-	if _, err := service.reviewLatest(ctx, latestReviewRef(next, saved.Revision)); err != nil {
+	if _, err := service.ReviewLatest(ctx, latestReviewRef(next, saved.Revision)); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.processNext(ctx, saved, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("exhausted budget allowed work: %v", err)
 	}
-	if budget, err := ledger.budget(ctx, time.Now()); err != nil || budget.Used != 1 {
+	if budget, err := ledger.Budget(ctx, time.Now()); err != nil || budget.Used != 1 {
 		t.Fatalf("budget: %+v, %v", budget, err)
 	}
-	if job := workerJob(t, ledger, next, "queued"); !job.manualReview {
+	if job := workerJob(t, ledger, next, "queued"); !job.ManualReview {
 		t.Fatal("selected PR was not held for the next budget window")
 	}
 	if len(reviewer.numbers) != 1 || reviewer.numbers[0] != old.Number || workerSettings(t, ledger).Enabled {
@@ -110,11 +112,11 @@ func TestReviewLatestWithChangingBase(t *testing.T) {
 	}
 	runner := &countedReviewer{}
 	service := newService(ctx, func() {}, ledger, github, connectedCLI{}, runner)
-	if err := ledger.enqueue(ctx, saved.account, []Target{first}, []Target{first}, time.Now()); err != nil {
+	if err := ledger.Enqueue(ctx, saved.Account, []Target{first}, []Target{first}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	ref := latestReviewRef(first, saved.Revision)
-	if _, err := service.reviewLatest(ctx, ref); err != nil {
+	if _, err := service.ReviewLatest(ctx, ref); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.processNext(ctx, saved, time.Now()); err != nil {
@@ -128,7 +130,7 @@ func TestReviewLatestWithChangingBase(t *testing.T) {
 	if expired := workerJob(t, ledger, first, "stale"); expired.ObservedBaseSHA != current.BaseSHA {
 		t.Fatalf("VM test preflight did not record the changed comparison: %+v", expired.Target)
 	}
-	if _, err := service.reviewLatest(ctx, ref); err != nil {
+	if _, err := service.ReviewLatest(ctx, ref); err != nil {
 		t.Fatal(err)
 	}
 	if job := workerJob(t, ledger, current, "queued"); job.BaseSHA != current.BaseSHA {
@@ -150,17 +152,17 @@ func TestReviewLatestWithChangingBase(t *testing.T) {
 		}
 		return target.BaseSHA, nil
 	}
-	if selected, err := service.reviewLatest(ctx, ref); err != nil || selected.BaseSHA != second.BaseSHA || selected.Status != "analyzed" {
+	if selected, err := service.ReviewLatest(ctx, ref); err != nil || selected.BaseSHA != second.BaseSHA || selected.Status != "analyzed" {
 		t.Fatalf("equivalent base did not reuse its review: %+v, %v", selected, err)
 	}
 	current = first
-	if selected, err := service.reviewLatest(ctx, ref); err != nil || selected.BaseSHA != first.BaseSHA || selected.Status != "analyzed" {
+	if selected, err := service.ReviewLatest(ctx, ref); err != nil || selected.BaseSHA != first.BaseSHA || selected.Status != "analyzed" {
 		t.Fatalf("returning to a completed base did not reuse its review: %+v, %v", selected, err)
 	}
 	if err := service.processNext(ctx, saved, time.Now()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("reuse queued another review: %v", err)
 	}
-	if budget, err := ledger.budget(ctx, time.Now()); err != nil || budget.Used != 2 {
+	if budget, err := ledger.Budget(ctx, time.Now()); err != nil || budget.Used != 2 {
 		t.Fatalf("equivalent or restored base consumed budget: %+v, %v", budget, err)
 	}
 }
@@ -173,16 +175,16 @@ func TestReviewLatestRevalidatesDirectRequestAndSettings(t *testing.T) {
 	current := direct
 	github := &workerGitHub{current: func(Target) (Target, error) { return current, nil }}
 	service := newService(ctx, func() {}, ledger, github, connectedCLI{}, &countedReviewer{})
-	if err := ledger.enqueue(ctx, saved.account, []Target{direct}, []Target{direct}, time.Now()); err != nil {
+	if err := ledger.Enqueue(ctx, saved.Account, []Target{direct}, []Target{direct}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	request := latestReviewRef(direct, saved.Revision)
-	if _, err := service.reviewLatest(ctx, request); !errors.Is(err, ErrRetryStale) {
+	if _, err := service.ReviewLatest(ctx, request); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("revoked direct request: %v", err)
 	}
 	current.Requested = true
 	current.Draft = true
-	if _, err := service.reviewLatest(ctx, request); !errors.Is(err, ErrRetryStale) {
+	if _, err := service.ReviewLatest(ctx, request); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("draft review request: %v", err)
 	}
 	current.Draft = false
@@ -190,10 +192,10 @@ func TestReviewLatestRevalidatesDirectRequestAndSettings(t *testing.T) {
 		configureWorker(t, ledger, saved.Config)
 		return current, nil
 	}
-	if _, err := service.reviewLatest(ctx, request); !errors.Is(err, ErrConflict) {
+	if _, err := service.ReviewLatest(ctx, request); !errors.Is(err, ErrConflict) {
 		t.Fatalf("changed settings: %v", err)
 	}
-	if workerJob(t, ledger, direct, "queued").manualReview {
+	if workerJob(t, ledger, direct, "queued").ManualReview {
 		t.Fatal("an ineligible request authorized a paused review")
 	}
 }
@@ -207,7 +209,7 @@ func TestReviewPRQueuesAnUnseenRequestAheadOfDiscovery(t *testing.T) {
 	unselected := workerTestTarget("owner/alpha", 12, sourceRepository)
 	direct := workerTestTarget("outside/repo", 34, sourceRequested)
 	direct.Requested = true
-	if err := ledger.enqueue(ctx, saved.account, []Target{unselected}, []Target{unselected}, time.Now().Add(-time.Hour)); err != nil {
+	if err := ledger.Enqueue(ctx, saved.Account, []Target{unselected}, []Target{unselected}, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	remote := &workerGitHub{current: func(target Target) (Target, error) {
@@ -219,7 +221,7 @@ func TestReviewPRQueuesAnUnseenRequestAheadOfDiscovery(t *testing.T) {
 	reviewer := &countedReviewer{}
 	service := newService(ctx, func() {}, ledger, remote, connectedCLI{}, reviewer)
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	body, err := json.Marshal(reviewPRRequest{Repository: "Outside/Repo", Number: direct.Number, Revision: saved.Revision})
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +239,7 @@ func TestReviewPRQueuesAnUnseenRequestAheadOfDiscovery(t *testing.T) {
 		}
 	}
 	queue()
-	if job := workerJob(t, ledger, direct, "queued"); !job.manualReview || job.BaseSHA != direct.BaseSHA {
+	if job := workerJob(t, ledger, direct, "queued"); !job.ManualReview || job.BaseSHA != direct.BaseSHA {
 		t.Fatalf("unverified queue entry: %+v", job)
 	}
 	if err := service.processNext(ctx, saved, time.Now()); err != nil {
@@ -246,7 +248,7 @@ func TestReviewPRQueuesAnUnseenRequestAheadOfDiscovery(t *testing.T) {
 	queue()
 	workerJob(t, ledger, direct, "analyzed")
 	workerJob(t, ledger, unselected, "queued")
-	if used, err := ledger.budget(ctx, time.Now()); err != nil || used.Used != 1 || len(reviewer.numbers) != 1 {
+	if used, err := ledger.Budget(ctx, time.Now()); err != nil || used.Used != 1 || len(reviewer.numbers) != 1 {
 		t.Fatalf("duplicate request or budget debit: %+v, %v, %v", used, err, reviewer.numbers)
 	}
 }
@@ -259,17 +261,17 @@ func TestReviewPRRejectsIneligibleTargetsAndChangedSettings(t *testing.T) {
 	remote := &workerGitHub{current: func(Target) (Target, error) { return current, nil }}
 	service := newService(ctx, func() {}, ledger, remote, connectedCLI{}, &countedReviewer{})
 	request := reviewPRRequest{Repository: current.Repository, Number: current.Number, Revision: saved.Revision}
-	if _, err := service.reviewSelected(ctx, request, nil); !errors.Is(err, errReviewOutOfScope) {
+	if _, err := service.ReviewSelected(ctx, request, nil); !errors.Is(err, errReviewOutOfScope) {
 		t.Fatalf("outside PR without direct request: %v", err)
 	}
 	current.Requested = true
 	current.Draft = true
-	if _, err := service.reviewSelected(ctx, request, nil); !errors.Is(err, errReviewNotReady) {
+	if _, err := service.ReviewSelected(ctx, request, nil); !errors.Is(err, errReviewNotReady) {
 		t.Fatalf("draft PR: %v", err)
 	}
 	current.Draft = false
 	current.Closed = true
-	if _, err := service.reviewSelected(ctx, request, nil); !errors.Is(err, errReviewNotReady) {
+	if _, err := service.ReviewSelected(ctx, request, nil); !errors.Is(err, errReviewNotReady) {
 		t.Fatalf("closed PR: %v", err)
 	}
 	current.Closed = false
@@ -277,10 +279,10 @@ func TestReviewPRRejectsIneligibleTargetsAndChangedSettings(t *testing.T) {
 		configureWorker(t, ledger, saved.Config)
 		return current, nil
 	}
-	if _, err := service.reviewSelected(ctx, request, nil); !errors.Is(err, ErrConflict) {
+	if _, err := service.ReviewSelected(ctx, request, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("configuration changed during lookup: %v", err)
 	}
-	if _, err := ledger.job(ctx, saved.account, current.Repository, current.Number, current.HeadSHA); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ledger.Job(ctx, saved.Account, current.Repository, current.Number, current.HeadSHA); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("ineligible pull request reached the queue: %v", err)
 	}
 }

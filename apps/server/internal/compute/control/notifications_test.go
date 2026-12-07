@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
@@ -35,7 +36,7 @@ func TestTaskNotificationsRecoverUnknownAndFinalOutcomeAcrossHostRestart(t *test
 	if len(unknown.Events) != 1 || unknown.Events[0].State != "unknown" || unknown.Gap || unknown.Next != 1 {
 		t.Fatalf("uncertainty was lost or duplicated: %+v", unknown)
 	}
-	directory, hostID := f.service.store.directory, f.service.store.HostID
+	directory, hostID := f.service.store.Directory(), f.service.store.HostID
 	if err := f.service.store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -99,27 +100,27 @@ func TestTaskNotificationsRecoverUnknownAndFinalOutcomeAcrossHostRestart(t *test
 func TestTaskNotificationWriteFailureRollsBackAttemptTransition(t *testing.T) {
 	f := newTaskFixture(t)
 	accepted := f.submit(t, "notification-atomic-outcome")
-	if _, err := f.service.store.db.Exec(`CREATE TRIGGER fail_notification BEFORE INSERT ON task_notification_events
+	if _, err := f.service.store.DB().Exec(`CREATE TRIGGER fail_notification BEFORE INSERT ON task_notification_events
 BEGIN SELECT RAISE(FAIL, 'notification storage unavailable'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", "private provider diagnostic"); err == nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", "private provider diagnostic"); err == nil {
 		t.Fatal("failed notification write was silently ignored")
 	}
-	result, err := f.service.store.taskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, accepted.Attempt.ID)
+	result, err := f.service.store.TaskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, accepted.Attempt.ID)
 	if err != nil || result.Attempt.Status != "accepted" || result.Attempt.FinishedAt != nil || len(taskEvents(t, f, 0).Events) != 0 {
 		t.Fatalf("owner state escaped its outcome transaction: %+v %v", result, err)
 	}
-	if _, err := f.service.store.db.Exec("DROP TRIGGER fail_notification"); err != nil {
+	if _, err := f.service.store.DB().Exec("DROP TRIGGER fail_notification"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", "private provider diagnostic"); err != nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", "private provider diagnostic"); err != nil {
 		t.Fatal(err)
 	}
 	if batch := taskEvents(t, f, 0); len(batch.Events) != 1 || batch.Events[0].State != "failed" {
 		t.Fatalf("owner recovery did not capture the outcome: %+v", batch)
 	}
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "unknown", "log synchronization is unavailable"); err != nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "unknown", "log synchronization is unavailable"); err != nil {
 		t.Fatal(err)
 	}
 	if batch := taskEvents(t, f, 0); len(batch.Events) != 1 || batch.Events[0].State != "failed" {
@@ -130,15 +131,15 @@ BEGIN SELECT RAISE(FAIL, 'notification storage unavailable'); END`); err != nil 
 func TestTaskNotificationRetentionReportsGapAndPreservesPageCursor(t *testing.T) {
 	f := newTaskFixture(t)
 	accepted := f.submit(t, "notification-retention")
-	err := f.service.store.transaction(t.Context(), func(tx *sql.Tx) error {
+	err := f.service.store.Transaction(t.Context(), func(tx *sql.Tx) error {
 		attempt := accepted.Attempt
-		for index := 0; index < taskNotificationRetention+3; index++ {
+		for index := 0; index < controlstore.TaskNotificationRetention+3; index++ {
 			attempt.Status = "unknown"
-			if err := writeAttempt(t.Context(), tx, attempt); err != nil {
+			if err := controlstore.WriteAttempt(t.Context(), tx, attempt); err != nil {
 				return err
 			}
 			attempt.Status = "running"
-			if err := writeAttempt(t.Context(), tx, attempt); err != nil {
+			if err := controlstore.WriteAttempt(t.Context(), tx, attempt); err != nil {
 				return err
 			}
 		}
@@ -148,7 +149,7 @@ func TestTaskNotificationRetentionReportsGapAndPreservesPageCursor(t *testing.T)
 		t.Fatal(err)
 	}
 	first := taskEvents(t, f, 0)
-	if !first.Gap || first.First != 4 || len(first.Events) != taskNotificationBatchSize || first.Next != first.Events[len(first.Events)-1].Sequence {
+	if !first.Gap || first.First != 4 || len(first.Events) != controlstore.TaskNotificationBatchSize || first.Next != first.Events[len(first.Events)-1].Sequence {
 		t.Fatalf("retained page concealed a gap or skipped events: %+v", first)
 	}
 	count, cursor := len(first.Events), first.Next
@@ -174,7 +175,7 @@ func TestTaskNotificationRetentionReportsGapAndPreservesPageCursor(t *testing.T)
 			t.Fatalf("page cursor did not cover exactly the returned events: %+v", next)
 		}
 	}
-	if count != taskNotificationRetention || cursor != taskNotificationRetention+3 {
+	if count != controlstore.TaskNotificationRetention || cursor != controlstore.TaskNotificationRetention+3 {
 		t.Fatalf("retention lost a retained page: count=%d cursor=%d", count, cursor)
 	}
 	replacement, err := OpenStore(t.TempDir())

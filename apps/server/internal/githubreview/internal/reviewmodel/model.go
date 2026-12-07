@@ -2,7 +2,6 @@
 package reviewmodel
 
 import (
-	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,14 +13,14 @@ const (
 	SourceRequested            = "requested"
 	UnrecognizedReviewScenario = "unrecognized"
 	CodexCredentialStore       = `cli_auth_credentials_store="auto"`
+	InboxPageSize              = 25
+	InboxScanLimit             = 100
 )
 
 var (
-	ErrInvalid           = errors.New("review the repository list, polling interval, and daily limit")
-	ErrReviewOutputLimit = errors.New("review command output limit exceeded")
-	RepoName             = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
-	CommitSHA            = regexp.MustCompile(`^[a-f0-9]{40}$`)
-	AccountName          = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+	RepoName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
+	CommitSHA   = regexp.MustCompile(`^[a-f0-9]{40}$`)
+	AccountName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
 )
 
 // TestEntryCheck reports whether a test entry path exists in a pinned commit tree.
@@ -116,4 +115,153 @@ type ReviewScenarioOffer struct {
 // TargetKey returns the canonical case-insensitive lookup key for a PR target.
 func TargetKey(t Target) string {
 	return strings.ToLower(t.Repository) + "#" + strconv.Itoa(t.Number)
+}
+
+type RepositoryPolicy struct {
+	AutoCandidateValidation bool                 `json:"autoCandidateValidation,omitempty"`
+	ComparisonScenarios     []ComparisonScenario `json:"comparisonScenarios,omitempty"`
+	ComparisonRuntimes      []ComparisonRuntime  `json:"comparisonRuntimes,omitempty"`
+	TestProfiles            []TestProfile        `json:"testProfiles,omitempty"`
+	Rules                   string               `json:"rules"`
+	TestCommand             []string             `json:"testCommand"`
+}
+
+type Config struct {
+	RepositoryPolicies  map[string]RepositoryPolicy `json:"repositoryPolicies"`
+	RepositoryVMTargets map[string]ReviewVMTarget   `json:"repositoryVmTargets,omitempty"`
+	Repositories        []string                    `json:"repositories"`
+	PublishRepositories []string                    `json:"publishRepositories"`
+	IntervalMinutes     int                         `json:"intervalMinutes"`
+	DailyLimit          int                         `json:"dailyLimit"`
+	Enabled             bool                        `json:"enabled"`
+	WatchOnly           bool                        `json:"watchOnly,omitempty"`
+	Revision            uint64                      `json:"revision"`
+}
+
+type SavedSettings struct {
+	Config
+	Account string
+	Codex   bool
+}
+
+func (s SavedSettings) Active() bool { return s.Enabled && s.Connected() }
+
+func (s SavedSettings) Connected() bool { return s.Account != "" && s.Codex }
+
+type Budget struct {
+	Used     int       `json:"used"`
+	ResetsAt time.Time `json:"resetsAt"`
+}
+
+type RetryRequest struct {
+	Repository string `json:"repository"`
+	Number     int    `json:"number"`
+	BaseSHA    string `json:"baseSha"`
+	HeadSHA    string `json:"headSha"`
+	Revision   uint64 `json:"revision"`
+}
+
+type ReviewPRRequest struct {
+	Repository string `json:"repository"`
+	Number     int    `json:"number"`
+	Revision   uint64 `json:"revision"`
+}
+
+type SelectedReview struct {
+	Repository string `json:"repository"`
+	Number     int    `json:"number"`
+	BaseSHA    string `json:"baseSha"`
+	HeadSHA    string `json:"headSha"`
+	Status     string `json:"status"`
+}
+
+type ReviewMessage struct {
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
+type ReviewStage struct {
+	AuthorContext *AuthorContext  `json:"authorContext,omitempty"`
+	Messages      []ReviewMessage `json:"messages"`
+	Status        string          `json:"status"`
+	StartedAt     time.Time       `json:"startedAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+	Error         string          `json:"error,omitempty"`
+}
+
+type Evidence struct {
+	Review ReviewStage      `json:"review"`
+	Policy RepositoryPolicy `json:"policy"`
+	Checks Checks           `json:"checks"`
+	Tests  []VMTestAttempt  `json:"tests"`
+}
+
+type Job struct {
+	InboxGroup              string                   `json:"inboxGroup,omitempty"`
+	QueueReason             string                   `json:"queueReason,omitempty"`
+	QuickTestRecommendation *QuickTestRecommendation `json:"quickTestRecommendation,omitempty"`
+	Followups               []Candidate              `json:"followups,omitempty"`
+	Candidates              []Candidate              `json:"candidates,omitempty"`
+	PreviousCandidates      []CandidateOccurrence    `json:"previousCandidates,omitempty"`
+	EvidenceOptions         []EvidenceItem           `json:"evidenceOptions,omitempty"`
+	MergeBaseSHA            string                   `json:"mergeBaseSha,omitempty"`
+	ObservedBaseSHA         string                   `json:"observedBaseSha,omitempty"`
+	EquivalentBaseSHA       string                   `json:"-"`
+	ManualReview            bool                     `json:"-"`
+	Evidence                *Evidence                `json:"evidence,omitempty"`
+	Target
+	Status      string    `json:"status"`
+	Findings    []Finding `json:"findings,omitempty"`
+	CommentURL  string    `json:"commentUrl,omitempty"`
+	Error       string    `json:"error,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	Account     string    `json:"-"`
+	EvidenceKey string    `json:"-"`
+	Attempts    int       `json:"-"`
+}
+
+type DiscoveryStatus struct {
+	Scanning      bool       `json:"scanning"`
+	NextScanAt    *time.Time `json:"nextScanAt,omitempty"`
+	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+	Error         string     `json:"error,omitempty"`
+}
+
+type Snapshot struct {
+	CanConfigure           bool                           `json:"canConfigure"`
+	ReviewAccount          string                         `json:"reviewAccount"`
+	ComparisonReady        bool                           `json:"comparisonReady"`
+	RepositoryEnvironments map[string]ReviewVMEnvironment `json:"repositoryEnvironments,omitempty"`
+	Config                 Config                         `json:"config"`
+	Budget                 Budget                         `json:"budget"`
+	GitHub                 Connection                     `json:"github"`
+	Codex                  Connection                     `json:"codex"`
+	Jobs                   []Job                          `json:"jobs"`
+	HasJobs                bool                           `json:"hasJobs"`
+	Discovery              DiscoveryStatus                `json:"discovery"`
+	LastPollAt             *time.Time                     `json:"lastPollAt,omitempty"`
+	Error                  string                         `json:"error,omitempty"`
+}
+
+type InboxPage struct {
+	Account    string `json:"account"`
+	Jobs       []Job  `json:"jobs"`
+	NextCursor string `json:"nextCursor,omitempty"`
+}
+
+type ReviewJobView struct {
+	Account string `json:"account"`
+	Job     Job    `json:"job"`
+}
+
+type InboxView string
+
+const (
+	InboxAction  InboxView = "action"
+	InboxActive  InboxView = "active"
+	InboxHistory InboxView = "history"
+)
+
+func (v InboxView) Valid() bool {
+	return v == InboxAction || v == InboxActive || v == InboxHistory
 }

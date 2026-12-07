@@ -21,7 +21,7 @@ type scenarioTestVM struct {
 	failureHead  string
 }
 
-func (v *scenarioTestVM) currentReviewBinding(context.Context) (compute.ProjectBinding, error) {
+func (v *scenarioTestVM) CurrentReviewBinding(context.Context) (compute.ProjectBinding, error) {
 	v.bindingsRead++
 	return v.binding, nil
 }
@@ -64,7 +64,7 @@ func TestApprovedCandidateValidationHonorsAmbiguityAndRevocation(t *testing.T) {
 	if err := s.advanceCandidateValidation(t.Context()); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("ambiguous exact matches produced work: %v", err)
 	}
-	view, err := s.snapshot(t.Context())
+	view, err := s.Snapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestApprovedCandidateValidationHonorsAmbiguityAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := workerSettings(t, s.store).Config
-	policy := saved.policy(next.Repository)
+	policy := saved.Policy(next.Repository)
 	policy.AutoCandidateValidation = false
 	saved.RepositoryPolicies[next.Repository] = policy
 	configureWorker(t, s.store, saved)
@@ -91,7 +91,7 @@ func TestApprovedCandidateValidationHonorsAmbiguityAndRevocation(t *testing.T) {
 	if len(vm.launches) != 0 {
 		t.Fatalf("disabled automation launched a new VM task: %v", vm.launches)
 	}
-	view, err = s.snapshot(t.Context())
+	view, err = s.Snapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +122,10 @@ func preparedScenarioTest(t *testing.T) (*Service, *scenarioTestVM, Target, Find
 	j := reviewedCandidates(t, db, target, []Finding{finding})
 	assignScenarioMergeBase(t, db, target)
 	c := j.Candidates[0]
-	if err := db.saveCandidate(ctx, candidateDecision{Account: "owner", Target: target, CandidateID: c.ID, Revision: c.Revision, Note: "Original assessment", Status: "confirmed", EvidenceIDs: []string{}}); err != nil {
+	if err := db.SaveCandidate(ctx, candidateDecision{Account: "owner", Target: target, CandidateID: c.ID, Revision: c.Revision, Note: "Original assessment", Status: "confirmed", EvidenceIDs: []string{}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.saveCandidateCommentDraft(ctx, candidateCommentDraftRequest{Account: "owner", Target: target, CandidateID: c.ID, Body: "My original local draft"}, time.Now()); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, candidateCommentDraftRequest{Account: "owner", Target: target, CandidateID: c.ID, Body: "My original local draft"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	settings := workerSettings(t, db).Config
@@ -134,13 +134,13 @@ func preparedScenarioTest(t *testing.T) (*Service, *scenarioTestVM, Target, Find
 	saved := configureWorker(t, db, settings)
 	req := RetryRequest{Repository: target.Repository, Number: target.Number, BaseSHA: target.BaseSHA, HeadSHA: target.HeadSHA, Revision: saved.Revision}
 	compare := comparisonRequest{RetryRequest: req, Account: "owner", CandidateID: c.ID, RequestID: "abcde123-1111-2222-3333-abcd1234ef00", RuntimeID: "shell", Assertion: "printf '%s\\n' approved"}
-	if err := s.requestComparison(ctx, compare); err != nil {
+	if err := s.RequestComparison(ctx, compare); err != nil {
 		t.Fatal(err)
 	}
 	// Let the production comparison worker persist the earlier manual receipt.
 	completeScenarioTestComparison(t, s)
 	v.launches, v.commands = nil, nil
-	if err := s.approveComparisonScenario(ctx, approveScenarioRequest{RetryRequest: req, Account: "owner", CandidateID: c.ID, ComparisonID: compare.RequestID, Name: strings.Repeat("A", 120), Enable: true}); err != nil {
+	if err := s.ApproveComparisonScenario(ctx, approveScenarioRequest{RetryRequest: req, Account: "owner", CandidateID: c.ID, ComparisonID: compare.RequestID, Name: strings.Repeat("A", 120), Enable: true}); err != nil {
 		t.Fatal(err)
 	}
 	return s, v, target, finding
@@ -148,7 +148,7 @@ func preparedScenarioTest(t *testing.T) (*Service, *scenarioTestVM, Target, Find
 
 func assignScenarioMergeBase(t *testing.T, db *store, target Target) {
 	t.Helper()
-	if _, err := db.db.ExecContext(t.Context(), `UPDATE review_jobs SET merge_base_sha=? WHERE repository=? AND number=? AND head_sha=?`, target.BaseSHA, target.Repository, target.Number, target.HeadSHA); err != nil {
+	if _, err := db.DB().ExecContext(t.Context(), `UPDATE review_jobs SET merge_base_sha=? WHERE repository=? AND number=? AND head_sha=?`, target.BaseSHA, target.Repository, target.Number, target.HeadSHA); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -194,8 +194,8 @@ func TestApprovedCandidateValidationReusesCurrentReceiptWithoutNewVMTask(t *test
 	if err := s.advanceCandidateValidation(t.Context()); !errors.Is(err, sql.ErrNoRows) || vm.bindingsRead != 1 {
 		t.Fatalf("verified candidate was scheduled again: %v", err)
 	}
-	view, err := s.snapshot(t.Context())
-	if err != nil || len(view.Config.policy(target.Repository).ComparisonScenarios) != 1 || view.Config.Enabled {
+	view, err := s.Snapshot(t.Context())
+	if err != nil || len(view.Config.Policy(target.Repository).ComparisonScenarios) != 1 || view.Config.Enabled {
 		t.Fatalf("missing opted-in scenario in the paused local profile: %+v, %v", view.Config, err)
 	}
 }
@@ -237,7 +237,7 @@ func TestApprovedCandidateValidationRunsPinnedPairAndExpiresPriorEvidence(t *tes
 	if original.AutoValidation == nil || original.AutoValidation.State != "stale" || original.AutoValidation.Suggestion != nil || original.CommentDraft == nil || !original.CommentDraft.Stale {
 		t.Fatalf("superseded receipt or draft remained live: %+v", original)
 	}
-	view, err := s.snapshot(t.Context())
+	view, err := s.Snapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestApprovedCandidateValidationKeepsNonDifferentialResultsForHumanReview(t 
 
 func TestApprovedScenarioReferenceRunsChangedTitleAsEvidenceOnly(t *testing.T) {
 	s, vm, original, finding := preparedScenarioTest(t)
-	approved, err := approvedComparisonScenarios(t.Context(), s.store.db, "owner")
+	approved, err := approvedComparisonScenarios(t.Context(), s.store.DB(), "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestApprovedScenarioReferenceRunsChangedTitleAsEvidenceOnly(t *testing.T) {
 func TestApprovedScenarioReferenceRejectsUnavailableScopeAndDuplicateClaims(t *testing.T) {
 	t.Run("incompatible or unrecognized reference does not fall back to exact title", func(t *testing.T) {
 		s, vm, original, finding := preparedScenarioTest(t)
-		approved, err := approvedComparisonScenarios(t.Context(), s.store.db, "owner")
+		approved, err := approvedComparisonScenarios(t.Context(), s.store.DB(), "owner")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -327,7 +327,7 @@ func TestApprovedScenarioReferenceRejectsUnavailableScopeAndDuplicateClaims(t *t
 		if err := s.advanceCandidateValidation(t.Context()); !errors.Is(err, sql.ErrNoRows) || len(vm.launches) != 0 {
 			t.Fatalf("an unavailable scenario started work: %v", err)
 		}
-		snapshot, err := s.snapshot(t.Context())
+		snapshot, err := s.Snapshot(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,7 +346,7 @@ func TestApprovedScenarioReferenceRejectsUnavailableScopeAndDuplicateClaims(t *t
 	})
 	t.Run("legacy title and explicit reference cannot claim the same grant", func(t *testing.T) {
 		s, vm, original, finding := preparedScenarioTest(t)
-		approved, err := approvedComparisonScenarios(t.Context(), s.store.db, "owner")
+		approved, err := approvedComparisonScenarios(t.Context(), s.store.DB(), "owner")
 		if err != nil {
 			t.Fatal(err)
 		}

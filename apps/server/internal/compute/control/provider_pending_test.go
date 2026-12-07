@@ -75,7 +75,7 @@ func TestPendingCopyKeepsOriginalReceiptReservationsAndLocksAcrossWorkDeadlines(
 		t.Fatalf("pending completion replaced its original receipt: %+v %v", completed, err)
 	}
 	var count int
-	if err := f.service.store.db.QueryRowContext(ctx, "SELECT count(*) FROM operations WHERE request_id=?", accepted.Operation.RequestID).Scan(&count); err != nil || count != 1 {
+	if err := f.service.store.DB().QueryRowContext(ctx, "SELECT count(*) FROM operations WHERE request_id=?", accepted.Operation.RequestID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("pending recovery created another operation: count=%d %v", count, err)
 	}
 }

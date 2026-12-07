@@ -92,7 +92,7 @@ func TestQuickTestRevokedDuringPRLookupCanOnlyObserveOriginalReceipt(t *testing.
 			github.current = func(current Target) (Target, error) {
 				changed := saved.Config
 				changed.RepositoryPolicies = nil
-				if err := service.configure(ctx, changed); err != nil {
+				if err := service.Configure(ctx, changed); err != nil {
 					t.Fatal(err)
 				}
 				return current, nil
@@ -170,7 +170,7 @@ func TestBaseSelectionOrdersAfterInFlightQuickTestAdmission(t *testing.T) {
 	}
 	selected := make(chan error, 1)
 	go func() {
-		_, err := s.reviewLatest(ctx, latestReviewRef(first, saved.Revision))
+		_, err := s.ReviewLatest(ctx, latestReviewRef(first, saved.Revision))
 		selected <- err
 	}()
 	select {
@@ -193,7 +193,7 @@ func TestBaseSelectionOrdersAfterInFlightQuickTestAdmission(t *testing.T) {
 	if err := <-selected; err != nil {
 		t.Fatal(err)
 	}
-	original, err := readExactJob(ctx, db.db, saved.account, first)
+	original, err := readExactJob(ctx, db.DB(), saved.Account, first)
 	if err != nil || original.Status != "stale" || original.Evidence == nil || len(original.Evidence.Tests) != 1 || original.Evidence.Tests[0].TaskID != "original-task" {
 		t.Fatalf("the accepted task did not stay with its original comparison: %+v, %v", original, err)
 	}
@@ -230,7 +230,7 @@ func TestRepositoryEvidenceAndIsolatedTestRetrySurviveRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.db.Close(); err != nil {
+	if err := db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
@@ -248,17 +248,17 @@ func TestRepositoryEvidenceAndIsolatedTestRetrySurviveRestart(t *testing.T) {
 	settings.RepositoryPolicies[target.Repository] = RepositoryPolicy{Rules: policy.Rules, TestCommand: updatedCommand}
 	settings = configureWorker(t, db, settings.Config)
 	req := RetryRequest{Repository: target.Repository, Number: target.Number, BaseSHA: target.BaseSHA, HeadSHA: target.HeadSHA, Revision: settings.Revision}
-	if err := service.refreshChecks(ctx, req); err != nil {
+	if err := service.RefreshChecks(ctx, req); err != nil {
 		t.Fatalf("refresh while polling is paused: %v", err)
 	}
 	changed := req
 	changed.BaseSHA = strings.Repeat("c", 40)
-	if err := service.refreshChecks(ctx, changed); !errors.Is(err, ErrRetryStale) {
+	if err := service.RefreshChecks(ctx, changed); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("refresh with another base: %v", err)
 	}
 	changed = req
 	changed.Revision++
-	if err := service.refreshChecks(ctx, changed); !errors.Is(err, ErrConflict) {
+	if err := service.RefreshChecks(ctx, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("refresh with another settings revision: %v", err)
 	}
 	if err := service.advanceEvidence(ctx, "checks", time.Now().Add(time.Minute)); err != nil {
@@ -282,7 +282,7 @@ func TestRepositoryEvidenceAndIsolatedTestRetrySurviveRestart(t *testing.T) {
 	if len(vm.keys) != 4 || vm.keys[1] == vm.keys[2] || vm.keys[2] != vm.keys[3] || len(job.Evidence.Tests) != 2 || job.Evidence.Tests[0].TaskID == job.Evidence.Tests[1].TaskID || len(job.Findings) != 1 || len(model.rules) != 1 {
 		t.Fatalf("test retry changed review or original receipt: %+v", job)
 	}
-	if budget, _ := db.budget(ctx, now); budget.Used != 1 {
+	if budget, _ := db.Budget(ctx, now); budget.Used != 1 {
 		t.Fatal("test retry consumed review budget")
 	}
 	newer := target
@@ -322,7 +322,7 @@ func TestPoliciesRequireWatchedRepositoryAndBoundedArgv(t *testing.T) {
 		{"other/repo": {}}, {"owner/repo": {}, "Owner/Repo": {}}, {"owner/repo": {Rules: strings.Repeat("a", 4097)}}, {"owner/repo": {TestCommand: []string{"go", "bad\nargument"}}},
 	} {
 		cfg.RepositoryPolicies = policies
-		if _, err := cfg.normalized(); !errors.Is(err, ErrInvalid) {
+		if _, err := cfg.Normalized(); !errors.Is(err, ErrInvalid) {
 			t.Fatal(policies, err)
 		}
 	}
@@ -387,7 +387,7 @@ func TestAnalysisFinishingAfterBaseChangeKeepsItsOriginalComparison(t *testing.T
 	s := newService(ctx, func() {}, db, g, connectedCLI{}, nil)
 	s.runner = duringReview(func() {
 		current = next
-		if selected, err := s.reviewLatest(ctx, latestReviewRef(first, settings.Revision)); err != nil || selected.BaseSHA != next.BaseSHA {
+		if selected, err := s.ReviewLatest(ctx, latestReviewRef(first, settings.Revision)); err != nil || selected.BaseSHA != next.BaseSHA {
 			t.Fatalf("new base was not selected while analysis was running: %+v, %v", selected, err)
 		}
 	})
@@ -396,7 +396,7 @@ func TestAnalysisFinishingAfterBaseChangeKeepsItsOriginalComparison(t *testing.T
 	if err := s.processNext(ctx, settings, now); err != nil {
 		t.Fatal(err)
 	}
-	prior, err := db.inboxJob(ctx, first, nil)
+	prior, err := db.InboxJob(ctx, first, nil)
 	if err != nil || prior.Job.Status != "stale" || prior.Job.Evidence == nil || prior.Job.Evidence.Review.Status != "completed" || len(prior.Job.Candidates) != 1 {
 		t.Fatalf("late result lost its original comparison: %+v, %v", prior.Job, err)
 	}
@@ -404,7 +404,7 @@ func TestAnalysisFinishingAfterBaseChangeKeepsItsOriginalComparison(t *testing.T
 		t.Fatalf("late result crossed to the new comparison: %+v", queued)
 	}
 	current = first
-	if selected, err := s.reviewLatest(ctx, latestReviewRef(next, settings.Revision)); err != nil || selected.BaseSHA != first.BaseSHA || selected.Status != "analyzed" {
+	if selected, err := s.ReviewLatest(ctx, latestReviewRef(next, settings.Revision)); err != nil || selected.BaseSHA != first.BaseSHA || selected.Status != "analyzed" {
 		t.Fatalf("the original completed result could not be reused: %+v, %v", selected, err)
 	}
 }

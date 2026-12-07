@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -175,7 +176,7 @@ func TestProjectTaskLostGuestResponseSurvivesHostRestartWithoutResubmit(t *testi
 	if _, err := f.service.RetryProjectTask(t.Context(), f.bound.Project.ID, accepted.Task.ID, compute.RetryProjectTaskRequest{RequestID: "retry-while-unknown", Binding: f.bound.Binding}); compute.ErrorCode(err) != "task_conflict" {
 		t.Fatalf("unknown attempt permitted overlapping retry: %v", err)
 	}
-	directory, hostID := f.service.store.directory, f.service.store.HostID
+	directory, hostID := f.service.store.Directory(), f.service.store.HostID
 	if err := f.service.store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +430,7 @@ func TestProjectTaskGuestCannotChangeFinalLogBounds(t *testing.T) {
 			if partial.Attempt.Status != "succeeded" || !partial.Attempt.GuestFinal || partial.Attempt.LogBytes != int64(len(data)) || partial.Attempt.CachedBytes != 65536 {
 				t.Fatalf("fixture has no final result with an uncached tail: %+v", partial.Attempt)
 			}
-			directory := f.service.store.directory
+			directory := f.service.store.Directory()
 			if err := f.service.store.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -457,7 +458,7 @@ func TestProjectTaskGuestCannotChangeFinalLogBounds(t *testing.T) {
 			}
 			f.records[accepted.Attempt.ID] = changed
 			f.mu.Unlock()
-			if err := f.service.store.saveTaskExecution(t.Context(), accepted.Attempt.ID, changed, nil); compute.ErrorCode(err) != "guest_identity_mismatch" {
+			if err := f.service.store.SaveTaskExecution(t.Context(), accepted.Attempt.ID, changed, nil); compute.ErrorCode(err) != "guest_identity_mismatch" {
 				t.Fatalf("the store accepted a changed final receipt after reopening: %v", err)
 			}
 			invalid := f.reconcile(t, accepted.Task.ID)
@@ -495,7 +496,7 @@ func TestProjectTaskHostInterruptionCanRecoverOriginalGuestLogTail(t *testing.T)
 	if partial.Attempt.GuestFinal || partial.Attempt.CachedBytes != 65536 {
 		t.Fatalf("fixture did not retain an active log tail: %+v", partial.Attempt)
 	}
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "interrupted", "The original VM stopped before completion could be verified."); err != nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "interrupted", "The original VM stopped before completion could be verified."); err != nil {
 		t.Fatal(err)
 	}
 	interrupted, err := f.service.ProjectTask(t.Context(), f.bound.Project.ID, accepted.Task.ID, f.bound.Binding.HostID)
@@ -557,7 +558,7 @@ func TestProjectTaskUnavailableCapabilityPreservesGuestDiagnosis(t *testing.T) {
 	if _, err := f.service.SubmitProjectTask(t.Context(), f.bound.Project.ID, request); compute.ErrorCode(err) != "unsupported" || !strings.Contains(err.Error(), diagnosis) {
 		t.Fatalf("task admission hid its actual state/resource failure: %v", err)
 	}
-	if _, exists, err := f.service.store.taskByRequest(t.Context(), f.bound.Project.ID, request.RequestID, ""); err != nil || exists {
+	if _, exists, err := f.service.store.TaskByRequest(t.Context(), f.bound.Project.ID, request.RequestID, ""); err != nil || exists {
 		t.Fatalf("unsupported executor accepted a task receipt: exists=%v error=%v", exists, err)
 	}
 	f.projectFixture.mu.Lock()
@@ -643,7 +644,7 @@ func TestProjectTaskAdmissionHonorsVMAndReservedLogCapacity(t *testing.T) {
 		t.Fatalf("task memory limit exceeded its VM: %v", err)
 	}
 	accepted := f.submit(t, "retained-history-original")
-	if _, err := f.service.store.db.Exec("UPDATE task_attempts SET reserved_bytes=? WHERE id=?", 256<<20, accepted.Attempt.ID); err != nil {
+	if _, err := f.service.store.DB().Exec("UPDATE task_attempts SET reserved_bytes=? WHERE id=?", 256<<20, accepted.Attempt.ID); err != nil {
 		t.Fatal(err)
 	}
 	request.Spec.Limits.MemoryMiB = 64
@@ -665,7 +666,7 @@ func TestProjectTaskMetadataAdmissionPreservesBoundedEscapedHistory(t *testing.T
 	if err := compute.ValidateProjectRoot(root); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.store.transaction(t.Context(), func(tx *sql.Tx) error {
+	if err := f.service.store.Transaction(t.Context(), func(tx *sql.Tx) error {
 		for index := range 84 {
 			task, attempt := accepted.Task, accepted.Attempt
 			if index != 0 {
@@ -682,7 +683,7 @@ func TestProjectTaskMetadataAdmissionPreservesBoundedEscapedHistory(t *testing.T
 				if _, err := tx.ExecContext(t.Context(), "UPDATE project_tasks SET data=? WHERE id=?", encode(task), task.ID); err != nil {
 					return err
 				}
-				if err := writeAttempt(t.Context(), tx, attempt); err != nil {
+				if err := controlstore.WriteAttempt(t.Context(), tx, attempt); err != nil {
 					return err
 				}
 				continue
@@ -719,7 +720,7 @@ func TestProjectTaskMetadataAdmissionPreservesBoundedEscapedHistory(t *testing.T
 func TestProjectTaskMetadataReservationCountsUTF8Bytes(t *testing.T) {
 	f := newTaskFixture(t)
 	accepted := f.submit(t, "unicode-metadata-original")
-	if err := f.service.store.transaction(t.Context(), func(tx *sql.Tx) error {
+	if err := f.service.store.Transaction(t.Context(), func(tx *sql.Tx) error {
 		for index := range 63 {
 			task, attempt := accepted.Task, accepted.Attempt
 			if index != 0 {
@@ -739,7 +740,7 @@ func TestProjectTaskMetadataReservationCountsUTF8Bytes(t *testing.T) {
 				if _, err := tx.ExecContext(t.Context(), "UPDATE project_tasks SET data=? WHERE id=?", encode(task), task.ID); err != nil {
 					return err
 				}
-				if err := writeAttempt(t.Context(), tx, attempt); err != nil {
+				if err := controlstore.WriteAttempt(t.Context(), tx, attempt); err != nil {
 					return err
 				}
 				continue
@@ -760,7 +761,7 @@ func TestProjectTaskMetadataReservationCountsUTF8Bytes(t *testing.T) {
 		t.Fatalf("UTF-8 character count under-reserved encoded metadata bytes: %v", err)
 	}
 	var count int
-	if err := f.service.store.db.QueryRow("SELECT count(*) FROM project_tasks").Scan(&count); err != nil || count != 63 {
+	if err := f.service.store.DB().QueryRow("SELECT count(*) FROM project_tasks").Scan(&count); err != nil || count != 63 {
 		t.Fatalf("metadata admission changed retained history: %d %v", count, err)
 	}
 }
@@ -776,13 +777,13 @@ func TestProjectTaskVMStopResolvesUnknownWithoutRedirectingCancellation(t *testi
 	if unknown.Attempt.Status != "unknown" {
 		t.Fatalf("unavailable original guest not visible: %+v", unknown.Attempt)
 	}
-	if err := f.service.store.transaction(t.Context(), func(tx *sql.Tx) error {
-		m, err := machine(t.Context(), tx, f.machine.ID)
+	if err := f.service.store.Transaction(t.Context(), func(tx *sql.Tx) error {
+		m, err := controlstore.MachineQ(t.Context(), tx, f.machine.ID)
 		if err != nil {
 			return err
 		}
 		m.Status, m.Desired = "stopped", "stopped"
-		return writeMachine(t.Context(), tx, m)
+		return controlstore.WriteMachine(t.Context(), tx, m)
 	}); err != nil {
 		t.Fatal(err)
 	}

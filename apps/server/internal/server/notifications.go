@@ -2,15 +2,13 @@ package server
 
 import (
 	"context"
-	"net/http"
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	"github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
-	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
-	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 func workstationNotifications(ctx context.Context, home string, agents *codex.Manager, compute *gateway.Gateway, reviews *githubreview.Service) (*notifications.Manager, error) {
@@ -70,8 +68,4 @@ func workstationNotifications(ctx context.Context, home string, agents *codex.Ma
 			}
 		},
 	})
-}
-
-func notificationsUnavailable(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, http.StatusServiceUnavailable, "notification_store_unavailable", "Notification storage could not be opened. Existing records were preserved.")
 }

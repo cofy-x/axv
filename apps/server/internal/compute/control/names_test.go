@@ -207,10 +207,10 @@ func TestComputeBaselineRejectsPriorSchemaWithoutReset(t *testing.T) {
 	}
 	identity := s.HostID
 	var version int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+	if err = s.DB().QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
 		t.Fatalf("baseline: %d, %v", version, err)
 	}
-	if _, err = s.db.Exec("PRAGMA user_version=2"); err != nil {
+	if _, err = s.DB().Exec("PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	_ = s.Close()

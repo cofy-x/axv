@@ -3,7 +3,6 @@ package control
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
@@ -73,7 +73,7 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 	if err := s.requireProjectHost(b.HostID); err != nil {
 		return nil, err
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, b.VolumeID, b.MachineID)
+	release, err := s.store.AcquireLease(ctx, false, b.VolumeID, b.MachineID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 	if p.GitHubRevision != req.Revision {
 		return nil, compute.Problem("github_association_changed", "The GitHub association changed. Review its current state explicitly.")
 	}
-	_, m, err := projectEnvironment(ctx, s.store.db, b.VolumeID, b.MachineID, b.VolumeRevision)
+	_, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 		if action == "associate" {
 			association = &compute.ProjectGitHubAssociation{Repository: observation.Repository, Account: observation.Account, MachineID: b.MachineID, Profile: "axv", UpdatedAt: time.Now().UTC()}
 		}
-		return s.store.setProjectGitHub(ctx, id, req.Revision, association)
+		return s.store.SetProjectGitHub(ctx, id, req.Revision, association)
 	}
 	current, err := s.store.Project(ctx, id)
 	if err != nil {
@@ -162,26 +162,6 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 		return nil, compute.Problem("github_association_changed", "The GitHub association changed while this observation was being read.")
 	}
 	return compute.ProjectGitHubResult{Binding: b, Revision: req.Revision, Observation: observation}, nil
-}
-
-func (s *Store) setProjectGitHub(ctx context.Context, id string, revision int64, association *compute.ProjectGitHubAssociation) (result compute.ProjectGitHubState, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		p, err := project(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if p.GitHubRevision != revision {
-			return compute.Problem("github_association_changed", "The GitHub association was edited elsewhere; no settings were overwritten.")
-		}
-		p.GitHubRevision++
-		p.GitHub = association
-		if _, err := tx.ExecContext(ctx, "UPDATE projects SET data=? WHERE id=?", encode(p), id); err != nil {
-			return err
-		}
-		result = githubState(p)
-		return nil
-	})
-	return
 }
 
 func projectGitHubJSON(ctx context.Context, m compute.Machine, driver compute.Driver, action string, input protocol.ProjectGitHubRequest, output *protocol.ProjectGitHubObservation) error {

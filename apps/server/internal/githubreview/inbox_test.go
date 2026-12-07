@@ -10,11 +10,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 func addInboxJob(t *testing.T, db *store, account string, target Target, status, observedBase string, updated time.Time) {
 	t.Helper()
-	_, err := db.db.ExecContext(t.Context(), `INSERT INTO review_jobs(
+	_, err := db.DB().ExecContext(t.Context(), `INSERT INTO review_jobs(
 		account,repository,number,title,base_sha,head_sha,source,status,updated_at,policy,checks,review_stage,observed_base_sha
 	) VALUES(?,?,?,?,?,?,?,?,?,'{"rules":"","testCommand":[]}','{"status":"empty"}','{"status":"completed"}',?)`,
 		account, target.Repository, target.Number, "Handle empty configuration", target.BaseSHA, target.HeadSHA, target.Source, status, updated.UnixMilli(), observedBase)
@@ -30,16 +32,16 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 	finding := Finding{Path: "config/defaults.go", Side: "head", Line: 17, Title: "Initialize optional defaults", Severity: "medium"}
 	current := reviewedCandidates(t, db, target, []Finding{finding}).Candidates[0]
 	decision := candidateDecision{Account: "owner", Target: target, CandidateID: current.ID, Revision: current.Revision, Status: "confirmed", EvidenceIDs: []string{}}
-	if err := db.saveCandidate(ctx, decision); err != nil {
+	if err := db.SaveCandidate(ctx, decision); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	draft := candidateCommentDraftRequest{Account: "owner", Target: target, CandidateID: current.ID, Body: "The empty group should receive defaults."}
-	if err := db.saveCandidateCommentDraft(ctx, draft, now); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, draft, now); err != nil {
 		t.Fatal(err)
 	}
 	// Complete the old job's independent stages. Its unread comment is the only action.
-	_, err := db.db.ExecContext(ctx, `UPDATE review_jobs SET checks='{"status":"empty"}',checks_due=NULL,
+	_, err := db.DB().ExecContext(ctx, `UPDATE review_jobs SET checks='{"status":"empty"}',checks_due=NULL,
 		tests=json_array(json_object('status','passed','checkoutSha',head_sha,'log','The older receipt remains available.'),json_object('status','passed','checkoutSha',head_sha,'log','Latest receipt.'))
 		WHERE account='owner' AND repository=? AND number=?`, target.Repository, target.Number)
 	if err != nil {
@@ -51,7 +53,7 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 	}
 	addInboxJob(t, db, "different-owner", target, "failed", "", now.Add(time.Hour))
 
-	legacy, err := db.history(ctx, "owner")
+	legacy, err := db.History(ctx, "owner")
 	if err != nil || len(legacy) != 100 {
 		t.Fatalf("legacy snapshot jobs = %d, %v", len(legacy), err)
 	}
@@ -60,7 +62,7 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 			t.Fatal("fixture did not age beyond the legacy window")
 		}
 	}
-	action, err := db.inboxPage(ctx, inboxAction, "", nil)
+	action, err := db.InboxPage(ctx, inboxAction, "", nil)
 	if err != nil || action.Account != "owner" || action.NextCursor != "" || len(action.Jobs) != 1 || action.Jobs[0].Number != target.Number || action.Jobs[0].InboxGroup != "action" {
 		t.Fatalf("old local draft lost: %+v, %v", action, err)
 	}
@@ -68,24 +70,24 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 	if len(summary.Evidence.Tests) != 1 || summary.Evidence.Tests[0].Log != "" || len(summary.Candidates) != 1 || summary.Candidates[0].CommentDraft.Body != "" {
 		t.Fatalf("inbox summary contains full detail: %+v", summary)
 	}
-	original, err := db.inboxJob(ctx, target, nil)
+	original, err := db.InboxJob(ctx, target, nil)
 	if err != nil || original.Account != "owner" || len(original.Job.Evidence.Tests) != 2 || original.Job.Evidence.Tests[0].Log != "The older receipt remains available." ||
 		original.Job.Candidates[0].CommentDraft.Body != draft.Body {
 		t.Fatalf("original evidence is unavailable: %+v, %v", original, err)
 	}
 	draft.Revision = 1
-	if err := db.setCandidateCommentDraftReviewed(ctx, draft, true, now); err != nil {
+	if err := db.SetCandidateCommentDraftReviewed(ctx, draft, true, now); err != nil {
 		t.Fatal(err)
 	}
-	action, err = db.inboxPage(ctx, inboxAction, "", nil)
+	action, err = db.InboxPage(ctx, inboxAction, "", nil)
 	if err != nil || len(action.Jobs) != 0 || action.NextCursor != "" {
 		t.Fatalf("reviewed draft still blocks the inbox: %+v, %v", action, err)
 	}
-	first, err := db.inboxPage(ctx, inboxHistory, "", nil)
+	first, err := db.InboxPage(ctx, inboxHistory, "", nil)
 	if err != nil || len(first.Jobs) != inboxPageSize || first.NextCursor == "" {
 		t.Fatalf("wrong first history page: %+v, %v", first, err)
 	}
-	if _, err := db.inboxPage(ctx, inboxActive, first.NextCursor, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := db.InboxPage(ctx, inboxActive, first.NextCursor, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("history cursor accepted as active: %v", err)
 	}
 	nextNumber := 140
@@ -100,10 +102,10 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 			break
 		}
 		// Updates cannot move earlier jobs across the insertion cursor.
-		if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET updated_at=? WHERE account='owner' AND number=1", now.Add(time.Hour).UnixMilli()); err != nil {
+		if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET updated_at=? WHERE account='owner' AND number=1", now.Add(time.Hour).UnixMilli()); err != nil {
 			t.Fatal(err)
 		}
-		page, err = db.inboxPage(ctx, inboxHistory, page.NextCursor, nil)
+		page, err = db.InboxPage(ctx, inboxHistory, page.NextCursor, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,10 +113,10 @@ func TestInboxRetainsOldDraftsAndPagesCompletedReviews(t *testing.T) {
 	if nextNumber != 0 {
 		t.Fatalf("history stopped before all jobs were returned: #%d", nextNumber)
 	}
-	if err := db.attach(ctx, "github", "different-owner"); err != nil {
+	if err := db.Attach(ctx, "github", "different-owner"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.inboxPage(ctx, inboxHistory, first.NextCursor, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := db.InboxPage(ctx, inboxHistory, first.NextCursor, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor accepted with different account: %v", err)
 	}
 }
@@ -132,12 +134,12 @@ func TestInboxRoutesResolveExactRevisionAndStaleTargets(t *testing.T) {
 	addInboxJob(t, db, "owner", replacement, "clean", "", now.Add(time.Second))
 	addInboxJob(t, db, "owner", blocked, "stale", strings.Repeat("e", 40), now)
 	addInboxJob(t, db, "owner", active, "queued", "", now)
-	if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET policy=NULL,review_stage='{}' WHERE number=2"); err != nil {
+	if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET policy=NULL,review_stage='{}' WHERE number=2"); err != nil {
 		t.Fatal(err)
 	}
 	service := newService(ctx, func() {}, db, &workerGitHub{}, connectedCLI{}, &countedReviewer{})
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	get := func(path string, status int, payload any) {
 		t.Helper()
 		r := reviewRequest(t, mux, http.MethodGet, route+path, "", "127.0.0.1:19792", "")

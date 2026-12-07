@@ -20,6 +20,7 @@ import (
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications"
+	notificationshttp "github.com/cofy-x/axv/apps/server/internal/notifications/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
 )
@@ -68,7 +69,7 @@ func (f *workstationNotificationFixture) open(t *testing.T) (*notifications.Mana
 		}
 	})
 	application := http.NewServeMux()
-	manager.Register(application)
+	notificationshttp.New(manager).Register(application)
 	return manager, newHandler(application, f.terminals, f.agentAPI)
 }
 
@@ -319,7 +320,9 @@ func TestWorkstationNotificationHostRebindCannotApplyAnotherHostsCursor(t *testi
 
 func TestNotificationsUnavailable(t *testing.T) {
 	w := httptest.NewRecorder()
-	notificationsUnavailable(w, httptest.NewRequest(http.MethodGet, "/api/notifications", nil))
+	mux := http.NewServeMux()
+	notificationshttp.RegisterUnavailable(mux)
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/notifications", nil))
 	response := w.Result()
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Cache-Control") != "no-store" || response.Header.Get("Content-Type") != "application/json; charset=utf-8" {

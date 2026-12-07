@@ -3,14 +3,26 @@ package githubreview
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	reviewstore "github.com/cofy-x/axv/apps/server/internal/githubreview/internal/store"
+	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/vmtest"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+func openStore(ctx context.Context, filename string) (*store, error) {
+	return reviewstore.Open(ctx, filename, migrations)
+}
 
 type githubProvider interface {
 	Discover(context.Context, []string, string, bool) ([]Target, error)
@@ -39,9 +51,6 @@ type observedConnection struct {
 	value Connection
 	at    time.Time
 }
-
-// Provider adapters report only sanitized connection failures.
-type connectionError struct{ error }
 
 type Service struct {
 	vm        VMTestRunner
@@ -80,7 +89,7 @@ func Open(parent context.Context, options Options) (*Service, error) {
 	runner := CodexRunner{WorkDir: options.Directory, ProxyURL: options.ProxyURL}
 	s := newService(ctx, cancel, storage, github, auth, runner)
 	s.vm = options.VMTests
-	if initial, err := storage.settings(parent); err == nil {
+	if initial, err := storage.Settings(parent); err == nil {
 		s.setSavedVMTargets(initial.RepositoryVMTargets)
 	}
 	go s.run()
@@ -100,53 +109,53 @@ func (s *Service) Close() error {
 	<-s.done
 	s.auth.Stop("github")
 	s.auth.Stop("codex")
-	return s.store.db.Close()
+	return s.store.Close()
 }
 
-func (s *Service) requestRun(ctx context.Context) error {
-	current, err := s.store.settings(ctx)
+func (s *Service) RequestRun(ctx context.Context) error {
+	current, err := s.store.Settings(ctx)
 	if err != nil {
 		return err
 	}
-	if !current.active() {
+	if !current.Active() {
 		return ErrInactive
 	}
 	s.scheduler.request()
 	return nil
 }
 
-func (s *Service) requestRetry(ctx context.Context, request RetryRequest) error {
-	if !request.valid() {
+func (s *Service) RequestRetry(ctx context.Context, request RetryRequest) error {
+	if !request.Valid() {
 		return ErrInvalid
 	}
-	saved, err := s.store.settings(ctx)
+	saved, err := s.store.Settings(ctx)
 	if err != nil {
 		return errStore
 	}
 	if saved.Revision != request.Revision {
 		return ErrConflict
 	}
-	if !saved.active() {
+	if !saved.Active() {
 		return ErrInactive
 	}
-	job, err := s.store.job(ctx, saved.account, request.Repository, request.Number, request.HeadSHA)
+	job, err := s.store.Job(ctx, saved.Account, request.Repository, request.Number, request.HeadSHA)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrRetryStale
 	}
 	if err != nil {
 		return errStore
 	}
-	if job.BaseSHA != request.BaseSHA || !job.canRetryReview() {
+	if job.BaseSHA != request.BaseSHA || !job.CanRetryReview() {
 		return ErrRetryStale
 	}
 	check, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	current, err := s.github.Current(check, job.Target, saved.account)
+	current, err := s.github.Current(check, job.Target, saved.Account)
 	if err != nil {
 		return err
 	}
 	s.policyMu.Lock()
-	err = s.store.retry(ctx, saved.account, request, current, time.Now())
+	err = s.store.Retry(ctx, saved.Account, request, current, time.Now())
 	s.policyMu.Unlock()
 	if err != nil {
 		return err
@@ -155,11 +164,11 @@ func (s *Service) requestRetry(ctx context.Context, request RetryRequest) error 
 	return nil
 }
 
-func (s *Service) connect(ctx context.Context, provider string) error {
+func (s *Service) Connect(ctx context.Context, provider string) error {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
 	if err := s.auth.Connect(ctx, provider); err != nil {
-		return &connectionError{err}
+		return &connectionError{Err: err}
 	}
 	s.enrolling[provider] = true
 	delete(s.observed, provider)
@@ -167,7 +176,7 @@ func (s *Service) connect(ctx context.Context, provider string) error {
 	return err
 }
 
-func (s *Service) disconnect(ctx context.Context, provider string) error {
+func (s *Service) Disconnect(ctx context.Context, provider string) error {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
 	if err := s.attach(ctx, provider, ""); err != nil {
@@ -182,7 +191,7 @@ func (s *Service) disconnect(ctx context.Context, provider string) error {
 func (s *Service) attach(ctx context.Context, provider, identity string) error {
 	s.policyMu.Lock()
 	defer s.policyMu.Unlock()
-	return s.store.attach(ctx, provider, identity)
+	return s.store.Attach(ctx, provider, identity)
 }
 
 func (s *Service) setSavedVMTargets(targets map[string]ReviewVMTarget) {
@@ -208,13 +217,80 @@ func (s *Service) savedVMTargets() map[string]ReviewVMTarget {
 	return copyMap
 }
 
-func (s *Service) configure(ctx context.Context, config Config) error {
+func (s *Service) Configure(ctx context.Context, config Config) error {
 	s.policyMu.Lock()
 	defer s.policyMu.Unlock()
-	if err := s.store.configure(ctx, config); err != nil {
+	if err := s.store.Configure(ctx, config); err != nil {
 		return err
 	}
 	s.setSavedVMTargets(config.RepositoryVMTargets)
 	s.scheduler.request()
 	return nil
 }
+
+func (s *Service) InboxPage(ctx context.Context, view inboxView, cursor string) (InboxPage, error) {
+	return s.store.InboxPage(ctx, view, cursor, s.scenarioVMReady)
+}
+
+func (s *Service) ReviewVMReadiness(ctx context.Context, repository string) ReviewVMReadiness {
+	return vmtest.CheckReadiness(ctx, s.vmForRepository(repository))
+}
+
+func (s *Service) FollowCandidate(ctx context.Context, r candidateDecision) error {
+	return s.store.FollowCandidate(ctx, r)
+}
+
+func (s *Service) SaveCandidateCommentDraft(ctx context.Context, r candidateCommentDraftRequest, now time.Time) error {
+	return s.store.SaveCandidateCommentDraft(ctx, r, now)
+}
+
+func (s *Service) SetCandidateCommentDraftReviewed(ctx context.Context, r candidateCommentDraftRequest, reviewed bool, now time.Time) error {
+	return s.store.SetCandidateCommentDraftReviewed(ctx, r, reviewed, now)
+}
+
+func (s *Service) SaveCandidate(ctx context.Context, r candidateDecision) error {
+	return s.store.SaveCandidate(ctx, r)
+}
+
+func (s *Service) vmForRepository(repository string) VMTestRunner {
+	if v, ok := s.vm.(ComputeVMTests); ok {
+		scoped, _ := v.ForRepositoryWithSettings(repository, s.savedVMTargets())
+		return scoped
+	}
+	return s.vm
+}
+
+func (s *Service) comparisonReady() bool {
+	return reviewVMConfigured(s.vm)
+}
+
+func (s *Service) scenarioVMReady(repository string) bool {
+	vm := s.vmForRepository(repository)
+	_, ok := vm.(scenarioBindingProvider)
+	return ok && reviewVMConfigured(vm)
+}
+
+func (s *Service) repositoryEnvironments(repositories []string) map[string]ReviewVMEnvironment {
+	return vmtest.RepositoryEnvironments(s.vm, repositories, s.savedVMTargets())
+}
+
+// NotificationSources exposes content-free GitHub Review finding observations
+// for the shared workstation notification intake.
+func (s *Service) NotificationSources(ctx context.Context, cursors map[string]uint64) ([]notificationevent.Batch, error) {
+	if s == nil {
+		return nil, nil
+	}
+	return s.store.NotificationSources(ctx, cursors)
+}
+
+// ResolveNotification checks whether the recorded GitHub Review finding event
+// still exists and whether that exact review revision remains current.
+func (s *Service) ResolveNotification(ctx context.Context, target notificationevent.Target) (notificationevent.Resolution, error) {
+	if s == nil {
+		return notificationevent.Resolution{Target: target}, nil
+	}
+	return s.store.ResolveNotification(ctx, target)
+}
+
+// Keep unused-import sentinel clean when reviewmodel only comes through aliases.
+var _ = reviewmodel.SourceRepository

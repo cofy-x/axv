@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
@@ -90,15 +91,15 @@ func (s *Service) RegisterProject(ctx context.Context, req compute.RegisterProje
 	if err := validateProjectRequest(req); err != nil {
 		return compute.Project{}, err
 	}
-	p, exists, err := projectRequest(ctx, s.store.db, req)
+	p, exists, err := controlstore.ProjectRequest(ctx, s.store.DB(), req)
 	if err != nil || exists {
 		return p, err
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, req.VolumeID, req.MachineID)
+	release, err := s.store.AcquireLease(ctx, false, req.VolumeID, req.MachineID)
 	if err != nil {
 		return compute.Project{}, err
 	}
-	v, m, err := projectEnvironment(ctx, s.store.db, req.VolumeID, req.MachineID, req.VolumeRevision)
+	v, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), req.VolumeID, req.MachineID, req.VolumeRevision)
 	if err == nil && v.RestoredFrom != "" {
 		err = compute.Problem("volume_conflict", "Use explicit restored-project binding to verify this backup's original project and Git paths.")
 	}
@@ -120,7 +121,7 @@ func (s *Service) RegisterProject(ctx context.Context, req compute.RegisterProje
 	}
 	// Recheck attachment and operation locks atomically at publication. Guest
 	// inspection did not create or modify project data.
-	return s.store.registerProject(ctx, req, root.RootIdentity)
+	return s.store.RegisterProject(ctx, req, root.RootIdentity)
 }
 
 func (s *Service) ProjectBinding(ctx context.Context, id, hostID string) (compute.ProjectBindingResult, error) {
@@ -138,12 +139,12 @@ func (s *Service) ProjectBinding(ctx context.Context, id, hostID string) (comput
 	if err != nil {
 		return compute.ProjectBindingResult{}, err
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, v.ID, v.MachineID)
+	release, err := s.store.AcquireLease(ctx, false, v.ID, v.MachineID)
 	if err != nil {
 		return compute.ProjectBindingResult{}, err
 	}
 	defer release()
-	_, m, err := projectEnvironment(ctx, s.store.db, v.ID, v.MachineID, v.Revision)
+	_, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), v.ID, v.MachineID, v.Revision)
 	if err != nil {
 		return compute.ProjectBindingResult{}, err
 	}
@@ -185,7 +186,7 @@ func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compu
 	if (action != "list" && (req.Cursor != "" || req.Limit != 0)) || (action != "write" && (req.Content != "" || req.ExpectedSHA256 != nil)) || (action == "write" && req.ExpectedSHA256 == nil) {
 		return nil, compute.Problem("invalid_request", "File parameters must match the requested action; writes require an explicit expectedSha256.")
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, b.VolumeID, b.MachineID)
+	release, err := s.store.AcquireLease(ctx, false, b.VolumeID, b.MachineID)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +198,7 @@ func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compu
 	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
 		return nil, compute.Problem("binding_changed", "The project binding changed. This request was not redirected.")
 	}
-	_, m, err := projectEnvironment(ctx, s.store.db, b.VolumeID, b.MachineID, b.VolumeRevision)
+	_, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
 	if err != nil {
 		return nil, err
 	}

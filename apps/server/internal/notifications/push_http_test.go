@@ -1,4 +1,4 @@
-package notifications
+package notifications_test
 
 import (
 	"crypto/tls"
@@ -9,13 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/notifications"
+	notificationshttp "github.com/cofy-x/axv/apps/server/internal/notifications/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/notifications/webpush"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
-func pushHTTPSnapshot(t *testing.T, r *httptest.ResponseRecorder) PushSnapshot {
+func pushHTTPSnapshot(t *testing.T, r *httptest.ResponseRecorder) notifications.PushSnapshot {
 	t.Helper()
-	var s PushSnapshot
+	var s notifications.PushSnapshot
 	if r.Code != http.StatusOK || json.Unmarshal(r.Body.Bytes(), &s) != nil {
 		t.Fatalf("push request failed: HTTP %d %s", r.Code, r.Body)
 	}
@@ -28,19 +30,19 @@ func pushHTTPSnapshot(t *testing.T, r *httptest.ResponseRecorder) PushSnapshot {
 }
 
 func TestPushHTTPExplicitEnrollmentOriginAndSeparatePocketAuthorization(t *testing.T) {
-	m := openNotificationTest(t, Options{})
+	m := notifications.OpenTest(t, notifications.Options{})
 	mux := http.NewServeMux()
-	m.Register(mux)
+	notificationshttp.New(m).Register(mux)
 	state := pushHTTPSnapshot(t, notificationHTTPCall(t, mux, "GET", "/api/notifications/push", "", nil))
 	if state.KeyID != "" || state.PublicKey != "" || len(state.Subscriptions) != 0 {
 		t.Fatal("default read initialized push enrollment")
 	}
-	prepared := pushHTTPSnapshot(t, notificationHTTPCall(t, mux, "POST", "/api/notifications/push/prepare", notificationHTTPJSON(t, PushPrepare{PushIdentity: PushIdentity{StoreID: state.StoreID, Revision: state.Revision}, Contact: "mailto:owner@example.com"}), nil))
+	prepared := pushHTTPSnapshot(t, notificationHTTPCall(t, mux, "POST", "/api/notifications/push/prepare", notificationHTTPJSON(t, notifications.PushPrepare{PushIdentity: notifications.PushIdentity{StoreID: state.StoreID, Revision: state.Revision}, Contact: "mailto:owner@example.com"}), nil))
 	_, key, err := webpush.GenerateVAPIDKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := PushSubscribe{PushIdentity: PushIdentity{StoreID: prepared.StoreID, Revision: prepared.Revision}, KeyID: prepared.KeyID, InstallationID: strings.Repeat("c", 32), Label: "Test browser", EventTypes: []string{"task_failed"}, Subscription: webpush.Subscription{Endpoint: "https://fcm.googleapis.com/wp/private-subscription-path", Keys: webpush.Keys{P256DH: key, Auth: base64.RawURLEncoding.EncodeToString(make([]byte, 16))}}}
+	input := notifications.PushSubscribe{PushIdentity: notifications.PushIdentity{StoreID: prepared.StoreID, Revision: prepared.Revision}, KeyID: prepared.KeyID, InstallationID: strings.Repeat("c", 32), Label: "Test browser", EventTypes: []string{"task_failed"}, Subscription: webpush.Subscription{Endpoint: "https://fcm.googleapis.com/wp/private-subscription-path", Keys: webpush.Keys{P256DH: key, Auth: base64.RawURLEncoding.EncodeToString(make([]byte, 16))}}}
 	remote := func(r *http.Request) {
 		r.Host = "workstation.example.ts.net"
 		r.RemoteAddr = "100.64.1.2:12345"
@@ -56,7 +58,7 @@ func TestPushHTTPExplicitEnrollmentOriginAndSeparatePocketAuthorization(t *testi
 	if len(registered.Subscriptions) != 1 || !registered.Subscriptions[0].Enabled || m.Snapshot().Config.Enabled {
 		t.Fatal("push enrollment depended on Pocket Alert or did not enroll")
 	}
-	id := PushSubscriptionIdentity{PushIdentity: PushIdentity{StoreID: registered.StoreID, Revision: registered.Revision}, KeyID: registered.KeyID, InstallationID: input.InstallationID, SubscriptionID: registered.Subscriptions[0].ID}
+	id := notifications.PushSubscriptionIdentity{PushIdentity: notifications.PushIdentity{StoreID: registered.StoreID, Revision: registered.Revision}, KeyID: registered.KeyID, InstallationID: input.InstallationID, SubscriptionID: registered.Subscriptions[0].ID}
 	// Same labels/IDs never grant an untrusted request remote owner authority.
 	for _, change := range []func(*http.Request){
 		func(r *http.Request) {
@@ -81,7 +83,7 @@ func TestPushHTTPExplicitEnrollmentOriginAndSeparatePocketAuthorization(t *testi
 		t.Fatal("synthetic push test mutated configuration revision or failed to queue")
 	}
 	for _, path := range []string{"/api/notifications/config", "/api/notifications/test", "/api/notifications/disable", "/api/notifications/push/rotate"} {
-		if r := notificationHTTPCall(t, mux, "POST", path, notificationHTTPJSON(t, PushPrepare{PushIdentity: id.PushIdentity, Contact: "mailto:owner@example.com"}), remote); r.Code != http.StatusForbidden {
+		if r := notificationHTTPCall(t, mux, "POST", path, notificationHTTPJSON(t, notifications.PushPrepare{PushIdentity: id.PushIdentity, Contact: "mailto:owner@example.com"}), remote); r.Code != http.StatusForbidden {
 			t.Fatalf("local administration admitted remotely: %s %d", path, r.Code)
 		}
 	}
@@ -97,11 +99,11 @@ func TestPushHTTPExplicitEnrollmentOriginAndSeparatePocketAuthorization(t *testi
 }
 
 func TestPushHTTPRejectsAmbiguousInputAndUnknownRoutes(t *testing.T) {
-	m := openNotificationTest(t, Options{})
+	m := notifications.OpenTest(t, notifications.Options{})
 	mux := http.NewServeMux()
-	m.Register(mux)
+	notificationshttp.New(m).Register(mux)
 	before := m.PushSnapshot()
-	body := notificationHTTPJSON(t, PushPrepare{PushIdentity: PushIdentity{StoreID: before.StoreID, Revision: before.Revision}, Contact: "mailto:owner@example.com"})
+	body := notificationHTTPJSON(t, notifications.PushPrepare{PushIdentity: notifications.PushIdentity{StoreID: before.StoreID, Revision: before.Revision}, Contact: "mailto:owner@example.com"})
 	for _, invalid := range []string{"null", "[]", body + " {}", strings.TrimSuffix(body, "}") + `,"revision":0}`, strings.TrimSuffix(body, "}") + `,"origin":"https://other.example"}`, body + strings.Repeat(" ", 64<<10)} {
 		if r := notificationHTTPCall(t, mux, "POST", "/api/notifications/push/prepare", invalid, nil); r.Code != http.StatusBadRequest {
 			t.Fatalf("ambiguous push input admitted: %d", r.Code)

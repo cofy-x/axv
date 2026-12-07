@@ -62,14 +62,14 @@ func TestSchemaKeysCannotAliasThroughUnicodeCaseFolding(t *testing.T) {
 		"{\"ſtoreId\":\"replacement\"}",
 	} {
 		var input Update
-		if uniqueJSON([]byte(data)) || decodeStrict(strings.NewReader(data), &input) == nil {
+		if uniqueJSON([]byte(data)) || DecodeStrict(strings.NewReader(data), &input) == nil {
 			t.Fatal("ambiguous non-ASCII schema key was accepted")
 		}
 	}
 	var value struct {
 		Token string `json:"token"`
 	}
-	if decodeStrict(strings.NewReader("{\"token\":\"α\"}"), &value) != nil || value.Token != "α" {
+	if DecodeStrict(strings.NewReader("{\"token\":\"α\"}"), &value) != nil || value.Token != "α" {
 		t.Fatal("valid Unicode field content was changed")
 	}
 }

@@ -35,7 +35,7 @@ func TestReviewStoreRejectsAnIncompatibleProfileWithoutChangingIt(t *testing.T) 
 		t.Fatal(err)
 	}
 	if ledger, err := openStore(ctx, filename); err == nil {
-		defer ledger.db.Close()
+		defer ledger.DB().Close()
 		t.Fatal("opened an incompatible review profile")
 	}
 	after, err := os.ReadFile(filename)
@@ -54,14 +54,14 @@ func TestReviewDailyLimitPersistsAcrossRestartAndAccountChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ledger.db.Close()
-	if err := ledger.attach(ctx, "github", "owner"); err != nil {
+	defer ledger.DB().Close()
+	if err := ledger.Attach(ctx, "github", "owner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.attach(ctx, "codex", "chatgpt"); err != nil {
+	if err := ledger.Attach(ctx, "codex", "chatgpt"); err != nil {
 		t.Fatal(err)
 	}
-	settings, err := ledger.settings(ctx)
+	settings, err := ledger.Settings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestReviewDailyLimitPersistsAcrossRestartAndAccountChange(t *testing.T) {
 	config.Repositories = []string{"owner/example"}
 	config.Enabled = true
 	config.DailyLimit = 1
-	if err := ledger.configure(ctx, config); err != nil {
+	if err := ledger.Configure(ctx, config); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,17 +78,17 @@ func TestReviewDailyLimitPersistsAcrossRestartAndAccountChange(t *testing.T) {
 	afterMidnight := beforeMidnight.Add(2 * time.Minute)
 	target := Target{Repository: "owner/example", Number: 12,
 		BaseSHA: strings.Repeat("a", 40), HeadSHA: strings.Repeat("b", 40), Source: sourceRepository}
-	if err := ledger.enqueue(ctx, "owner", []Target{target}, []Target{target}, beforeMidnight); err != nil {
+	if err := ledger.Enqueue(ctx, "owner", []Target{target}, []Target{target}, beforeMidnight); err != nil {
 		t.Fatal(err)
 	}
-	job, err := ledger.job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
+	job, err := ledger.Job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.startReview(ctx, job, beforeMidnight); err != nil {
+	if err := ledger.StartReview(ctx, job, beforeMidnight); err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.db.Close(); err != nil {
+	if err := ledger.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,32 +96,32 @@ func TestReviewDailyLimitPersistsAcrossRestartAndAccountChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ledger.db.Close()
-	if err := ledger.attach(ctx, "github", "new-owner"); err != nil {
+	defer ledger.DB().Close()
+	if err := ledger.Attach(ctx, "github", "new-owner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.enqueue(ctx, "new-owner", []Target{target}, []Target{target}, beforeMidnight); err != nil {
+	if err := ledger.Enqueue(ctx, "new-owner", []Target{target}, []Target{target}, beforeMidnight); err != nil {
 		t.Fatal(err)
 	}
-	job, err = ledger.job(ctx, "new-owner", target.Repository, target.Number, target.HeadSHA)
+	job, err = ledger.Job(ctx, "new-owner", target.Repository, target.Number, target.HeadSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.startReview(ctx, job, beforeMidnight); !errors.Is(err, ErrDailyLimit) {
+	if err := ledger.StartReview(ctx, job, beforeMidnight); !errors.Is(err, ErrDailyLimit) {
 		t.Fatalf("expected the previous account to exhaust the same budget, got %v", err)
 	}
-	budget, err := ledger.budget(ctx, beforeMidnight)
+	budget, err := ledger.Budget(ctx, beforeMidnight)
 	if err != nil || budget.Used != 1 || !budget.ResetsAt.Equal(afterMidnight.Truncate(time.Hour)) {
 		t.Fatalf("unexpected persisted budget: %+v, %v", budget, err)
 	}
-	budget, err = ledger.budget(ctx, afterMidnight)
+	budget, err = ledger.Budget(ctx, afterMidnight)
 	if err != nil || budget.Used != 0 {
 		t.Fatalf("local midnight did not reset the budget: %+v, %v", budget, err)
 	}
-	if err := ledger.startReview(ctx, job, afterMidnight); err != nil {
+	if err := ledger.StartReview(ctx, job, afterMidnight); err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.startReview(ctx, job, afterMidnight); !errors.Is(err, ErrDailyLimit) {
+	if err := ledger.StartReview(ctx, job, afterMidnight); !errors.Is(err, ErrDailyLimit) {
 		t.Fatalf("expected the new day's budget to be exhausted, got %v", err)
 	}
 }

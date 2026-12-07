@@ -59,7 +59,7 @@ func TestProjectGitHubAssociationPersistsWithoutChangingFileBinding(t *testing.T
 	if err != nil || current.Binding != b.Binding || current.Project.Revision != b.Project.Revision {
 		t.Fatalf("GitHub setup invalidated file/editor binding: %#v %v", current, err)
 	}
-	reopened, err := OpenStore(f.service.store.directory)
+	reopened, err := OpenStore(f.service.store.Directory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestProjectGitHubAssociationPersistsWithoutChangingFileBinding(t *testing.T
 	if err != nil || p.GitHubRevision != 1 || p.GitHub == nil || p.GitHub.Account.ID != "user-node" {
 		t.Fatalf("association did not persist independently: %#v %v", p, err)
 	}
-	if _, err = f.service.store.setProjectGitHub(t.Context(), b.Project.ID, 0, nil); compute.ErrorCode(err) != "github_association_changed" {
+	if _, err = f.service.store.SetProjectGitHub(t.Context(), b.Project.ID, 0, nil); compute.ErrorCode(err) != "github_association_changed" {
 		t.Fatalf("old revision overwrote association: %v", err)
 	}
 	cleared, err := f.service.ProjectGitHub(t.Context(), b.Project.ID, "clear", compute.ProjectGitHubRequest{Binding: b.Binding, Revision: 1})
@@ -83,11 +83,11 @@ func TestProjectGitHubRefreshUsesNoTaskOrOperationReceipts(t *testing.T) {
 	// Fill the host's actual task-history quota. This is independent of the
 	// guest's command capacity, and must not prevent a metadata refresh.
 	for i := range 256 {
-		if _, err := f.service.store.db.Exec("INSERT INTO project_tasks(id,project_id,data) VALUES(?,?,?)", fmt.Sprintf("task-quota-%03d", i), b.Project.ID, `{}`); err != nil {
+		if _, err := f.service.store.DB().Exec("INSERT INTO project_tasks(id,project_id,data) VALUES(?,?,?)", fmt.Sprintf("task-quota-%03d", i), b.Project.ID, `{}`); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err := f.service.store.admitTask(t.Context(), b.Project.ID, "", "github-quota-probe", "probe", b.Binding, compute.TaskSpec{Argv: []string{"true"}, Limits: compute.TaskLimits{CPUs: 1, MemoryMiB: 64, MaxLogBytes: 1024}})
+	_, err := f.service.store.AdmitTask(t.Context(), b.Project.ID, "", "github-quota-probe", "probe", b.Binding, compute.TaskSpec{Argv: []string{"true"}, Limits: compute.TaskLimits{CPUs: 1, MemoryMiB: 64, MaxLogBytes: 1024}})
 	if compute.ErrorCode(err) != "capacity_exceeded" {
 		t.Fatalf("task history quota was not exhausted: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestProjectGitHubRefreshUsesNoTaskOrOperationReceipts(t *testing.T) {
 		var values []int
 		for _, table := range []string{"project_tasks", "task_attempts", "task_requests", "operations", "project_requests"} {
 			var n int
-			if err := f.service.store.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {
+			if err := f.service.store.DB().QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {
 				t.Fatal(err)
 			}
 			values = append(values, n)
@@ -158,7 +158,7 @@ func TestProjectGitHubRejectsLateResponseAfterReassociation(t *testing.T) {
 		done <- err
 	}()
 	<-started
-	_, err := f.service.store.setProjectGitHub(t.Context(), b.Project.ID, 1, state.Association)
+	_, err := f.service.store.SetProjectGitHub(t.Context(), b.Project.ID, 1, state.Association)
 	close(finish)
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestProjectGitHubDoesNotAdoptReplacementVMOrIncompatibleGuest(t *testing.T)
 	state := associateGitHub(t, f, b)
 	copy := *state.Association
 	copy.MachineID = "original-removed-machine"
-	if _, err := f.service.store.setProjectGitHub(t.Context(), b.Project.ID, 1, &copy); err != nil {
+	if _, err := f.service.store.SetProjectGitHub(t.Context(), b.Project.ID, 1, &copy); err != nil {
 		t.Fatal(err)
 	}
 	before := f.calls.Load()

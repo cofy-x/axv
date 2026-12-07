@@ -1,9 +1,12 @@
 package control
 
 import (
+	"bytes"
 	"context"
-	"database/sql"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"path"
 	"sync"
 	"time"
@@ -11,8 +14,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func validateTaskBinding(projectID string, b compute.ProjectBinding) error {
@@ -67,7 +72,7 @@ func (s *Service) taskEnvironment(ctx context.Context, projectID string, b compu
 	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
 		return p, m, nil, compute.Problem("binding_changed", "The project no longer matches the original task binding.")
 	}
-	_, m, err = projectEnvironment(ctx, s.store.db, b.VolumeID, b.MachineID, b.VolumeRevision)
+	_, m, err = controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
 	if err != nil {
 		return p, m, nil, err
 	}
@@ -121,11 +126,11 @@ func (s *Service) submitProjectTask(ctx context.Context, projectID string, r com
 	if initialization {
 		operation = "initialize"
 	}
-	hash := fingerprint([]any{operation, projectID, r})
-	if result, exists, err := s.store.taskByRequest(ctx, projectID, r.RequestID, hash); exists || err != nil {
+	hash := controlstore.Fingerprint([]any{operation, projectID, r})
+	if result, exists, err := s.store.TaskByRequest(ctx, projectID, r.RequestID, hash); exists || err != nil {
 		return result, err
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, r.Binding.MachineID, r.Binding.VolumeID)
+	release, err := s.store.AcquireLease(ctx, false, r.Binding.MachineID, r.Binding.VolumeID)
 	if err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
@@ -139,7 +144,7 @@ func (s *Service) submitProjectTask(ctx context.Context, projectID string, r com
 			return compute.ProjectTaskResult{}, err
 		}
 	}
-	return s.store.admitTask(ctx, projectID, "", r.RequestID, hash, r.Binding, r.Spec)
+	return s.store.AdmitTask(ctx, projectID, "", r.RequestID, hash, r.Binding, r.Spec)
 }
 
 func (s *Service) RetryProjectTask(ctx context.Context, projectID, id string, r compute.RetryProjectTaskRequest) (compute.ProjectTaskResult, error) {
@@ -155,18 +160,18 @@ func (s *Service) RetryProjectTask(ctx context.Context, projectID, id string, r 
 	if err := validateTaskBinding(projectID, r.Binding); err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
-	hash := fingerprint([]any{"retry", projectID, id, r})
-	if result, exists, err := s.store.taskByRequest(ctx, projectID, r.RequestID, hash); exists || err != nil {
+	hash := controlstore.Fingerprint([]any{"retry", projectID, id, r})
+	if result, exists, err := s.store.TaskByRequest(ctx, projectID, r.RequestID, hash); exists || err != nil {
 		return result, err
 	}
-	result, err := s.store.taskResult(ctx, projectID, id, "")
+	result, err := s.store.TaskResult(ctx, projectID, id, "")
 	if err != nil {
 		return result, err
 	}
 	if result.Task.Spec.Initialization != nil {
 		return compute.ProjectTaskResult{}, compute.Problem("task_conflict", "Create a separate initialization request after reviewing the existing destination; initialization attempts cannot be retried as ordinary commands.")
 	}
-	release, err := s.store.projectLeases.acquire(ctx, false, r.Binding.MachineID, r.Binding.VolumeID)
+	release, err := s.store.AcquireLease(ctx, false, r.Binding.MachineID, r.Binding.VolumeID)
 	if err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
@@ -174,21 +179,21 @@ func (s *Service) RetryProjectTask(ctx context.Context, projectID, id string, r 
 	if _, _, _, err = s.taskEnvironment(ctx, projectID, r.Binding); err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
-	return s.store.admitTask(ctx, projectID, id, r.RequestID, hash, r.Binding, result.Task.Spec)
+	return s.store.AdmitTask(ctx, projectID, id, r.RequestID, hash, r.Binding, result.Task.Spec)
 }
 
 func (s *Service) ProjectTask(ctx context.Context, projectID, id, hostID string) (compute.ProjectTaskResult, error) {
 	if err := s.requireProjectHost(hostID); err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
-	return s.store.taskResult(ctx, projectID, id, "")
+	return s.store.TaskResult(ctx, projectID, id, "")
 }
 
 func (s *Service) ProjectTaskByRequest(ctx context.Context, projectID, requestID, hostID string) (compute.ProjectTaskResult, error) {
 	if err := s.requireProjectHost(hostID); err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
-	result, exists, err := s.store.taskByRequest(ctx, projectID, requestID, "")
+	result, exists, err := s.store.TaskByRequest(ctx, projectID, requestID, "")
 	if err == nil && !exists {
 		err = compute.Problem("not_found", "Task request receipt not found.")
 	}
@@ -199,22 +204,7 @@ func (s *Service) ProjectTasks(ctx context.Context, projectID, hostID string) ([
 	if err := s.requireProjectHost(hostID); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.Project(ctx, projectID); err != nil {
-		return nil, err
-	}
-	tasks, err := rowsJSON[compute.ProjectTask](s.store.db.QueryContext(ctx, "SELECT data FROM project_tasks WHERE project_id=? ORDER BY json_extract(data,'$.createdAt') DESC", projectID))
-	if err != nil {
-		return nil, err
-	}
-	result := make([]compute.ProjectTaskResult, 0, len(tasks))
-	for _, task := range tasks {
-		item, err := s.store.taskResult(ctx, projectID, task.ID, "")
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, item)
-	}
-	return result, nil
+	return s.store.ProjectTasks(ctx, projectID)
 }
 
 func (s *Service) CancelProjectTaskAttempt(ctx context.Context, projectID, id, attemptID string, r compute.CancelProjectTaskRequest) (compute.ProjectTaskResult, error) {
@@ -224,7 +214,7 @@ func (s *Service) CancelProjectTaskAttempt(ctx context.Context, projectID, id, a
 	if err := validateTaskBinding(projectID, r.Binding); err != nil {
 		return compute.ProjectTaskResult{}, err
 	}
-	return s.store.cancelTask(ctx, projectID, id, attemptID, r.Binding)
+	return s.store.CancelTask(ctx, projectID, id, attemptID, r.Binding)
 }
 
 func (s *Service) ProjectTaskLogs(ctx context.Context, projectID, id, attemptID, hostID string, offset int64, limit int) (compute.ProjectTaskLog, error) {
@@ -238,32 +228,7 @@ func (s *Service) ProjectTaskLogs(ctx context.Context, projectID, id, attemptID,
 	if offset < 0 || limit < 1 || limit > 65536 {
 		return result, compute.Problem("invalid_request", "Use a nonnegative log offset and limit 1–65536.")
 	}
-	err := s.store.transaction(ctx, func(tx *sql.Tx) error {
-		t, err := taskRecord(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		a, err := attemptRecord(ctx, tx, attemptID)
-		if err != nil {
-			return err
-		}
-		if t.ProjectID != projectID || a.TaskID != id {
-			return compute.Problem("not_found", "Task attempt not found.")
-		}
-		if offset > a.CachedBytes {
-			return compute.Problem("invalid_request", "The requested offset is beyond the persisted task log.")
-		}
-		data := []byte{}
-		if err := tx.QueryRowContext(ctx, "SELECT substr(log,?,?) FROM task_attempts WHERE id=?", offset+1, limit, attemptID).Scan(&data); err != nil {
-			return err
-		}
-		if data == nil {
-			data = []byte{}
-		}
-		result = compute.ProjectTaskLog{TaskID: id, AttemptID: attemptID, Status: a.Status, TaskLog: protocol.TaskLog{Offset: offset, Data: data, NextOffset: offset + int64(len(data)), LogBytes: a.LogBytes, LogLimited: a.LogLimited}}
-		return nil
-	})
-	return result, err
+	return s.store.TaskLogChunk(ctx, projectID, id, attemptID, offset, limit)
 }
 
 func taskIdentity(a compute.TaskAttempt) protocol.TaskIdentity {
@@ -271,7 +236,7 @@ func taskIdentity(a compute.TaskAttempt) protocol.TaskIdentity {
 }
 
 func validateTaskExecution(a compute.TaskAttempt, t compute.ProjectTask, e protocol.TaskExecution) error {
-	if e.TaskIdentity != taskIdentity(a) || fingerprint(e.Spec) != fingerprint(t.Spec) {
+	if e.TaskIdentity != taskIdentity(a) || controlstore.Fingerprint(e.Spec) != controlstore.Fingerprint(t.Spec) {
 		return compute.Problem("guest_identity_mismatch", "The guest task receipt does not match the original attempt.")
 	}
 	valid := compute.TaskFinal(e.Status) || e.Status == "accepted" || e.Status == "running"
@@ -289,28 +254,7 @@ func validateTaskExecution(a compute.TaskAttempt, t compute.ProjectTask, e proto
 	if a.CreatedRoot != nil && (e.CreatedRoot == nil || *a.CreatedRoot != *e.CreatedRoot) {
 		return compute.Problem("guest_identity_mismatch", "The guest changed the initialization's created directory identity.")
 	}
-	return validateFinalTaskLog(a, e)
-}
-
-func validateFinalTaskLog(a compute.TaskAttempt, e protocol.TaskExecution) error {
-	// A host interruption only records the last observed output size. Freeze
-	// that boundary after an actual guest terminal receipt confirms its end.
-	if a.GuestFinal && (!compute.TaskFinal(e.Status) || e.LogBytes != a.LogBytes || e.LogLimited != a.LogLimited) {
-		return compute.Problem("guest_identity_mismatch", "The guest changed a previously confirmed final task log.")
-	}
-	return nil
-}
-
-func validateTaskLog(a compute.TaskAttempt, e protocol.TaskExecution, chunk protocol.TaskLog) error {
-	// Inspection fixes a known durable prefix. Output may grow before the log
-	// request arrives while execution is active, but final logs are immutable.
-	// Every byte requested from either known prefix must exist.
-	expected := min(int64(65536), e.LogBytes-a.CachedBytes)
-	finalChanged := compute.TaskFinal(e.Status) && (chunk.LogBytes != e.LogBytes || chunk.LogLimited != e.LogLimited)
-	if expected <= 0 || int64(len(chunk.Data)) != expected || chunk.Offset != a.CachedBytes || chunk.NextOffset != chunk.Offset+expected || chunk.LogBytes < e.LogBytes || (e.LogLimited && !chunk.LogLimited) || finalChanged {
-		return compute.Problem("guest_identity_mismatch", "The guest returned an incomplete or inconsistent task log prefix.")
-	}
-	return nil
+	return controlstore.ValidateFinalTaskLog(a, e)
 }
 
 func stringsContainControl(value string) bool {
@@ -325,14 +269,14 @@ func stringsContainControl(value string) bool {
 // Dispatch is claimed durably once. Recovery only queries the original guest
 // receipt; the VM lifecycle queue's replay policy never applies to commands.
 func (s *Service) dispatchTask(ctx context.Context, a compute.TaskAttempt, t compute.ProjectTask) error {
-	release, err := s.store.projectLeases.acquire(ctx, false, a.Binding.MachineID, a.Binding.VolumeID)
+	release, err := s.store.AcquireLease(ctx, false, a.Binding.MachineID, a.Binding.VolumeID)
 	if err != nil {
 		return err
 	}
 	defer release()
 	_, m, d, err := s.taskEnvironment(ctx, t.ProjectID, a.Binding)
 	if err != nil {
-		return s.store.saveTaskFailure(ctx, a.ID, "failed", fmt.Sprintf("Task was not dispatched: %v", err))
+		return s.store.SaveTaskFailure(ctx, a.ID, "failed", fmt.Sprintf("Task was not dispatched: %v", err))
 	}
 	var execution protocol.TaskExecution
 	err = taskJSON(ctx, m, d, "submit", protocol.TaskSubmit{ProjectFileScope: taskIdentity(a).ProjectFileScope, TaskID: t.ID, AttemptID: a.ID, Spec: t.Spec}, &execution)
@@ -341,21 +285,21 @@ func (s *Service) dispatchTask(ctx context.Context, a compute.TaskAttempt, t com
 		if compute.ErrorCode(err) == "guest_unavailable" {
 			status = "unknown"
 		}
-		return s.store.saveTaskFailure(ctx, a.ID, status, err.Error())
+		return s.store.SaveTaskFailure(ctx, a.ID, status, err.Error())
 	}
 	if err := validateTaskExecution(a, t, execution); err != nil {
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", err.Error())
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", err.Error())
 	}
-	return s.store.saveTaskExecution(ctx, a.ID, execution, nil)
+	return s.store.SaveTaskExecution(ctx, a.ID, execution, nil)
 }
 
 func (s *Service) reconcileTask(ctx context.Context, a compute.TaskAttempt) error {
-	t, err := taskRecord(ctx, s.store.db, a.TaskID)
+	t, err := controlstore.TaskRecord(ctx, s.store.DB(), a.TaskID)
 	if err != nil {
 		return err
 	}
 	if a.Status == "accepted" {
-		claimed, ok, err := s.store.claimTask(ctx, a.ID)
+		claimed, ok, err := s.store.ClaimTask(ctx, a.ID)
 		if err != nil || !ok {
 			return err
 		}
@@ -363,39 +307,39 @@ func (s *Service) reconcileTask(ctx context.Context, a compute.TaskAttempt) erro
 	}
 	m, err := s.store.Machine(ctx, a.Binding.MachineID)
 	if err != nil {
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", "The original VM cannot be inspected; this attempt was not replayed.")
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "The original VM cannot be inspected; this attempt was not replayed.")
 	}
 	if m.Status == "stopped" || m.Status == "deleted" || m.Status == "lost" || m.Spec.VolumeID != a.Binding.VolumeID {
-		return s.store.saveTaskFailure(ctx, a.ID, "interrupted", "The original VM stopped or its project volume changed before completion could be verified.")
+		return s.store.SaveTaskFailure(ctx, a.ID, "interrupted", "The original VM stopped or its project volume changed before completion could be verified.")
 	}
 	d, health, err := s.taskObservationGuest(ctx, m)
 	if err != nil {
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", "The original guest executor is unavailable; its task was not replayed.")
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "The original guest executor is unavailable; its task was not replayed.")
 	}
 	if !guestimage.Has(health.Capabilities, "project-tasks") {
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", "The guest task executor or its state/resource controls are unavailable.")
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "The guest task executor or its state/resource controls are unavailable.")
 	}
 	var execution protocol.TaskExecution
 	identity := taskIdentity(a)
 	err = taskJSON(ctx, m, d, "inspect", identity, &execution)
 	if err != nil {
 		if health.BootID != a.Binding.BootID || health.InstanceID != a.Binding.InstanceID {
-			return s.store.saveTaskFailure(ctx, a.ID, "interrupted", "The original guest execution instance ended; its result could not be recovered.")
+			return s.store.SaveTaskFailure(ctx, a.ID, "interrupted", "The original guest execution instance ended; its result could not be recovered.")
 		}
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", "The original task receipt is unavailable; no command was resubmitted.")
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "The original task receipt is unavailable; no command was resubmitted.")
 	}
 	if err := validateTaskExecution(a, t, execution); err != nil {
-		return s.store.saveTaskFailure(ctx, a.ID, "unknown", err.Error())
+		return s.store.SaveTaskFailure(ctx, a.ID, "unknown", err.Error())
 	}
 	if a.Cancel && !compute.TaskFinal(execution.Status) {
 		if health.BootID != a.Binding.BootID || health.InstanceID != a.Binding.InstanceID {
-			return s.store.saveTaskFailure(ctx, a.ID, "interrupted", "The original executor ended; cancellation was not sent to its replacement.")
+			return s.store.SaveTaskFailure(ctx, a.ID, "interrupted", "The original executor ended; cancellation was not sent to its replacement.")
 		}
 		if err := taskJSON(ctx, m, d, "cancel", identity, &execution); err != nil {
-			return s.store.saveTaskFailure(ctx, a.ID, "unknown", "Cancellation could not be verified against the original attempt; it remains requested.")
+			return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "Cancellation could not be verified against the original attempt; it remains requested.")
 		}
 		if err := validateTaskExecution(a, t, execution); err != nil {
-			return s.store.saveTaskFailure(ctx, a.ID, "unknown", err.Error())
+			return s.store.SaveTaskFailure(ctx, a.ID, "unknown", err.Error())
 		}
 	}
 	var chunk *protocol.TaskLog
@@ -403,25 +347,25 @@ func (s *Service) reconcileTask(ctx context.Context, a compute.TaskAttempt) erro
 		chunk = &protocol.TaskLog{}
 		limit := int(min(int64(65536), execution.LogBytes-a.CachedBytes))
 		if err := taskJSON(ctx, m, d, "logs", protocol.TaskLogRequest{TaskIdentity: identity, Offset: a.CachedBytes, Limit: limit}, chunk); err != nil {
-			if err := s.store.saveTaskExecution(ctx, a.ID, execution, nil); err != nil {
+			if err := s.store.SaveTaskExecution(ctx, a.ID, execution, nil); err != nil {
 				return err
 			}
-			return s.store.saveTaskFailure(ctx, a.ID, "unknown", "The guest result is recorded but its remaining logs could not be synchronized.")
+			return s.store.SaveTaskFailure(ctx, a.ID, "unknown", "The guest result is recorded but its remaining logs could not be synchronized.")
 		}
-		logErr := validateTaskLog(a, execution, *chunk)
+		logErr := controlstore.ValidateTaskLog(a, execution, *chunk)
 		if chunk.LogBytes > t.Spec.Limits.MaxLogBytes {
 			logErr = compute.Problem("guest_identity_mismatch", "The guest returned an invalid task log size.")
 		}
 		if logErr != nil {
 			// Preserve a valid final receipt even when its log transport fails.
 			// The missing tail remains visible and eligible for later recovery.
-			if err := s.store.saveTaskExecution(ctx, a.ID, execution, nil); err != nil {
+			if err := s.store.SaveTaskExecution(ctx, a.ID, execution, nil); err != nil {
 				return err
 			}
-			return s.store.saveTaskFailure(ctx, a.ID, "unknown", logErr.Error())
+			return s.store.SaveTaskFailure(ctx, a.ID, "unknown", logErr.Error())
 		}
 	}
-	return s.store.saveTaskExecution(ctx, a.ID, execution, chunk)
+	return s.store.SaveTaskExecution(ctx, a.ID, execution, chunk)
 }
 
 func (s *Service) taskMonitor(ctx context.Context) {
@@ -430,7 +374,7 @@ func (s *Service) taskMonitor(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
-		items, err := rowsJSON[compute.TaskAttempt](s.store.db.QueryContext(ctx, "SELECT data FROM task_attempts WHERE status NOT IN ('succeeded','failed','cancelled','interrupted') OR cached_bytes<log_bytes ORDER BY updated_at LIMIT 32"))
+		items, err := s.store.PendingTaskAttempts(ctx)
 		if err == nil {
 			// Four independent transports keep one unavailable VM from blocking
 			// all other task reconciliation. Cancellation stops polling, not work.
@@ -465,4 +409,46 @@ func (s *Service) taskMonitor(ctx context.Context) {
 		case <-tick.C:
 		}
 	}
+}
+
+func taskJSON(ctx context.Context, m compute.Machine, d compute.Driver, action string, input, output any) error {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	token, err := d.GuestToken(m)
+	if err != nil {
+		return compute.Problem("guest_unavailable", "The original guest task transport is unavailable.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	transport := compute.GuestTransport(m, d)
+	defer transport.CloseIdleConnections()
+	r, err := http.NewRequestWithContext(ctx, "POST", "http://guest/v1/project-tasks/"+action, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Content-Type", "application/json")
+	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
+	if err != nil {
+		return compute.Problem("guest_unavailable", "The original task request could not be confirmed. Query its durable receipt; do not submit another command.")
+	}
+	defer response.Body.Close()
+	data, err = io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+	if err != nil || len(data) > 1<<20 || !jsonunicode.Valid(data) {
+		return compute.Problem("guest_unavailable", "The guest task response was incomplete or invalid.")
+	}
+	if response.StatusCode != http.StatusOK && !(action == "submit" && response.StatusCode == http.StatusAccepted) {
+		var p compute.Error
+		if json.Unmarshal(data, &p) != nil || p.Code == "" || p.Message == "" {
+			return compute.Problem("guest_unavailable", "The guest returned an invalid task error (HTTP %d).", response.StatusCode)
+		}
+		return &p
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if decoder.Decode(output) != nil || decoder.Decode(new(any)) != io.EOF {
+		return compute.Problem("guest_unavailable", "The guest returned invalid task data.")
+	}
+	return nil
 }

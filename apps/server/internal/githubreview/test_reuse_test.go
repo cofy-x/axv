@@ -15,7 +15,7 @@ type receiptReviewVM struct {
 	starts  int
 }
 
-func (v *receiptReviewVM) currentReviewBinding(context.Context) (compute.ProjectBinding, error) {
+func (v *receiptReviewVM) CurrentReviewBinding(context.Context) (compute.ProjectBinding, error) {
 	return v.binding, nil
 }
 
@@ -83,7 +83,7 @@ func TestSameHeadReusesOnlyMatchingAcceptedQuickTests(t *testing.T) {
 				cfg.RepositoryPolicies[original.Repository] = RepositoryPolicy{TestCommand: []string{"go", "test", "./newpkg"}}
 				saved = configureWorker(t, db, cfg)
 			}
-			if _, err := s.reviewLatest(ctx, latestReviewRef(original, saved.Revision)); err != nil {
+			if _, err := s.ReviewLatest(ctx, latestReviewRef(original, saved.Revision)); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.processNext(ctx, saved, now); err != nil {
@@ -105,7 +105,7 @@ func TestSameHeadReusesOnlyMatchingAcceptedQuickTests(t *testing.T) {
 			}
 			step()
 			step()
-			old, err := readExactJob(ctx, db.db, saved.account, original)
+			old, err := readExactJob(ctx, db.DB(), saved.Account, original)
 			if err != nil || old.Evidence == nil || len(old.Evidence.Tests) != 1 {
 				t.Fatalf("original attempt disappeared: %+v, %v", old, err)
 			}

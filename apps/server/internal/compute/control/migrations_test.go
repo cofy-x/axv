@@ -16,16 +16,16 @@ func TestComputeSQLBaselineIdentityPersists(t *testing.T) {
 	}
 	identity := s.HostID
 	var version, format int
-	if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+	if err = s.DB().QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.db.QueryRow("PRAGMA application_id").Scan(&format); err != nil {
+	if err = s.DB().QueryRow("PRAGMA application_id").Scan(&format); err != nil {
 		t.Fatal(err)
 	}
 	if version != 1 || format != databaseApplicationID || identity == "" {
 		t.Fatalf("baseline identity: %d %x %q", version, format, identity)
 	}
-	if _, err = s.db.Exec("INSERT INTO identity(singleton,id) VALUES(2,'another-host')"); err == nil {
+	if _, err = s.DB().Exec("INSERT INTO identity(singleton,id) VALUES(2,'another-host')"); err == nil {
 		t.Fatal("a second host identity was accepted")
 	}
 	if err = s.Close(); err != nil {

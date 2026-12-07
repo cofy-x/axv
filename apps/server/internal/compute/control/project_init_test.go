@@ -22,7 +22,7 @@ func TestProjectInitializationCapturedRootCannotBeOverwrittenByStaleReconciliati
 		t.Fatalf("root not persisted: %+v %v", current, err)
 	}
 	response := protocol.TaskExecution{TaskIdentity: taskIdentity(current.Attempt), Spec: current.Task.Spec, Status: current.Attempt.Status, FinishedAt: current.Attempt.FinishedAt, CreatedRoot: &protocol.ProjectFileRoot{Root: current.Attempt.CreatedRoot.Root, RootIdentity: "replacement-root"}}
-	if err := f.service.store.saveTaskExecution(t.Context(), current.Attempt.ID, response, nil); compute.ErrorCode(err) != "guest_identity_mismatch" {
+	if err := f.service.store.SaveTaskExecution(t.Context(), current.Attempt.ID, response, nil); compute.ErrorCode(err) != "guest_identity_mismatch" {
 		t.Fatal("transaction overwrote root captured by another reconciliation", err)
 	}
 }

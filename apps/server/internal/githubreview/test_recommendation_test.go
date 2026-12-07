@@ -20,7 +20,7 @@ func TestQuickTestReuseRequiresProvenanceAndKeepsLaterDiagnostic(t *testing.T) {
 	smoke := exampleProfile("smoke", "checks/smoke.py")
 	diagnostic := exampleProfile("specific", "checks/specific.py")
 	policy := RepositoryPolicy{TestProfiles: []TestProfile{smoke, diagnostic}}
-	saved := savedSettings{Config: Config{Revision: 1, Repositories: []string{target.Repository}, RepositoryPolicies: map[string]RepositoryPolicy{target.Repository: policy}}, account: "owner"}
+	saved := savedSettings{Config: Config{Revision: 1, Repositories: []string{target.Repository}, RepositoryPolicies: map[string]RepositoryPolicy{target.Repository: policy}}, Account: "owner"}
 	zero, one, wrapperFailure := 0, 1, 10
 	first := VMTestAttempt{Attempt: 1, Status: "passed", Selection: "automatic", SelectionBaseSHA: target.BaseSHA,
 		TestID: smoke.ID, TestName: smoke.Name, EntryPath: smoke.EntryPath, Command: smoke.Command,
@@ -30,7 +30,7 @@ func TestQuickTestReuseRequiresProvenanceAndKeepsLaterDiagnostic(t *testing.T) {
 		TestID: diagnostic.ID, TestName: diagnostic.Name, EntryPath: diagnostic.EntryPath, Command: diagnostic.Command,
 		PlanHash: reviewDigest(diagnostic), TaskID: "task2", AttemptID: "try2"}
 	evidence := &Evidence{Tests: []VMTestAttempt{first, second}, Checks: Checks{Status: "passed"}}
-	j := Job{Target: target, Status: "analyzed", account: saved.account, evidenceKey: "original-review", Evidence: evidence}
+	j := Job{Target: target, Status: "analyzed", Account: saved.Account, EvidenceKey: "original-review", Evidence: evidence}
 	got := recommendQuickTest(j, saved, vm)
 	if got == nil || got.Status != "reuse" || got.ReusableStatus != "passed" || got.ReusableAttempt != 1 || got.LatestAttempt != 2 || got.TestID != smoke.ID || evidence.Tests[1].Status != "failed" {
 		t.Fatalf("did not reuse original pass independently of later diagnostic: %+v", got)
@@ -61,7 +61,7 @@ func TestQuickTestReuseRequiresProvenanceAndKeepsLaterDiagnostic(t *testing.T) {
 		})
 	}
 	evidence.Tests[0] = first
-	j.equivalentBaseSHA = strings.Repeat("e", 40)
+	j.EquivalentBaseSHA = strings.Repeat("e", 40)
 	if got = recommendQuickTest(j, saved, vm); got != nil {
 		t.Fatalf("recommended an earlier target for an equivalent but changed base: %+v", got)
 	}
@@ -71,8 +71,8 @@ func TestQuickTestRecommendationUsesCandidateLinkedAttempt(t *testing.T) {
 	target := workerTestTarget("owner/alpha", 8, sourceRepository)
 	profiles := []TestProfile{exampleProfile("first", "checks/first.py"), exampleProfile("second", "checks/second.py")}
 	policy := RepositoryPolicy{TestProfiles: profiles}
-	saved := savedSettings{Config: Config{Revision: 1, Repositories: []string{target.Repository}, RepositoryPolicies: map[string]RepositoryPolicy{target.Repository: policy}}, account: "owner"}
-	j := Job{Target: target, Status: "analyzed", account: saved.account, evidenceKey: "exact-review", Evidence: &Evidence{Checks: Checks{Status: "passed"}}}
+	saved := savedSettings{Config: Config{Revision: 1, Repositories: []string{target.Repository}, RepositoryPolicies: map[string]RepositoryPolicy{target.Repository: policy}}, Account: "owner"}
+	j := Job{Target: target, Status: "analyzed", Account: saved.Account, EvidenceKey: "exact-review", Evidence: &Evidence{Checks: Checks{Status: "passed"}}}
 	for i, profile := range profiles {
 		a, err := newTestAttempt(policy, profile.ID, target.BaseSHA, i+1, time.Now())
 		if err != nil {
@@ -115,7 +115,7 @@ func TestConfirmQuickTestQueuesOneWorkItemForFreshRecommendation(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for range 2 {
-		wg.Go(func() { results <- s.confirmQuickTest(ctx, req, rec.ID) })
+		wg.Go(func() { results <- s.ConfirmQuickTest(ctx, req, rec.ID) })
 	}
 	wg.Wait()
 	close(results)

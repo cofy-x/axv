@@ -14,6 +14,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
@@ -53,7 +54,7 @@ func TestOfficialGuestImportReplaysTheResolvedDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var change imageChange
+	var change controlstore.ImageChange
 	if err := json.Unmarshal(op.Payload, &change); err != nil || change.URL != release.Artifact.URL || change.Bytes != release.Artifact.Bytes {
 		t.Fatalf("durable import source = %+v, %v", change, err)
 	}
@@ -78,7 +79,7 @@ func TestRuntimeAvoidsProbesAndInfoUsesOnlyAvailableCatalogImages(t *testing.T) 
 	ctx := context.Background()
 	for _, status := range []string{"ready", "queued", "failed", "deleted"} {
 		record := compute.ImageRecord{Image: compute.Image{ID: status, Name: status, Provider: "lima", Arch: runtime.GOARCH, Rootfs: "/private/image"}, Status: status}
-		if err := store.transaction(ctx, func(tx *sql.Tx) error { return writeCatalog(ctx, tx, status, "image", record, 0) }); err != nil {
+		if err := store.Transaction(ctx, func(tx *sql.Tx) error { return writeCatalog(ctx, tx, status, "image", record, 0) }); err != nil {
 			t.Fatal(err)
 		}
 	}

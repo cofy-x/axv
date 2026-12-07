@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 type profileGitHub struct {
@@ -73,7 +75,7 @@ func TestNamedTestAutomaticSelectionAndIsolatedOverride(t *testing.T) {
 	if len(gh.compares) != 1 || len(gh.trees) != 1 || gh.compares[0].BaseSHA != target.BaseSHA || gh.compares[0].HeadSHA != target.HeadSHA || gh.trees[0].HeadSHA != target.HeadSHA {
 		t.Fatalf("unbound preflight: %+v %+v", gh.compares, gh.trees)
 	}
-	if err := db.db.Close(); err != nil {
+	if err := db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
@@ -81,11 +83,11 @@ func TestNamedTestAutomaticSelectionAndIsolatedOverride(t *testing.T) {
 	service.vm = vm
 	step()
 	req := RetryRequest{Repository: target.Repository, Number: target.Number, BaseSHA: target.BaseSHA, HeadSHA: target.HeadSHA, Revision: settings.Revision}
-	if err := service.retrySelectedTest(ctx, req, 1, "unknown"); !errors.Is(err, ErrRetryStale) {
+	if err := service.RetrySelectedTest(ctx, req, 1, "unknown"); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("unknown selection: %v", err)
 	}
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	params := map[string]any{"repository": target.Repository, "number": target.Number, "baseSha": target.BaseSHA, "headSha": target.HeadSHA, "revision": settings.Revision, "attempt": 1, "testId": sdk.ID}
 	post := func(operation string, want int) {
 		t.Helper()
@@ -103,7 +105,7 @@ func TestNamedTestAutomaticSelectionAndIsolatedOverride(t *testing.T) {
 	params["testId"] = sdk.ID
 	post("/refresh-checks", http.StatusBadRequest)
 	post("/retry-test", http.StatusOK)
-	if err := service.retrySelectedTest(ctx, req, 1, deploy.ID); !errors.Is(err, ErrRetryStale) {
+	if err := service.RetrySelectedTest(ctx, req, 1, deploy.ID); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("duplicate retry: %v", err)
 	}
 	step()
@@ -113,7 +115,7 @@ func TestNamedTestAutomaticSelectionAndIsolatedOverride(t *testing.T) {
 	if len(tests) != 2 || tests[0].Status != "passed" || tests[1].Status != "passed" || tests[1].TestID != sdk.ID || tests[1].Selection != "manual" || !slices.Equal(tests[1].Command, sdk.Command) || len(vm.keys) != 4 || vm.keys[0] != vm.keys[1] || vm.keys[1] == vm.keys[2] || len(gh.compares) != 1 || len(gh.trees) != 2 {
 		t.Fatalf("manual retry changed another receipt or failed to bypass scope: %+v", tests)
 	}
-	if s := workerSettings(t, db); s.Revision != settings.Revision || s.policy(target.Repository).TestProfiles[0].ID != sdk.ID || len(model.rules) != 1 {
+	if s := workerSettings(t, db); s.Revision != settings.Revision || s.Policy(target.Repository).TestProfiles[0].ID != sdk.ID || len(model.rules) != 1 {
 		t.Fatalf("manual test changed settings or reran Codex: %+v", s)
 	}
 }
@@ -154,7 +156,7 @@ func TestProfileSelectionInapplicableAndInfrastructureErrors(t *testing.T) {
 			cfg.RepositoryPolicies = map[string]RepositoryPolicy{target.Repository: {TestProfiles: []TestProfile{p}, TestCommand: []string{"unrelated"}}}
 			settings = configureWorker(t, db, cfg)
 			req := RetryRequest{Repository: target.Repository, Number: target.Number, BaseSHA: target.BaseSHA, HeadSHA: target.HeadSHA, Revision: settings.Revision}
-			if err := service.retrySelectedTest(ctx, req, 0, tc.testID); err != nil {
+			if err := service.RetrySelectedTest(ctx, req, 0, tc.testID); err != nil {
 				t.Fatal(err)
 			}
 			if err := service.advanceEvidence(ctx, "test", now.Add(time.Minute)); err != nil {
@@ -197,11 +199,11 @@ func TestTestProfileValidationAndLegacyCompatibility(t *testing.T) {
 	auto, _ := newTestAttempt(policy, "", "base", 1, time.Now())
 	manual, _ := newTestAttempt(policy, "a", "base", 2, time.Now())
 	policy.TestProfiles = append(policy.TestProfiles, exampleProfile("b", "another/file.sh"))
-	if auto.matchesPolicy(policy, nil) || !manual.matchesPolicy(policy, nil) {
+	if auto.MatchesPolicy(policy, nil) || !manual.MatchesPolicy(policy, nil) {
 		t.Fatal("pending recipes did not bind relevant configuration")
 	}
 	policy.TestProfiles[0].Command = []string{"changed"}
-	if manual.matchesPolicy(policy, nil) {
+	if manual.MatchesPolicy(policy, nil) {
 		t.Fatal("manual recipe changed before delivery")
 	}
 }
@@ -245,14 +247,14 @@ func TestRetargetPreservesSubmittedTestAndSelectsFromNewComparison(t *testing.T)
 	gh.targets = []Target{newTarget}
 	service.scan(ctx, settings, now)
 	req := RetryRequest{Repository: target.Repository, Number: target.Number, BaseSHA: target.BaseSHA, HeadSHA: target.HeadSHA, Revision: settings.Revision}
-	if _, err := service.reviewLatest(ctx, req); err != nil {
+	if _, err := service.ReviewLatest(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	step()
 	step()
 	step()
 	job = workerJob(t, db, newTarget, "queued")
-	old, err := readExactJob(ctx, db.db, settings.account, target)
+	old, err := readExactJob(ctx, db.DB(), settings.Account, target)
 	if err != nil || old.Status != "stale" || old.Evidence == nil || len(old.Evidence.Tests) != 1 || job.Evidence == nil || len(job.Evidence.Tests) != 1 {
 		t.Fatalf("expected one attempt on each exact comparison: old=%+v new=%+v err=%v", old.Evidence, job.Evidence, err)
 	}
@@ -261,7 +263,7 @@ func TestRetargetPreservesSubmittedTestAndSelectsFromNewComparison(t *testing.T)
 	for _, key := range vm.keys {
 		polls[key]++
 	}
-	if previous.SelectionBaseSHA != target.BaseSHA || fresh.SelectionBaseSHA != newTarget.BaseSHA || previous.TestID != sdk.ID || fresh.TestID != deploy.ID || previous.Status != "passed" || fresh.Status != "passed" || previous.TaskID != originalTask || fresh.TaskID == originalTask || len(polls) != 2 || polls[old.evidenceKey+"-1"] != 2 || polls[job.evidenceKey+"-1"] != 2 || len(gh.compares) != 2 || gh.compares[1].BaseSHA != newTarget.BaseSHA {
+	if previous.SelectionBaseSHA != target.BaseSHA || fresh.SelectionBaseSHA != newTarget.BaseSHA || previous.TestID != sdk.ID || fresh.TestID != deploy.ID || previous.Status != "passed" || fresh.Status != "passed" || previous.TaskID != originalTask || fresh.TaskID == originalTask || len(polls) != 2 || polls[old.EvidenceKey+"-1"] != 2 || polls[job.EvidenceKey+"-1"] != 2 || len(gh.compares) != 2 || gh.compares[1].BaseSHA != newTarget.BaseSHA {
 		t.Fatalf("retargeted receipts: old=%+v new=%+v comparisons=%+v", previous, fresh, gh.compares)
 	}
 }

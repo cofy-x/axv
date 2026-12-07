@@ -45,11 +45,11 @@ func TestRepositoryVMTargetsPersistAndRespectEnvOverride(t *testing.T) {
 		"owner/alpha": uiTargetAlpha,
 		"OWNER/BETA":  uiTargetBeta,
 	}
-	if err := service.configure(ctx, cfg); err != nil {
+	if err := service.Configure(ctx, cfg); err != nil {
 		t.Fatalf("configure with repositoryVmTargets failed: %v", err)
 	}
 
-	reloaded, err := ledger.settings(ctx)
+	reloaded, err := ledger.Settings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,14 +89,14 @@ func TestGitHubReviewNotificationsRecordAndResolveFindings(t *testing.T) {
 		HeadSHA:    strings.Repeat("b", 40),
 		Source:     sourceRepository,
 	}
-	if err := ledger.enqueue(ctx, "owner", []Target{target}, []Target{target}, now); err != nil {
+	if err := ledger.Enqueue(ctx, "owner", []Target{target}, []Target{target}, now); err != nil {
 		t.Fatal(err)
 	}
 	job := workerJob(t, ledger, target, "queued")
-	if err := ledger.startReview(ctx, job, now); err != nil {
+	if err := ledger.StartReview(ctx, job, now); err != nil {
 		t.Fatal(err)
 	}
-	started, err := readExactJob(ctx, ledger.db, "owner", target)
+	started, err := readExactJob(ctx, ledger.DB(), "owner", target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestGitHubReviewNotificationsRecordAndResolveFindings(t *testing.T) {
 		Title:    "Missing permission check",
 		Body:     "Ensure owner check runs before mutation.",
 	}}
-	if err := ledger.update(ctx, started); err != nil {
+	if err := ledger.Update(ctx, started); err != nil {
 		t.Fatal(err)
 	}
 
@@ -141,7 +141,7 @@ func TestGitHubReviewNotificationsRecordAndResolveFindings(t *testing.T) {
 	// Superseding the PR marks the notification stale while keeping it available.
 	newer := target
 	newer.HeadSHA = strings.Repeat("c", 40)
-	if err := ledger.enqueue(ctx, "owner", []Target{newer}, []Target{newer}, now.Add(2*time.Second)); err != nil {
+	if err := ledger.Enqueue(ctx, "owner", []Target{newer}, []Target{newer}, now.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	staleRes, err := service.ResolveNotification(ctx, event.Target)

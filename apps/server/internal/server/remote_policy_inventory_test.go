@@ -17,7 +17,7 @@ import (
 // and a retired registration must disappear from the expectations.
 func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 	found := make(map[string]bool)
-	for _, glob := range []string{"../compute/httpapi/*.go", "../githubreview/http.go", "../compute/prepare/httpapi/*.go", "../compute/gateway/gateway.go"} {
+	for _, glob := range []string{"../compute/httpapi/*.go", "../githubreview/httpapi/*.go", "../compute/prepare/httpapi/*.go", "../compute/gateway/gateway.go"} {
 		files, err := filepath.Glob(glob)
 		if err != nil || len(files) == 0 {
 			t.Fatalf("read %s: %v", glob, err)
@@ -30,7 +30,7 @@ func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			readMuxPatterns(t, src, found)
+			readMuxPatterns(t, file, src, found)
 			for _, decl := range src.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if !ok {
@@ -40,7 +40,7 @@ func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 				case strings.Contains(file, "/gateway/") && fn.Name.Name == "ServeHTTP":
 					readGatewayRoutes(t, fn, found)
 				case strings.Contains(file, "/githubreview/") && fn.Name.Name == "serve":
-					readDispatch(t, fn, routeConstant(t, src, "route"), found)
+					readDispatch(t, fn, routeConstant(t, src, "Route"), found)
 				case strings.Contains(file, "/prepare/") && fn.Name.Name == "New":
 					readDispatch(t, fn, routeConstant(t, src, "prefix"), found)
 				}
@@ -122,9 +122,10 @@ func routeString(t *testing.T, expr ast.Expr) string {
 	return value
 }
 
-func readMuxPatterns(t *testing.T, file *ast.File, found map[string]bool) {
+func readMuxPatterns(t *testing.T, filename string, file *ast.File, found map[string]bool) {
 	t.Helper()
 	reviewMounts := map[string]bool{}
+	isGitHubReview := strings.Contains(filename, "/githubreview/")
 	ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok {
@@ -135,8 +136,8 @@ func readMuxPatterns(t *testing.T, file *ast.File, found map[string]bool) {
 			return true
 		}
 		for _, pattern := range expandPattern(t, call.Args[0], stack) {
-			if file.Name.Name == "githubreview" && (pattern == "/api/github-review" || pattern == "/api/github-review/") {
-				// Subroutes of these two mounts are dispatched in Service.serve.
+			if isGitHubReview && (pattern == "/api/github-review" || pattern == "/api/github-review/") {
+				// Subroutes of these two mounts are dispatched in Handler.serve.
 				reviewMounts[pattern] = true
 				continue
 			}
@@ -144,7 +145,7 @@ func readMuxPatterns(t *testing.T, file *ast.File, found map[string]bool) {
 		}
 		return true
 	})
-	if file.Name.Name == "githubreview" && len(reviewMounts) != 2 {
+	if isGitHubReview && len(reviewMounts) != 2 {
 		t.Fatalf("missing GitHub Review mux registration: %v", reviewMounts)
 	}
 }
