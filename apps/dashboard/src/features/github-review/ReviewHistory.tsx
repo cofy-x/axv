@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
 import { useVisiblePoller } from '../../shared/api/useVisiblePoller';
@@ -40,6 +40,8 @@ export function ReviewHistory({
   inboxControls,
   refreshStatus,
   dailyLimitReached,
+  requestedTarget,
+  onConsumeRequestedTarget,
 }: {
   onLatest: (job: ReviewJob, select: (target: ReviewTarget) => void) => void;
   latestDisabled: boolean;
@@ -59,6 +61,8 @@ export function ReviewHistory({
   onRefreshChecks: (job: ReviewJob) => void;
   checksDisabled: boolean;
   interactive: boolean;
+  requestedTarget?: ReviewTarget & { requestId: string };
+  onConsumeRequestedTarget?: (requestId: string) => void;
 }) {
   const [view, setView] = useState<ReviewInboxView>('action');
   const [cursors, setCursors] = useState(['']);
@@ -89,6 +93,25 @@ export function ReviewHistory({
   const groups = groupInbox(page?.jobs ?? [], savedPolicy, dailyLimitReached);
   const visibleGroups: InboxGroup[] =
     view === 'history' ? ['recent', 'earlier'] : [view];
+  const handledTargetRequest = useRef('');
+
+  useEffect(() => {
+    if (!requestedTarget) return;
+    if (handledTargetRequest.current === requestedTarget.requestId) return;
+    handledTargetRequest.current = requestedTarget.requestId;
+    setView('action');
+    setCursors(['']);
+    setDetail(undefined);
+    setSelection({
+      target: {
+        repository: requestedTarget.repository,
+        number: requestedTarget.number,
+        baseSha: requestedTarget.baseSha,
+        headSha: requestedTarget.headSha,
+      },
+    });
+    onConsumeRequestedTarget?.(requestedTarget.requestId);
+  }, [onConsumeRequestedTarget, requestedTarget]);
 
   useVisiblePoller({
     enabled: interactive,

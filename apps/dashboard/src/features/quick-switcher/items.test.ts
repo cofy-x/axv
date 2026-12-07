@@ -23,6 +23,15 @@ const sample: QuickSwitcherItem[] = [
     onSelect: noop,
   },
   {
+    id: 'window:welcome',
+    group: 'Open windows',
+    title: 'Welcome',
+    subtitle: 'Workspace 1 · Active',
+    badge: 'Active',
+    icon: 'welcome-door',
+    onSelect: noop,
+  },
+  {
     id: 'codex:alert',
     group: 'Action needed',
     title: 'Fix auth bug',
@@ -34,13 +43,19 @@ const sample: QuickSwitcherItem[] = [
 ];
 
 describe('filterQuickSwitcherItems', () => {
-  it('orders Action needed ahead of VMs and Applications when query is empty', () => {
+  it('orders Action needed ahead of Open windows, VMs, and Applications when query is empty', () => {
     const result = filterQuickSwitcherItems(sample, '');
     expect(result.map((item) => item.id)).toEqual([
       'codex:alert',
+      'window:welcome',
       'vm:dev-box',
       'app:terminal',
     ]);
+  });
+
+  it('filters to Action needed only when filter is attention and query is empty', () => {
+    const result = filterQuickSwitcherItems(sample, '', 'attention');
+    expect(result.map((item) => item.id)).toEqual(['codex:alert']);
   });
 
   it('matches across multi-word tokens across title, subtitle, and badge', () => {
