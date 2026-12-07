@@ -15,7 +15,6 @@ import (
 	"regexp"
 
 	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
-	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -53,16 +52,13 @@ func Open(filename string) (*Store, error) {
 	} else if !errors.Is(createErr, os.ErrExist) {
 		return nil, createErr
 	}
-	db, err := sql.Open("sqlite", filename)
+	ctx := context.Background()
+	db, err := sqlitemigrate.OpenSingleWriter(ctx, filename, sqlitemigrate.OpenOptions{ForeignKeys: true})
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	s := &Store{db: db, ownsDB: true}
 	err = func() error {
-		if _, err := db.Exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"); err != nil {
-			return err
-		}
 		if !created {
 			var marker, version int
 			if err := db.QueryRow("PRAGMA application_id").Scan(&marker); err != nil {
@@ -75,7 +71,7 @@ func Open(filename string) (*Store, error) {
 				return fmt.Errorf("incompatible or uninitialized extension database; no automatic reset is provided")
 			}
 		}
-		if err := sqlitemigrate.Apply(context.Background(), db, migrationFiles, databaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
+		if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
 			id, err := randomUUID()
 			if err != nil {
 				return err
@@ -85,11 +81,10 @@ func Open(filename string) (*Store, error) {
 		}); err != nil {
 			return err
 		}
-		if err := s.validate(context.Background(), false); err != nil {
+		if err := s.validate(ctx, false); err != nil {
 			return err
 		}
-		_, err := db.Exec("PRAGMA journal_mode=WAL;")
-		return err
+		return sqlitemigrate.EnableWAL(ctx, db)
 	}()
 	if err != nil {
 		_ = db.Close()

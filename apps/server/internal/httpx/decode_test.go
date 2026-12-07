@@ -134,3 +134,28 @@ func TestDecodeErrorResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestReadJSONBody(t *testing.T) {
+	opts := DecodeOptions{
+		MaxBytes:           32,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	}
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`  {"ok":true}  `))
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	body, err := ReadJSONBody(httptest.NewRecorder(), req, opts)
+	if err != nil {
+		t.Fatalf("ReadJSONBody() unexpected error = %v", err)
+	}
+	if string(body) != `{"ok":true}` {
+		t.Fatalf("ReadJSONBody() = %q, want trimmed JSON object", body)
+	}
+
+	nilReq := httptest.NewRequest(http.MethodPost, "/", nil)
+	nilReq.Body = nil
+	nilReq.Header.Set("Content-Type", "application/json")
+	if _, err := ReadJSONBody(httptest.NewRecorder(), nilReq, opts); !errors.Is(err, ErrInvalidJSON) {
+		t.Fatalf("ReadJSONBody(nil body) = %v, want ErrInvalidJSON", err)
+	}
+}

@@ -42,18 +42,19 @@ type DecodeOptions struct {
 	RequireObject      bool
 }
 
-// DecodeJSON reads and decodes one JSON value from r into dst with unknown
-// fields rejected and optional Content-Type, Unicode, size, and object checks.
-func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, opts DecodeOptions) error {
+// ReadJSONBody validates Content-Type, reads up to DecodeOptions.MaxBytes, and
+// verifies optional Unicode and JSON-object prefix invariants before returning
+// trimmed JSON bytes.
+func ReadJSONBody(w http.ResponseWriter, r *http.Request, opts DecodeOptions) ([]byte, error) {
 	if opts.RequireContentType {
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
-			return ErrContentType
+			return nil, ErrContentType
 		}
 	}
 	body := r.Body
 	if body == nil {
-		return ErrInvalidJSON
+		return nil, ErrInvalidJSON
 	}
 	if opts.MaxBytes > 0 {
 		body = http.MaxBytesReader(w, body, opts.MaxBytes)
@@ -62,19 +63,29 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, opts DecodeOpti
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			return ErrBodyTooLarge
+			return nil, ErrBodyTooLarge
 		}
-		return fmt.Errorf("%w: %v", ErrInvalidJSON, err)
+		return nil, fmt.Errorf("%w: %v", ErrInvalidJSON, err)
 	}
 	if opts.RequireUnicode && !jsonunicode.Valid(data) {
-		return fmt.Errorf("%w: invalid unicode escape or surrogate", ErrInvalidJSON)
+		return nil, fmt.Errorf("%w: invalid unicode escape or surrogate", ErrInvalidJSON)
 	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
-		return ErrInvalidJSON
+		return nil, ErrInvalidJSON
 	}
 	if opts.RequireObject && trimmed[0] != '{' {
-		return ErrNotJSONObject
+		return nil, ErrNotJSONObject
+	}
+	return trimmed, nil
+}
+
+// DecodeJSON reads and decodes one JSON value from r into dst with unknown
+// fields rejected and optional Content-Type, Unicode, size, and object checks.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, opts DecodeOptions) error {
+	trimmed, err := ReadJSONBody(w, r, opts)
+	if err != nil {
+		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
