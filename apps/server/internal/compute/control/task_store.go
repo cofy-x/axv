@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/diskspace"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 

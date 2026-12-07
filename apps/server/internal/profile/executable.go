@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
 )
 
 // PinExecutable publishes an immutable copy before a service becomes ready.

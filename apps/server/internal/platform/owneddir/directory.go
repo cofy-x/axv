@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 // Ensure initializes an empty directory with an AXV ownership marker or verifies its existing marker.

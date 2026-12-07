@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 const remoteUnsupported = "Development previews currently require a browser on the computer running AXV. Remote previews require an independently isolated HTTPS origin and are unavailable."

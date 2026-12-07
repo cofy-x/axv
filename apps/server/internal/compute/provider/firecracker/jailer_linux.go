@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 func (d *Driver) directory(m compute.Machine) string { return filepath.Join(d.root, "machines", m.ID) }

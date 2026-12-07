@@ -1,4 +1,4 @@
-package httpapi
+package desktopapi
 
 import (
 	"encoding/json"
@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 

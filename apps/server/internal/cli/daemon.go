@@ -12,7 +12,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/hostinstall"
 	"github.com/cofy-x/axv/apps/server/internal/config"
 	"github.com/cofy-x/axv/apps/server/internal/daemon"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/spf13/cobra"
 )

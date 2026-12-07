@@ -4,8 +4,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 // Push subscriptions belong to the authenticated browser origin. Pocket Alert

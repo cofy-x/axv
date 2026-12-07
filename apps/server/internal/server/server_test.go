@@ -10,7 +10,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
-	"github.com/cofy-x/axv/apps/server/internal/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
 )
@@ -37,7 +37,7 @@ func TestRoutesRetainOriginChecksAndRejectFraming(t *testing.T) {
 	defer gateway.Close()
 	application := http.NewServeMux()
 	application.Handle("/api/compute/", gateway)
-	application.Handle("/", httpapi.New(store, ui))
+	application.Handle("/", desktopapi.New(store, ui))
 	handler := newHandler(application, terminals, codexAPI)
 	for _, tc := range []struct {
 		name, method, path, origin, contains string

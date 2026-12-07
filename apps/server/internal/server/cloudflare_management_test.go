@@ -19,7 +19,7 @@ import (
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
 	cfmanagement "github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

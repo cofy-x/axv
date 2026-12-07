@@ -14,7 +14,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
-	"github.com/cofy-x/axv/apps/server/internal/diskspace"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"golang.org/x/sys/unix"
 )

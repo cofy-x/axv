@@ -20,12 +20,12 @@ import (
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
 	"github.com/cofy-x/axv/apps/server/internal/config"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/extensions"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
 	hostdirhttp "github.com/cofy-x/axv/apps/server/internal/hostdir/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
@@ -169,7 +169,7 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		application.Handle("/api/compute/preparation/", options.PreparationHandler)
 	}
 	application.Handle("/api/compute/", computeGateway)
-	application.Handle("/", httpapi.New(store, webui.Handler()))
+	application.Handle("/", desktopapi.New(store, webui.Handler()))
 	handler := newHandler(application, terminals, codexAPI)
 	remote := newRemoteController(ctx, settings.Home, handler)
 	lifecycle.add("remote.close_failed", remote.Close, func(err error) error {

@@ -13,7 +13,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func (s *Service) projectGuest(ctx context.Context, m compute.Machine) (compute.Driver, protocol.Health, error) {

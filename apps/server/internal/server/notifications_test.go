@@ -18,7 +18,7 @@ import (
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"

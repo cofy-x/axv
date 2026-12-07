@@ -1,4 +1,4 @@
-package ubuntusources
+package compute
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 
 func invoke(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	return invokeScript(t, Script, args...)
+	return invokeScript(t, UbuntuSourcesScript, args...)
 }
 func invokeScript(t *testing.T, script string, args ...string) (string, error) {
 	t.Helper()
@@ -150,7 +150,7 @@ func TestSourceWriteFailureRollsBackAndAbruptExitCanReplay(t *testing.T) {
 		}
 		// Inject the failure after the cloud-init policy is published. All
 		// backup, locking, replacement and recovery code is the production script.
-		script := strings.Replace(Script, "replace(sources, content)", fault, 1)
+		script := strings.Replace(UbuntuSourcesScript, "replace(sources, content)", fault, 1)
 		if output, err := invokeScript(t, script, "apply", "aliyun", root, "amd64"); err == nil {
 			t.Fatal("injected failure succeeded", output)
 		}

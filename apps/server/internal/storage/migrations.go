@@ -6,7 +6,7 @@ import (
 	"embed"
 	"io/fs"
 
-	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 //go:embed migrations/*.sql

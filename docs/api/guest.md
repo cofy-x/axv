@@ -73,7 +73,7 @@ Private-host-only routes (excluded from browser gateway and remote transports; r
 | POST | `/v1/machines/:id/ssh/clients` | Register plain Ed25519 key `{ bootId, clientId, publicKey }` (max 128 clients / 64 KiB) |
 | GET | `/v1/machines/:id/ssh/attach?bootId=...` | HTTP `101` upgrade (`Upgrade: axv-ssh-v1`) to framed SSH byte stream |
 
-Frames use 1-byte type (`1` = 1–32,768 data bytes, `2` = half-close EOF) + 4-byte big-endian length ([`sshstream`](../../apps/server/internal/sshstream/stream.go)). Max 32 simultaneous streams per guest; host/boot mismatch returns `409`. Sessions are ordinary connection-bound `axv` SSH sessions (SFTP + local/loopback-remote forwarding; no agent forwarding, X11, root/password login or AXV replay).
+Frames use 1-byte type (`1` = 1–32,768 data bytes, `2` = half-close EOF) + 4-byte big-endian length ([`sshstream`](../../apps/server/internal/platform/sshstream/stream.go)). Max 32 simultaneous streams per guest; host/boot mismatch returns `409`. Sessions are ordinary connection-bound `axv` SSH sessions (SFTP + local/loopback-remote forwarding; no agent forwarding, X11, root/password login or AXV replay).
 
 ## Network observation
 

@@ -10,12 +10,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/internal/providerutil"
-	"github.com/cofy-x/axv/apps/server/internal/diskspace"
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 // CopyVolume implements only offline copies; it does not enable arbitrary

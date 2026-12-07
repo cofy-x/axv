@@ -12,8 +12,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/codex"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/wspty"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/wspty"
 )
 
 func dimensions(raw string) (int, int, bool) {

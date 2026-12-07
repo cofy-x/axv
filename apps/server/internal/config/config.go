@@ -6,7 +6,7 @@ import (
 	"net"
 	"path/filepath"
 
-	"github.com/cofy-x/axv/apps/server/internal/hostpath"
+	"github.com/cofy-x/axv/apps/server/internal/platform/hostpath"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

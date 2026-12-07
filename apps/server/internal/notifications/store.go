@@ -20,10 +20,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications/webpush"
 )
 

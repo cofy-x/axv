@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func taskJSON(ctx context.Context, m compute.Machine, d compute.Driver, action string, input, output any) error {

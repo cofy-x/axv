@@ -21,7 +21,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 const (

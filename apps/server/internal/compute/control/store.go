@@ -12,8 +12,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/compute/ubuntusources"
-	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type Store struct {
@@ -369,7 +368,7 @@ func (s *Store) Create(ctx context.Context, config compute.Config, req compute.C
 
 func (s *Store) Action(ctx context.Context, c compute.Capacity, id string, req compute.ActionRequest) (result compute.Result, err error) {
 	if req.Action == "package-source" {
-		if err = ubuntusources.Validate(req.PackageSource); err != nil {
+		if err = compute.ValidateUbuntuSources(req.PackageSource); err != nil {
 			return result, compute.Problem("invalid_request", "%v", err)
 		}
 	} else if req.PackageSource != "" {

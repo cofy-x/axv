@@ -1,6 +1,6 @@
-// Package notificationevent defines content-free work observations shared by
+// Package event defines content-free work observations shared by
 // independent execution owners and notification consumers.
-package notificationevent
+package event
 
 import "time"
 

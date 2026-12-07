@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 // Target identifies one recorded tmux session. An empty socket uses the default

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 func testServer(t *testing.T, manager *Manager) *httptest.Server {

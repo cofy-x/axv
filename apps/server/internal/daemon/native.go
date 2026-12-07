@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 type Job struct {

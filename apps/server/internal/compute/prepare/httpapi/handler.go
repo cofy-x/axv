@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute/prepare"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 const prefix = "/api/compute/preparation/"

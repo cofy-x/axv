@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 )
 
 func events(t *testing.T, output []byte) []map[string]any {

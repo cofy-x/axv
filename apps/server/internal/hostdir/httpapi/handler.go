@@ -8,8 +8,8 @@ import (
 	"net/url"
 
 	"github.com/cofy-x/axv/apps/server/internal/hostdir"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 // Register adds the local host-directory endpoint independently of any agent.

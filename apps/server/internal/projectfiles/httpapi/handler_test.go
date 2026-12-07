@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/projectfiles"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )

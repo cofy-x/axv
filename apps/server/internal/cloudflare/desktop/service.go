@@ -14,8 +14,8 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/access"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/internal/origin"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 type Options struct {

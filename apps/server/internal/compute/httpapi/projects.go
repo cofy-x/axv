@@ -9,7 +9,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func registerProjects(mux *http.ServeMux, service *control.Service) {

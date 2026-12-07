@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 // AcquireOwnership serializes a managed conversation's provider processes.

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 func TestPartiallyPublishedSendingClaimRecoversBeforeAnyHTTPRequest(t *testing.T) {

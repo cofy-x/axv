@@ -8,8 +8,8 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	"github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications"
 )
 

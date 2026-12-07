@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 func TestValidTargetAcceptsHostAndVMCodexTargets(t *testing.T) {

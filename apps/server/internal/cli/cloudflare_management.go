@@ -15,7 +15,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/spf13/cobra"
 )

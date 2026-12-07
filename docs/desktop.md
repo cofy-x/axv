@@ -12,7 +12,7 @@ This reference owns application registration, lazy view loading, mounted window 
 | Lazy window loading & startup | [`entry.ts`](../apps/dashboard/src/entry.ts), [`defer-window.tsx`](../apps/dashboard/src/shared/desktop/defer-window.tsx) |
 | Installed extensions host & broker | [`features/extensions/registry.ts`](../apps/dashboard/src/features/extensions/registry.ts), [`ExtensionWindow.tsx`](../apps/dashboard/src/features/extensions/ExtensionWindow.tsx), [`runtime.ts`](../apps/dashboard/src/features/extensions/runtime.ts) |
 | Client layout & session probe | [`useLayoutPersistence.ts`](../apps/dashboard/src/app/useLayoutPersistence.ts), [`layout-persistence.ts`](../apps/dashboard/src/app/layout-persistence.ts), [`useDesktopSession.ts`](../apps/dashboard/src/app/useDesktopSession.ts), [`storage/settings.go`](../apps/server/internal/storage/settings.go) |
-| Host Terminal & clipboard paste | [`features/terminal`](../apps/dashboard/src/features/terminal), [`shared/terminal`](../apps/dashboard/src/shared/terminal), [`internal/terminal`](../apps/server/internal/terminal), [`internal/nativepty`](../apps/server/internal/nativepty) |
+| Host Terminal & clipboard paste | [`features/terminal`](../apps/dashboard/src/features/terminal), [`shared/terminal`](../apps/dashboard/src/shared/terminal), [`internal/terminal`](../apps/server/internal/terminal), [`platform/nativepty`](../apps/server/internal/platform/nativepty) |
 
 Key cross-layer E2E specs: [`desktop.spec.ts`](../tests/desktop.spec.ts), [`work-area.spec.ts`](../tests/work-area.spec.ts), [`project-files.spec.ts`](../tests/project-files.spec.ts), [`terminal.spec.ts`](../tests/terminal.spec.ts), [`extensions.spec.ts`](../tests/extensions.spec.ts), [`feature-loading.spec.ts`](../tests/feature-loading.spec.ts).
 
@@ -60,7 +60,7 @@ Key registration invariants:
 
 - Host and Guest Terminal each own their window's connection and use [`shell-terminal.ts`](../apps/dashboard/src/shared/terminal/shell-terminal.ts) to create and fit a per-window xterm.js instance. Both wait for a visible terminal area and set the initial dimensions before connecting. Host Terminal checks availability alongside module loading. Hidden terminals blur and suspend input.
 - Connection loss, close confirmation or desktop shutdown ends the shell explicitly (`http.Server.Shutdown` does not close hijacked WebSockets); reloading or **New Session** always starts a fresh shell.
-- Server [`terminal.Manager`](../apps/server/internal/terminal) validates local/origin access, enforces capacity and bridges WebSockets to platform PTY adapters. Shared [`nativepty`](../apps/server/internal/nativepty) provides pollable nonblocking PTY masters for Host Terminal, Codex attachments and Guest Terminal. Exit metadata logs to sanitized diagnostics after publishing completion.
+- Server [`terminal.Manager`](../apps/server/internal/terminal) validates local/origin access, enforces capacity and bridges WebSockets to platform PTY adapters. Shared [`nativepty`](../apps/server/internal/platform/nativepty) provides pollable nonblocking PTY masters for Host Terminal, Codex attachments and Guest Terminal. Exit metadata logs to sanitized diagnostics after publishing completion.
 
 ### Clipboard input
 

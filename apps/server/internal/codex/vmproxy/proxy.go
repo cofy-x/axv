@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 const (

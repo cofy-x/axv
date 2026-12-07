@@ -1,6 +1,6 @@
 package codex
 
-import "github.com/cofy-x/axv/apps/server/internal/diagnostics"
+import "github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 
 // Options contains resolved inputs supplied by the desktop composition root.
 // Codex does not resolve profiles or depend on desktop listener configuration.

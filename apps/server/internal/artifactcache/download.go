@@ -18,9 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
-	"github.com/cofy-x/axv/apps/server/internal/diskspace"
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 var ErrIntegrity = errors.New("artifact integrity mismatch")
@@ -247,7 +248,7 @@ func openPartial(r *os.Root, name string, offset int64, source os.FileInfo) (*os
 	if err != nil {
 		return nil, err
 	}
-	if !before.Mode().IsRegular() || !owned(before) || !singleLink(before) || before.Mode().Perm() != 0600 {
+	if !before.Mode().IsRegular() || !filelock.OwnedByCurrentUser(before) || !filelock.SingleLink(before) || before.Mode().Perm() != 0600 {
 		return nil, fmt.Errorf("download partial must be an independently owned regular file with mode 0600")
 	}
 	f, err := r.OpenFile(name, os.O_RDWR, 0600)
@@ -256,7 +257,7 @@ func openPartial(r *os.Root, name string, offset int64, source os.FileInfo) (*os
 	}
 	after, e := f.Stat()
 	entry, ee := r.Lstat(name)
-	if e != nil || ee != nil || !entry.Mode().IsRegular() || !os.SameFile(before, after) || !os.SameFile(entry, after) || !owned(after) || !singleLink(after) || after.Mode().Perm() != 0600 {
+	if e != nil || ee != nil || !entry.Mode().IsRegular() || !os.SameFile(before, after) || !os.SameFile(entry, after) || !filelock.OwnedByCurrentUser(after) || !filelock.SingleLink(after) || after.Mode().Perm() != 0600 {
 		f.Close()
 		return nil, fmt.Errorf("download partial changed while opening")
 	}

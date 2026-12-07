@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
-	"github.com/cofy-x/axv/apps/server/internal/diskspace"
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 type imageChange struct {

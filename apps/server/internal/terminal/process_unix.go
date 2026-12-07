@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/nativepty"
+	"github.com/cofy-x/axv/apps/server/internal/platform/nativepty"
 	"golang.org/x/sys/unix"
 )
 

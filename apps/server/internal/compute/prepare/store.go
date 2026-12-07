@@ -9,7 +9,7 @@ import (
 	"time"
 
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
-	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 var errNoChange = errors.New("preparation state unchanged")

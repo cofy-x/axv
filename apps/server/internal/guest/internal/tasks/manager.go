@@ -18,11 +18,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 const MaxRecords = 256

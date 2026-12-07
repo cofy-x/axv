@@ -16,8 +16,8 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 type progressFunc = artifactcache.Progress

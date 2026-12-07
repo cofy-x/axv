@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 type githubProvider interface {

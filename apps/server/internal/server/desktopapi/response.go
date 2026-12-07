@@ -1,11 +1,11 @@
-package httpapi
+package desktopapi
 
 import (
 	"errors"
 	"log"
 	"net/http"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 

@@ -18,14 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/guest/sshkey"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
-	"github.com/cofy-x/axv/apps/server/internal/sshstream"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sshstream"
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 )

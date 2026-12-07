@@ -15,7 +15,7 @@ import (
 	"time"
 
 	preparehttp "github.com/cofy-x/axv/apps/server/internal/compute/prepare/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 const testOrigin = "https://axv.example.ts.net"

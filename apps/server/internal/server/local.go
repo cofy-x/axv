@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
 // localDesktopHandler wraps only the ordinary desktop listener. Explicit remote

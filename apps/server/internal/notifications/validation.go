@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 func identifier(value string, required bool, max int) bool {

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 const httpPrivateToken = "write-only-http-private-token"

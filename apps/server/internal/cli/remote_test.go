@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 )
 
 func remoteStatusFixture(t *testing.T, runtimeID string, handler http.HandlerFunc) string {

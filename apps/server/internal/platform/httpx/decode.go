@@ -9,7 +9,7 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 var (

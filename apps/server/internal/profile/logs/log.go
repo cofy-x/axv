@@ -9,7 +9,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 const maxSize = 10 << 20
@@ -54,7 +55,7 @@ func Open(home, component string, fallback io.Writer) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || !owned(info) || info.Mode().Perm()&0077 != 0 {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || !filelock.OwnedByEffectiveUser(info) || info.Mode().Perm()&0077 != 0 {
 		return nil, fmt.Errorf("profile log directory must be a private directory owned by the current user: %s", dir)
 	}
 	s := &sink{dir: dir, identity: info, limit: maxSize}
@@ -100,7 +101,7 @@ func (s *sink) Write(record []byte) (int, error) {
 	defer lock.Close()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		ok, e := tryLock(lock)
+		ok, e := filelock.TryLockFile(lock)
 		if e != nil {
 			return 0, e
 		}
@@ -112,7 +113,7 @@ func (s *sink) Write(record []byte) (int, error) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	defer unlock(lock)
+	defer filelock.UnlockFile(lock)
 	info, err := root.Lstat("daemon.lock")
 	if err != nil {
 		return 0, err
@@ -191,7 +192,7 @@ func checkedFile(root *os.Root, path string, create bool) (*os.File, error) {
 		if before == nil {
 			flags |= os.O_CREATE | os.O_EXCL
 		}
-		f, err := openRootFile(root, path, flags, 0600)
+		f, err := filelock.OpenRootNoFollow(root, path, flags, 0600)
 		if os.IsExist(err) {
 			continue
 		}
@@ -215,7 +216,7 @@ func checkedFile(root *os.Root, path string, create bool) (*os.File, error) {
 }
 
 func privateFile(info os.FileInfo) error {
-	if !info.Mode().IsRegular() || !owned(info) || !singleLink(info) || info.Mode().Perm()&0077 != 0 {
+	if !info.Mode().IsRegular() || !filelock.OwnedByEffectiveUser(info) || !filelock.SingleLink(info) || info.Mode().Perm()&0077 != 0 {
 		return fmt.Errorf("expected a private regular file with one link owned by the current user")
 	}
 	return nil

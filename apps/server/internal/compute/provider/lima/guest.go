@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/compute/ubuntusources"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
@@ -183,12 +182,12 @@ func (d *Driver) DialGuest(ctx context.Context, m compute.Machine) (net.Conn, er
 // ConfigurePackageSource modifies only this owned VM's writable disk via Lima's
 // management transport. It does not require or install an AXV guest service.
 func (d *Driver) ConfigurePackageSource(ctx context.Context, m compute.Machine, source string) error {
-	if err := ubuntusources.Validate(source); err != nil {
+	if err := compute.ValidateUbuntuSources(source); err != nil {
 		return err
 	}
 	if _, err := d.load(m); err != nil {
 		return err
 	}
-	_, err := d.shell(ctx, strings.NewReader(ubuntusources.Script), m, "sudo", "-n", "sh", "-s", "--", "apply", source)
+	_, err := d.shell(ctx, strings.NewReader(compute.UbuntuSourcesScript), m, "sudo", "-n", "sh", "-s", "--", "apply", source)
 	return err
 }

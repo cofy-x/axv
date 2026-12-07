@@ -25,7 +25,9 @@ describe('check-architecture', () => {
       mkdirSync(join(dir, 'apps/server/cmd/server'), { recursive: true });
       mkdirSync(join(dir, 'apps/server/internal/server'), { recursive: true });
       mkdirSync(join(dir, 'apps/server/internal/api'), { recursive: true });
-      mkdirSync(join(dir, 'apps/server/internal/httpx'), { recursive: true });
+      mkdirSync(join(dir, 'apps/server/internal/platform/httpx'), {
+        recursive: true,
+      });
       mkdirSync(join(dir, 'packages/nextstep/src'), { recursive: true });
       mkdirSync(join(dir, 'apps/dashboard/src/shared'), { recursive: true });
       mkdirSync(join(dir, 'scripts/ci'), { recursive: true });
@@ -49,7 +51,7 @@ describe('check-architecture', () => {
         'package api\nfunc h() { _ = json.NewEncoder(w).Encode(x) }\n',
       );
       writeFileSync(
-        join(dir, 'apps/server/internal/httpx/json.go'),
+        join(dir, 'apps/server/internal/platform/httpx/json.go'),
         'package httpx\nfunc WriteJSON() { _ = json.NewEncoder(w).Encode(x) }\n',
       );
       writeFileSync(

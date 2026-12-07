@@ -16,7 +16,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

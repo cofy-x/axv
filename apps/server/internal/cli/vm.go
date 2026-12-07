@@ -12,7 +12,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/app"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
-	"github.com/cofy-x/axv/apps/server/internal/compute/ubuntusources"
 	"github.com/cofy-x/axv/apps/server/internal/daemon"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
@@ -347,7 +346,7 @@ func newPackageSource() *cobra.Command {
 	var o mutationOptions
 	var source string
 	cmd := &cobra.Command{Use: "package-source <name|id>", Short: "Explicitly configure Ubuntu 24.04 package sources in one running Lima VM", Args: arguments(cobra.ExactArgs(1)), RunE: func(cmd *cobra.Command, args []string) error {
-		if err := ubuntusources.Validate(source); err != nil {
+		if err := compute.ValidateUbuntuSources(source); err != nil {
 			return usageError(err)
 		}
 		if o.timeout <= 0 {

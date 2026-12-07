@@ -16,8 +16,8 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/app"
 	desktoplaunch "github.com/cofy-x/axv/apps/server/internal/app/launch"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 )
 
 // IsHeadless reports whether this invocation is running in a remote SSH or

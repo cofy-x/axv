@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 // Write atomically publishes indented JSON with a trailing newline and the supplied mode.

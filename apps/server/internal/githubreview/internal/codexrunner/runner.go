@@ -15,7 +15,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewgit"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 // Runner uses the workstation owner's saved Codex CLI sign-in.

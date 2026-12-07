@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/tasks"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"golang.org/x/sys/unix"

@@ -224,7 +224,7 @@ export function checkArchitecture(
       if (isGoTest(name, fullPath)) return false;
       const rel = relative(root, fullPath).replace(/\\/g, '/');
       if (
-        rel.startsWith('apps/server/internal/httpx/') ||
+        rel.startsWith('apps/server/internal/platform/httpx/') ||
         rel.includes('/accessfixture/')
       ) {
         return false;

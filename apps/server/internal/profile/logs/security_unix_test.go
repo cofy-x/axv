@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	"golang.org/x/sys/unix"
 )
 
@@ -55,7 +56,7 @@ func TestNonblockingOpenRejectsRacedFIFO(t *testing.T) {
 	if err := unix.Mkfifo(filepath.Join(dir, "daemon.log"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := openRootFile(root, "daemon.log", os.O_WRONLY|os.O_APPEND, 0600); err == nil {
+	if f, err := filelock.OpenRootNoFollow(root, "daemon.log", os.O_WRONLY|os.O_APPEND, 0600); err == nil {
 		f.Close()
 		t.Fatal("FIFO open unexpectedly succeeded without a reader")
 	}

@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 const fixtureGH = `#!/bin/sh

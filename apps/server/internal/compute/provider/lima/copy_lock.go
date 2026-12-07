@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 // lockVolumeCopy remains open in each mutating limactl process as well as the

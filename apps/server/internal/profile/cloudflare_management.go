@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 )
 
 var ErrCloudflareRevision = errors.New("Cloudflare configuration changed; reload it before saving")
