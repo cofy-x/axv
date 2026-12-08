@@ -7,7 +7,7 @@ import {
   reviewPRURL,
 } from './api';
 import type { ReviewJob, ReviewSnapshot } from './api';
-import { configDraft, configFromDraft } from './review-settings';
+import { configDraft, configFromDraft } from './settings/review-settings';
 
 describe('GitHub Review links', () => {
   it('links only to the expected device authorization page for each provider', () => {

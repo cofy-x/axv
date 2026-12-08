@@ -551,7 +551,9 @@ codexTest(
   'loading a Codex terminal preserves desktop focus and its exact run',
   async ({ page, hasTouch }) => {
     const manager = await openCodexManager(page, hasTouch);
-    const asset = routeAsset(await featureAsset('codex/CodexTerminal.tsx'));
+    const asset = routeAsset(
+      await featureAsset('codex/terminal/CodexTerminal.tsx'),
+    );
     const gate = moduleGate();
     await page.route(asset, gate.handler);
     try {

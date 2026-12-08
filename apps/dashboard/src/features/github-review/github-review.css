@@ -1,4 +1,4 @@
-@import './github-review-detail.css';
+@import './inbox/github-review-detail.css';
 
 .github-review-app {
   display: flex;
