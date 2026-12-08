@@ -7,6 +7,61 @@ type ProjectGitHubRequest struct {
 	Repository   string `json:"repository,omitempty"`
 	RepositoryID string `json:"repositoryId,omitempty"`
 	AccountID    string `json:"accountId,omitempty"`
+	Path         string `json:"path,omitempty"`
+	DiffScope    string `json:"diffScope,omitempty"`
+}
+
+type GitWorkspaceChange struct {
+	Path           string `json:"path"`
+	OriginalPath   string `json:"originalPath,omitempty"`
+	IndexStatus    string `json:"indexStatus"`
+	WorktreeStatus string `json:"worktreeStatus"`
+	Staged         bool   `json:"staged"`
+	Unstaged       bool   `json:"unstaged"`
+	Untracked      bool   `json:"untracked"`
+	Conflicted     bool   `json:"conflicted"`
+}
+
+type GitBranchInfo struct {
+	Name     string `json:"name"`
+	HeadSHA  string `json:"headSha,omitempty"`
+	Upstream string `json:"upstream,omitempty"`
+	Ahead    int    `json:"ahead"`
+	Behind   int    `json:"behind"`
+	Gone     bool   `json:"gone"`
+	Current  bool   `json:"current"`
+}
+
+type GitWorktreeInfo struct {
+	Path         string `json:"path"`
+	Branch       string `json:"branch,omitempty"`
+	HeadSHA      string `json:"headSha,omitempty"`
+	Detached     bool   `json:"detached"`
+	Bare         bool   `json:"bare"`
+	Current      bool   `json:"current"`
+	InsideVolume bool   `json:"insideVolume"`
+}
+
+type ProjectGitWorkspace struct {
+	Git                GitHubGitState       `json:"git"`
+	Changes            []GitWorkspaceChange `json:"changes"`
+	ChangesTruncated   bool                 `json:"changesTruncated"`
+	Branches           []GitBranchInfo      `json:"branches"`
+	BranchesTruncated  bool                 `json:"branchesTruncated"`
+	Worktrees          []GitWorktreeInfo    `json:"worktrees"`
+	WorktreesTruncated bool                 `json:"worktreesTruncated"`
+	ObservedAt         string               `json:"observedAt"`
+}
+
+type ProjectGitDiff struct {
+	Path       string `json:"path"`
+	Scope      string `json:"scope"`
+	HeadSHA    string `json:"headSha,omitempty"`
+	Diff       string `json:"diff"`
+	Binary     bool   `json:"binary"`
+	Truncated  bool   `json:"truncated"`
+	ByteLength int    `json:"byteLength"`
+	ObservedAt string `json:"observedAt"`
 }
 
 type GitHubRemote struct {

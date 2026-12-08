@@ -85,7 +85,7 @@ In **Notifications → This browser** at your stable HTTPS AXV origin (iPhone/iP
 
 ### GitHub project review
 
-In a VM project's **GitHub** tab (requires image and guest declaring `project-github`), read local Git metadata, review the canonical repository and signed-in guest account, and explicitly associate the repository.
+In a VM project's **GitHub** tab (requires image and guest declaring `project-github`), inspect read-only Git metadata, working-tree changes, unified file diffs, local branches and worktrees, review the canonical repository and signed-in guest account, explicitly associate the repository, and open observed PRs directly in **GitHub Review**.
 
 Configure a dedicated guest `gh` profile in Guest Terminal (`~/.local/bin/gh`, see [GitHub HTTPS](#github-https)):
 

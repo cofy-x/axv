@@ -5,6 +5,7 @@ import type {
   GitHubCheckSet,
   GitHubGitState,
   GitHubObservation,
+  GitHubPullRequest,
   GitHubResult,
 } from './vm-github-api';
 
@@ -125,10 +126,14 @@ export function VMGitHubObservationCard({
   observation,
   localGit,
   observedStale,
+  onOpenInGitHubReview,
+  reviewDisabled,
 }: {
   observation: GitHubObservation;
   localGit?: GitHubGitState;
   observedStale: boolean;
+  onOpenInGitHubReview?: (pr: GitHubPullRequest) => void;
+  reviewDisabled?: boolean;
 }) {
   return (
     <section aria-label="GitHub observation">
@@ -180,6 +185,16 @@ export function VMGitHubObservationCard({
                 {!baseMatch &&
                   ' PR base repository differs from the association.'}
               </p>
+              {onOpenInGitHubReview && githubLink(pr.url) && (
+                <div className="vm-github-actions">
+                  <Button
+                    disabled={reviewDisabled}
+                    onClick={() => onOpenInGitHubReview(pr)}
+                  >
+                    Open in GitHub Review
+                  </Button>
+                </div>
+              )}
               <GitHubChecksCard
                 title={`PR #${pr.number} head checks`}
                 checks={pr.headChecks}

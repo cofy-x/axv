@@ -17,6 +17,35 @@ import type { CommentDraftEdit } from './candidates/CommentDraft';
 import { useGitHubReviewActions } from './useGitHubReviewActions';
 import './github-review.css';
 
+function parseRequestedPullRequest(raw: unknown):
+  | {
+      repository: string;
+      number: number;
+      url: string;
+      headSha?: string;
+      requestId: string;
+    }
+  | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.repository !== 'string' ||
+    typeof candidate.number !== 'number' ||
+    typeof candidate.url !== 'string' ||
+    typeof candidate.requestId !== 'string' ||
+    !candidate.requestId
+  )
+    return undefined;
+  return {
+    repository: candidate.repository,
+    number: candidate.number,
+    url: candidate.url,
+    headSha:
+      typeof candidate.headSha === 'string' ? candidate.headSha : undefined,
+    requestId: candidate.requestId,
+  };
+}
+
 function parseRequestedReviewTarget(
   raw: unknown,
 ): (ReviewTarget & { requestId: string }) | undefined {
@@ -57,6 +86,8 @@ export function GitHubReview({
   interactive = true,
 }: AppWindowProps) {
   const [snapshot, setSnapshot] = useState<ReviewSnapshot>();
+  const snapshotRef = useRef<ReviewSnapshot>(undefined);
+  snapshotRef.current = snapshot;
   const [draft, setDraft] = useState<SettingsDraft>();
   const [settingsNavigation, setSettingsNavigation] = useState<{
     section: ReviewSettingsDestination;
@@ -75,6 +106,12 @@ export function GitHubReview({
   const [commentEdits, setCommentEdits] = useState<
     Record<string, Record<string, CommentDraftEdit>>
   >({});
+  const [intakePrefill, setIntakePrefill] = useState<{
+    url: string;
+    requestId: string;
+  }>();
+  const [clearSelectionKey, setClearSelectionKey] = useState('');
+  const handledPullRequest = useRef('');
   const operation = useRef<AbortController>(null);
   const poller = useRef<{
     start: () => void;
@@ -82,9 +119,17 @@ export function GitHubReview({
     refresh: () => void;
   }>(null);
   const hasReviews = snapshot?.hasJobs ?? Boolean(snapshot?.jobs?.length);
+  const requestedPullRequest = parseRequestedPullRequest(
+    window.viewState.githubReviewPullRequest,
+  );
   const requestedTarget = parseRequestedReviewTarget(
     window.viewState.githubReviewTarget,
   );
+  const consumeIntakePrefill = useCallback((requestId: string) => {
+    setIntakePrefill((current) =>
+      current?.requestId === requestId ? undefined : current,
+    );
+  }, []);
   const consumeRequestedTarget = useCallback(
     (requestId: string) => {
       desktop.updateWindowState(window.id, (state) => {
@@ -108,6 +153,87 @@ export function GitHubReview({
   const settings = draft ?? saved;
   const stale = !!(draft && saved && draft.revision !== saved.revision);
   const disabled = !interactive || !!busy || !!readError;
+
+  useEffect(() => {
+    if (!requestedPullRequest) return;
+    if (handledPullRequest.current === requestedPullRequest.requestId) return;
+    const findMatch = (jobs: ReviewSnapshot['jobs']) => {
+      const matches = (jobs ?? []).filter(
+        (job) =>
+          job.repository.toLowerCase() ===
+            requestedPullRequest.repository.toLowerCase() &&
+          job.number === requestedPullRequest.number,
+      );
+      return (
+        (requestedPullRequest.headSha
+          ? matches.find((job) => job.headSha === requestedPullRequest.headSha)
+          : undefined) ?? matches[0]
+      );
+    };
+
+    const applyResolution = (resolvedSnapshot: ReviewSnapshot) => {
+      const exactMatch = findMatch(resolvedSnapshot.jobs);
+      if (exactMatch) {
+        desktop.updateWindowState(window.id, (state) => {
+          const next: Record<string, unknown> = {
+            ...state,
+            githubReviewTab: 'history',
+            githubReviewTarget: {
+              repository: exactMatch.repository,
+              number: exactMatch.number,
+              baseSha: exactMatch.baseSha,
+              headSha: exactMatch.headSha,
+              requestId: requestedPullRequest.requestId,
+            },
+          };
+          delete next.githubReviewPullRequest;
+          return next;
+        });
+        return;
+      }
+      setClearSelectionKey(requestedPullRequest.requestId);
+      setIntakePrefill({
+        url: requestedPullRequest.url,
+        requestId: requestedPullRequest.requestId,
+      });
+      desktop.updateWindowState(window.id, (state) => {
+        const current = parseRequestedPullRequest(
+          state.githubReviewPullRequest,
+        );
+        if (current?.requestId !== requestedPullRequest.requestId) return state;
+        const next: Record<string, unknown> = {
+          ...state,
+          githubReviewTab: 'history',
+        };
+        delete next.githubReviewPullRequest;
+        return next;
+      });
+    };
+
+    const currentSnapshot = snapshotRef.current;
+    const immediateMatch = currentSnapshot && findMatch(currentSnapshot.jobs);
+    if (immediateMatch && currentSnapshot) {
+      handledPullRequest.current = requestedPullRequest.requestId;
+      applyResolution(currentSnapshot);
+      return;
+    }
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const fresh = await githubReviewAPI.snapshot(controller.signal);
+        if (controller.signal.aborted) return;
+        handledPullRequest.current = requestedPullRequest.requestId;
+        setSnapshot(fresh);
+        setReadError('');
+        applyResolution(fresh);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setReadError(reviewError(err));
+      }
+    })();
+    return () => controller.abort();
+  }, [desktop, requestedPullRequest, window.id]);
 
   useEffect(() => {
     if (!interactive) return;
@@ -328,6 +454,8 @@ export function GitHubReview({
                       connected={
                         snapshot.github.connected && snapshot.codex.connected
                       }
+                      prefill={intakePrefill}
+                      onConsumePrefill={consumeIntakePrefill}
                       onRequest={(target, close, onError) => {
                         void change(
                           'Checking the pull request…',
@@ -419,6 +547,7 @@ export function GitHubReview({
                 checksDisabled={disabled || !snapshot.github.connected}
                 requestedTarget={requestedTarget}
                 onConsumeRequestedTarget={consumeRequestedTarget}
+                clearSelectionKey={clearSelectionKey}
               />
             </div>
           </>

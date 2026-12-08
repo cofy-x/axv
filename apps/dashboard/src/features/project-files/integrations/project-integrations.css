@@ -159,3 +159,77 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.vm-git-workspace {
+  border-block-start: 1px solid var(--ns-mid);
+  margin-block-start: 10px;
+  padding-block-start: 6px;
+}
+.vm-git-changes,
+.vm-git-branches,
+.vm-git-worktrees {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  border-block-start: 1px solid var(--ns-mid);
+}
+.vm-git-changes > li,
+.vm-git-branches > li,
+.vm-git-worktrees > li {
+  border-block-end: 1px solid var(--ns-mid);
+  padding: 6px 0;
+}
+.vm-git-change-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.vm-git-change-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.vm-git-badges,
+.vm-git-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.vm-git-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--ns-shadow);
+  background: var(--ns-light);
+  font-size: var(--ns-font-size-secondary);
+}
+.vm-git-diff {
+  margin: 6px 0 10px;
+  padding: 8px;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--ns-light);
+  box-shadow: var(--ns-recessed);
+  font: var(--ns-font-size-secondary)/1.45 var(--ns-mono);
+  white-space: pre;
+  user-select: text;
+}
+.vm-git-diff-line {
+  display: block;
+}
+.vm-git-diff-line.is-add {
+  background: #e3f3e6;
+}
+.vm-git-diff-line.is-del {
+  background: #f7e2e0;
+}
+.vm-git-diff-line.is-hunk {
+  background: #e5ebf3;
+  font-weight: bold;
+}
+.vm-git-diff-line.is-meta {
+  color: #484848;
+  font-weight: bold;
+}

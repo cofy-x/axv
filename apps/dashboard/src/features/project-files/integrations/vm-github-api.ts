@@ -80,12 +80,81 @@ export interface GitHubResult {
   observation: GitHubObservation;
 }
 
+export type GitDiffScope = 'unstaged' | 'staged' | 'untracked';
+
+export interface GitWorkspaceChange {
+  path: string;
+  originalPath?: string;
+  indexStatus: string;
+  worktreeStatus: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  conflicted: boolean;
+}
+
+export interface GitBranchInfo {
+  name: string;
+  headSha?: string;
+  upstream?: string;
+  ahead: number;
+  behind: number;
+  gone: boolean;
+  current: boolean;
+}
+
+export interface GitWorktreeInfo {
+  path: string;
+  branch?: string;
+  headSha?: string;
+  detached: boolean;
+  bare: boolean;
+  current: boolean;
+  insideVolume: boolean;
+}
+
+export interface GitWorkspaceSnapshot {
+  git: GitHubGitState;
+  changes: GitWorkspaceChange[];
+  changesTruncated: boolean;
+  branches: GitBranchInfo[];
+  branchesTruncated: boolean;
+  worktrees: GitWorktreeInfo[];
+  worktreesTruncated: boolean;
+  observedAt: string;
+}
+
+export interface GitWorkspaceResult {
+  binding: VMProjectBinding;
+  revision: number;
+  workspace: GitWorkspaceSnapshot;
+}
+
+export interface GitDiffSnapshot {
+  path: string;
+  scope: GitDiffScope;
+  headSha?: string;
+  diff: string;
+  binary: boolean;
+  truncated: boolean;
+  byteLength: number;
+  observedAt: string;
+}
+
+export interface GitDiffResult {
+  binding: VMProjectBinding;
+  revision: number;
+  diff: GitDiffSnapshot;
+}
+
 export interface GitHubRequest {
   binding: VMProjectBinding;
   revision: number;
   repository?: string;
   repositoryId?: string;
   accountId?: string;
+  path?: string;
+  diffScope?: GitDiffScope;
 }
 
 export function githubRepositoryAllowed(value: string) {
@@ -183,6 +252,39 @@ function operation<T>(
   });
 }
 
+export function verifyGitWorkspaceResult(
+  result: GitWorkspaceResult,
+  captured: GitHubRequest,
+) {
+  if (
+    !sameProjectBinding(result.binding, captured.binding) ||
+    result.revision !== captured.revision ||
+    !result.workspace?.git
+  )
+    throw new Error(
+      'Git workspace read returned another project, VM, or revision. The response was ignored.',
+    );
+  return result;
+}
+
+export function verifyGitDiffResult(
+  result: GitDiffResult,
+  captured: GitHubRequest,
+) {
+  const expectedScope = captured.diffScope || 'unstaged';
+  if (
+    !sameProjectBinding(result.binding, captured.binding) ||
+    result.revision !== captured.revision ||
+    !result.diff ||
+    result.diff.path !== captured.path ||
+    result.diff.scope !== expectedScope
+  )
+    throw new Error(
+      'Git diff returned another project, VM, path or revision. The response was ignored.',
+    );
+  return result;
+}
+
 export const vmGitHubAPI = {
   get: (projectId: string, hostId: string, signal: AbortSignal) =>
     request<GitHubAssociationState>(path(projectId), {
@@ -191,6 +293,15 @@ export const vmGitHubAPI = {
     }),
   git: (id: string, values: GitHubRequest, signal: AbortSignal) =>
     operation<GitHubResult>(id, 'git', values, signal),
+  workspace: (id: string, values: GitHubRequest, signal: AbortSignal) =>
+    operation<GitWorkspaceResult>(
+      id,
+      'workspace',
+      { binding: values.binding, revision: values.revision },
+      signal,
+    ),
+  diff: (id: string, values: GitHubRequest, signal: AbortSignal) =>
+    operation<GitDiffResult>(id, 'diff', values, signal),
   review: (id: string, values: GitHubRequest, signal: AbortSignal) =>
     operation<GitHubResult>(id, 'review', values, signal),
   associate: (id: string, values: GitHubRequest, signal: AbortSignal) =>

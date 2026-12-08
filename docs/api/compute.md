@@ -80,7 +80,7 @@ All project, GitHub, init, backup and task routes require `X-AXV-Host-ID` (even 
 
 ### GitHub project review
 
-`GET /projects/:id/github` returns stored `{ revision, association? }`. `POST /projects/:id/github/{git,review,associate,clear,refresh}` (8 KiB envelope, requires `project-github` + `project-files`) holds normal project leases and allocates no task receipts. Association mutations use compare-and-swap on `githubRevision` without durable request IDs; VM replacement requires explicit re-review. Read-only observations keep local HEAD, PR heads and synthetic merge-test checks distinct.
+`GET /projects/:id/github` returns stored `{ revision, association? }`. `POST /projects/:id/github/{git,review,associate,clear,refresh,workspace,diff}` (8 KiB envelope, requires `project-github` + `project-files`) holds normal project leases and allocates no task receipts. Association mutations use compare-and-swap on `githubRevision` without durable request IDs; VM replacement requires explicit re-review. Read-only observations keep local HEAD, PR heads and synthetic merge-test checks distinct, while `workspace` and `diff` report working-tree changes, branches, worktrees and file-level unified diffs.
 
 ## VM project initialization
 
