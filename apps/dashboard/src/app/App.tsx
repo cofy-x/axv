@@ -39,7 +39,7 @@ import { openCodexSession } from '../features/codex/definition';
 import { openGitHubReviewTarget } from '../features/github-review/definition';
 import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
-import { createExtensionDefinitions } from '../features/extensions/ExtensionWindow';
+import { createExtensionDefinitions } from '../features/extensions/definition';
 import { extensionStore } from '../features/extensions/store';
 import { composeApplicationDefinitions } from '../features/extensions/registry';
 import { takePendingPushOpen } from '../features/notifications/webpush';

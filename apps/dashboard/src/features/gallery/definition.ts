@@ -1,5 +1,9 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
-import { Gallery } from './Gallery';
+import { deferWindow } from '../../shared/desktop/defer-window';
+
+const Gallery = deferWindow(() =>
+  import('./Gallery').then((module) => module.Gallery),
+);
 
 export const galleryApp: AppDefinition = {
   id: 'gallery',

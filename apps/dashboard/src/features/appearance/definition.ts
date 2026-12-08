@@ -1,5 +1,9 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
-import { Appearance } from './Appearance';
+import { deferWindow } from '../../shared/desktop/defer-window';
+
+const Appearance = deferWindow(() =>
+  import('./Appearance').then((module) => module.Appearance),
+);
 
 export { openRemoteAccessPreferences } from './navigation';
 
