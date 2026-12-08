@@ -1,4 +1,4 @@
-@import './codex-terminal.css';
+@import './terminal/codex-terminal.css';
 
 .codex-manager {
   --codex-manager-inset: 12px;

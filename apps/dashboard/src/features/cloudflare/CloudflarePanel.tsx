@@ -8,20 +8,20 @@ import {
 import { Button, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { cloudflareAPI } from './api';
-import { CloudflareDetails } from './CloudflareAccessCard';
-import type { AccessChange, CopyStatus } from './CloudflareAccessCard';
-import { CloudflareDiagnostics } from './CloudflareDiagnostics';
-import { CloudflareOverviewHelp } from './CloudflareOverviewHelp';
-import { CloudflarePublishing } from './CloudflarePublishing';
-import { CloudflareSetup } from './CloudflareSetup';
-import { CloudflareTraffic } from './CloudflareTraffic';
-import { CloudflareTunnelCard } from './CloudflareTunnelCard';
+import { CloudflareDetails } from './setup/CloudflareAccessCard';
+import type { AccessChange, CopyStatus } from './setup/CloudflareAccessCard';
+import { CloudflareDiagnostics } from './setup/CloudflareDiagnostics';
+import { CloudflareOverviewHelp } from './setup/CloudflareOverviewHelp';
+import { CloudflarePublishing } from './publishing/CloudflarePublishing';
+import { CloudflareSetup } from './setup/CloudflareSetup';
+import { CloudflareTraffic } from './setup/CloudflareTraffic';
+import { CloudflareTunnelCard } from './setup/CloudflareTunnelCard';
 import { CloudflareDiagnosticsStore } from './diagnostics-store';
-import { requestedPublication } from './publishing-context';
+import { requestedPublication } from './publishing/publishing-context';
 import { CloudflareStore } from './status-store';
 import { usePollingResource } from '../../shared/api/usePollingResource';
 
-export { CloudflareDetails } from './CloudflareAccessCard';
+export { CloudflareDetails } from './setup/CloudflareAccessCard';
 
 function useCloudflareStatus(interactive: boolean) {
   const [store] = useState(() => new CloudflareStore());

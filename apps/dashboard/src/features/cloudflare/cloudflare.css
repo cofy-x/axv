@@ -1,4 +1,4 @@
-@import './cloudflare-publishing.css';
+@import './publishing/cloudflare-publishing.css';
 
 .cloudflare-app {
   display: flex;

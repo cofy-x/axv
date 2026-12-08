@@ -2,10 +2,10 @@ import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { deferWindow } from '../../shared/desktop/defer-window';
 
 const CodexManager = deferWindow(() =>
-  import('./CodexManager').then((module) => module.CodexManager),
+  import('./manager/CodexManager').then((module) => module.CodexManager),
 );
 const CodexTerminal = deferWindow(() =>
-  import('./CodexTerminal').then((module) => module.CodexTerminal),
+  import('./terminal/CodexTerminal').then((module) => module.CodexTerminal),
 );
 
 export function CodexApp(props: AppWindowProps) {

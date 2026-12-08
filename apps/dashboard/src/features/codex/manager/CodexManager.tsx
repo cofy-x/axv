@@ -1,0 +1,549 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Button, StatusBar } from '@cofy-x/axv-nextstep';
+import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import { isVMSession, projectName, sessionTitle, sessionCanEnd } from '../api';
+import { CodexFolderPicker } from './CodexFolderPicker';
+import { CodexManagerToolbar } from './CodexManagerToolbar';
+import { CodexSessionListSection } from './CodexSessionListSection';
+import { useCodexManagerActions } from './useCodexManagerActions';
+import { useCodexSessionInventory } from './useCodexSessionInventory';
+import { VMNewSessionPanel } from './VMNewSessionPanel';
+import { useCodexAvailability } from '../CodexContext';
+import { openCodexEnvironment, openCodexSession } from '../definition';
+import { useHostFolderPicker } from './use-host-folder-picker';
+import { useDraftNamespace } from '../../../shared/drafts/context';
+import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
+import { hasActivityAction } from '../activity';
+
+export function CodexManager({
+  desktop,
+  window,
+  visible = true,
+  interactive = true,
+}: AppWindowProps) {
+  const commands = useWindowCommands();
+  const {
+    open: choosingFolder,
+    path,
+    directories,
+    error: directoryError,
+    browsing,
+    changePath,
+    browse: readDirectory,
+    show: showFolderPicker,
+    close: closeFolderPicker,
+  } = useHostFolderPicker();
+  const namespace = useDraftNamespace();
+  const { info, loading, error, status } = useCodexAvailability();
+  const canStart = info?.ready === true && !loading && !error;
+  const defaultProjectPath = info?.defaultProjectPath;
+  const environmentIssue =
+    error ||
+    (info && !info.ready
+      ? info.reason || 'Set up the host environment before starting a session.'
+      : '');
+  const setTitle = desktop.setTitle;
+  const [choosingVM, setChoosingVM] = useState(
+    () => !!window.params.newVmMachineId,
+  );
+  const [targetFilter, setTargetFilter] = useState<'all' | 'host' | 'vm'>(
+    'all',
+  );
+  const [baseFilter, setBaseFilter] = useState<'unarchived' | 'archived'>(
+    'unarchived',
+  );
+  const [showAttention, setShowAttention] = useState(false);
+  const managerElement = useRef<HTMLDivElement>(null);
+  const defaultFolder = useRef<HTMLDetailsElement>(null);
+  const actionFocus = useRef<HTMLElement | null>(null);
+  const actionFocusRow = useRef(0);
+  const browseFocus = useRef<HTMLElement | null>(null);
+  const returnFolderFocus = useRef(false);
+  const launchIntent = useRef<object | null>(null);
+  const activeManager = useRef(false);
+  const mounted = useRef(false);
+  const {
+    sessions,
+    setSessions,
+    vmMachines,
+    sessionsLoaded,
+    projects,
+    projectError,
+    sessionError,
+    refresh,
+    refreshProjects,
+  } = useCodexSessionInventory({
+    visible,
+    mounted,
+    launchIntent,
+    browseFocus,
+  });
+
+  useLayoutEffect(() => {
+    activeManager.current =
+      visible && interactive && desktop.activeWindowId === window.id;
+    if (!activeManager.current) {
+      launchIntent.current = null;
+      browseFocus.current = null;
+    }
+  }, [visible, interactive, desktop.activeWindowId, window.id]);
+  const mayFocus = useCallback(
+    () =>
+      activeManager.current &&
+      document.visibilityState === 'visible' &&
+      document.hasFocus(),
+    [],
+  );
+
+  useEffect(() => {
+    if (window.params.newVmMachineId) {
+      setChoosingVM(true);
+      closeFolderPicker();
+    }
+  }, [window.params.newVmMachineId, closeFolderPicker]);
+
+  useEffect(() => {
+    setTitle(window.id, 'Codex');
+  }, [setTitle, window.id]);
+
+  const browse = (next?: string) => {
+    const target = document.activeElement;
+    browseFocus.current =
+      target instanceof HTMLElement &&
+      target.closest('#codex-folder-picker') &&
+      managerElement.current?.contains(target)
+        ? target
+        : null;
+    void readDirectory(next);
+  };
+  const closePicker = useCallback(
+    (restoreFocus = false) => {
+      browseFocus.current = null;
+      returnFolderFocus.current = restoreFocus;
+      closeFolderPicker();
+    },
+    [closeFolderPicker],
+  );
+  const {
+    reviewing,
+    changingMetadata,
+    continuing,
+    continuationRecovery,
+    creating,
+    ending,
+    actionError,
+    setActionError,
+    startNotice,
+    setStartNotice,
+    create,
+    end,
+    changeMetadata,
+    continueSession,
+    review,
+  } = useCodexManagerActions({
+    desktop,
+    namespaceKey: JSON.stringify(namespace),
+    databaseId: namespace.databaseId,
+    canStart,
+    sessions,
+    setSessions,
+    mounted,
+    launchIntent,
+    mayFocus,
+    refresh,
+    refreshProjects,
+    closePicker,
+    onSessionLive: () => {
+      setBaseFilter('unarchived');
+      setShowAttention(false);
+    },
+  });
+  const toggleFolderPicker = () => {
+    if (choosingFolder) {
+      closePicker(true);
+      return;
+    }
+    if (defaultFolder.current) {
+      defaultFolder.current.open = false;
+      defaultFolder.current.scrollIntoView({ block: 'nearest' });
+    }
+    showFolderPicker();
+  };
+  useLayoutEffect(() => {
+    if (!choosingFolder && returnFolderFocus.current) {
+      returnFolderFocus.current = false;
+      if (mayFocus() && document.activeElement === document.body) {
+        const manager = managerElement.current;
+        (
+          manager?.querySelector<HTMLButtonElement>(
+            '[aria-controls="codex-folder-picker"]:not(:disabled)',
+          ) ||
+          manager?.querySelector<HTMLButtonElement>(
+            '.codex-manager-tools [aria-label="Refresh"]',
+          )
+        )?.focus();
+      }
+    }
+    const target = browseFocus.current;
+    if (!browsing && target) {
+      browseFocus.current = null;
+      if (
+        choosingFolder &&
+        mayFocus() &&
+        document.activeElement === document.body
+      ) {
+        if (target.isConnected && !target.matches(':disabled')) target.focus();
+        else
+          managerElement.current
+            ?.querySelector<HTMLInputElement>('#codex-folder-picker input')
+            ?.focus();
+      }
+    }
+  }, [browsing, choosingFolder, mayFocus]);
+
+  const hasVMSessions = sessions.some(isVMSession);
+  const showVMControls = vmMachines.length > 0 || hasVMSessions || choosingVM;
+  const scopedSessions =
+    targetFilter === 'all'
+      ? sessions
+      : targetFilter === 'vm'
+        ? sessions.filter(isVMSession)
+        : sessions.filter((session) => !isVMSession(session));
+  const attentionCount = scopedSessions.filter((session) =>
+    hasActivityAction(session.activity),
+  ).length;
+  const filter = showAttention && attentionCount > 0 ? 'attention' : baseFilter;
+  useEffect(() => {
+    if (showAttention && attentionCount === 0) setShowAttention(false);
+  }, [showAttention, attentionCount]);
+  useEffect(() => {
+    const focus = (event: FocusEvent) => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target !== document.body &&
+        !managerElement.current?.contains(event.target)
+      ) {
+        actionFocus.current = null;
+        browseFocus.current = null;
+        launchIntent.current = null;
+      }
+    };
+    const pointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !managerElement.current?.contains(event.target)
+      ) {
+        actionFocus.current = null;
+        browseFocus.current = null;
+        launchIntent.current = null;
+      }
+    };
+    document.addEventListener('focusin', focus);
+    document.addEventListener('pointerdown', pointer, true);
+    return () => {
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('pointerdown', pointer, true);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const focused = actionFocus.current;
+    if (
+      focused &&
+      !focused.isConnected &&
+      document.activeElement === document.body &&
+      mayFocus()
+    ) {
+      const manager = managerElement.current;
+      const actions = Array.from(
+        manager?.querySelectorAll<HTMLButtonElement>(
+          '[data-action-needed="true"] [data-session-primary-action]:not(:disabled)',
+        ) || [],
+      );
+      const target =
+        actions[Math.min(actionFocusRow.current, actions.length - 1)] ||
+        manager?.querySelector<HTMLButtonElement>(
+          '[data-testid="codex-action-needed"]',
+        ) ||
+        manager?.querySelector<HTMLButtonElement>(
+          `[data-session-filter="${baseFilter}"]`,
+        );
+      target?.focus();
+    }
+  }, [
+    sessions,
+    filter,
+    baseFilter,
+    desktop.activeWindowId,
+    interactive,
+    visible,
+    window.id,
+    mayFocus,
+  ]);
+  const workingCount = scopedSessions.filter(
+    (session) => session.activity?.state === 'working',
+  ).length;
+  const sessionNameCounts = new Map<string, number>();
+  for (const session of scopedSessions) {
+    const title = sessionTitle(session);
+    sessionNameCounts.set(title, (sessionNameCounts.get(title) || 0) + 1);
+  }
+  const visibleSessions = scopedSessions.filter((session) =>
+    filter === 'attention'
+      ? hasActivityAction(session.activity)
+      : !!session.archivedAt === (filter === 'archived'),
+  );
+  const recentProjects = projects.filter(
+    (project) => project.path !== defaultProjectPath,
+  );
+  const canCreateSession = creating === null && canStart;
+  const canChooseFolder = creating === null && (choosingFolder || canStart);
+  const [menuAction, setMenuAction] = useState<'create' | 'folder' | null>(
+    null,
+  );
+  const menuActions = useRef({
+    create: async () => {},
+    folder: () => {},
+    refresh: async () => {},
+  });
+  useLayoutEffect(() => {
+    menuActions.current = {
+      create: () => create(),
+      folder: toggleFolderPicker,
+      refresh: async () => {
+        await Promise.all([refresh(), refreshProjects()]);
+      },
+    };
+  });
+  useEffect(() => {
+    if (
+      !menuAction ||
+      (visible && desktop.activeWindowId === window.id && !interactive)
+    )
+      return;
+    setMenuAction(null);
+    // Run after the menu closes so its focus suspension cannot cancel this intent.
+    if (menuAction === 'create') void menuActions.current.create();
+    else menuActions.current.folder();
+  }, [menuAction, visible, interactive, desktop.activeWindowId, window.id]);
+  useEffect(() => {
+    const unregister = [
+      commands.register(
+        window.id,
+        'codex:new-session',
+        async () => {
+          setMenuAction('create');
+          return true;
+        },
+        canCreateSession,
+      ),
+      commands.register(
+        window.id,
+        'codex:new-in-folder',
+        async () => {
+          setMenuAction('folder');
+          return true;
+        },
+        canChooseFolder,
+      ),
+      commands.register(window.id, 'codex:refresh', async () => {
+        await menuActions.current.refresh();
+        return true;
+      }),
+    ];
+    return () => {
+      for (const cleanup of unregister) cleanup();
+    };
+  }, [commands, window.id, canCreateSession, canChooseFolder]);
+
+  return (
+    <div
+      className="codex-manager codex-host-manager"
+      data-testid="codex-manager"
+      ref={managerElement}
+      onFocusCapture={(event) => {
+        const target = event.target;
+        if (browseFocus.current && target !== browseFocus.current)
+          browseFocus.current = null;
+        actionFocus.current =
+          target instanceof HTMLElement &&
+          (target.closest('[data-testid="codex-action-needed"]') ||
+            (filter === 'attention' && target.closest('[data-session-id]')))
+            ? target
+            : null;
+        if (actionFocus.current) {
+          const row = target.closest('[data-session-id]');
+          const rows = Array.from(
+            event.currentTarget.querySelectorAll('[data-session-id]'),
+          );
+          actionFocusRow.current = Math.max(0, row ? rows.indexOf(row) : 0);
+        }
+      }}
+      onPointerDownCapture={() => {
+        launchIntent.current = null;
+        browseFocus.current = null;
+      }}
+      onKeyDownCapture={() => {
+        launchIntent.current = null;
+      }}
+    >
+      <CodexManagerToolbar
+        canCreateSession={canCreateSession}
+        canChooseFolder={canChooseFolder}
+        creating={creating}
+        choosingFolder={choosingFolder}
+        choosingVM={choosingVM}
+        showVMControls={showVMControls}
+        onCreateDefault={() => void create()}
+        onToggleFolder={() => {
+          setChoosingVM(false);
+          toggleFolderPicker();
+        }}
+        onToggleVM={() => {
+          if (choosingVM) {
+            setChoosingVM(false);
+          } else {
+            closePicker();
+            setChoosingVM(true);
+          }
+        }}
+        onRefresh={() => {
+          void refresh();
+          void refreshProjects();
+        }}
+      />
+      <div className="codex-manager-content">
+        <div className="codex-manager-launch-context">
+          <details className="codex-default-project" ref={defaultFolder}>
+            <summary className="ns-disclosure" title={defaultProjectPath}>
+              <span className="codex-default-project-name">
+                <span>Default folder</span>
+                <strong data-testid="codex-default-project-name">
+                  {defaultProjectPath
+                    ? projectName(defaultProjectPath)
+                    : loading
+                      ? 'Loading…'
+                      : 'Unavailable'}
+                </strong>
+              </span>
+            </summary>
+            {defaultProjectPath ? (
+              <code data-testid="codex-default-project">
+                {defaultProjectPath}
+              </code>
+            ) : (
+              <p>Check Environment for the default host folder.</p>
+            )}
+          </details>
+          {environmentIssue && (
+            <div className="app-error codex-environment-notice" role="alert">
+              <p>{environmentIssue}</p>
+              <Button onClick={() => openCodexEnvironment(desktop)}>
+                Environment
+              </Button>
+            </div>
+          )}
+          {projectError && !choosingFolder && (
+            <p className="app-error" role="alert">
+              {projectError}
+            </p>
+          )}
+          {choosingFolder && (
+            <CodexFolderPicker
+              desktop={desktop}
+              windowId={window.id}
+              path={path}
+              directories={directories}
+              directoryError={directoryError}
+              projectError={projectError}
+              recentProjects={recentProjects}
+              browsing={browsing}
+              creating={creating}
+              canStart={canStart}
+              onChangePath={changePath}
+              onBrowse={browse}
+              onClose={closePicker}
+              onStart={(directory) => void create(directory)}
+            />
+          )}
+          {choosingVM && (
+            <VMNewSessionPanel
+              desktop={desktop}
+              machines={vmMachines}
+              initialMachineId={window.params.newVmMachineId}
+              initialProjectId={window.params.newVmProjectId}
+              initialProjectPath={window.params.newVmProjectPath}
+              onClose={() => setChoosingVM(false)}
+              onStarted={(session) => {
+                setChoosingVM(false);
+                setBaseFilter('unarchived');
+                setShowAttention(false);
+                openCodexSession(desktop, session);
+                void refresh();
+              }}
+            />
+          )}
+          {actionError && (
+            <p className="app-error" role="alert">
+              {actionError}
+            </p>
+          )}
+        </div>
+        <CodexSessionListSection
+          desktop={desktop}
+          startNotice={startNotice}
+          attentionCount={attentionCount}
+          filter={filter}
+          targetFilter={targetFilter}
+          showVMControls={showVMControls}
+          hasVMSessions={hasVMSessions}
+          sessionsLoaded={sessionsLoaded}
+          workingCount={workingCount}
+          sessionError={sessionError}
+          visibleSessions={visibleSessions}
+          sessionNameCounts={sessionNameCounts}
+          canStart={canStart}
+          continuationRecovery={continuationRecovery}
+          continuing={continuing}
+          reviewing={reviewing}
+          changingMetadata={changingMetadata}
+          ending={ending}
+          onShowAttention={() => setShowAttention(true)}
+          onTargetFilterChange={setTargetFilter}
+          onSelectFilter={(next) => {
+            setBaseFilter(next);
+            setShowAttention(false);
+          }}
+          onClearNotice={() => setStartNotice('')}
+          onContinue={(target, requestId) =>
+            void continueSession(target, requestId)
+          }
+          onReview={(target) => void review(target)}
+          onChangeMetadata={(target, action) =>
+            void changeMetadata(target, action)
+          }
+          onEnd={(target) => void end(target)}
+          onError={(message) => {
+            if (mounted.current) setActionError(message);
+          }}
+        />
+      </div>
+      <StatusBar>
+        <span role="status" data-testid="codex-environment-status">
+          Host · {status}
+        </span>
+        <span>
+          {sessions.filter((s) => !isVMSession(s) && sessionCanEnd(s)).length}{' '}
+          active / 4 maximum
+          {hasVMSessions &&
+            ` · ${sessions.filter((s) => isVMSession(s) && sessionCanEnd(s)).length} VM active`}
+        </span>
+      </StatusBar>
+    </div>
+  );
+}
