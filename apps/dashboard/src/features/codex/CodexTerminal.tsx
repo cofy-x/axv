@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
+import { useSharedDesktopAttention } from '../../app/DesktopAttentionContext';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
 import { useTerminalPaste } from '../../shared/terminal/use-terminal-paste';
 import {
   applyCtrlModifier,
   MobileTerminalKeybar,
 } from '../../shared/terminal/MobileTerminalKeybar';
-import { sessionCanEnd, sessionWindowTitle } from './api';
+import { sessionCanEnd, sessionKey, sessionWindowTitle } from './api';
 import type { CodexConnection, CodexConnectionState } from './session';
+import { openCodexSession } from './definition';
+import { openGitHubReviewTarget } from '../github-review/definition';
 import { useCodexTerminalEmulator } from './useCodexTerminalEmulator';
 import { useCodexRunPolling } from './useCodexRunPolling';
 import { useCodexTerminalActions } from './useCodexTerminalActions';
@@ -212,6 +215,47 @@ export function CodexTerminal({
     currentRunId: runId,
     visible,
   });
+  const sharedAttention = useSharedDesktopAttention();
+  const nextAttention = useMemo(() => {
+    const targets: { id: string; open: () => void }[] = [];
+    const seen = new Set<string>();
+    for (const session of switcher.attention) {
+      const targetId = `codex:${sessionKey(session)}:${session.runId}`;
+      if (seen.has(targetId)) continue;
+      seen.add(targetId);
+      targets.push({
+        id: targetId,
+        open: () => openCodexSession(desktop, session),
+      });
+    }
+    for (const item of sharedAttention.items) {
+      if (
+        item.kind === 'codex' &&
+        sessionKey(item.session) === currentSessionKey &&
+        item.session.runId === runId
+      )
+        continue;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      targets.push({
+        id: item.id,
+        open: () => {
+          if (item.kind === 'codex') openCodexSession(desktop, item.session);
+          else openGitHubReviewTarget(desktop, item.job);
+        },
+      });
+    }
+    return {
+      count: targets.length,
+      openNext: targets[0]?.open,
+    };
+  }, [
+    switcher.attention,
+    sharedAttention.items,
+    currentSessionKey,
+    runId,
+    desktop,
+  ]);
 
   return (
     <div
@@ -266,6 +310,8 @@ export function CodexTerminal({
         activity={state.session?.activity}
         composerOpen={composerOpen}
         scrolling={scrollingState}
+        nextAttentionCount={nextAttention.count}
+        onOpenNextAttention={nextAttention.openNext}
         onSetComposerOpen={setComposerOpen}
         onJumpLive={() => scroll(0)}
         onSendSequence={sendSequence}

@@ -747,6 +747,12 @@ test('quick approval bar, IME composer, and toolbar session switcher work across
   await expect(switchMenu).toBeVisible();
   await page.keyboard.press('Escape');
 
+  await runCodex(second.window, 'activity approval');
+  await expect(second.window.getByTestId('codex-action-bar')).toHaveAttribute(
+    'data-waiting-state',
+    'waiting_approval',
+  );
+
   await choose(nextAlert, touch);
   await expect(first.window).toBeVisible();
 
@@ -760,4 +766,15 @@ test('quick approval bar, IME composer, and toolbar session switcher work across
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+
+  // Verify thumb-zone Next jump inside action bar jumps cleanly to the second waiting session.
+  const firstActionNext = first.window.getByTestId('codex-action-next');
+  await expect(firstActionNext).toBeVisible({ timeout: 10_000 });
+  await expect(firstActionNext).toContainText('Next · 1');
+  await choose(firstActionNext, touch);
+  await expect(second.window).toBeVisible();
+  await expect(second.window.getByTestId('codex-action-bar')).toHaveAttribute(
+    'data-waiting-state',
+    'waiting_approval',
+  );
 });
