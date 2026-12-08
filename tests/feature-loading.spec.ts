@@ -398,7 +398,9 @@ for (const kind of ['host', 'vm'] as const) {
         kind,
       );
       const source =
-        kind === 'host' ? 'HostProjectFiles.tsx' : 'VMProjectFiles.tsx';
+        kind === 'host'
+          ? 'HostProjectFiles.tsx'
+          : 'vm-files/VMProjectFiles.tsx';
       const asset = routeAsset(await featureAsset(`project-files/${source}`));
       const gate = moduleGate();
       await page.route(asset, gate.handler);
