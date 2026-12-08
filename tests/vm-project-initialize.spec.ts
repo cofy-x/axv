@@ -4,7 +4,7 @@ import type {
   VMProject,
   VMProjectBinding,
 } from '../apps/dashboard/src/features/project-files/vm-api';
-import type { VMProjectInitialization } from '../apps/dashboard/src/features/project-files/vm-init-api';
+import type { VMProjectInitialization } from '../apps/dashboard/src/features/project-files/launcher/vm-init-api';
 import type { VMTaskResult } from '../apps/dashboard/src/features/project-files/vm-task-api';
 
 const parent: VMProject = {

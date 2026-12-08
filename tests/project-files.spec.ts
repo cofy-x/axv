@@ -217,10 +217,10 @@ async function expectOnlyLauncherCode(page: Page, vmOpened = false) {
     }[];
   };
   const workspaceSources = [
-    'VMProjectFiles.tsx',
-    'VMProjectTasks.tsx',
+    'vm-files/VMProjectFiles.tsx',
+    'tasks/VMProjectTasks.tsx',
     'HostProjectFiles.tsx',
-    ...(vmOpened ? [] : ['VMProjectLauncher.tsx']),
+    ...(vmOpened ? [] : ['launcher/VMProjectLauncher.tsx']),
   ].map((name) => `apps/dashboard/src/features/project-files/${name}`);
   const workspaceAssets = report.chunks.filter((chunk) =>
     chunk.modules.some(
