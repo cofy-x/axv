@@ -1,4 +1,10 @@
-import { actionMenu, expect, persistedLayout, test } from './helpers';
+import {
+  actionMenu,
+  activate,
+  expect,
+  persistedLayout,
+  test,
+} from './helpers';
 import {
   codeEditor,
   editVMFile,
@@ -454,7 +460,8 @@ test('inspects Git working-tree changes, unified diffs, branches, worktrees, and
 
 test('links observed VM PRs into GitHub Review by pre-filling intake or opening existing review', async ({
   page,
-}) => {
+}, info) => {
+  const touch = info.project.use.hasTouch === true;
   await fixture(page);
   let reviewedJobs: unknown[] = [];
   await page.route('**/api/github-review**', async (route) => {
@@ -538,7 +545,7 @@ test('links observed VM PRs into GitHub Review by pre-filling intake or opening 
       updatedAt: '2026-11-06T01:00:00Z',
     },
   ];
-  await browser(page).click({ position: { x: 120, y: 12 } });
+  await activate(page, browser(page), touch);
   const secondPR = github(page).locator('.vm-github-prs > li', {
     hasText: '#13 Fork candidate',
   });
