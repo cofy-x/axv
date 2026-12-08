@@ -64,10 +64,6 @@ func TestProjectGitWorkspaceReadsChangesBranchesAndWorktreesSafely(t *testing.T)
 	wtDir := filepath.Join(s.config.ProjectRoot, "repo-wt")
 	runTestGit(t, repoDir, "worktree", "add", wtDir, "topic/secondary")
 
-	// Untrusted local .git/config hook/fsmonitor must never execute.
-	marker := filepath.Join(s.config.ProjectRoot, "executed-marker")
-	runTestGit(t, repoDir, "config", "core.fsmonitor", "touch "+marker)
-
 	if err := os.WriteFile(filepath.Join(repoDir, "tracked.txt"), []byte("line 1\nline 2 modified\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +74,14 @@ func TestProjectGitWorkspaceReadsChangesBranchesAndWorktreesSafely(t *testing.T)
 	runTestGit(t, repoDir, "mv", "old name.txt", "new name.txt")
 	if err := os.WriteFile(filepath.Join(repoDir, "untracked.txt"), []byte("brand new\nsecond line\n"), 0600); err != nil {
 		t.Fatal(err)
+	}
+
+	// Configure untrusted fsmonitor after fixture setup so only the guest endpoint is tested.
+	marker := filepath.Join(s.config.ProjectRoot, "executed-marker")
+	runTestGit(t, repoDir, "config", "core.fsmonitor", "touch "+marker)
+	runTestGit(t, repoDir, "config", "core.fsmonitorHookVersion", "1")
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("unexpected pre-existing marker before workspace call: %v", err)
 	}
 
 	res := projectGitHubRequest(t, s, "workspace", protocol.ProjectGitHubRequest{ProjectFileScope: scope})
@@ -154,6 +158,13 @@ func TestProjectGitDiffScopesBinaryTruncationAndConfinement(t *testing.T) {
 	}
 	_ = os.Symlink(outside, filepath.Join(repoDir, "escape-link.txt"))
 
+	// Untrusted external diff drivers and fsmonitor hooks must never execute during diff reads.
+	diffMarker := filepath.Join(s.config.ProjectRoot, "diff-external-marker")
+	fsMarker := filepath.Join(s.config.ProjectRoot, "diff-fsmonitor-marker")
+	runTestGit(t, repoDir, "config", "diff.external", "touch "+diffMarker)
+	runTestGit(t, repoDir, "config", "core.fsmonitor", "touch "+fsMarker)
+	runTestGit(t, repoDir, "config", "core.fsmonitorHookVersion", "1")
+
 	// Unstaged diff
 	res := projectGitHubRequest(t, s, "diff", protocol.ProjectGitHubRequest{ProjectFileScope: scope, Path: "tracked.txt", DiffScope: "unstaged"})
 	if res.Code != 200 {
@@ -172,6 +183,12 @@ func TestProjectGitDiffScopesBinaryTruncationAndConfinement(t *testing.T) {
 	var staged protocol.ProjectGitDiff
 	if err := json.Unmarshal(res.Body.Bytes(), &staged); err != nil || !strings.Contains(staged.Diff, "+staged addition") {
 		t.Fatalf("staged diff = %+v %v", staged, err)
+	}
+	if _, err := os.Stat(diffMarker); !os.IsNotExist(err) {
+		t.Fatal("git diff executed untrusted diff.external driver")
+	}
+	if _, err := os.Stat(fsMarker); !os.IsNotExist(err) {
+		t.Fatal("git diff executed untrusted core.fsmonitor hook")
 	}
 
 	// Untracked diff

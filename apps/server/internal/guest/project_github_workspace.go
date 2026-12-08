@@ -182,6 +182,8 @@ func runProjectGitBounded(ctx context.Context, projectDir, emptyHome string, max
 		"-c", "core.pager=cat",
 		"-c", "core.autocrlf=false",
 		"-c", "core.quotePath=false",
+		"-c", "core.sshCommand=false",
+		"-c", "credential.helper=",
 		"-c", "diff.external=",
 		"-c", "diff.mnemonicPrefix=false",
 		"-c", "protocol.ext.allow=never",
@@ -212,9 +214,8 @@ func runProjectGitBounded(ctx context.Context, projectDir, emptyHome string, max
 	}
 
 	out := &limitedbuffer.Buffer{Limit: maxBytes}
-	diag := &limitedbuffer.Buffer{Limit: 16 << 10}
 	cmd.Stdout = out
-	cmd.Stderr = &projectGitHubOutput{buffer: *diag, cancel: cancel}
+	cmd.Stderr = &projectGitHubOutput{buffer: limitedbuffer.Buffer{Limit: 16 << 10}, cancel: cancel}
 	runErr := cmd.Run()
 	if ctx.Err() != nil {
 		return nil, false, projectProblem(504, "github_timeout", "The bounded Git read timed out.")
