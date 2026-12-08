@@ -3,12 +3,16 @@ import {
   githubChecksLabel,
   githubLink,
   githubRepositoryAllowed,
+  verifyGitDiffResult,
   verifyGitHubResult,
+  verifyGitWorkspaceResult,
 } from './vm-github-api';
 import type {
+  GitDiffResult,
   GitHubCheckSet,
   GitHubRequest,
   GitHubResult,
+  GitWorkspaceResult,
 } from './vm-github-api';
 
 const binding = {
@@ -201,5 +205,108 @@ describe('GitHub check labels', () => {
       expect(
         githubChecksLabel({ ...checks, state }, repository.id, 'local'),
       ).toBe('Check state unknown');
+  });
+});
+
+describe('Git workspace and diff verification', () => {
+  const workspaceResult: GitWorkspaceResult = {
+    binding,
+    revision: 3,
+    workspace: {
+      git: result.observation.git,
+      changes: [
+        {
+          path: 'README.md',
+          indexStatus: '.',
+          worktreeStatus: 'M',
+          staged: false,
+          unstaged: true,
+          untracked: false,
+          conflicted: false,
+        },
+      ],
+      changesTruncated: false,
+      branches: [
+        {
+          name: 'feature',
+          headSha: 'local',
+          ahead: 0,
+          behind: 0,
+          gone: false,
+          current: true,
+        },
+      ],
+      branchesTruncated: false,
+      worktrees: [
+        {
+          path: 'repo',
+          branch: 'feature',
+          headSha: 'local',
+          detached: false,
+          bare: false,
+          current: true,
+          insideVolume: true,
+        },
+      ],
+      worktreesTruncated: false,
+      observedAt: '2026-11-06T00:00:00Z',
+    },
+  };
+
+  const diffRequest: GitHubRequest = {
+    binding,
+    revision: 3,
+    path: 'README.md',
+    diffScope: 'staged',
+  };
+
+  const diffResult: GitDiffResult = {
+    binding,
+    revision: 3,
+    diff: {
+      path: 'README.md',
+      scope: 'staged',
+      headSha: 'local',
+      diff: '--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n+hello\n',
+      binary: false,
+      truncated: false,
+      byteLength: 48,
+      observedAt: '2026-11-06T00:00:00Z',
+    },
+  };
+
+  it('rejects workspace or diff results from a different binding, revision, path, or scope', () => {
+    expect(
+      verifyGitWorkspaceResult(workspaceResult, { binding, revision: 3 }),
+    ).toBe(workspaceResult);
+    expect(() =>
+      verifyGitWorkspaceResult(
+        { ...workspaceResult, revision: 4 },
+        { binding, revision: 3 },
+      ),
+    ).toThrow();
+    expect(() =>
+      verifyGitWorkspaceResult(
+        {
+          ...workspaceResult,
+          binding: { ...binding, bootId: 'other-boot' },
+        },
+        { binding, revision: 3 },
+      ),
+    ).toThrow();
+
+    expect(verifyGitDiffResult(diffResult, diffRequest)).toBe(diffResult);
+    expect(() =>
+      verifyGitDiffResult(diffResult, { ...diffRequest, path: 'other.md' }),
+    ).toThrow();
+    expect(() =>
+      verifyGitDiffResult(diffResult, {
+        ...diffRequest,
+        diffScope: 'unstaged',
+      }),
+    ).toThrow();
+    expect(() =>
+      verifyGitDiffResult({ ...diffResult, revision: 2 }, diffRequest),
+    ).toThrow();
   });
 });

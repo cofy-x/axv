@@ -27,10 +27,24 @@ type ProjectGitHubRequest struct {
 	Repository   string         `json:"repository,omitempty"`
 	RepositoryID string         `json:"repositoryId,omitempty"`
 	AccountID    string         `json:"accountId,omitempty"`
+	Path         string         `json:"path,omitempty"`
+	DiffScope    string         `json:"diffScope,omitempty"`
 }
 
 type ProjectGitHubResult struct {
 	Binding     ProjectBinding                    `json:"binding"`
 	Revision    int64                             `json:"revision"`
 	Observation protocol.ProjectGitHubObservation `json:"observation"`
+}
+
+type ProjectGitWorkspaceResult struct {
+	Binding   ProjectBinding               `json:"binding"`
+	Revision  int64                        `json:"revision"`
+	Workspace protocol.ProjectGitWorkspace `json:"workspace"`
+}
+
+type ProjectGitDiffResult struct {
+	Binding  ProjectBinding          `json:"binding"`
+	Revision int64                   `json:"revision"`
+	Diff     protocol.ProjectGitDiff `json:"diff"`
 }

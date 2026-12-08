@@ -16,6 +16,7 @@ interface VMProjectToolPanesProps {
   dirty: boolean;
   hasRecovery: boolean;
   saving: boolean;
+  onOpenFile: (path: string) => void;
   onPreviewNoticeChange: Dispatch<
     SetStateAction<'' | 'recovery' | 'error' | 'working'>
   >;
@@ -36,6 +37,7 @@ export function VMProjectToolPanes({
   dirty,
   hasRecovery,
   saving,
+  onOpenFile,
   onPreviewNoticeChange,
   onBackupNoticeChange,
   onGitHubNoticeChange,
@@ -81,11 +83,13 @@ export function VMProjectToolPanes({
         inert={!windowInteractive || section !== 'github'}
       >
         <VMProjectGitHub
+          desktop={desktop}
           projectId={id}
           hostId={hostId}
           binding={binding}
           active={section === 'github' && windowVisible !== false}
           interactive={!!windowInteractive && section === 'github'}
+          onOpenFile={onOpenFile}
           onNoticeChange={onGitHubNoticeChange}
         />
       </section>

@@ -9,12 +9,16 @@ export function ReviewIntake({
   disabled,
   connected,
   pending,
+  prefill,
+  onConsumePrefill,
   onRequest,
 }: {
   children: ReactNode;
   disabled: boolean;
   connected: boolean;
   pending: boolean;
+  prefill?: { url: string; requestId: string };
+  onConsumePrefill?: (requestId: string) => void;
   onRequest: (
     target: ReviewPR,
     onSuccess: () => void,
@@ -24,9 +28,19 @@ export function ReviewIntake({
   const id = useId();
   const controls = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const handledPrefill = useRef('');
   const [open, setOpen] = useState(false);
   const [url, setURL] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!prefill || handledPrefill.current === prefill.requestId) return;
+    handledPrefill.current = prefill.requestId;
+    setOpen(true);
+    setURL(prefill.url);
+    setError('');
+    onConsumePrefill?.(prefill.requestId);
+  }, [onConsumePrefill, prefill]);
 
   useEffect(() => {
     if (open) form.current?.querySelector('input')?.focus();

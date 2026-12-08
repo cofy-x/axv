@@ -45,9 +45,10 @@ Private guest routes `POST /v1/project-files/{inspect,list,read,write,mkdir}` (c
 
 ## GitHub project reads
 
-Private `POST /v1/project-github/{git,review,snapshot}` (`project-github` capability):
+Private `POST /v1/project-github/{git,review,snapshot,workspace,diff}` (`project-github` capability):
 
-- Reads `.git`/HEAD/refs/worktrees/remotes directly via `os.Root` without executing Git/hooks, rejecting symlink/outside-volume metadata and reftable, and reverifies root/boot/instance/Git metadata after provider I/O.
+- Reads `.git`/HEAD/refs/worktrees/remotes directly via `os.Root` without executing Git/hooks, rejecting symlink/outside-volume metadata and reftable, and reverifies root/boot/instance/Git metadata after every read.
+- Read-only `workspace` and `diff` run bounded, lock-free `git` (`GIT_OPTIONAL_LOCKS=0`, `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null`, `protocol.ext.allow=never`, empty `HOME`) inside the verified project root (caps: 500 changes, 200 branches, 64 worktrees, 256 KiB diff); `untracked` diffs read regular files directly through `os.Root`.
 - Invokes only `~/.local/bin/gh` using the pinned file-backed token from `~/.config/axv/github/hosts.yml` (`0700`/`0600`) passed via `GH_TOKEN` in an isolated temporary config dir (no keyring/default-profile fallback, 20s timeout, 2 MiB stdout / 16 KiB stderr).
 - Executes one fixed read-only GraphQL document (bounded to 10 PRs and 50 checks per connection with completeness flags); allocates no task receipt.
 

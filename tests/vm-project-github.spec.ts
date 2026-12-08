@@ -7,9 +7,11 @@ import {
   replaceEditorText,
 } from './code-editor-helpers';
 import type {
+  GitDiffScope,
   GitHubAssociationState,
   GitHubObservation,
   GitHubRepository,
+  GitWorkspaceSnapshot,
 } from '../apps/dashboard/src/features/project-files/integrations/vm-github-api';
 import type { VMProjectBinding } from '../apps/dashboard/src/features/project-files/vm-api';
 
@@ -113,6 +115,85 @@ function observation(repo = repository()): GitHubObservation {
     ],
     pullRequestsComplete: true,
     observedAt: '2026-11-06T01:00:00Z',
+  };
+}
+
+function workspaceSnapshot(repo = repository()): GitWorkspaceSnapshot {
+  const obs = observation(repo);
+  return {
+    git: obs.git,
+    changes: [
+      {
+        path: 'main.ts',
+        indexStatus: '.',
+        worktreeStatus: 'M',
+        staged: false,
+        unstaged: true,
+        untracked: false,
+        conflicted: false,
+      },
+      {
+        path: 'src/staged.ts',
+        indexStatus: 'A',
+        worktreeStatus: '.',
+        staged: true,
+        unstaged: false,
+        untracked: false,
+        conflicted: false,
+      },
+      {
+        path: 'notes.txt',
+        indexStatus: '?',
+        worktreeStatus: '?',
+        staged: false,
+        unstaged: false,
+        untracked: true,
+        conflicted: false,
+      },
+    ],
+    changesTruncated: false,
+    branches: [
+      {
+        name: 'feature/review',
+        headSha: sha,
+        upstream: 'origin/feature/review',
+        ahead: 2,
+        behind: 1,
+        gone: false,
+        current: true,
+      },
+      {
+        name: 'main',
+        headSha: '9999999999999999999999999999999999999999',
+        ahead: 0,
+        behind: 0,
+        gone: false,
+        current: false,
+      },
+    ],
+    branchesTruncated: false,
+    worktrees: [
+      {
+        path: 'repo',
+        branch: 'feature/review',
+        headSha: sha,
+        detached: false,
+        bare: false,
+        current: true,
+        insideVolume: true,
+      },
+      {
+        path: 'repo-wt',
+        branch: 'main',
+        headSha: '9999999999999999999999999999999999999999',
+        detached: false,
+        bare: false,
+        current: false,
+        insideVolume: true,
+      },
+    ],
+    worktreesTruncated: false,
+    observedAt: '2026-11-06T01:05:00Z',
   };
 }
 
@@ -284,6 +365,36 @@ async function fixture(page: Page, associated = true) {
       expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
       if (failure)
         return json({ code: 'github_rate_limited', error: failure }, 429);
+    }
+    if (action === 'workspace') {
+      expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
+      return json({
+        binding: { ...binding },
+        revision: state.revision,
+        workspace: workspaceSnapshot(),
+      });
+    }
+    if (action === 'diff') {
+      const targetPath = String(input.path || '');
+      const scope = (input.diffScope || 'unstaged') as GitDiffScope;
+      const diffBody =
+        scope === 'untracked'
+          ? '--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,1 @@\n+draft note\n'
+          : `--- a/${targetPath}\n+++ b/${targetPath}\n@@ -1,1 +1,2 @@\n+updated in VM (${scope})\n`;
+      return json({
+        binding: { ...binding },
+        revision: state.revision,
+        diff: {
+          path: targetPath,
+          scope,
+          headSha: sha,
+          diff: diffBody,
+          binary: false,
+          truncated: false,
+          byteLength: diffBody.length,
+          observedAt: '2026-11-06T01:06:00Z',
+        },
+      });
     }
     const result = {
       binding: { ...binding },
@@ -754,4 +865,166 @@ test('advancing PR heads and unborn branches never inherit another commit’s co
     github(page).getByText('Checks completed', { exact: true }),
   ).toHaveCount(0);
   expect(state.tasks).toBe(0);
+});
+
+test('inspects Git working-tree changes, unified diffs, branches, worktrees, and jumps to VM file editor', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  await open(page);
+
+  await github(page)
+    .getByRole('button', { name: 'Inspect Git workspace', exact: true })
+    .click();
+
+  const changesRegion = github(page).getByRole('region', {
+    name: 'Working tree changes',
+    exact: true,
+  });
+  await expect(changesRegion).toContainText(
+    '1 staged, 1 unstaged, 1 untracked',
+  );
+  await expect(changesRegion).toContainText('main.ts');
+  await expect(changesRegion).toContainText('src/staged.ts');
+  await expect(changesRegion).toContainText('notes.txt');
+
+  const branchesRegion = github(page).getByRole('region', {
+    name: 'Branches and worktrees',
+    exact: true,
+  });
+  await expect(branchesRegion).toContainText('feature/review');
+  await expect(branchesRegion).toContainText('origin/feature/review (+2 / -1)');
+  await expect(branchesRegion).toContainText('repo-wt');
+
+  // View unstaged diff for main.ts
+  await changesRegion
+    .locator('li', { hasText: 'main.ts' })
+    .getByRole('button', { name: 'Diff', exact: true })
+    .click();
+  const diffRegion = github(page).getByRole('region', {
+    name: 'File diff',
+    exact: true,
+  });
+  await expect(diffRegion).toContainText('main.ts (unstaged)');
+  await expect(diffRegion).toContainText('+updated in VM (unstaged)');
+
+  // View untracked diff for notes.txt
+  await changesRegion
+    .locator('li', { hasText: 'notes.txt' })
+    .getByRole('button', { name: 'Diff', exact: true })
+    .click();
+  await expect(diffRegion).toContainText('notes.txt (untracked)');
+  await expect(diffRegion).toContainText('+draft note');
+
+  // Open changed tracked file directly in Files editor tab
+  await changesRegion
+    .locator('li', { hasText: 'main.ts' })
+    .getByRole('button', { name: 'Open in Files', exact: true })
+    .click();
+  await expect(
+    browser(page).getByRole('tab', { name: 'Files', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expectEditorText(codeEditor(browser(page)), 'Saved code\n');
+  expect(state.tasks).toBe(0);
+});
+
+test('links observed VM PRs into GitHub Review by pre-filling intake or opening existing review', async ({
+  page,
+}) => {
+  await fixture(page);
+  let reviewedJobs: unknown[] = [];
+  await page.route('**/api/github-review**', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    const pathname = reqUrl.pathname;
+    if (pathname === '/api/github-review') {
+      return route.fulfill({
+        json: {
+          github: { connected: true, account: 'reviewed-user' },
+          codex: { connected: true },
+          config: {
+            revision: 1,
+            enabled: true,
+            intervalMinutes: 10,
+            dailyLimit: 20,
+            watchOnly: false,
+            repositories: ['owner/repository'],
+            policies: {},
+            vmTargets: [],
+          },
+          discovery: { running: false, nextRunAt: '', error: '' },
+          budget: { used: 0, limit: 20, resetsAt: '' },
+          jobs: reviewedJobs,
+          hasJobs: reviewedJobs.length > 0,
+        },
+      });
+    }
+    if (pathname === '/api/github-review/inbox') {
+      return route.fulfill({
+        json: {
+          account: 'reviewed-user',
+          jobs: reviewedJobs,
+          hasMore: false,
+          nextCursor: '',
+        },
+      });
+    }
+    if (pathname === '/api/github-review/job') {
+      return route.fulfill({
+        json: {
+          account: 'reviewed-user',
+          job: reviewedJobs[0],
+        },
+      });
+    }
+    return route.continue();
+  });
+
+  await open(page);
+  await github(page)
+    .getByRole('button', { name: 'Refresh GitHub', exact: true })
+    .click();
+
+  // Case 1: PR #12 is not yet in GitHub Review -> pre-fills intake form without auto-submitting
+  const firstPR = github(page).locator('.vm-github-prs > li', {
+    hasText: '#12 Reviewed change',
+  });
+  await firstPR
+    .getByRole('button', { name: 'Open in GitHub Review', exact: true })
+    .click();
+
+  const reviewWindow = page.locator('[data-window-id="github-review:main"]');
+  await expect(reviewWindow).toBeVisible();
+  await expect(reviewWindow.getByLabel('GitHub pull request URL')).toHaveValue(
+    'https://github.com/owner/repository/pull/12',
+  );
+
+  // Case 2: PR #13 already has a review job -> jumps directly to PR detail
+  reviewedJobs = [
+    {
+      id: 'owner/repository#13',
+      repository: 'owner/repository',
+      number: 13,
+      title: 'Fork candidate',
+      url: 'https://github.com/owner/repository/pull/13',
+      baseSha: '0000000000000000000000000000000000000000',
+      headSha: '3333333333333333333333333333333333333333',
+      status: 'reviewed',
+      verdict: 'clean',
+      summary: 'Existing automated review summary.',
+      updatedAt: '2026-11-06T01:00:00Z',
+    },
+  ];
+  await browser(page).click({ position: { x: 120, y: 12 } });
+  const secondPR = github(page).locator('.vm-github-prs > li', {
+    hasText: '#13 Fork candidate',
+  });
+  await secondPR
+    .getByRole('button', { name: 'Open in GitHub Review', exact: true })
+    .click();
+
+  await expect(reviewWindow).toContainText('owner/repository #13');
+  await expect(reviewWindow).toContainText('Fork candidate');
+  await expect(reviewWindow).toContainText(
+    '3333333333333333333333333333333333333333',
+  );
 });
