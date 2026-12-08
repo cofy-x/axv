@@ -76,7 +76,7 @@ describe('check-architecture', () => {
       mkdirSync(join(dir, 'apps/dashboard/src/features/alpha'), {
         recursive: true,
       });
-      mkdirSync(join(dir, 'apps/dashboard/src/features/beta'), {
+      mkdirSync(join(dir, 'apps/dashboard/src/features/beta/internal'), {
         recursive: true,
       });
       mkdirSync(join(dir, 'apps/dashboard/src/features/codex'), {
@@ -97,6 +97,14 @@ describe('check-architecture', () => {
         'export const Panel = () => null;\n',
       );
       writeFileSync(
+        join(dir, 'apps/dashboard/src/features/beta/public-api.ts'),
+        'export const betaContract = 1;\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/beta/internal/helper.ts'),
+        'export const hiddenHelper = 1;\n',
+      );
+      writeFileSync(
         join(dir, 'apps/dashboard/src/features/codex/CodexContext.tsx'),
         'export const CodexContext = {};\n',
       );
@@ -104,6 +112,8 @@ describe('check-architecture', () => {
         join(dir, 'apps/dashboard/src/features/alpha/View.tsx'),
         [
           "import { Panel } from '../beta/Panel';",
+          "import { betaContract } from '../beta/public-api';",
+          "import { hiddenHelper } from '../beta/internal/helper';",
           "import { CodexContext } from '../codex/CodexContext';",
         ].join('\n'),
       );
@@ -149,10 +159,15 @@ describe('check-architecture', () => {
         },
       });
 
-      expect(violations).toHaveLength(8);
+      expect(violations).toHaveLength(9);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
       expect(violations.some((v) => v.includes("'beta/Panel.tsx'"))).toBe(true);
+      expect(
+        violations.some((v) => v.includes("'beta/internal/helper.ts'")),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('betaContract'))).toBe(false);
+      expect(violations.some((v) => v.includes('public-api'))).toBe(false);
       expect(violations.some((v) => v.includes('CodexContext'))).toBe(false);
       expect(
         violations.some((v) =>

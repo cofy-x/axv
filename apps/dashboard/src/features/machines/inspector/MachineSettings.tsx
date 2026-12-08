@@ -10,7 +10,10 @@ import {
   machineNameError,
   reconcileConfiguration,
 } from '../creation/form-state';
-import type { ConfigurationDraft, ConfigurationSubmission } from '../creation/form-state';
+import type {
+  ConfigurationDraft,
+  ConfigurationSubmission,
+} from '../creation/form-state';
 import { OperationFeedback, RequestDetails } from '../OperationFeedback';
 import { OperationRequest, operationError } from '../operation-requests';
 

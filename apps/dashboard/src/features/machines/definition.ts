@@ -13,10 +13,14 @@ const CreateMachine = deferWindow(() =>
   import('./creation/CreateMachine').then((module) => module.CreateMachine),
 );
 const MachineInspector = deferWindow(() =>
-  import('./inspector/MachineInspector').then((module) => module.MachineInspector),
+  import('./inspector/MachineInspector').then(
+    (module) => module.MachineInspector,
+  ),
 );
 const GuestTerminalApp = deferWindow(() =>
-  import('./terminal/GuestTerminalApp').then((module) => module.GuestTerminalApp),
+  import('./terminal/GuestTerminalApp').then(
+    (module) => module.GuestTerminalApp,
+  ),
 );
 
 export function createMachinesApp(commands: WindowCommands): AppDefinition {
