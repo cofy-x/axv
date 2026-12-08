@@ -1,4 +1,6 @@
+import type { ReviewSnapshot } from '../apps/dashboard/src/features/github-review/types';
 import { expect, test } from './helpers';
+import { answerReviewRead } from './github-review-fixtures';
 import { openTerminal, output, run } from './terminal-helpers';
 
 test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects without overflow', async ({
@@ -124,17 +126,70 @@ test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects wi
       }),
   );
 
+  await page.route('**/api/github-review**', async (route) => {
+    const snapshot: ReviewSnapshot = {
+      reviewAccount: 'reviewer',
+      config: {
+        repositories: ['example/service'],
+        publishRepositories: [],
+        intervalMinutes: 15,
+        dailyLimit: 20,
+        revision: 1,
+        enabled: true,
+      },
+      github: { available: true, connected: true, account: 'reviewer' },
+      codex: { available: true, connected: true, account: 'reviewer' },
+      budget: { used: 1, resetsAt: '2026-11-27T10:00:00Z' },
+      jobs: [
+        {
+          repository: 'example/service',
+          number: 88,
+          title: 'Validate mobile tunnel reconnect',
+          baseSha: 'a'.repeat(40),
+          headSha: 'b'.repeat(40),
+          source: 'requested',
+          status: 'analyzed',
+          updatedAt: '2026-11-27T10:02:00Z',
+          findings: [
+            {
+              path: 'tunnel.go',
+              line: 42,
+              severity: 'high',
+              title: 'Drop stale waiter on reset',
+              body: 'Waiter leaks on quick reconnect.',
+            },
+          ],
+          candidates: [
+            {
+              id: 'cand-mobile-1',
+              trackId: 'track-mobile-1',
+              index: 0,
+              status: 'pending',
+              note: '',
+              revision: 1,
+            },
+          ],
+        },
+      ],
+    };
+    if (await answerReviewRead(route, snapshot)) return;
+    await route.fulfill({ json: snapshot });
+  });
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
   const welcome = page.locator('[data-app-id="welcome"]');
   const focusBar = welcome.getByTestId('welcome-mobile-focus');
   await expect(focusBar).toBeVisible();
-
-  // Action Needed shows VM Codex session waiting for approval.
   await expect(
-    welcome.getByRole('region', { name: 'Action needed' }),
-  ).toContainText('Fix mobile build');
+    focusBar.locator('[data-focus-tab="alerts"] .welcome-focus-count'),
+  ).toHaveText('2');
+
+  // Action Needed shows both the VM Codex session waiting for approval and the PR review.
+  const actionRegion = welcome.getByRole('region', { name: 'Action needed' });
+  await expect(actionRegion).toContainText('Fix mobile build');
+  await expect(actionRegion).toContainText('example/service #88');
 
   // Switching focus tabs narrows to the chosen section.
   await focusBar.locator('[data-focus-tab="vms"]').click();
@@ -151,15 +206,25 @@ test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects wi
   ).toContainText('mobile-app');
 
   await focusBar.locator('[data-focus-tab="alerts"]').click();
-  await expect(
-    welcome.getByRole('region', { name: 'Action needed' }),
-  ).toContainText('Fix mobile build');
+  await expect(actionRegion).toContainText('Fix mobile build');
+  await expect(actionRegion).toContainText('example/service #88');
 
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth,
     ),
   ).toBe(false);
+
+  await actionRegion
+    .getByRole('button', { name: 'Review', exact: true })
+    .click();
+  const reviewWindow = page.locator('[data-app-id="github-review"]');
+  await expect(reviewWindow).toBeVisible();
+  await expect(
+    reviewWindow.getByRole('heading', {
+      name: 'Validate mobile tunnel reconnect',
+    }),
+  ).toBeVisible();
 });
 
 test('Mobile terminal touch keybar sends control and arrow keys on narrow viewports', async ({
