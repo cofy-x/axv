@@ -1,7 +1,7 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
-import { cloudflareURL } from './api';
-import { cloudflarePresentation } from './presentation';
-import type { CloudflareSnapshot } from './types';
+import { cloudflareURL } from '../api';
+import { cloudflarePresentation } from '../presentation';
+import type { CloudflareSnapshot } from '../types';
 
 export interface CopyStatus {
   message: string;

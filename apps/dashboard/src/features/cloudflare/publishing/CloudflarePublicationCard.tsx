@@ -1,6 +1,6 @@
 import { Button } from '@cofy-x/axv-nextstep';
 import { targetLabel } from './CloudflarePublicationForm';
-import type { CloudflarePublication } from './types';
+import type { CloudflarePublication } from '../types';
 
 const stateLabels: Record<CloudflarePublication['state'], string> = {
   provisioning: 'Publishing…',

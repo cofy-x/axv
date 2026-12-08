@@ -5,14 +5,14 @@ import {
   checkPublicationActionReceipt,
   checkPublicationReceipt,
   publicationName,
-} from './publication-receipt';
-import { requestedPublication } from './publishing-context';
-import { safePublicationURL } from './CloudflarePublishing';
+} from '../publishing/publication-receipt';
+import { requestedPublication } from '../publishing/publishing-context';
+import { safePublicationURL } from '../publishing/CloudflarePublishing';
 import type {
   CloudflareConfig,
   CloudflarePublication,
   CloudflarePublishRequest,
-} from './types';
+} from '../types';
 
 const config: CloudflareConfig = {
   instanceId: 'instance-1',

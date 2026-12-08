@@ -1,4 +1,4 @@
-import type { CloudflareStatus } from './types';
+import type { CloudflareStatus } from '../types';
 
 export function CloudflareDiagnostics({
   status,

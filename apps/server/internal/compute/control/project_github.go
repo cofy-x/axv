@@ -38,6 +38,11 @@ func validateProjectGitHub(id, action string, r compute.ProjectGitHubRequest) er
 			return compute.Problem("invalid_request", "GitHub request identifiers must be bounded valid UTF-8.")
 		}
 	}
+	for _, v := range []string{r.Path, r.DiffScope} {
+		if !utf8.ValidString(v) || len(v) > 4096 {
+			return compute.Problem("invalid_request", "Git request paths must be bounded valid UTF-8.")
+		}
+	}
 	if b.ProjectID != id || b.HostID == "" || b.VolumeID == "" || b.MachineID == "" || b.BootID == "" || b.InstanceID == "" || b.ProjectRevision < 1 || b.VolumeRevision < 1 {
 		return compute.Problem("binding_changed", "The original complete project environment is required for GitHub reads.")
 	}
@@ -45,16 +50,23 @@ func validateProjectGitHub(id, action string, r compute.ProjectGitHubRequest) er
 		return compute.Problem("invalid_request", "Supply the reviewed GitHub association revision.")
 	}
 	switch action {
-	case "git", "clear", "refresh":
-		if r.Repository != "" || r.RepositoryID != "" || r.AccountID != "" {
+	case "git", "clear", "refresh", "workspace":
+		if r.Repository != "" || r.RepositoryID != "" || r.AccountID != "" || r.Path != "" || r.DiffScope != "" {
 			return compute.Problem("invalid_request", "This action uses only the captured project and association revision.")
 		}
+	case "diff":
+		if r.Repository != "" || r.RepositoryID != "" || r.AccountID != "" || r.Path == "" {
+			return compute.Problem("invalid_request", "Supply a project-relative file path for Git diff.")
+		}
+		if r.DiffScope != "" && r.DiffScope != "unstaged" && r.DiffScope != "staged" && r.DiffScope != "untracked" {
+			return compute.Problem("invalid_request", "Unsupported Git diff scope.")
+		}
 	case "review":
-		if !githubRepositoryName.MatchString(r.Repository) || r.RepositoryID != "" || r.AccountID != "" {
+		if !githubRepositoryName.MatchString(r.Repository) || r.RepositoryID != "" || r.AccountID != "" || r.Path != "" || r.DiffScope != "" {
 			return compute.Problem("invalid_request", "Review one GitHub owner/repository without credentials or URL parameters.")
 		}
 	case "associate":
-		if !githubRepositoryName.MatchString(r.Repository) || r.RepositoryID == "" || r.AccountID == "" {
+		if !githubRepositoryName.MatchString(r.Repository) || r.RepositoryID == "" || r.AccountID == "" || r.Path != "" || r.DiffScope != "" {
 			return compute.Problem("invalid_request", "Associate the explicitly reviewed repository and GitHub account identities.")
 		}
 	default:
@@ -113,6 +125,8 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 		guestAction = "git"
 	case "review", "associate":
 		guestAction, input.Repository = "review", req.Repository
+	case "diff":
+		input.Path, input.DiffScope = req.Path, req.DiffScope
 	case "refresh":
 		if p.GitHub == nil {
 			return nil, compute.Problem("github_setup_required", "Explicitly review and associate a repository before refreshing GitHub.")
@@ -124,10 +138,18 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 		input.RepositoryID, input.AccountID = p.GitHub.Repository.ID, p.GitHub.Account.ID
 	}
 	var observation protocol.ProjectGitHubObservation
-	if err := projectGitHubJSON(ctx, m, driver, guestAction, input, &observation); err != nil {
+	var workspace protocol.ProjectGitWorkspace
+	var diff protocol.ProjectGitDiff
+	var decodeTarget any = &observation
+	if action == "workspace" {
+		decodeTarget = &workspace
+	} else if action == "diff" {
+		decodeTarget = &diff
+	}
+	if err := projectGitHubJSON(ctx, m, driver, guestAction, input, decodeTarget); err != nil {
 		return nil, err
 	}
-	if action != "git" && action != "clear" {
+	if action != "git" && action != "clear" && action != "workspace" && action != "diff" {
 		if !observation.Git.Repository || observation.Repository.ID == "" || !githubRepositoryName.MatchString(observation.Repository.NameWithOwner) || observation.Repository.URL != "https://github.com/"+observation.Repository.NameWithOwner || observation.Account.ID == "" || observation.Account.Login == "" {
 			return nil, compute.Problem("guest_identity_mismatch", "The guest returned an incomplete reviewed GitHub identity.")
 		}
@@ -161,10 +183,17 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 	if current.GitHubRevision != req.Revision {
 		return nil, compute.Problem("github_association_changed", "The GitHub association changed while this observation was being read.")
 	}
-	return compute.ProjectGitHubResult{Binding: b, Revision: req.Revision, Observation: observation}, nil
+	switch action {
+	case "workspace":
+		return compute.ProjectGitWorkspaceResult{Binding: b, Revision: req.Revision, Workspace: workspace}, nil
+	case "diff":
+		return compute.ProjectGitDiffResult{Binding: b, Revision: req.Revision, Diff: diff}, nil
+	default:
+		return compute.ProjectGitHubResult{Binding: b, Revision: req.Revision, Observation: observation}, nil
+	}
 }
 
-func projectGitHubJSON(ctx context.Context, m compute.Machine, driver compute.Driver, action string, input protocol.ProjectGitHubRequest, output *protocol.ProjectGitHubObservation) error {
+func projectGitHubJSON(ctx context.Context, m compute.Machine, driver compute.Driver, action string, input protocol.ProjectGitHubRequest, output any) error {
 	data, err := json.Marshal(input)
 	if err != nil {
 		return err
@@ -225,6 +254,12 @@ func sanitizedGitHubProblem(code string) error {
 		"github_git_unsupported":        "This repository uses unsupported or oversized Git metadata.",
 		"github_git_changed":            "Git metadata changed during the read. Review the current checkout and refresh explicitly.",
 		"github_git_unavailable":        "Git metadata could not be read in the original guest project.",
+		"git_cli_missing":               "Install Git inside this guest before inspecting workspace changes or diffs.",
+		"git_workspace_unavailable":     "Git could not inspect workspace changes, branches or worktrees in this project.",
+		"git_diff_unavailable":          "Git diff is unavailable for this project.",
+		"invalid_path":                  "Choose a canonical relative path inside the project root.",
+		"not_found":                     "The selected file no longer exists in this project.",
+		"not_file":                      "Choose a regular project file to diff.",
 		"git_metadata_invalid":          "The captured Git metadata cannot be used for this read.",
 		"invalid_request":               "The guest rejected the typed project GitHub request.",
 		"boot_changed":                  "The original VM boot changed.",

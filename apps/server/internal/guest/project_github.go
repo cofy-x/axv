@@ -3,6 +3,7 @@ package guest
 import (
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -52,18 +53,41 @@ func (s *service) projectGitHub(w http.ResponseWriter, r *http.Request) {
 		projectGitHubFailure(w, err)
 		return
 	}
-	observation := protocol.ProjectGitHubObservation{Git: before.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
-	if action != "git" {
+	var payload any
+	switch action {
+	case "workspace":
 		provider := githubread.Provider{
+			ProjectRoot:        s.config.ProjectRoot,
 			Ctx:                s.ctx,
 			Executions:         s.executions,
 			ConfigureExecution: configureExecution,
 		}
-		observation, err = provider.Read(r.Context(), req, before.State)
-		if err != nil {
-			projectGitHubFailure(w, err)
-			return
+		payload, err = provider.ReadWorkspace(r.Context(), req, before.State)
+	case "diff":
+		provider := githubread.Provider{
+			ProjectRoot:        s.config.ProjectRoot,
+			Ctx:                s.ctx,
+			Executions:         s.executions,
+			ConfigureExecution: configureExecution,
 		}
+		payload, err = provider.ReadDiff(r.Context(), root, req, before.State)
+	case "git":
+		payload = protocol.ProjectGitHubObservation{Git: before.State, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	default:
+		provider := githubread.Provider{
+			ProjectRoot:        s.config.ProjectRoot,
+			Ctx:                s.ctx,
+			Executions:         s.executions,
+			ConfigureExecution: configureExecution,
+		}
+		var obs protocol.ProjectGitHubObservation
+		obs, err = provider.Read(r.Context(), req, before.State)
+		obs.Git = before.State
+		payload = obs
+	}
+	if err != nil {
+		projectGitHubFailure(w, err)
+		return
 	}
 	after, err := s.projectGitHubGitSnapshot(req.ProjectFileScope)
 	if err == nil && !githubread.SameGitSnapshot(before, after) {
@@ -76,14 +100,17 @@ func (s *service) projectGitHub(w http.ResponseWriter, r *http.Request) {
 		projectGitHubFailure(w, err)
 		return
 	}
-	observation.Git = before.State
-	respond(w, http.StatusOK, observation)
+	respond(w, http.StatusOK, payload)
 }
 
 func projectGitHubFailure(w http.ResponseWriter, err error) {
 	var problem *projectfs.Error
 	if !errors.As(err, &problem) {
-		err = projectfs.Problem(503, "github_git_unavailable", "The project's Git metadata could not be read in its original environment.")
+		if errors.Is(err, os.ErrNotExist) {
+			err = projectfs.Problem(404, "not_found", "The selected file no longer exists in this project.")
+		} else {
+			err = projectfs.Problem(503, "github_git_unavailable", "The project's Git metadata could not be read in its original environment.")
+		}
 	}
 	projectfs.WriteFailure(w, err)
 }
@@ -94,17 +121,27 @@ func validateProjectGitHubRequest(action string, req protocol.ProjectGitHubReque
 			return projectfs.Problem(400, "invalid_request", "GitHub selectors require bounded valid text without control characters.")
 		}
 	}
+	for _, value := range []string{req.Path, req.DiffScope} {
+		if !utf8.ValidString(value) || len(value) > 4096 || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return projectfs.Problem(400, "invalid_request", "Git selectors require bounded valid text without control characters.")
+		}
+	}
 	valid := false
 	switch action {
-	case "git":
-		valid = req.Repository == "" && req.RepositoryID == "" && req.AccountID == ""
+	case "git", "workspace":
+		valid = req.Repository == "" && req.RepositoryID == "" && req.AccountID == "" && req.Path == "" && req.DiffScope == ""
 	case "review":
-		valid = githubread.RemoteRepository("https://github.com/"+req.Repository) == req.Repository && req.Repository != "" && req.RepositoryID == "" && req.AccountID == ""
+		valid = githubread.RemoteRepository("https://github.com/"+req.Repository) == req.Repository && req.Repository != "" && req.RepositoryID == "" && req.AccountID == "" && req.Path == "" && req.DiffScope == ""
 	case "snapshot":
-		valid = req.Repository == "" && req.RepositoryID != "" && req.AccountID != ""
+		valid = req.Repository == "" && req.RepositoryID != "" && req.AccountID != "" && req.Path == "" && req.DiffScope == ""
+	case "diff":
+		if _, err := projectfs.Relative(req.Path, false); err != nil {
+			return err
+		}
+		valid = req.Repository == "" && req.RepositoryID == "" && req.AccountID == "" && (req.DiffScope == "" || req.DiffScope == "unstaged" || req.DiffScope == "staged" || req.DiffScope == "untracked")
 	}
 	if !valid {
-		return projectfs.Problem(400, "invalid_request", "Supply only the repository selector for review, the reviewed repository/account IDs for snapshot, or no selectors for Git metadata.")
+		return projectfs.Problem(400, "invalid_request", "Supply valid selectors for the requested Git or GitHub action.")
 	}
 	return nil
 }

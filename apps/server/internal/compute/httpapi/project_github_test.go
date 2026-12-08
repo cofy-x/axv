@@ -12,7 +12,7 @@ func TestProjectGitHubHTTPRequiresOriginalHostAndTypedRevision(t *testing.T) {
 	b := f.registerAndBind(t)
 	handler := Handler(f.service.Service)
 	base := "/v1/projects/" + b.Project.ID + "/github"
-	for _, action := range []string{"git", "review", "associate", "clear", "refresh"} {
+	for _, action := range []string{"git", "review", "associate", "clear", "refresh", "workspace", "diff"} {
 		path := base + "/" + action
 		assertProjectHTTPProblem(t, projectHTTPCall(t, handler, "different-host", "POST", path, `{}`), 409, "binding_changed")
 		assertProjectHTTPProblem(t, projectHTTPCall(t, handler, b.Binding.HostID, "POST", path, map[string]any{"binding": b.Binding}), 400, "invalid_request")

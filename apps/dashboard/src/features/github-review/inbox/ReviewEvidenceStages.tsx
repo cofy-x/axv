@@ -8,7 +8,7 @@ import type {
 } from '../api';
 import { latestTest } from './review-evidence';
 import type { ReviewStageState } from './review-evidence';
-import { Commit, Stage, Updated, statusText } from '../ReviewPrimitives';
+import { Commit, Stage, Updated, statusText } from './ReviewPrimitives';
 
 export type ConfirmTestRecommendation = (
   job: ReviewJob,

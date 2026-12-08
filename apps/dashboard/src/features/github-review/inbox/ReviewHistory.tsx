@@ -15,7 +15,7 @@ import { ReviewDetail } from './ReviewDetail';
 import type { ConfirmTestRecommendation } from './ReviewEvidenceStages';
 import { InboxSection, groupInbox, inboxViews } from './ReviewInboxList';
 import type { InboxGroup, ReviewFocus } from './ReviewInboxList';
-import { jobKey } from '../ReviewPrimitives';
+import { jobKey } from './ReviewPrimitives';
 import './github-review-overview.css';
 import './github-review-inbox.css';
 
@@ -42,6 +42,7 @@ export function ReviewHistory({
   dailyLimitReached,
   requestedTarget,
   onConsumeRequestedTarget,
+  clearSelectionKey,
 }: {
   onLatest: (job: ReviewJob, select: (target: ReviewTarget) => void) => void;
   latestDisabled: boolean;
@@ -63,6 +64,7 @@ export function ReviewHistory({
   interactive: boolean;
   requestedTarget?: ReviewTarget & { requestId: string };
   onConsumeRequestedTarget?: (requestId: string) => void;
+  clearSelectionKey?: string;
 }) {
   const [view, setView] = useState<ReviewInboxView>('action');
   const [cursors, setCursors] = useState(['']);
@@ -94,6 +96,16 @@ export function ReviewHistory({
   const visibleGroups: InboxGroup[] =
     view === 'history' ? ['recent', 'earlier'] : [view];
   const handledTargetRequest = useRef('');
+  const handledClearRequest = useRef('');
+
+  useEffect(() => {
+    if (!clearSelectionKey || handledClearRequest.current === clearSelectionKey)
+      return;
+    handledClearRequest.current = clearSelectionKey;
+    setDetail(undefined);
+    setSelection(undefined);
+    setReadError(undefined);
+  }, [clearSelectionKey]);
 
   useEffect(() => {
     if (!requestedTarget) return;

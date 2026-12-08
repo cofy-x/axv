@@ -1,5 +1,5 @@
-import { sameProjectBinding } from '../../shared/domains/projects/vm-project-binding';
-import type { CloudflarePublication, CloudflarePublishRequest } from './types';
+import { sameProjectBinding } from '../../../shared/domains/projects/vm-project-binding';
+import type { CloudflarePublication, CloudflarePublishRequest } from '../types';
 
 export function publicationName(value: string) {
   return (

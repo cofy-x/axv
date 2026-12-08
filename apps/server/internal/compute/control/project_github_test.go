@@ -200,3 +200,63 @@ func TestProjectGitHubDoesNotExposeGuestProviderDiagnostics(t *testing.T) {
 		t.Fatalf("provider diagnostics were not sanitized: %v", err)
 	}
 }
+
+func TestProjectGitHubWorkspaceAndDiffForwardScopeWithoutTaskReceipts(t *testing.T) {
+	f, b := githubProject(t)
+	f.mu.Lock()
+	f.file = func(w http.ResponseWriter, r *http.Request) {
+		var in protocol.ProjectGitHubRequest
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Root != "repo" || in.BootID != b.Binding.BootID || in.InstanceID != b.Binding.InstanceID {
+			http.Error(w, "bad scope", http.StatusBadRequest)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/project-github/workspace":
+			_ = json.NewEncoder(w).Encode(protocol.ProjectGitWorkspace{
+				Git:        protocol.GitHubGitState{Repository: true, Branch: "main", HeadSHA: strings.Repeat("a", 40), Remotes: []protocol.GitHubRemote{}},
+				Changes:    []protocol.GitWorkspaceChange{{Path: "README.md", IndexStatus: ".", WorktreeStatus: "M", Unstaged: true}},
+				Branches:   []protocol.GitBranchInfo{{Name: "main", Current: true, HeadSHA: strings.Repeat("a", 40)}},
+				Worktrees:  []protocol.GitWorktreeInfo{{Path: "repo", Branch: "main", Current: true, InsideVolume: true}},
+				ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			})
+		case "/v1/project-github/diff":
+			if in.Path != "README.md" || in.DiffScope != "unstaged" {
+				http.Error(w, "bad diff args", http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(protocol.ProjectGitDiff{
+				Path:       "README.md",
+				Scope:      "unstaged",
+				HeadSHA:    strings.Repeat("a", 40),
+				Diff:       "+hello\n",
+				ByteLength: 7,
+				ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			})
+		default:
+			http.Error(w, "unexpected route", http.StatusNotFound)
+		}
+	}
+	f.mu.Unlock()
+
+	wsRes, err := f.service.ProjectGitHub(t.Context(), b.Project.ID, "workspace", compute.ProjectGitHubRequest{Binding: b.Binding})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := wsRes.(compute.ProjectGitWorkspaceResult)
+	if len(ws.Workspace.Changes) != 1 || ws.Workspace.Changes[0].Path != "README.md" {
+		t.Fatalf("workspace = %#v", ws)
+	}
+
+	diffRes, err := f.service.ProjectGitHub(t.Context(), b.Project.ID, "diff", compute.ProjectGitHubRequest{Binding: b.Binding, Path: "README.md", DiffScope: "unstaged"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := diffRes.(compute.ProjectGitDiffResult)
+	if diff.Diff.Diff != "+hello\n" || diff.Diff.Scope != "unstaged" {
+		t.Fatalf("diff = %#v", diff)
+	}
+
+	if _, err := f.service.ProjectGitHub(t.Context(), b.Project.ID, "diff", compute.ProjectGitHubRequest{Binding: b.Binding, Path: "README.md", DiffScope: "invalid"}); compute.ErrorCode(err) != "invalid_request" {
+		t.Fatalf("invalid diff scope error = %v", err)
+	}
+}

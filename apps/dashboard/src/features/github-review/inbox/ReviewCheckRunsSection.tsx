@@ -3,7 +3,7 @@ import { reviewCheckURL } from '../api';
 import type { ReviewChecks, ReviewJob } from '../api';
 import type { CandidateFocus } from '../candidates/CandidateDecisions';
 import type { ReviewStageState } from './review-evidence';
-import { Commit, Status, reviewCandidates } from '../ReviewPrimitives';
+import { Commit, Status, reviewCandidates } from './ReviewPrimitives';
 
 export type ReviewCheckRun = NonNullable<ReviewChecks['runs']>[number];
 

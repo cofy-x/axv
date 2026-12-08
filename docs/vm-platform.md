@@ -60,7 +60,7 @@ Opening a project captures a complete environment binding `(host, project/rev, v
 
 ### GitHub project review
 
-Stores an optional project-scoped GitHub repository/account association (`githubRevision`, independent of file/run revisions). Typed reads (`project-github`) hold normal project lifecycle leases, inspect local Git metadata without running Git/hooks, invoke a single fixed GraphQL query via the guest's dedicated `gh` profile, and reverify identities afterward. New VMs require explicit credential review.
+Stores an optional project-scoped GitHub repository/account association (`githubRevision`, independent of file/run revisions). Typed reads (`project-github`) hold normal project lifecycle leases, verify local Git metadata without executing Git/hooks, run bounded lock-free read-only `git` workspace/diff reads when requested, invoke a single fixed GraphQL query via the guest's dedicated `gh` profile, and reverify identities afterward. New VMs require explicit credential review.
 
 ### Project initialization
 

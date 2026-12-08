@@ -35,6 +35,7 @@ Large features are organized into second-level subdomains while preserving root 
 - `features/machines/`: `creation/`, `images/`, `inspector/`, `preparation/`, `terminal/`, `volumes/`
 - `features/codex/`: `terminal/`, `manager/`
 - `features/github-review/`: `inbox/`, `candidates/`, `settings/`
+- `features/cloudflare/`: `publishing/`, `setup/`
 
 When moving lazy-loaded entry components (`CodexTerminal.tsx`, `GuestTerminalApp.tsx`, `VMProjectFiles.tsx`, `VMProjectTasks.tsx`, etc.), update hardcoded production module IDs in `tests/feature-loading.spec.ts` and `tests/project-files.spec.ts`, and update any links in `docs/`.
 

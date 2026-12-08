@@ -1,5 +1,5 @@
 import { Button } from '@cofy-x/axv-nextstep';
-import type { CloudflareHealth } from './types';
+import type { CloudflareHealth } from '../types';
 
 interface CloudflareTunnelCardProps {
   interactive: boolean;

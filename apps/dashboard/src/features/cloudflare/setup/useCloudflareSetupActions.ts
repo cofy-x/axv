@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { usePollingResource } from '../../shared/api/usePollingResource';
-import { cloudflareAPI } from './api';
+import { usePollingResource } from '../../../shared/api/usePollingResource';
+import { cloudflareAPI } from '../api';
 import {
   configDraft,
   configWrite,
@@ -13,7 +13,7 @@ import type {
   CloudflareConfig,
   CloudflareWizardResult,
   CloudflareWizardStep,
-} from './types';
+} from '../types';
 
 const readConfig = (signal: AbortSignal) =>
   cloudflareAPI.config({ local: true }, signal);

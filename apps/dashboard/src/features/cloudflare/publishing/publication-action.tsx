@@ -1,5 +1,5 @@
 import type { DialogOptions } from '@cofy-x/axv-nextstep';
-import type { CloudflarePublication } from './types';
+import type { CloudflarePublication } from '../types';
 
 export function publicationActionReview(
   record: CloudflarePublication,

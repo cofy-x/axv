@@ -13,7 +13,7 @@ import {
   queueLabel,
   reviewCandidates,
   statusText,
-} from '../ReviewPrimitives';
+} from './ReviewPrimitives';
 
 export type ReviewFocus = CandidateFocus | { kind: 'evidence' };
 

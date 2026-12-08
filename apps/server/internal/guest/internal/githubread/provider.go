@@ -95,6 +95,7 @@ var (
 )
 
 type Provider struct {
+	ProjectRoot        string
 	Ctx                context.Context
 	Executions         chan struct{}
 	ConfigureExecution func(*exec.Cmd)

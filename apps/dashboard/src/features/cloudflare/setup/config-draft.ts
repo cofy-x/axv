@@ -1,4 +1,4 @@
-import type { CloudflareConfig, CloudflareConfigWrite } from './types';
+import type { CloudflareConfig, CloudflareConfigWrite } from '../types';
 
 export type ConfigDraft = Omit<
   CloudflareConfigWrite,

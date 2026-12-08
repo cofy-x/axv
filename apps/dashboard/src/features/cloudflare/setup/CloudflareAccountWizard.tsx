@@ -5,7 +5,7 @@ import type {
   CloudflareConfig,
   CloudflareWizardResult,
   CloudflareWizardStep,
-} from './types';
+} from '../types';
 
 export const wizardSteps = [
   'Token',

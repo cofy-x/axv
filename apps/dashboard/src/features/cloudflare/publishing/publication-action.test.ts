@@ -2,7 +2,7 @@ import { Fragment, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { publicationActionReview } from './publication-action';
-import type { CloudflarePublication } from './types';
+import type { CloudflarePublication } from '../types';
 
 const original: CloudflarePublication = {
   id: 'original-publication',

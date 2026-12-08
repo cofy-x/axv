@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { request } from '../../shared/api/http';
+import { request } from '../../../shared/api/http';
 import type {
   VMProject,
   VMProjectBinding,
-} from '../../shared/domains/projects/vm-api';
-import { cloudflareAPI } from './api';
+} from '../../../shared/domains/projects/vm-api';
+import { cloudflareAPI } from '../api';
 import { CloudflarePublicationCard } from './CloudflarePublicationCard';
 import {
   CloudflarePublicationForm,
@@ -22,8 +22,8 @@ import {
   publicationName,
 } from './publication-receipt';
 import type { RequestedPublication } from './publishing-context';
-import type { CloudflarePublication } from './types';
-import { usePollingResource } from '../../shared/api/usePollingResource';
+import type { CloudflarePublication } from '../types';
+import { usePollingResource } from '../../../shared/api/usePollingResource';
 
 const newDraft = (): PublishDraft => ({
   name: '',

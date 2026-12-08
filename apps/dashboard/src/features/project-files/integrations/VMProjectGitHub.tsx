@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
+import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { openGitHubReviewPullRequest } from '../../../shared/desktop/app-launchers';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import { vmFileBindingKey } from '../vm-files/vm-file-observer';
 import {
   githubLink,
   githubRepositoryAllowed,
+  verifyGitDiffResult,
   verifyGitHubResult,
+  verifyGitWorkspaceResult,
   vmGitHubAPI,
 } from './vm-github-api';
 import type {
+  GitDiffScope,
+  GitDiffSnapshot,
   GitHubAssociationState,
   GitHubGitState,
   GitHubRequest,
   GitHubResult,
+  GitWorkspaceSnapshot,
 } from './vm-github-api';
 import {
   VMGitHubAssociationCard,
@@ -21,28 +28,45 @@ import {
   VMGitHubSetupGuide,
   VMGitHubStateCard,
 } from './VMProjectGitHubCards';
+import { VMProjectGitWorkspace } from './VMProjectGitWorkspace';
 
 const describe = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 export function VMProjectGitHub({
+  desktop,
   projectId,
   hostId,
   binding,
   active,
   interactive,
+  onOpenFile,
   onNoticeChange,
 }: {
+  desktop: DesktopAPI;
   projectId: string;
   hostId: string;
   binding: VMProjectBinding | null;
   active: boolean;
   interactive: boolean;
+  onOpenFile?: (path: string) => void;
   onNoticeChange: (notice: '' | 'error' | 'working') => void;
 }) {
   const [state, setState] = useState<GitHubAssociationState | null>(null);
   const [repository, setRepository] = useState('');
   const [git, setGit] = useState<GitHubGitState | null>(null);
+  const [workspaceResult, setWorkspaceResult] = useState<{
+    bindingKey: string;
+    revision: number;
+    snapshot: GitWorkspaceSnapshot;
+  } | null>(null);
+  const [selectedChange, setSelectedChange] = useState<{
+    path: string;
+    scope: GitDiffScope;
+  } | null>(null);
+  const [diff, setDiff] = useState<GitDiffSnapshot | null>(null);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState('');
   const [review, setReview] = useState<GitHubResult | null>(null);
   const [snapshot, setSnapshot] = useState<GitHubResult | null>(null);
   const [stale, setStale] = useState(false);
@@ -51,7 +75,9 @@ export function VMProjectGitHub({
   const [working, setWorking] = useState('');
   const mounted = useRef(false);
   const generation = useRef(0);
+  const diffGeneration = useRef(0);
   const pending = useRef<AbortController | null>(null);
+  const diffPending = useRef<AbortController | null>(null);
   const context = JSON.stringify([
     hostId,
     projectId,
@@ -66,18 +92,27 @@ export function VMProjectGitHub({
     onNoticeChange(notice);
   }, [notice, onNoticeChange]);
 
+  const cancelDiff = useCallback(() => {
+    diffGeneration.current++;
+    diffPending.current?.abort();
+    diffPending.current = null;
+    setDiffLoading(false);
+  }, []);
+
   const invalidate = useCallback(() => {
     generation.current++;
     pending.current?.abort();
     pending.current = null;
     setWorking('');
-  }, []);
+    cancelDiff();
+  }, [cancelDiff]);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       pending.current?.abort();
+      diffPending.current?.abort();
     };
   }, []);
 
@@ -85,6 +120,10 @@ export function VMProjectGitHub({
     invalidate();
     setReview(null);
     setGit(null);
+    setWorkspaceResult(null);
+    setSelectedChange(null);
+    setDiff(null);
+    setDiffError('');
     setStale(true);
   }, [context, invalidate]);
 
@@ -136,7 +175,7 @@ export function VMProjectGitHub({
   }, [active, context, loadAssociation]);
 
   async function run(
-    action: 'git' | 'review' | 'associate' | 'clear' | 'refresh',
+    action: 'git' | 'workspace' | 'review' | 'associate' | 'clear' | 'refresh',
   ) {
     if (pending.current || !binding || !state || !latest.current.interactive)
       return;
@@ -172,9 +211,11 @@ export function VMProjectGitHub({
         ? 'Refreshing GitHub…'
         : action === 'git'
           ? 'Reading Git metadata…'
-          : action === 'review'
-            ? 'Reviewing repository…'
-            : 'Saving association…',
+          : action === 'workspace'
+            ? 'Inspecting Git workspace…'
+            : action === 'review'
+              ? 'Reviewing repository…'
+              : 'Saving association…',
     );
     setError('');
     setFeedback('');
@@ -208,6 +249,24 @@ export function VMProjectGitHub({
             ? 'Repository associated. Refresh to read PRs and checks.'
             : 'Repository association cleared.',
         );
+      } else if (action === 'workspace') {
+        cancelDiff();
+        setSelectedChange(null);
+        setDiff(null);
+        setDiffError('');
+        const result = await vmGitHubAPI.workspace(
+          projectId,
+          captured,
+          controller.signal,
+        );
+        if (!current()) return;
+        verifyGitWorkspaceResult(result, captured);
+        setGit(result.workspace.git);
+        setWorkspaceResult({
+          bindingKey: vmFileBindingKey(result.binding),
+          revision: result.revision,
+          snapshot: result.workspace,
+        });
       } else {
         const result = await vmGitHubAPI[action](
           projectId,
@@ -257,9 +316,64 @@ export function VMProjectGitHub({
     }
   }
 
+  async function inspectDiff(path: string, scope: GitDiffScope) {
+    if (!binding || !state || !latest.current.interactive) return;
+    cancelDiff();
+    const capturedContext = context;
+    const currentGeneration = ++diffGeneration.current;
+    const controller = new AbortController();
+    diffPending.current = controller;
+    const captured: GitHubRequest = {
+      binding: { ...binding },
+      revision: state.revision,
+      path,
+      diffScope: scope,
+    };
+    setSelectedChange({ path, scope });
+    setDiff(null);
+    setDiffError('');
+    setDiffLoading(true);
+    try {
+      const result = await vmGitHubAPI.diff(
+        projectId,
+        captured,
+        controller.signal,
+      );
+      if (
+        !mounted.current ||
+        controller.signal.aborted ||
+        diffGeneration.current !== currentGeneration ||
+        latest.current.context !== capturedContext ||
+        !latest.current.active ||
+        latest.current.state?.revision !== captured.revision
+      )
+        return;
+      verifyGitDiffResult(result, captured);
+      setDiff(result.diff);
+    } catch (err) {
+      if (
+        mounted.current &&
+        !controller.signal.aborted &&
+        diffGeneration.current === currentGeneration &&
+        latest.current.context === capturedContext
+      )
+        setDiffError(describe(err));
+    } finally {
+      if (mounted.current && diffGeneration.current === currentGeneration) {
+        diffPending.current = null;
+        setDiffLoading(false);
+      }
+    }
+  }
+
   const disabled = !interactive || !!working || !binding || !state;
   const observation = snapshot?.observation;
   const localGit = git || observation?.git;
+  const workspaceStale =
+    !!workspaceResult &&
+    (!binding ||
+      workspaceResult.revision !== state?.revision ||
+      workspaceResult.bindingKey !== vmFileBindingKey(binding));
   const differentMachine =
     !!association && association.machineId !== binding?.machineId;
   const observedStale =
@@ -296,6 +410,9 @@ export function VMProjectGitHub({
         <Button disabled={disabled} onClick={() => void run('git')}>
           Read Git metadata
         </Button>
+        <Button disabled={disabled} onClick={() => void run('workspace')}>
+          Inspect Git workspace
+        </Button>
         <Button
           primary
           disabled={disabled || !association || differentMachine}
@@ -312,11 +429,35 @@ export function VMProjectGitHub({
         onClear={() => void run('clear')}
       />
       {localGit && <VMGitHubStateCard git={localGit} />}
+      {workspaceResult && (
+        <VMProjectGitWorkspace
+          workspace={workspaceResult.snapshot}
+          stale={workspaceStale}
+          selectedChange={selectedChange}
+          diff={diff}
+          diffLoading={diffLoading}
+          diffError={diffError}
+          disabled={disabled}
+          onSelectDiff={(targetPath, scope) =>
+            void inspectDiff(targetPath, scope)
+          }
+          onOpenFile={onOpenFile}
+        />
+      )}
       {observation && (
         <VMGitHubObservationCard
           observation={observation}
           localGit={localGit}
           observedStale={observedStale}
+          reviewDisabled={!interactive}
+          onOpenInGitHubReview={(pr) =>
+            openGitHubReviewPullRequest(desktop, {
+              repository: pr.baseRepository.nameWithOwner,
+              number: pr.number,
+              url: pr.url,
+              headSha: pr.headSha,
+            })
+          }
         />
       )}
       <section aria-label="GitHub repository association">

@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { IconButton, Select } from '@cofy-x/axv-nextstep';
-import { cloudflareAPI } from './api';
+import { cloudflareAPI } from '../api';
 import { cacheHitRate, formatTrafficBytes } from './traffic-format';
-import { usePollingResource } from '../../shared/api/usePollingResource';
+import { usePollingResource } from '../../../shared/api/usePollingResource';
 
 const shortTime = new Intl.DateTimeFormat(undefined, {
   month: 'short',

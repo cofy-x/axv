@@ -98,6 +98,36 @@ export function openMachineInspector(desktop: DesktopAPI, machine: Machine) {
   );
 }
 
+export interface GitHubReviewPullRequestLink {
+  repository: string;
+  number: number;
+  url: string;
+  headSha?: string;
+}
+
+export function openGitHubReviewPullRequest(
+  desktop: DesktopAPI,
+  request: GitHubReviewPullRequestLink,
+) {
+  const id = desktop.openApp('github-review');
+  if (!id) return;
+  desktop.updateWindowState(id, (state) => {
+    const next: Record<string, unknown> = {
+      ...state,
+      githubReviewTab: 'history',
+      githubReviewPullRequest: {
+        repository: request.repository,
+        number: request.number,
+        url: request.url,
+        ...(request.headSha ? { headSha: request.headSha } : {}),
+        requestId: crypto.randomUUID(),
+      },
+    };
+    delete next.githubReviewTarget;
+    return next;
+  });
+}
+
 export function openGitHubReviewTarget(
   desktop: DesktopAPI,
   target: ReviewTarget,

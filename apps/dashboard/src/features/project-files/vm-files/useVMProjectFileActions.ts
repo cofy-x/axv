@@ -163,6 +163,57 @@ export function useVMProjectFileActions({
     });
   }
 
+  async function openFileFromSection(
+    filePath: string,
+    isCurrent: () => boolean,
+  ) {
+    if (
+      !mounted.current ||
+      !filePath ||
+      latest.current.blockedRecovery ||
+      savingRef.current ||
+      inputPending() ||
+      !isCurrent()
+    )
+      return;
+    const parentFolder = filePath.includes('/')
+      ? filePath.slice(0, filePath.lastIndexOf('/'))
+      : '';
+    if (
+      parentFolder === folder &&
+      filePath === file &&
+      latest.current.editor?.path === filePath
+    ) {
+      navigationGeneration.current++;
+      desktop.updateWindowState(windowId, {
+        projectSection: 'files',
+        reading: true,
+      });
+      return;
+    }
+    if (!(await discardBefore('Opening another file', isCurrent))) return;
+    if (
+      latest.current.blockedRecovery ||
+      savingRef.current ||
+      inputPending() ||
+      !isCurrent()
+    )
+      return;
+    navigationGeneration.current++;
+    setEditor(null);
+    setManualFile(null);
+    setReadRequest((value) => value + 1);
+    setError(null);
+    setFeedback(null);
+    desktop.updateWindowState(windowId, {
+      projectSection: 'files',
+      folder: parentFolder,
+      file: filePath,
+      cursor: '',
+      reading: true,
+    });
+  }
+
   async function save() {
     const snapshot = latest.current;
     if (
@@ -404,6 +455,7 @@ export function useVMProjectFileActions({
 
   return {
     navigate,
+    openFileFromSection,
     save,
     ownsLocation,
     downloadFileDraft,

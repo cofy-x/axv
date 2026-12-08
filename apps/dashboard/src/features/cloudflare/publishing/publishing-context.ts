@@ -1,4 +1,4 @@
-import type { CloudflarePublishTarget } from './types';
+import type { CloudflarePublishTarget } from '../types';
 
 export interface RequestedPublication extends CloudflarePublishTarget {
   id: string;

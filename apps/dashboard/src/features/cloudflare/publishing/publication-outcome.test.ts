@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APIError } from '../../shared/api/http';
+import { APIError } from '../../../shared/api/http';
 import { unconfirmedPublicationRequest } from './publication-outcome';
 
 describe('publication acceptance certainty', () => {

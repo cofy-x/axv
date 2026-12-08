@@ -24,7 +24,7 @@ import {
   jobKey,
   queueLabel,
   statusText,
-} from '../ReviewPrimitives';
+} from './ReviewPrimitives';
 
 export function ReviewDetail({
   latestControl,

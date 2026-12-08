@@ -1,4 +1,4 @@
-import { APIError } from '../../shared/api/http';
+import { APIError } from '../../../shared/api/http';
 
 // These responses precede journal admission in the publication manager or its
 // desktop authentication guards. Other 4xx responses can describe an existing

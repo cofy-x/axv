@@ -264,6 +264,7 @@ export function VMProjectFiles({
 
   const {
     navigate,
+    openFileFromSection,
     save,
     ownsLocation,
     downloadFileDraft,
@@ -508,6 +509,15 @@ export function VMProjectFiles({
             dirty={dirty}
             hasRecovery={!!pendingRecovery || blockedRecovery}
             saving={saving}
+            onOpenFile={(targetPath) =>
+              void openFileFromSection(
+                targetPath,
+                () =>
+                  mounted.current &&
+                  !!windowInteractive &&
+                  !composingRef.current,
+              )
+            }
             onPreviewNoticeChange={setPreviewNotice}
             onBackupNoticeChange={setBackupNotice}
             onGitHubNoticeChange={setGitHubNotice}
