@@ -4,7 +4,7 @@ import {
   usePageVisibility,
 } from '../../shared/desktop/usePageVisibility';
 import { computeStore } from './compute-store';
-import { preparationStore } from './preparation-store';
+import { preparationStore } from './preparation/preparation-store';
 
 function refresh() {
   computeStore.refresh();

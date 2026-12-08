@@ -1,6 +1,6 @@
 import type { ImageInfo, Machine, Operation, Volume } from './api';
 import type { VMAction } from './lifecycle';
-import { isProjectBackup } from './volume-policy';
+import { isProjectBackup } from './volumes/volume-policy';
 
 export const linuxVMSetupGuide =
   'https://github.com/cofy-x/axv/blob/main/docs/startup.md#linux-privilege-boundary';
