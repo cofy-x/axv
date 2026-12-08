@@ -14,14 +14,14 @@ import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectFilesPane } from './VMProjectFilesPane';
 import { VMProjectNoticesBar } from './VMProjectNoticesBar';
 import { VMProjectToolbar } from './VMProjectToolbar';
-import { openVMProjectMoreMenu } from '../vm-project-menu';
+import { openVMProjectMoreMenu } from './vm-project-menu';
 import { useVMProjectFileSync } from './useVMProjectFileSync';
 import { useVMProjectFileActions } from './useVMProjectFileActions';
 import type {
   VMProjectFeedback,
   VMProjectFileError,
 } from './useVMProjectFileActions';
-import { useVMProjectLaunchers } from '../useVMProjectLaunchers';
+import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
 

@@ -17,6 +17,7 @@ import { createAppRegistry } from './registry';
 import { createDesktopIcons } from './desktop-items';
 import { useDesktopSession } from './useDesktopSession';
 import { useDesktopAttention } from './useDesktopAttention';
+import { DesktopAttentionContext } from '../shared/desktop/DesktopAttentionContext';
 import { DraftNamespaceContext } from '../shared/drafts/context';
 import { clientIdentityKey } from './client-identity';
 import { useBootstrap } from './useBootstrap';
@@ -41,7 +42,7 @@ import {
 } from '../shared/desktop/app-launchers';
 import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
-import { createExtensionDefinitions } from '../features/extensions/ExtensionWindow';
+import { createExtensionDefinitions } from '../features/extensions/definition';
 import { extensionStore } from '../features/extensions/store';
 import { composeApplicationDefinitions } from '../features/extensions/registry';
 import { takePendingPushOpen } from '../features/notifications/webpush';
@@ -256,119 +257,99 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
       <PreferencesContext.Provider value={appearance}>
         <WindowCommandsContext.Provider value={commands}>
           <ApplicationCatalogContext.Provider value={applicationCatalog}>
-            <Desktop
-              apps={apps}
-              icons={icons}
-              initialLayout={bootstrap.layout || undefined}
-              initialLayoutError={bootstrap.layoutError}
-              initialDesktopApplications={{
-                terminal: false,
-                'project-files': false,
-                'remote-access': false,
-                appearance: false,
-                codex: false,
-                machines: false,
-                gallery: false,
-                applications: false,
-                cloudflare: false,
-                notifications: false,
-              }}
-              initialDockOrder={[
-                'codex',
-                'machines',
-                'project-files',
-                'terminal',
-              ]}
-              initialWindows={[{ appId: 'welcome' }]}
-              workspaceMenuIcon={
-                <img src="/favicon.svg" alt="" width={17} height={17} />
-              }
-              headerActions={
-                <div className="desktop-header-actions">
-                  {attention.items.length > 0 && (
+            <DesktopAttentionContext.Provider value={attention}>
+              <Desktop
+                apps={apps}
+                icons={icons}
+                initialLayout={bootstrap.layout || undefined}
+                initialLayoutError={bootstrap.layoutError}
+                initialDesktopApplications={{
+                  terminal: false,
+                  'project-files': false,
+                  'remote-access': false,
+                  appearance: false,
+                  codex: false,
+                  machines: false,
+                  gallery: false,
+                  applications: false,
+                  cloudflare: false,
+                  notifications: false,
+                }}
+                initialDockOrder={[
+                  'codex',
+                  'machines',
+                  'project-files',
+                  'terminal',
+                ]}
+                initialWindows={[{ appId: 'welcome' }]}
+                workspaceMenuIcon={
+                  <img src="/favicon.svg" alt="" width={17} height={17} />
+                }
+                headerActions={
+                  <div className="desktop-header-actions">
+                    {attention.items.length > 0 && (
+                      <button
+                        type="button"
+                        className={`desktop-attention-trigger${attention.summary.hasApproval ? ' is-urgent' : ''}`}
+                        data-testid="desktop-attention-trigger"
+                        aria-label={attention.summary.ariaLabel}
+                        title={attention.summary.ariaLabel}
+                        onClick={() => {
+                          const desktop = desktopRef.current;
+                          if (!desktop) return;
+                          if (attention.items.length === 1) {
+                            const only = attention.items[0]!;
+                            if (only.kind === 'codex')
+                              openCodexSession(desktop, only.session);
+                            else openGitHubReviewTarget(desktop, only.job);
+                          } else {
+                            setQuickSwitcher({
+                              open: true,
+                              filter: 'attention',
+                            });
+                          }
+                        }}
+                      >
+                        <span
+                          className="desktop-attention-dot"
+                          aria-hidden="true"
+                        />
+                        <span>{attention.summary.label}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className={`desktop-attention-trigger${attention.summary.hasApproval ? ' is-urgent' : ''}`}
-                      data-testid="desktop-attention-trigger"
-                      aria-label={attention.summary.ariaLabel}
-                      title={attention.summary.ariaLabel}
-                      onClick={() => {
-                        const desktop = desktopRef.current;
-                        if (!desktop) return;
-                        if (attention.items.length === 1) {
-                          const only = attention.items[0]!;
-                          if (only.kind === 'codex')
-                            openCodexSession(desktop, only.session);
-                          else openGitHubReviewTarget(desktop, only.job);
-                        } else {
-                          setQuickSwitcher({ open: true, filter: 'attention' });
-                        }
-                      }}
+                      className="desktop-quick-switcher-trigger"
+                      aria-label="Quick Switcher"
+                      title="Quick Switcher (⌘K / Ctrl+K)"
+                      aria-keyshortcuts="Meta+K Control+Shift+K"
+                      onClick={() =>
+                        setQuickSwitcher({ open: true, filter: 'all' })
+                      }
                     >
-                      <span
-                        className="desktop-attention-dot"
-                        aria-hidden="true"
-                      />
-                      <span>{attention.summary.label}</span>
+                      <span className="desktop-quick-switcher-label">Jump</span>
+                      <kbd>⌘K</kbd>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="desktop-quick-switcher-trigger"
-                    aria-label="Quick Switcher"
-                    title="Quick Switcher (⌘K / Ctrl+K)"
-                    aria-keyshortcuts="Meta+K Control+Shift+K"
-                    onClick={() =>
-                      setQuickSwitcher({ open: true, filter: 'all' })
-                    }
-                  >
-                    <span className="desktop-quick-switcher-label">Jump</span>
-                    <kbd>⌘K</kbd>
-                  </button>
-                </div>
-              }
-              wallpaper={preferences.wallpaper}
-              clock24Hour={preferences.clock24Hour}
-              iconSnap={preferences.iconSnap}
-              connectionStatus={connection}
-              statusOverlay={
-                databaseError ||
-                identityError ||
-                persistenceError ||
-                authenticationError ? (
-                  <div className="desktop-warnings">
-                    {databaseError && (
-                      <div className="persistence-warning" role="alert">
-                        <span>
-                          {databaseError.code === 'database_changed'
-                            ? 'The AXV desktop database changed.'
-                            : 'This page can no longer verify its AXV desktop database.'}{' '}
-                          Keep this page open to preserve unsaved work.
-                        </span>
-                        <a
-                          className="ns-button"
-                          href="/"
-                          target="_blank"
-                          rel="noopener"
-                          title="Open in a new window"
-                        >
-                          Open current AXV
-                        </a>
-                      </div>
-                    )}
-                    {identityError && (
-                      <div className="persistence-warning" role="alert">
-                        <span>{identityError}</span>
-                      </div>
-                    )}
-                    {authenticationError && !databaseError && (
-                      <div className="persistence-warning" role="alert">
-                        <span>
-                          Authorization is required. Restore access for this
-                          browser or installed app, then retry. Keep this page
-                          open to preserve drafts.
-                        </span>
-                        <div className="desktop-warning-actions">
+                  </div>
+                }
+                wallpaper={preferences.wallpaper}
+                clock24Hour={preferences.clock24Hour}
+                iconSnap={preferences.iconSnap}
+                connectionStatus={connection}
+                statusOverlay={
+                  databaseError ||
+                  identityError ||
+                  persistenceError ||
+                  authenticationError ? (
+                    <div className="desktop-warnings">
+                      {databaseError && (
+                        <div className="persistence-warning" role="alert">
+                          <span>
+                            {databaseError.code === 'database_changed'
+                              ? 'The AXV desktop database changed.'
+                              : 'This page can no longer verify its AXV desktop database.'}{' '}
+                            Keep this page open to preserve unsaved work.
+                          </span>
                           <a
                             className="ns-button"
                             href="/"
@@ -376,79 +357,104 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
                             rel="noopener"
                             title="Open in a new window"
                           >
-                            Open AXV
+                            Open current AXV
                           </a>
-                          <Button onClick={() => void retryAuthentication()}>
-                            Retry
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                    {persistenceError &&
-                      !databaseError &&
-                      !authenticationError && (
-                        <div className="persistence-warning" role="alert">
-                          <span>{persistenceError}</span>
-                          <Button onClick={() => void flushLayout()}>
-                            Retry
-                          </Button>
                         </div>
                       )}
-                  </div>
-                ) : null
-              }
-              onReady={(desktop) => {
-                desktopRef.current = desktop;
-                if (pageVisible)
-                  closeMissingMachineInspectors(
-                    computeStore.getDesktopSnapshot(),
-                    desktop,
-                  );
-                if (pendingPushReference.current) {
-                  openNotification(desktop, pendingPushReference.current);
-                  void takePendingPushOpen(pendingPushReference.current).catch(
-                    () => {},
-                  );
-                  pendingPushReference.current = null;
+                      {identityError && (
+                        <div className="persistence-warning" role="alert">
+                          <span>{identityError}</span>
+                        </div>
+                      )}
+                      {authenticationError && !databaseError && (
+                        <div className="persistence-warning" role="alert">
+                          <span>
+                            Authorization is required. Restore access for this
+                            browser or installed app, then retry. Keep this page
+                            open to preserve drafts.
+                          </span>
+                          <div className="desktop-warning-actions">
+                            <a
+                              className="ns-button"
+                              href="/"
+                              target="_blank"
+                              rel="noopener"
+                              title="Open in a new window"
+                            >
+                              Open AXV
+                            </a>
+                            <Button onClick={() => void retryAuthentication()}>
+                              Retry
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      {persistenceError &&
+                        !databaseError &&
+                        !authenticationError && (
+                          <div className="persistence-warning" role="alert">
+                            <span>{persistenceError}</span>
+                            <Button onClick={() => void flushLayout()}>
+                              Retry
+                            </Button>
+                          </div>
+                        )}
+                    </div>
+                  ) : null
                 }
-                void takePendingPushOpen()
-                  .then((reference) => {
-                    if (reference && desktopRef.current === desktop)
-                      openNotification(desktop, reference);
-                  })
-                  .catch(() => {
-                    // A retained reference that cannot be verified stays unavailable.
-                  });
-                if (!notificationOpened.current) {
-                  notificationOpened.current = true;
-                  const reference = notificationLink(
-                    globalThis.location.search,
-                  );
-                  if (reference) openNotification(desktop, reference);
-                }
-              }}
-              onLayoutChange={onLayoutChange}
-              onDesktopMenu={(ids) =>
-                createMachineDesktopMenu(machineIcons, ids) ?? []
-              }
-              onAppearance={() => getDesktop()?.openApp('appearance')}
-              onAbout={() => getDesktop()?.openApp('about')}
-              onHelp={() => getDesktop()?.openApp('welcome')}
-              helpLabel="Welcome"
-            />
-            {quickSwitcher.open && desktopRef.current && (
-              <Suspense fallback={null}>
-                <QuickSwitcher
-                  apps={apps}
-                  desktop={desktopRef.current}
-                  initialFilter={quickSwitcher.filter}
-                  initialAttention={attention.items}
-                  onClose={() =>
-                    setQuickSwitcher({ open: false, filter: 'all' })
+                onReady={(desktop) => {
+                  desktopRef.current = desktop;
+                  if (pageVisible)
+                    closeMissingMachineInspectors(
+                      computeStore.getDesktopSnapshot(),
+                      desktop,
+                    );
+                  if (pendingPushReference.current) {
+                    openNotification(desktop, pendingPushReference.current);
+                    void takePendingPushOpen(
+                      pendingPushReference.current,
+                    ).catch(() => {});
+                    pendingPushReference.current = null;
                   }
-                />
-              </Suspense>
-            )}
+                  void takePendingPushOpen()
+                    .then((reference) => {
+                      if (reference && desktopRef.current === desktop)
+                        openNotification(desktop, reference);
+                    })
+                    .catch(() => {
+                      // A retained reference that cannot be verified stays unavailable.
+                    });
+                  if (!notificationOpened.current) {
+                    notificationOpened.current = true;
+                    const reference = notificationLink(
+                      globalThis.location.search,
+                    );
+                    if (reference) openNotification(desktop, reference);
+                  }
+                }}
+                onLayoutChange={onLayoutChange}
+                onDesktopMenu={(ids) =>
+                  createMachineDesktopMenu(machineIcons, ids) ?? []
+                }
+                onAppearance={() => getDesktop()?.openApp('appearance')}
+                onAbout={() => getDesktop()?.openApp('about')}
+                onHelp={() => getDesktop()?.openApp('welcome')}
+                helpLabel="Welcome"
+              />
+              {quickSwitcher.open && desktopRef.current && (
+                <Suspense fallback={null}>
+                  <QuickSwitcher
+                    apps={apps}
+                    desktop={desktopRef.current}
+                    initialFilter={quickSwitcher.filter}
+                    initialAttention={attention.items}
+                    onClose={() =>
+                      setQuickSwitcher({ open: false, filter: 'all' })
+                    }
+                  />
+                </Suspense>
+              )}
+            </DesktopAttentionContext.Provider>
           </ApplicationCatalogContext.Provider>
         </WindowCommandsContext.Provider>
       </PreferencesContext.Provider>

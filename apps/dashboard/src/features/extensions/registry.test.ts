@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { ExtensionWindow, createExtensionDefinitions } from './ExtensionWindow';
+import {
+  createExtensionDefinitions,
+  extensionWindowComponent,
+} from './definition';
 import { composeApplicationDefinitions } from './registry';
 import type { ExtensionRecord } from './types';
 
@@ -50,7 +53,7 @@ describe('extension desktop definitions', () => {
       const next = createExtensionDefinitions([{ ...app, ...change }])[0];
       expect(next.id).toBe(available.id);
       expect(next.windowKey?.({})).toBe(available.windowKey?.({}));
-      expect(next.component).toBe(ExtensionWindow);
+      expect(next.component).toBe(extensionWindowComponent);
       expect(next.component).toBe(available.component);
       // The feature host remains mounted to protect unsaved data and explain its state.
       expect(next.unavailable).toBeUndefined();

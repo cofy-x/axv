@@ -4,10 +4,10 @@ import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import {
   guestTerminalRequests,
   openGuestTerminal,
-} from '../../shared/domains/machines/open-terminal';
-import { openCodexSession } from '../../shared/desktop/app-launchers';
-import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
-import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
+} from '../../../shared/domains/machines/open-terminal';
+import { openCodexSession } from '../../../shared/desktop/app-launchers';
+import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 
 interface UseVMProjectLaunchersOptions {
   desktop: DesktopAPI;

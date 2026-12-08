@@ -1,36 +1,29 @@
-import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
 import { extensionsApi } from './api';
 import type { ExtensionData, ExtensionDraft, ExtensionRecord } from './types';
+import {
+  cloneExtensionValue,
+  draftKey,
+  extensionErrorMessage as message,
+  isValidRpcRequestId,
+  loadInitialDraft,
+  parseStorageMutationParams,
+  persistDraftStorage,
+  readStoredDraftRaw,
+  validateExtensionContentUrl,
+} from './runtime-drafts';
+import {
+  prepareExtensionChange,
+  prepareExtensionClose,
+  registerExtensionRuntime,
+} from './runtime-lifecycle';
 
-const maxDataBytes = 128 * 1024;
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-export function cloneExtensionValue(value: unknown): unknown {
-  const raw = JSON.stringify(value);
-  if (raw === undefined || new TextEncoder().encode(raw).length > maxDataBytes)
-    throw new Error('Application data must be JSON no larger than 128 KiB.');
-  return JSON.parse(raw) as unknown;
-}
-
-export function draftKey(storeId: string, clientId: string, windowId: string) {
-  return `axv-extension-draft:${storeId}:${clientId}:${windowId}`;
-}
-
-function readDraft(key: string): ExtensionDraft | undefined {
-  const raw = localStorage.getItem(key);
-  if (!raw || raw === 'null') return;
-  const value = JSON.parse(raw) as ExtensionDraft;
-  if (
-    !value ||
-    !Number.isSafeInteger(value.expectedRevision) ||
-    value.expectedRevision < 0 ||
-    typeof value.digest !== 'string'
-  )
-    throw new Error('The recovered application draft cannot be read.');
-  return { ...value, value: cloneExtensionValue(value.value) };
-}
+export {
+  cloneExtensionValue,
+  draftKey,
+  prepareExtensionChange,
+  prepareExtensionClose,
+};
 
 interface RuntimeSnapshot {
   phase: 'initial' | 'recovery' | 'loading' | 'ready' | 'error';
@@ -47,7 +40,6 @@ interface RuntimeSnapshot {
 }
 
 type RuntimeAPI = Pick<typeof extensionsApi, 'session' | 'rpc' | 'release'>;
-const runtimes = new Map<string, ExtensionRuntime>();
 
 /** A window owns its port, exact installed version and independent recovery draft. */
 export class ExtensionRuntime {
@@ -92,11 +84,7 @@ export class ExtensionRuntime {
     private recoveryKey?: string,
   ) {
     try {
-      const draft =
-        readDraft(key) ??
-        (localStorage.getItem(key) === null && recoveryKey
-          ? readDraft(recoveryKey)
-          : undefined);
+      const draft = loadInitialDraft(key, recoveryKey);
       if (draft) this.snapshot = { ...this.snapshot, phase: 'recovery', draft };
     } catch (error) {
       this.snapshot = {
@@ -115,11 +103,7 @@ export class ExtensionRuntime {
   };
   register() {
     this.disposed = false;
-    runtimes.set(this.windowId, this);
-    return () => {
-      if (runtimes.get(this.windowId) === this) runtimes.delete(this.windowId);
-      this.dispose();
-    };
+    return registerExtensionRuntime(this);
   }
   private publish(patch: Partial<RuntimeSnapshot>) {
     this.snapshot = { ...this.snapshot, ...patch };
@@ -143,9 +127,7 @@ export class ExtensionRuntime {
   private saveDraft(draft: ExtensionDraft | undefined) {
     // Update memory first: a browser storage failure must still protect typing.
     this.publish({ draft });
-    if (draft) localStorage.setItem(this.key, JSON.stringify(draft));
-    else if (this.recoveryKey) localStorage.setItem(this.key, 'null');
-    else localStorage.removeItem(this.key);
+    persistDraftStorage(this.key, this.recoveryKey, draft);
   }
   setDraft(value: unknown, expectedRevision: number) {
     let next: unknown;
@@ -170,8 +152,7 @@ export class ExtensionRuntime {
     );
   }
   discard() {
-    if (this.recoveryKey) localStorage.setItem(this.key, 'null');
-    else localStorage.removeItem(this.key);
+    persistDraftStorage(this.key, this.recoveryKey, undefined);
     this.rejectedValue = undefined;
     this.publish({
       draft: undefined,
@@ -192,8 +173,7 @@ export class ExtensionRuntime {
     }
     return this.snapshot.draft
       ? JSON.stringify(this.snapshot.draft)
-      : (localStorage.getItem(this.key) ??
-          (this.recoveryKey ? localStorage.getItem(this.recoveryKey) : null));
+      : readStoredDraftRaw(this.key, this.recoveryKey);
   }
   async start(app: ExtensionRecord, restore = false) {
     if (!app.installed || !app.enabled)
@@ -238,18 +218,14 @@ export class ExtensionRuntime {
         return;
       }
       this.sessionId = session.sessionId;
-      const url = new URL(session.contentUrl, location.origin);
-      const expected = `/api/extensions/${encodeURIComponent(this.appId)}/content/${encodeURIComponent(this.storeId)}/${app.digest}`;
-      if (
-        url.origin !== location.origin ||
-        url.pathname !== expected ||
-        url.search ||
-        url.hash
-      )
-        throw new Error(
-          'The application returned an unexpected content address.',
-        );
-      this.publish({ contentUrl: url.pathname });
+      this.publish({
+        contentUrl: validateExtensionContentUrl(
+          session.contentUrl,
+          this.appId,
+          this.storeId,
+          app.digest,
+        ),
+      });
     } catch (error) {
       if (!this.disposed && current === this.generation) {
         this.releaseSession();
@@ -289,8 +265,7 @@ export class ExtensionRuntime {
       }
       if (
         input.type !== 'request' ||
-        typeof input.id !== 'string' ||
-        !/^[A-Za-z0-9._-]{1,64}$/.test(input.id) ||
+        !isValidRpcRequestId(input.id) ||
         typeof input.method !== 'string' ||
         this.requests.has(input.id)
       )
@@ -371,39 +346,24 @@ export class ExtensionRuntime {
       throw new Error(
         'A save is already in progress. Wait before saving another snapshot.',
       );
-    let input: Record<string, unknown>;
+    let parsed: { value: unknown; expectedRevision: number };
     try {
-      if (!params || typeof params !== 'object')
-        throw new Error('Provide application data and its saved revision.');
-      input = params as Record<string, unknown>;
-      if (
-        Object.keys(input).some(
-          (key) => key !== 'value' && key !== 'expectedRevision',
-        )
-      )
-        throw new Error(
-          'Provide only application data and its saved revision.',
-        );
-      if (
-        !Number.isSafeInteger(input.expectedRevision) ||
-        (input.expectedRevision as number) < 0
-      )
-        throw new Error('A valid saved revision is required.');
+      parsed = parseStorageMutationParams(params);
     } catch (error) {
       const rejected = params as Record<string, unknown> | null;
       this.rejectDraft(error, rejected?.value, rejected?.expectedRevision);
       throw error;
     }
-    const expectedRevision = input.expectedRevision as number;
+    const { expectedRevision } = parsed;
     if (method === 'draft.set') {
-      this.setDraft(input.value, expectedRevision);
+      this.setDraft(parsed.value, expectedRevision);
       return { ok: true };
     }
     let value: unknown;
     try {
-      value = cloneExtensionValue(input.value);
+      value = cloneExtensionValue(parsed.value);
     } catch (error) {
-      this.rejectDraft(error, input.value, expectedRevision);
+      this.rejectDraft(error, parsed.value, expectedRevision);
       throw error;
     }
     // A save names an explicit snapshot. Later draft messages may already have
@@ -522,66 +482,3 @@ export class ExtensionRuntime {
     this.releaseSession();
   }
 }
-
-async function prepareRuntime(desktop: DesktopAPI, runtime: ExtensionRuntime) {
-  if (!runtime.hasUnsaved()) return true;
-  const result = await desktop.dialog({
-    title: 'Unsaved application data',
-    message: 'Save the application draft before continuing, or discard it.',
-    buttons: [
-      { label: 'Cancel', value: 'cancel', cancel: true },
-      { label: 'Discard', value: 'discard' },
-      { label: 'Save', value: 'save', default: true },
-    ],
-  });
-  if (result?.button === 'discard') {
-    try {
-      runtime.discard();
-      return true;
-    } catch (error) {
-      runtime.reportError(error);
-      await desktop.dialog({
-        title: 'Draft retained',
-        message: message(error),
-        buttons: [{ label: 'OK', value: 'ok', default: true }],
-      });
-      return false;
-    }
-  }
-  if (result?.button !== 'save') return false;
-  try {
-    await runtime.save();
-    if (runtime.hasUnsaved()) {
-      runtime.reportError(
-        'Newer edits remain unsaved. Save them before continuing.',
-      );
-      await desktop.dialog({
-        title: 'Draft retained',
-        message: 'Newer edits remain unsaved. Save them before continuing.',
-        buttons: [{ label: 'OK', value: 'ok', default: true }],
-      });
-      return false;
-    }
-    return true;
-  } catch (error) {
-    runtime.reportError(error);
-    await desktop.dialog({
-      title: 'Application not saved',
-      message: message(error),
-      buttons: [{ label: 'OK', value: 'ok', default: true }],
-    });
-    return false;
-  }
-}
-
-export async function prepareExtensionChange(
-  desktop: DesktopAPI,
-  appId: string,
-) {
-  for (const runtime of runtimes.values())
-    if (runtime.appId === appId && !(await prepareRuntime(desktop, runtime)))
-      return false;
-  return true;
-}
-
-export const prepareExtensionClose = prepareRuntime;

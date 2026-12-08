@@ -20,7 +20,7 @@ import {
 } from '../../../shared/domains/machines/operation-requests';
 import { linuxVMSetupGuide } from '../../../shared/domains/machines/presentation';
 import type { useCompute } from '../useCompute';
-import { useGuestVersions } from '../useGuestVersions';
+import { useGuestVersions } from '../preparation/useGuestVersions';
 import { ImageImportForm } from './ImageImportForm';
 import { ImageInventoryTable } from './ImageInventoryTable';
 

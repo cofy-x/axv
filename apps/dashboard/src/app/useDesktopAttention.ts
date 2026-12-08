@@ -93,7 +93,7 @@ export function useDesktopAttention({
     };
   }, []);
 
-  useVisiblePoller({
+  const { refresh } = useVisiblePoller({
     enabled,
     intervalMs: 8000,
     timeoutMs: 12000,
@@ -163,5 +163,8 @@ export function useDesktopAttention({
   return {
     items,
     summary,
+    codexSessions,
+    reviewJobs,
+    refresh,
   };
 }

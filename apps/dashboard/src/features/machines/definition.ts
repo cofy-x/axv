@@ -10,7 +10,7 @@ const Machines = deferWindow(() =>
   import('./Machines').then((module) => module.Machines),
 );
 const CreateMachine = deferWindow(() =>
-  import('./CreateMachine').then((module) => module.CreateMachine),
+  import('./creation/CreateMachine').then((module) => module.CreateMachine),
 );
 const MachineInspector = deferWindow(() =>
   import('./inspector/MachineInspector').then(

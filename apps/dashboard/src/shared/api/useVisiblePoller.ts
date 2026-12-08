@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { SerialPoller } from './serial-poller';
 import type { PollContext } from './serial-poller';
 
@@ -122,12 +122,18 @@ export function useVisiblePoller({
   read,
   onError,
   canPoll,
-}: UseVisiblePollerOptions) {
+}: UseVisiblePollerOptions): { refresh: () => void } {
   const callbacks = useRef({ read, onError, canPoll });
   callbacks.current = { read, onError, canPoll };
+  const controllerRef = useRef<ReturnType<typeof startVisiblePoller> | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      controllerRef.current = null;
+      return;
+    }
     const controller = startVisiblePoller({
       enabled,
       intervalMs,
@@ -137,6 +143,16 @@ export function useVisiblePoller({
       canPoll: () =>
         callbacks.current.canPoll ? callbacks.current.canPoll() : true,
     });
-    return () => controller.stop();
+    controllerRef.current = controller;
+    return () => {
+      controllerRef.current = null;
+      controller.stop();
+    };
   }, [enabled, resetKey, intervalMs, timeoutMs]);
+
+  const refresh = useCallback(() => {
+    controllerRef.current?.refresh();
+  }, []);
+
+  return { refresh };
 }

@@ -23,16 +23,16 @@ app/  ──▶  features/<name>/  ──▶  shared/  ──▶  @cofy-x/axv-ne
 | Code type | Place here | Rules |
 | --- | --- | --- |
 | Feature UI, feature hooks, feature-only API/CSS | `apps/dashboard/src/features/<feature>/` | Keep top-level `definition.ts` and root entry `.css` at `<feature>/` root. |
-| Cross-feature API clients, stores, pure domain contracts | `apps/dashboard/src/shared/domains/{projects,machines,codex}/` | Only pure TS/TSX context/clients/helpers; never pull feature UI views into `shared/`. |
-| Cross-feature window launchers (`open*`) | `apps/dashboard/src/shared/desktop/app-launchers.ts` | Must stay lightweight: never import `.tsx` views or `features/*/definition.ts` (protects startup bundle budget). |
+| Cross-feature API clients, stores, pure domain contracts | `apps/dashboard/src/shared/domains/{projects,machines,codex,github-review}/` | Only pure TS/TSX context/clients/helpers; never pull feature UI views into `shared/`. |
+| Cross-feature window launchers (`open*`) & attention context | `apps/dashboard/src/shared/desktop/{app-launchers,attention,DesktopAttentionContext}.*` | Must stay lightweight: never import `.tsx` views or `features/*/definition.ts` (protects startup bundle budget). |
 | Reusable infra (HTTP, polling, terminal, editor, markdown, dialogs) | `apps/dashboard/src/shared/{api,terminal,code-editor,markdown,desktop,drafts,styles}/` | Generic, feature-agnostic primitives. |
 
 ## 3. Core Feature Subdomain Map
 
 Large features are organized into second-level subdomains while preserving root `definition.ts` and root CSS entries:
 
-- `features/project-files/`: `editor/`, `tasks/`, `backups/`, `initialize/`, `integrations/`
-- `features/machines/`: `preparation/`, `inspector/`, `resources/`, `terminal/`
+- `features/project-files/`: `vm-files/`, `tasks/`, `backups/`, `launcher/`, `integrations/`
+- `features/machines/`: `creation/`, `images/`, `inspector/`, `preparation/`, `terminal/`, `volumes/`
 - `features/codex/`: `terminal/`, `manager/`
 - `features/github-review/`: `inbox/`, `candidates/`, `settings/`
 

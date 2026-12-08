@@ -21,8 +21,8 @@ export const OVERSIZED_FILE_ALLOWLIST = {};
 export const OVERSIZED_GO_PACKAGE_ALLOWLIST = {};
 
 export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
-  'apps/dashboard/src/features/project-files/editor/vm-file-observer.ts',
-  'apps/dashboard/src/features/project-files/initialize/initialization-polling.ts',
+  'apps/dashboard/src/features/project-files/vm-files/vm-file-observer.ts',
+  'apps/dashboard/src/features/project-files/launcher/initialization-polling.ts',
   'apps/dashboard/src/features/project-files/integrations/preview-polling.ts',
   'apps/dashboard/src/features/machines/preparation/preparation-store.ts',
   'apps/dashboard/src/shared/domains/machines/compute-store.ts',

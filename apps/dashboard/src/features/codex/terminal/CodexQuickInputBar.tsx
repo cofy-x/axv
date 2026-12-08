@@ -13,6 +13,8 @@ export interface CodexQuickInputBarProps {
   activity?: CodexActivity;
   composerOpen: boolean;
   scrolling: boolean;
+  nextAttentionCount?: number;
+  onOpenNextAttention?: () => void;
   onSetComposerOpen: (open: boolean) => void;
   onJumpLive: () => void;
   onSendSequence: (sequence: string) => boolean;
@@ -25,6 +27,8 @@ export function CodexQuickInputBar({
   activity,
   composerOpen,
   scrolling,
+  nextAttentionCount = 0,
+  onOpenNextAttention,
   onSetComposerOpen,
   onJumpLive,
   onSendSequence,
@@ -98,6 +102,18 @@ export function CodexQuickInputBar({
               <Button onPointerDown={keepFocus} onClick={onJumpLive}>
                 Jump to live
               </Button>
+            )}
+            {nextAttentionCount > 0 && onOpenNextAttention && (
+              <button
+                type="button"
+                className="ns-button codex-next-alert-btn"
+                data-testid="codex-action-next"
+                aria-label={`Open next item needing attention (${nextAttentionCount})`}
+                onPointerDown={keepFocus}
+                onClick={onOpenNextAttention}
+              >
+                Next · {nextAttentionCount}
+              </button>
             )}
             {waitingApproval && (
               <div

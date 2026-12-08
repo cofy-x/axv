@@ -138,6 +138,12 @@
   }
   .desktop-quick-switcher-trigger,
   .desktop-attention-trigger {
-    padding: 0 6px;
+    min-height: 24px;
+    padding: 0 8px;
+  }
+  .desktop-attention-trigger {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

@@ -14,6 +14,8 @@ export interface ReviewJobSummary extends ReviewTarget {
   source?: 'repository' | 'requested';
   status: string;
   updatedAt: string;
+  findings?: readonly unknown[];
+  candidates?: readonly { status?: string }[];
 }
 
 export interface ReviewInboxSummaryPage<TJob = ReviewJobSummary> {

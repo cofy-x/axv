@@ -1,5 +1,9 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
-import { TailscalePanel } from './TailscalePanel';
+import { deferWindow } from '../../shared/desktop/defer-window';
+
+const TailscalePanel = deferWindow(() =>
+  import('./TailscalePanel').then((module) => module.TailscalePanel),
+);
 
 export const tailscaleApp: AppDefinition = {
   id: 'remote-access',

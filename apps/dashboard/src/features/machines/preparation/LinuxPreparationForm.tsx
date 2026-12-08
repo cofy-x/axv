@@ -6,7 +6,7 @@ import type {
 } from '../../../shared/domains/machines/api';
 import type { PreparationDraft } from './preparation-form';
 import { linuxVMSetupGuide } from '../../../shared/domains/machines/presentation';
-import { HostServiceGuidance } from '../HostServiceGuidance';
+import { HostServiceGuidance } from '../preparation/HostServiceGuidance';
 
 type LocalServiceCheck = NonNullable<PreparationCheck['localService']>;
 type PreparationCheckItem = PreparationPlan['checks'][number];

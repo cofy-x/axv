@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
-import { openTerminalWindow } from '../../shared/desktop/app-launchers';
-import type { HostUnitState } from '../../shared/domains/machines/api';
-import { linuxVMSetupGuide } from '../../shared/domains/machines/presentation';
+import { canTransferWindowFocus } from '../../../shared/desktop/focus-transfer';
+import { openTerminalWindow } from '../../../shared/desktop/app-launchers';
+import type { HostUnitState } from '../../../shared/domains/machines/api';
+import { linuxVMSetupGuide } from '../../../shared/domains/machines/presentation';
 
 const setupGuide = (
   <a href={linuxVMSetupGuide} target="_blank" rel="noreferrer">

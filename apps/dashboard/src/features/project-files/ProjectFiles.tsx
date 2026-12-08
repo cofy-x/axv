@@ -10,7 +10,9 @@ const HostProjectFiles = deferWindow(() =>
   import('./HostProjectFiles').then((module) => module.HostProjectFiles),
 );
 export const VMProjectLauncherView = deferWindow(() =>
-  import('./VMProjectLauncher').then((module) => module.VMProjectLauncher),
+  import('./launcher/VMProjectLauncher').then(
+    (module) => module.VMProjectLauncher,
+  ),
 );
 
 export function ProjectFiles(props: AppWindowProps) {

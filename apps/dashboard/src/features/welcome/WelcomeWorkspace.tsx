@@ -1,23 +1,23 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Button, IconButton } from '@cofy-x/axv-nextstep';
+import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import {
-  codexAPI,
-  sessionKey,
-  sessionWindowTitle,
-} from '../../shared/domains/codex/api';
-import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
-import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
+import { useSharedDesktopAttention } from '../../shared/desktop/DesktopAttentionContext';
 import { openCodexSession } from '../../shared/desktop/app-launchers';
+import { useDraftNamespace } from '../../shared/drafts/context';
+import { sessionCanContinue, sessionKey } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import {
+  CodexResumeRequests,
+  continueConversation,
+} from '../../shared/domains/codex/continuation-requests';
 import { computeStore } from '../../shared/domains/machines/compute-store';
-import { openMachineInspector } from '../../shared/desktop/app-launchers';
 import {
   currentGuestTerminalTarget,
   guestTerminalRequests,
@@ -25,16 +25,16 @@ import {
 } from '../../shared/domains/machines/open-terminal';
 import { machinesApi } from '../../shared/domains/machines/api';
 import type { Machine } from '../../shared/domains/machines/api';
-import {
-  guestTerminalReason,
-  humanize,
-} from '../../shared/domains/machines/presentation';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import type { Project } from '../../shared/domains/projects/api';
-import { projectLabel } from '../../shared/domains/projects/presentation';
 import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../shared/domains/projects/vm-api';
-import { summarizeWorkspace } from './workspace-summary';
+import {
+  WelcomeAttentionSection,
+  WelcomeCodexSection,
+  WelcomeMachinesSection,
+  WelcomeProjectsSection,
+} from './WelcomeWorkspaceSections';
 
 export function WelcomeWorkspace({
   desktop,
@@ -49,10 +49,14 @@ export function WelcomeWorkspace({
     computeStore.subscribeDesktop,
     computeStore.getDesktopSnapshot,
   );
-  const { info: codexInfo } = useCodexAvailability();
-  const codexReady = codexInfo?.ready === true;
+  const {
+    items: attentionItems,
+    codexSessions,
+    reviewJobs,
+    refresh: refreshAttention,
+  } = useSharedDesktopAttention();
+  const { databaseId, clientId } = useDraftNamespace();
   const active = visible !== false && desktop.activeWindowId === windowId;
-  const [sessions, setSessions] = useState<CodexSessionRecord[]>([]);
   const [hostProjects, setHostProjects] = useState<Project[]>([]);
   const [vmProjects, setVMProjects] = useState<VMProject[]>([]);
   const [focusTab, setFocusTab] = useState<
@@ -60,8 +64,16 @@ export function WelcomeWorkspace({
   >('all');
   const [refreshing, setRefreshing] = useState(false);
   const [openingTerminalId, setOpeningTerminalId] = useState('');
+  const [continuingKey, setContinuingKey] = useState('');
   const [actionError, setActionError] = useState('');
   const mounted = useRef(true);
+  const continuingRef = useRef(false);
+  const resumeRequests = useRef(
+    new CodexResumeRequests(
+      JSON.stringify({ databaseId, clientId }),
+      databaseId,
+    ),
+  );
   const hostId = compute.info?.configured ? compute.info.hostId || '' : '';
 
   useEffect(() => {
@@ -71,56 +83,17 @@ export function WelcomeWorkspace({
     };
   }, []);
 
-  const codexMachinesRef = useRef<Machine[]>([]);
-  codexMachinesRef.current = compute.machines.filter(
-    (machine) =>
-      machine.status === 'running' &&
-      machine.ready &&
-      machine.guestCapabilities?.includes('codex'),
-  );
-  const codexMachineIds = codexMachinesRef.current.map((m) => m.id).join(',');
-
   const loadWorkspace = useCallback(
     async (signal?: AbortSignal) => {
       setRefreshing(true);
       try {
-        const vmTargets = codexMachinesRef.current;
-        const [codexResult, hostResult, vmResult, vmCodexResult] =
-          await Promise.allSettled([
-            codexReady
-              ? codexAPI.list(signal)
-              : Promise.resolve({ sessions: [] as CodexSessionRecord[] }),
-            projectsAPI.list(),
-            hostId
-              ? vmProjectsAPI.list(hostId, signal)
-              : Promise.resolve({ projects: [] as VMProject[] }),
-            Promise.all(
-              vmTargets.map((machine) =>
-                vmCodexAPI
-                  .list(
-                    {
-                      hostId: machine.hostId,
-                      machineId: machine.id,
-                      machineName: machine.spec.name || machine.id,
-                    },
-                    signal,
-                  )
-                  .then((res) => res.sessions)
-                  .catch(() => [] as CodexSessionRecord[]),
-              ),
-            ),
-          ]);
+        const [hostResult, vmResult] = await Promise.allSettled([
+          projectsAPI.list(),
+          hostId
+            ? vmProjectsAPI.list(hostId, signal)
+            : Promise.resolve({ projects: [] as VMProject[] }),
+        ]);
         if (!mounted.current || signal?.aborted) return;
-        const hostList =
-          codexResult.status === 'fulfilled' &&
-          Array.isArray(codexResult.value?.sessions)
-            ? codexResult.value.sessions
-            : [];
-        const vmList =
-          vmCodexResult.status === 'fulfilled'
-            ? vmCodexResult.value.flat()
-            : [];
-        setSessions([...hostList, ...vmList]);
         if (
           hostResult.status === 'fulfilled' &&
           Array.isArray(hostResult.value?.projects)
@@ -135,7 +108,7 @@ export function WelcomeWorkspace({
         if (mounted.current && !signal?.aborted) setRefreshing(false);
       }
     },
-    [codexReady, hostId],
+    [hostId],
   );
 
   useEffect(() => {
@@ -143,21 +116,70 @@ export function WelcomeWorkspace({
     const controller = new AbortController();
     void loadWorkspace(controller.signal);
     return () => controller.abort();
-  }, [active, loadWorkspace, codexMachineIds]);
+  }, [active, loadWorkspace]);
 
-  const {
-    attentionSessions,
-    activeSessions,
-    visibleMachines,
-    totalProjects,
-    hasContent,
-    summaryParts,
-  } = summarizeWorkspace({
-    sessions,
-    machines: compute.machines,
-    vmProjectsCount: vmProjects.length,
-    hostProjectsCount: hostProjects.length,
+  const { activeSessions, recentSessions, codexAttentionCount } =
+    useMemo(() => {
+      const attentionIds = new Set(
+        attentionItems
+          .filter((item) => item.kind === 'codex')
+          .map((item) => `${sessionKey(item.session)}:${item.session.runId}`),
+      );
+      const ordered = [...codexSessions].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      const running = ordered.filter(
+        (session) =>
+          !session.archivedAt &&
+          !attentionIds.has(`${sessionKey(session)}:${session.runId}`) &&
+          (session.status === 'running' || session.status === 'starting'),
+      );
+      const recent: CodexSessionRecord[] = [];
+      const seenRecent = new Set<string>();
+      for (const session of ordered) {
+        if (session.archivedAt) continue;
+        if (session.status === 'running' || session.status === 'starting')
+          continue;
+        if (attentionIds.has(`${sessionKey(session)}:${session.runId}`))
+          continue;
+        const key = sessionKey(session);
+        if (seenRecent.has(key) || !sessionCanContinue(session)) continue;
+        seenRecent.add(key);
+        recent.push(session);
+        if (recent.length >= 3) break;
+      }
+      return {
+        activeSessions: running,
+        recentSessions: recent,
+        codexAttentionCount: attentionIds.size,
+      };
+    }, [attentionItems, codexSessions]);
+
+  const pendingContinueKeys = new Set<string>();
+  for (const session of recentSessions) {
+    const key = sessionKey(session);
+    if (resumeRequests.current.hasPending(key)) pendingContinueKeys.add(key);
+  }
+
+  const sortedMachines = [...compute.machines].sort((a, b) => {
+    const rank = (status: string) =>
+      status === 'running' ? 0 : status === 'starting' ? 1 : 2;
+    return rank(a.status) - rank(b.status);
   });
+  const visibleMachines = sortedMachines.slice(0, 4);
+  const runningMachinesCount = compute.machines.filter(
+    (machine) => machine.status === 'running',
+  ).length;
+  const totalProjects = vmProjects.length + hostProjects.length;
+  const actionableReviewsCount = reviewJobs.filter(
+    (job) => job.status !== 'stale',
+  ).length;
+  const hasContent =
+    attentionItems.length > 0 ||
+    activeSessions.length > 0 ||
+    recentSessions.length > 0 ||
+    visibleMachines.length > 0 ||
+    totalProjects > 0;
 
   if (!hasContent) return null;
 
@@ -191,6 +213,61 @@ export function WelcomeWorkspace({
     }
   }
 
+  async function continueRecentSession(session: CodexSessionRecord) {
+    if (continuingRef.current) return;
+    continuingRef.current = true;
+    const key = sessionKey(session);
+    const expectedRequestId =
+      resumeRequests.current.pendingRequestId(key) ?? null;
+    setContinuingKey(key);
+    setActionError('');
+    try {
+      const result = await continueConversation(
+        desktop,
+        session,
+        resumeRequests.current,
+        expectedRequestId,
+      );
+      if (result && mounted.current) {
+        openCodexSession(desktop, result);
+        refreshAttention();
+      }
+    } catch (failure) {
+      if (mounted.current) {
+        const reason =
+          failure instanceof Error
+            ? failure.message
+            : 'Could not continue the conversation.';
+        setActionError(
+          resumeRequests.current.hasPending(key)
+            ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
+            : reason,
+        );
+      }
+    } finally {
+      continuingRef.current = false;
+      if (mounted.current) setContinuingKey('');
+    }
+  }
+
+  const codexCount =
+    codexAttentionCount + activeSessions.length + recentSessions.length;
+  const summaryParts = [
+    runningMachinesCount > 0
+      ? `${runningMachinesCount} VM${runningMachinesCount === 1 ? '' : 's'} running`
+      : visibleMachines.length > 0
+        ? `${compute.machines.length} VM${compute.machines.length === 1 ? '' : 's'}`
+        : '',
+    totalProjects > 0
+      ? `${totalProjects} project${totalProjects === 1 ? '' : 's'}`
+      : '',
+    activeSessions.length + codexAttentionCount > 0
+      ? `${activeSessions.length + codexAttentionCount} active session${activeSessions.length + codexAttentionCount === 1 ? '' : 's'}`
+      : '',
+    actionableReviewsCount > 0
+      ? `${actionableReviewsCount} PR review${actionableReviewsCount === 1 ? '' : 's'}`
+      : '',
+  ].filter(Boolean);
   return (
     <section className="welcome-workspace" aria-label="Workspace overview">
       <div className="welcome-workspace-header">
@@ -208,6 +285,7 @@ export function WelcomeWorkspace({
           disabled={refreshing}
           onClick={() => {
             void computeStore.refresh();
+            refreshAttention();
             void loadWorkspace();
           }}
         />
@@ -230,12 +308,12 @@ export function WelcomeWorkspace({
             {
               id: 'alerts',
               label: 'Alerts',
-              count: attentionSessions.length,
+              count: attentionItems.length,
             },
             {
               id: 'codex',
               label: 'Codex',
-              count: attentionSessions.length + activeSessions.length,
+              count: codexCount,
             },
             { id: 'vms', label: 'VMs', count: compute.machines.length },
             { id: 'projects', label: 'Projects', count: totalProjects },
@@ -264,248 +342,52 @@ export function WelcomeWorkspace({
         </button>
       </nav>
 
-      {focusTab === 'alerts' && attentionSessions.length === 0 && (
+      {focusTab === 'alerts' && attentionItems.length === 0 && (
         <p className="welcome-focus-empty" role="status">
-          No pending approvals or alerts right now.
+          No pending approvals, alerts, or PR reviews right now.
         </p>
       )}
 
-      {(focusTab === 'all' || focusTab === 'alerts' || focusTab === 'codex') &&
-        attentionSessions.length > 0 && (
-          <div
-            className="welcome-section"
-            role="region"
-            aria-label="Action needed"
-          >
-            <h3>Action needed</h3>
-            <ul className="welcome-list">
-              {attentionSessions.slice(0, 3).map((session) => (
-                <li
-                  key={sessionKey(session)}
-                  className="welcome-item is-attention"
-                >
-                  <div className="welcome-item-main">
-                    <strong>{sessionWindowTitle(session)}</strong>
-                    <small>
-                      {humanize(session.activity?.state || session.status)} ·{' '}
-                      {session.projectPath}
-                    </small>
-                  </div>
-                  <div className="welcome-item-actions">
-                    <Button
-                      primary
-                      onClick={() => openCodexSession(desktop, session)}
-                    >
-                      Open
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-      {(focusTab === 'all' || focusTab === 'vms') &&
-        visibleMachines.length > 0 && (
-          <div
-            className="welcome-section"
-            role="region"
-            aria-label="Recent virtual machines"
-          >
-            <div className="welcome-section-heading">
-              <h3>Virtual Machines</h3>
-              <button
-                type="button"
-                className="welcome-section-link"
-                onClick={() => desktop.openApp('machines')}
-              >
-                View all
-              </button>
-            </div>
-            <ul className="welcome-list">
-              {visibleMachines.map((machine) => {
-                const volumeId = machine.spec.volumeId;
-                const canOpenFiles =
-                  !!volumeId &&
-                  machine.spec.retainVolume &&
-                  machine.status === 'running' &&
-                  machine.desired === 'running' &&
-                  machine.ready &&
-                  !!machine.guestCapabilities?.includes('project-files');
-                const canTerminal = !guestTerminalReason(machine);
-                return (
-                  <li
-                    key={`${machine.hostId}:${machine.id}`}
-                    className="welcome-item"
-                  >
-                    <div className="welcome-item-main">
-                      <strong>
-                        <span
-                          className="welcome-status-dot"
-                          data-status={machine.status}
-                          aria-hidden="true"
-                        />
-                        {machine.spec.name}
-                      </strong>
-                      <small>
-                        {humanize(machine.status)} ·{' '}
-                        {machine.spec.resources.cpus} CPU ·{' '}
-                        {machine.spec.resources.memoryMiB} MiB
-                      </small>
-                    </div>
-                    <div className="welcome-item-actions">
-                      {canTerminal && (
-                        <Button
-                          disabled={openingTerminalId === machine.id}
-                          onClick={() => void openTerminal(machine)}
-                        >
-                          {openingTerminalId === machine.id
-                            ? 'Opening…'
-                            : 'Terminal'}
-                        </Button>
-                      )}
-                      {canOpenFiles && volumeId && (
-                        <Button
-                          onClick={() =>
-                            desktop.openApp(
-                              'project-files',
-                              {
-                                hostId: machine.hostId,
-                                machineId: machine.id,
-                                vmProjectVolumeId: volumeId,
-                              },
-                              { title: `${machine.spec.name} — Project Files` },
-                            )
-                          }
-                        >
-                          Projects
-                        </Button>
-                      )}
-                      <Button
-                        onClick={() => openMachineInspector(desktop, machine)}
-                      >
-                        Inspect
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-      {(focusTab === 'all' || focusTab === 'projects') && totalProjects > 0 && (
-        <div
-          className="welcome-section"
-          role="region"
-          aria-label="Recent projects"
-        >
-          <div className="welcome-section-heading">
-            <h3>Projects</h3>
-            <button
-              type="button"
-              className="welcome-section-link"
-              onClick={() =>
-                desktop.openApp('project-files', {
-                  ...(vmProjects.length > 0 ? { projectLocation: 'vm' } : {}),
-                })
-              }
-            >
-              Manage
-            </button>
-          </div>
-          <ul className="welcome-list">
-            {vmProjects.slice(0, 4).map((project) => (
-              <li key={`vm:${project.id}`} className="welcome-item">
-                <div className="welcome-item-main">
-                  <strong>
-                    <span className="welcome-badge">VM</span>
-                    {project.name}
-                  </strong>
-                  <small>{project.root || 'Volume root'}</small>
-                </div>
-                <div className="welcome-item-actions">
-                  <Button
-                    onClick={() =>
-                      desktop.openApp(
-                        'project-files',
-                        { vmProjectId: project.id, hostId: project.hostId },
-                        { title: `VM · ${project.name}` },
-                      )
-                    }
-                  >
-                    Open
-                  </Button>
-                </div>
-              </li>
-            ))}
-            {hostProjects
-              .slice(0, Math.max(0, 6 - Math.min(vmProjects.length, 4)))
-              .map((project) => {
-                const label = projectLabel(project, hostProjects);
-                return (
-                  <li key={`host:${project.id}`} className="welcome-item">
-                    <div className="welcome-item-main">
-                      <strong>
-                        <span className="welcome-badge">Host</span>
-                        {label}
-                      </strong>
-                      <small>{project.rootPath}</small>
-                    </div>
-                    <div className="welcome-item-actions">
-                      <Button
-                        onClick={() =>
-                          desktop.openApp(
-                            'project-files',
-                            { projectId: project.id },
-                            { title: label },
-                          )
-                        }
-                      >
-                        Open
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-          </ul>
-        </div>
+      {(focusTab === 'all' ||
+        focusTab === 'alerts' ||
+        focusTab === 'codex') && (
+        <WelcomeAttentionSection
+          desktop={desktop}
+          items={
+            focusTab === 'codex'
+              ? attentionItems.filter((item) => item.kind === 'codex')
+              : attentionItems
+          }
+        />
       )}
 
-      {(focusTab === 'all' || focusTab === 'codex') &&
-        activeSessions.length > 0 && (
-          <div
-            className="welcome-section"
-            role="region"
-            aria-label="Active Codex sessions"
-          >
-            <div className="welcome-section-heading">
-              <h3>Active Codex Sessions</h3>
-              <button
-                type="button"
-                className="welcome-section-link"
-                onClick={() => desktop.openApp('codex')}
-              >
-                All sessions
-              </button>
-            </div>
-            <ul className="welcome-list">
-              {activeSessions.slice(0, 3).map((session) => (
-                <li key={sessionKey(session)} className="welcome-item">
-                  <div className="welcome-item-main">
-                    <strong>{sessionWindowTitle(session)}</strong>
-                    <small>{session.projectPath}</small>
-                  </div>
-                  <div className="welcome-item-actions">
-                    <Button onClick={() => openCodexSession(desktop, session)}>
-                      Open
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+      {(focusTab === 'all' || focusTab === 'vms') && (
+        <WelcomeMachinesSection
+          desktop={desktop}
+          machines={visibleMachines}
+          openingTerminalId={openingTerminalId}
+          onOpenTerminal={(machine) => void openTerminal(machine)}
+        />
+      )}
+
+      {(focusTab === 'all' || focusTab === 'projects') && (
+        <WelcomeProjectsSection
+          desktop={desktop}
+          vmProjects={vmProjects}
+          hostProjects={hostProjects}
+        />
+      )}
+
+      {(focusTab === 'all' || focusTab === 'codex') && (
+        <WelcomeCodexSection
+          desktop={desktop}
+          activeSessions={activeSessions}
+          recentSessions={recentSessions}
+          continuingKey={continuingKey}
+          pendingContinueKeys={pendingContinueKeys}
+          onContinueSession={(session) => void continueRecentSession(session)}
+        />
+      )}
     </section>
   );
 }

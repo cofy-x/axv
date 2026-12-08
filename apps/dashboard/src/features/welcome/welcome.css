@@ -207,6 +207,16 @@
   color: #222;
   flex-shrink: 0;
 }
+.welcome-badge--attention {
+  background: #fff3cf;
+  border-color: #9e6a11;
+  color: #4b3204;
+}
+.welcome-badge--review {
+  background: #dce8f5;
+  border-color: #3a608a;
+  color: #153456;
+}
 .welcome-install-guide p {
   margin: 0;
 }
@@ -318,5 +328,18 @@
   .welcome-link > svg {
     width: 34px;
     height: 34px;
+  }
+  .welcome-item {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .welcome-item-main {
+    min-width: min(180px, 100%);
+  }
+  .welcome-item-actions {
+    flex-wrap: wrap;
+  }
+  .welcome-item-actions .ns-button {
+    min-height: 32px;
   }
 }

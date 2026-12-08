@@ -1,6 +1,6 @@
 @import './integrations/project-integrations.css';
-@import './project-launcher.css';
-@import './project-browser.css';
+@import './launcher/project-launcher.css';
+@import './vm-files/project-browser.css';
 @import './tasks/project-tasks.css';
 
 @container project-files (max-width: 599px) {

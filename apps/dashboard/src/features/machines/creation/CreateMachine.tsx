@@ -7,28 +7,28 @@ import {
   Select,
 } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { machinesApi } from '../../shared/domains/machines/api';
+import { machinesApi } from '../../../shared/domains/machines/api';
 import type {
   ComputeBinding,
   MachineSpec,
-} from '../../shared/domains/machines/api';
+} from '../../../shared/domains/machines/api';
 import {
   creationDefaults,
   creationImages,
   integer,
   machineNameError,
   normalizeMachineName,
-} from '../../shared/domains/machines/form-state';
+} from '../../../shared/domains/machines/form-state';
 import {
   OperationRequest,
   operationError,
-} from '../../shared/domains/machines/operation-requests';
-import { useCompute } from './useCompute';
-import { computeStore } from '../../shared/domains/machines/compute-store';
-import { RequestDetails } from './OperationFeedback';
-import { openMachineInspector } from '../../shared/desktop/app-launchers';
-import { imageTerminalSummary } from '../../shared/domains/machines/presentation';
-import { volumeAvailableForMachine } from '../../shared/domains/machines/volume-policy';
+} from '../../../shared/domains/machines/operation-requests';
+import { useCompute } from '../useCompute';
+import { computeStore } from '../../../shared/domains/machines/compute-store';
+import { RequestDetails } from '../OperationFeedback';
+import { openMachineInspector } from '../../../shared/desktop/app-launchers';
+import { imageTerminalSummary } from '../../../shared/domains/machines/presentation';
+import { volumeAvailableForMachine } from '../../../shared/domains/machines/volume-policy';
 
 export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
   const { setTitle } = desktop;

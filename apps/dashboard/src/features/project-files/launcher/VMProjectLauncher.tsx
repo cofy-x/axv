@@ -1,92 +1,27 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
+import { Button, Field, Select } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { createPollingTask } from '../../shared/api/polling-task';
-import { RequestIdentity } from '../../shared/api/request-identity';
-import { desktopDatabase } from '../../shared/api/desktop';
-import { usePageVisibility } from '../../shared/desktop/usePageVisibility';
-import { useDraftNamespace } from '../../shared/drafts/context';
-import { machinesApi } from '../../shared/domains/machines/api';
-import { openMachineInspector } from '../../shared/desktop/app-launchers';
-import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
-import type { VMProjectVolumeScope } from '../../shared/domains/machines/vm-project-volume';
-import type { VMProject } from '../../shared/domains/projects/vm-api';
-import { VMProjectInitialize } from './initialize/VMProjectInitialize';
+import { RequestIdentity } from '../../../shared/api/request-identity';
+import { usePageVisibility } from '../../../shared/desktop/usePageVisibility';
+import { useDraftNamespace } from '../../../shared/drafts/context';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
+import { VMProjectInitialize } from './VMProjectInitialize';
 import {
   canOpenVMProjectVolume,
   sameVMProjectVolume,
   vmProjectVolumeScope,
-} from '../../shared/domains/machines/vm-project-volume';
+} from '../../../shared/domains/machines/vm-project-volume';
+import type { VMProjectVolumeScope } from '../../../shared/domains/machines/vm-project-volume';
+import {
+  createVMProjectPoller,
+  isScopedVMBooting,
+  shortResourceId,
+} from './vm-project-launcher-poller';
+import type { Inventory } from './vm-project-launcher-poller';
+import { VMRegisteredProjectList } from './VMProjectLauncherSections';
 
-function shortResourceId(id: string): string {
-  const stripped = id.replace(/^(?:project|vol)-/, '');
-  return (stripped || id).slice(0, 8);
-}
-
-async function readInventory(
-  scopedHostId: string | undefined,
-  signal: AbortSignal,
-) {
-  const info = await machinesApi.info(
-    signal,
-    scopedHostId ? { hostId: scopedHostId } : undefined,
-  );
-  if (!info.configured || !info.hostId)
-    throw new Error(info.reason || 'Start a VM host to open VM projects.');
-  if (scopedHostId && info.hostId !== scopedHostId)
-    throw new Error(
-      'Reconnect to the original VM host to open these project files.',
-    );
-  const binding = { hostId: info.hostId };
-  const [{ machines }, { volumes }, { projects }] = await Promise.all([
-    machinesApi.machines(signal, binding),
-    machinesApi.volumes(signal, binding),
-    vmProjectsAPI.list(info.hostId, signal),
-  ]);
-  return { hostId: info.hostId, machines, volumes, projects };
-}
-
-type Inventory = Awaited<ReturnType<typeof readInventory>>;
-
-function isScopedVMBooting(data: Inventory, scope?: VMProjectVolumeScope) {
-  if (!scope || data.hostId !== scope.hostId) return false;
-  const machine = data.machines.find((item) => item.id === scope.machineId);
-  const volume = data.volumes.find((item) => item.id === scope.volumeId);
-  return (
-    !!machine &&
-    machine.desired === 'running' &&
-    (!machine.ready ||
-      machine.status !== 'running' ||
-      (!!volume && volume.status !== 'ready')) &&
-    !['failed', 'deleted'].includes(machine.status)
-  );
-}
-
-export function createVMProjectPoller(
-  scope: VMProjectVolumeScope | undefined,
-  callbacks: {
-    onStart: () => void;
-    onData: (data: Inventory) => void;
-    onError: (message: string) => void;
-  },
-) {
-  let booting = false;
-  return createPollingTask({
-    timeoutMs: 15000,
-    intervalMs: () => (booting ? 1500 : 0),
-    onStart: callbacks.onStart,
-    read: async ({ signal, isCurrent }) => {
-      const data = await readInventory(scope?.hostId, signal);
-      if (!isCurrent()) return;
-      signal.throwIfAborted();
-      desktopDatabase.assertActive();
-      booting = isScopedVMBooting(data, scope);
-      callbacks.onData(data);
-    },
-    onError: (error) =>
-      callbacks.onError(error instanceof Error ? error.message : String(error)),
-  });
-}
+export { createVMProjectPoller } from './vm-project-launcher-poller';
 
 export function VMProjectLauncher({
   desktop,
@@ -327,124 +262,29 @@ export function VMProjectLauncher({
 
   return (
     <section className="vm-project-launcher" aria-label="VM projects">
-      <div className="project-launcher-card">
-        <div className="project-launcher-heading">
-          <h2>Projects</h2>
-          <IconButton
-            icon="refresh"
-            label="Refresh VM projects"
-            disabled={busy || !active || !canInteract || pending}
-            onClick={refresh}
-          />
-        </div>
-        {!data && !inventory.error && <p role="status">Loading VM projects…</p>}
-        {inventory.error && inventory.error !== error && (
-          <p className="project-error" role="alert">
-            {inventory.error}
-          </p>
-        )}
-        {projects &&
-          (projects.length > 0 ? (
-            <ul
-              className="project-list"
-              role="list"
-              aria-label="Registered VM projects"
-            >
-              {projects.map((project) => {
-                const projectVolume = data?.volumes.find(
-                  (item) => item.id === project.volumeId,
-                );
-                return (
-                  <li key={project.id} className="project-list-row">
-                    <Button
-                      className="project-list-open"
-                      disabled={!verified || (!!scope && !selected)}
-                      onClick={() => open(project)}
-                    >
-                      <strong>
-                        {project.root === ''
-                          ? `Volume workspace · ${project.name}`
-                          : project.name}{' '}
-                        <span className="project-list-id">
-                          · {shortResourceId(project.id)}
-                        </span>
-                      </strong>
-                      <small>
-                        {projectVolume
-                          ? `${projectVolume.name} · ${shortResourceId(project.volumeId)}`
-                          : `Volume ${shortResourceId(project.volumeId)}`}{' '}
-                        / {project.root || 'Volume root'}
-                      </small>
-                    </Button>
-                    <Button
-                      className="project-list-remove"
-                      disabled={!verified || busy || !!removingId}
-                      aria-label={`Remove ${project.name}`}
-                      onClick={() => void removeProject(project)}
-                    >
-                      {removingId === project.id ? 'Removing…' : 'Remove'}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="project-list-empty">No VM projects yet.</p>
-          ))}
-        {data && !pending && !inventory.error && eligible?.length === 0 && (
-          <p
-            className="project-launcher-notice"
-            role={scopedBooting ? 'status' : undefined}
-          >
-            {scopedBooting && scopedMachine
-              ? `Waiting for VM “${scopedMachine.spec.name}” to finish starting and connect its guest service… Project actions unlock automatically once ready.`
-              : scope
-                ? 'The original VM project volume is unavailable.'
-                : `No ready retained volumes are attached to a running VM with project file access${mode !== 'open' ? ' and persistent task support' : ''}.`}
-          </p>
-        )}
-        {(inventory.error || (!pending && eligible?.length === 0)) && (
-          <div className="project-launcher-fallback">
-            {scopedBooting && scopedMachine ? (
-              <Button
-                disabled={!canInteract}
-                onClick={() => openMachineInspector(desktop, scopedMachine)}
-              >
-                Open VM Inspector
-              </Button>
-            ) : (
-              <>
-                {!scope && !inventory.error && (
-                  <Button
-                    primary
-                    disabled={!canInteract}
-                    onClick={() => desktop.openApp('machine-create')}
-                  >
-                    New VM
-                  </Button>
-                )}
-                <Button
-                  disabled={!canInteract}
-                  onClick={() => desktop.openApp('machines')}
-                >
-                  Open Virtual Machines
-                </Button>
-              </>
-            )}
-          </div>
-        )}
-        {scope && selected && projects && projects.length === 0 && (
-          <div className="project-register-actions project-workspace-quick">
-            <Button
-              primary
-              disabled={busy || !verified}
-              onClick={() => void register('')}
-            >
-              {busy ? 'Opening…' : 'Open Volume Workspace'}
-            </Button>
-          </div>
-        )}
-      </div>
+      <VMRegisteredProjectList
+        desktop={desktop}
+        scope={scope}
+        data={data}
+        projects={projects}
+        selected={selected}
+        scopedMachine={scopedMachine}
+        scopedBooting={scopedBooting}
+        pending={pending}
+        busy={busy}
+        active={active}
+        canInteract={canInteract}
+        verified={verified}
+        removingId={removingId}
+        mode={mode}
+        inventoryError={inventory.error}
+        actionError={error}
+        eligibleCount={eligible?.length}
+        onRefresh={refresh}
+        onOpen={open}
+        onRemove={(project) => void removeProject(project)}
+        onRegisterRoot={() => void register('')}
+      />
       <div className="project-launcher-card" hidden={!data}>
         <form
           className="project-register-form"
