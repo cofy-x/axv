@@ -10,13 +10,13 @@ const Machines = deferWindow(() =>
   import('./Machines').then((module) => module.Machines),
 );
 const CreateMachine = deferWindow(() =>
-  import('./CreateMachine').then((module) => module.CreateMachine),
+  import('./creation/CreateMachine').then((module) => module.CreateMachine),
 );
 const MachineInspector = deferWindow(() =>
-  import('./MachineInspector').then((module) => module.MachineInspector),
+  import('./inspector/MachineInspector').then((module) => module.MachineInspector),
 );
 const GuestTerminalApp = deferWindow(() =>
-  import('./GuestTerminalApp').then((module) => module.GuestTerminalApp),
+  import('./terminal/GuestTerminalApp').then((module) => module.GuestTerminalApp),
 );
 
 export function createMachinesApp(commands: WindowCommands): AppDefinition {

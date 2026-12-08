@@ -12,15 +12,15 @@ import { useCompute } from './useCompute';
 import { RequestDetails } from './OperationFeedback';
 import { machineActionRequests } from './lifecycle';
 import { computeStore } from './compute-store';
-import { creationImages } from './form-state';
-import { VolumeManager } from './VolumeManager';
-import { ImageManager } from './ImageManager';
-import { MachineEnvironment } from './MachineEnvironment';
+import { creationImages } from './creation/form-state';
+import { VolumeManager } from './volumes/VolumeManager';
+import { ImageManager } from './images/ImageManager';
+import { MachineEnvironment } from './preparation/MachineEnvironment';
 import { MachinesGridView } from './MachinesGridView';
 import { MachinesActivityTable } from './MachinesActivityTable';
 import { useMachineActions } from './useMachineActions';
 import { useMachineWindowCommands } from './useMachineWindowCommands';
-import { preparationRunning } from './preparation-store';
+import { preparationRunning } from './preparation/preparation-store';
 import { humanize, operationPhase } from './presentation';
 
 export function Machines({

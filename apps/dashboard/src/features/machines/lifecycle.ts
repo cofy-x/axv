@@ -1,7 +1,7 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { HostInfo, Machine, Operation, Volume } from './api';
 import { machinesApi } from './api';
-import { activeResourceOperation } from './form-state';
+import { activeResourceOperation } from './creation/form-state';
 import { isDefiniteOperationRejection } from './operation-requests';
 
 export type VMAction = 'start' | 'restart' | 'stop' | 'force-stop' | 'delete';

@@ -660,7 +660,9 @@ test('a restored guest terminal preserves desktop focus and its recorded binding
       socket.send(JSON.stringify({ ready: true, bootId: params.bootId }));
     },
   );
-  const asset = routeAsset(await featureAsset('machines/GuestTerminalApp.tsx'));
+  const asset = routeAsset(
+    await featureAsset('machines/terminal/GuestTerminalApp.tsx'),
+  );
   const gate = moduleGate();
   await page.route(asset, gate.handler);
   try {
