@@ -1,10 +1,4 @@
-import {
-  actionMenu,
-  activate,
-  expect,
-  persistedLayout,
-  test,
-} from './helpers';
+import { actionMenu, activate, expect, persistedLayout, test } from './helpers';
 import {
   codeEditor,
   editVMFile,

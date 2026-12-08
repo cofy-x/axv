@@ -222,7 +222,7 @@ export function checkArchitecture(
     }
   }
 
-  // 3. Enforce internal/httpx for Go HTTP JSON responses.
+  // 3. Enforce internal/platform/httpx for Go HTTP JSON responses.
   for (const file of walkFiles(
     join(root, 'apps/server/internal'),
     (name, fullPath) => {
@@ -456,6 +456,7 @@ export function checkArchitecture(
     });
   }
 
+  // 10. Enforce non-test Go file-count ceilings per package.
   const serverDir = join(root, 'apps/server');
   if (existsSync(serverDir)) {
     const serverGoFiles = walkFiles(
@@ -464,7 +465,7 @@ export function checkArchitecture(
     );
     const goPackageFiles = new Map();
     for (const file of serverGoFiles) {
-      const relFile = relative(root, file).replaceAll('\\', '/');
+      const relFile = relative(root, file).replace(/\\/g, '/');
       if (relFile.split('/').includes('testdata')) {
         continue;
       }
@@ -504,6 +505,7 @@ export function checkArchitecture(
     }
   }
 
+  // 11. Keep internal/platform/* leaf packages independent from sibling internal/* packages.
   const platformDir = join(root, 'apps/server/internal/platform');
   if (existsSync(platformDir)) {
     const platformFiles = walkFiles(

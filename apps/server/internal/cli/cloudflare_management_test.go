@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
-	"github.com/cofy-x/axv/apps/server/internal/cloudflare/publish"
 	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
+	"github.com/cofy-x/axv/apps/server/internal/cloudflare/publish"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/spf13/cobra"
 )

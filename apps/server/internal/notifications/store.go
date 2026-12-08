@@ -20,11 +20,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
+	"github.com/cofy-x/axv/apps/server/internal/notifications/webpush"
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
-	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
-	"github.com/cofy-x/axv/apps/server/internal/notifications/webpush"
 )
 
 type Manager struct {

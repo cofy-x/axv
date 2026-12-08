@@ -32,13 +32,13 @@ var (
 // Manifest contains no credentials or transcript. The server creates one
 // private manifest for each runtime attempt, before launching it in tmux.
 type Manifest struct {
-	SessionID     string `json:"sessionId"`
-	RunID         string `json:"runId"`
-	ProjectPath   string `json:"projectPath"`
-	CodexPath     string `json:"codexPath"`
-	HistoryHome   string `json:"historyHome"`
-	SocketRoot    string `json:"socketRoot"`
-	OwnershipPath string `json:"ownershipPath"`
+	SessionID     string   `json:"sessionId"`
+	RunID         string   `json:"runId"`
+	ProjectPath   string   `json:"projectPath"`
+	CodexPath     string   `json:"codexPath"`
+	HistoryHome   string   `json:"historyHome"`
+	SocketRoot    string   `json:"socketRoot"`
+	OwnershipPath string   `json:"ownershipPath"`
 	Mode          string   `json:"mode"`
 	ThreadID      string   `json:"threadId,omitempty"`
 	FullAuto      bool     `json:"fullAuto,omitempty"`

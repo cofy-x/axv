@@ -58,11 +58,11 @@ type service struct {
 
 type serviceHost struct{ service *service }
 
-func (h serviceHost) Context() context.Context      { return h.service.ctx }
-func (h serviceHost) BootID() string                { return h.service.bootID }
-func (h serviceHost) InstanceID() string            { return h.service.instanceID }
-func (h serviceHost) ProjectRoot() string           { return h.service.config.ProjectRoot }
-func (h serviceHost) ProjectReady() error           { return h.service.projectReady() }
+func (h serviceHost) Context() context.Context           { return h.service.ctx }
+func (h serviceHost) BootID() string                     { return h.service.bootID }
+func (h serviceHost) InstanceID() string                 { return h.service.instanceID }
+func (h serviceHost) ProjectRoot() string                { return h.service.config.ProjectRoot }
+func (h serviceHost) ProjectReady() error                { return h.service.projectReady() }
 func (h serviceHost) Directory(r string) (string, error) { return h.service.files.ResolveDir(r) }
 
 // newService assembles request handling independently of guest boot discovery,

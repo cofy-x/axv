@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/cofy-x/axv/apps/server/internal/compute/internal/providerutil"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 // copyArtifact reads an already-open, confined source and publishes a flushed,

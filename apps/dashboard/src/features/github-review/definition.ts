@@ -1,11 +1,6 @@
 import type { AppDefinition } from '@cofy-x/axv-nextstep';
 import { deferWindow } from '../../shared/desktop/defer-window';
 
-export {
-  openGitHubReviewPullRequest,
-  type GitHubReviewPullRequestLink,
-} from '../../shared/desktop/app-launchers';
-
 const GitHubReview = deferWindow(() =>
   import('./GitHubReview').then((module) => module.GitHubReview),
 );

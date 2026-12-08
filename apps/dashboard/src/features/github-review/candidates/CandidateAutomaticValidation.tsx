@@ -1,7 +1,7 @@
 import { Button } from '@cofy-x/axv-nextstep';
 import type { ReactNode, Ref } from 'react';
 import type { CandidateAutoValidation } from '../api';
-import '../inbox/github-review-automation.css';
+import './github-review-automation.css';
 
 const states: Record<CandidateAutoValidation['state'], string> = {
   needs_review: 'Needs your review',
