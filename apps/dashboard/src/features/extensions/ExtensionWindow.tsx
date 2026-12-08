@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
-import type { AppDefinition, AppWindowProps } from '@cofy-x/axv-nextstep';
+import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { getEditorSession } from '../../shared/drafts/session';
 import type { EditorSession } from '../../shared/drafts/session';
 import { useApplicationCatalog } from './catalog';
 import { draftKey, ExtensionRuntime, prepareExtensionClose } from './runtime';
 import { extensionStore } from './store';
-import { extensionAppId } from './types';
-import type { ExtensionRecord } from './types';
 
 function exportText(name: string, text: string) {
   const url = URL.createObjectURL(
@@ -387,24 +385,4 @@ function ExtensionSessionWindow({
       </div>
     </div>
   );
-}
-
-export function createExtensionDefinitions(
-  apps: Pick<ExtensionRecord, 'id' | 'title' | 'icon' | 'installed'>[],
-): AppDefinition[] {
-  return apps.map((app) => ({
-    id: extensionAppId(app.id),
-    title: app.title,
-    icon: app.icon || 'document',
-    defaultPinned: false,
-    defaultDesktop: false,
-    launchable: app.installed,
-    launch: (desktop) => {
-      desktop.openApp(extensionAppId(app.id));
-    },
-    windowKey: () => 'main',
-    defaultSize: { width: 560, height: 470 },
-    minSize: { width: 300, height: 280 },
-    component: ExtensionWindow,
-  }));
 }
