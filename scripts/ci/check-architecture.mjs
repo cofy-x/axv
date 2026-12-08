@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,10 +17,10 @@ export const MAX_CSS_FILE_LINES = 550;
 export const OVERSIZED_FILE_ALLOWLIST = {};
 
 export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
-  'apps/dashboard/src/features/project-files/vm-file-observer.ts',
-  'apps/dashboard/src/features/project-files/initialization-polling.ts',
-  'apps/dashboard/src/features/project-files/preview-polling.ts',
-  'apps/dashboard/src/features/machines/preparation-store.ts',
+  'apps/dashboard/src/features/project-files/vm-files/vm-file-observer.ts',
+  'apps/dashboard/src/features/project-files/launcher/initialization-polling.ts',
+  'apps/dashboard/src/features/project-files/integrations/preview-polling.ts',
+  'apps/dashboard/src/features/machines/preparation/preparation-store.ts',
   'apps/dashboard/src/features/machines/compute-store.ts',
 ]);
 
@@ -78,16 +78,20 @@ function countLines(content) {
   return content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
 }
 
-function resolveFeatureTSXImport(featuresRoot, importingFile, specifier) {
+function resolveFeatureImport(featuresRoot, importingFile, specifier) {
   if (!specifier.startsWith('.')) return null;
   const basePath = normalize(join(dirname(importingFile), specifier));
-  const candidates = specifier.endsWith('.tsx')
-    ? [basePath]
-    : [`${basePath}.tsx`, join(basePath, 'index.tsx')];
+  const candidates = [
+    basePath,
+    `${basePath}.tsx`,
+    `${basePath}.ts`,
+    join(basePath, 'index.tsx'),
+    join(basePath, 'index.ts'),
+  ];
   for (const candidate of candidates) {
-    if (!existsSync(candidate)) continue;
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) continue;
     const rel = relative(featuresRoot, candidate).replace(/\\/g, '/');
-    if (rel.startsWith('..')) return null;
+    if (!rel || rel.startsWith('..')) return null;
     return rel;
   }
   return null;
@@ -247,18 +251,25 @@ export function checkArchitecture(
     }
   }
 
-  // 7. Keep dashboard features decoupled from other features' .tsx UI components.
+  // 7. Keep dashboard features decoupled from other features' .tsx UI components
+  //    and internal subdirectories.
   const featuresRoot = join(root, 'apps/dashboard/src/features');
   for (const file of walkFiles(featuresRoot, (name) => !isTSTest(name))) {
     const sourceRel = relative(featuresRoot, file).replace(/\\/g, '/');
     const sourceFeature = sourceRel.split('/')[0];
     const content = readFileSync(file, 'utf8');
     for (const match of content.matchAll(IMPORT_SPECIFIER_RE)) {
-      const targetRel = resolveFeatureTSXImport(featuresRoot, file, match[1]);
+      const targetRel = resolveFeatureImport(featuresRoot, file, match[1]);
       if (!targetRel) continue;
-      const targetFeature = targetRel.split('/')[0];
-      if (
-        targetFeature !== sourceFeature &&
+      const parts = targetRel.split('/');
+      const targetFeature = parts[0];
+      if (targetFeature === sourceFeature) continue;
+      if (parts.length > 2) {
+        violations.push(
+          `${relative(root, file)}: cross-feature deep import '${targetRel}' is disallowed; import from the target feature's top-level public contract instead`,
+        );
+      } else if (
+        targetRel.endsWith('.tsx') &&
         !ALLOWED_CROSS_FEATURE_TSX.has(targetRel)
       ) {
         violations.push(
