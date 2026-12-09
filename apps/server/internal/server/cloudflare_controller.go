@@ -9,7 +9,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

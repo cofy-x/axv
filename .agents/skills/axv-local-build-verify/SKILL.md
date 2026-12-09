@@ -22,7 +22,7 @@ Run checks in order from fastest static feedback to full production smoke:
 
 1. **Format, docs, architecture guardrails, types, and lint** (includes `go vet ./...`, `check-arch`, and ESLint with `--max-warnings 0`):
    ```sh
-   make format-check check-docs check-arch typecheck lint
+   make check
    ```
 2. **Frontend & script unit tests** (Vitest):
    ```sh

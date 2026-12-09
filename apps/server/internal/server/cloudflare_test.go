@@ -18,9 +18,9 @@ import (
 	preparehttp "github.com/cofy-x/axv/apps/server/internal/compute/prepare/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
 	"github.com/cofy-x/axv/apps/server/internal/extensions"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
 )
@@ -151,7 +151,7 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 		t.Fatal("tunnel request reached local remote status")
 		return remoteSnapshot{}
 	}))
-	application.Handle("/", httpapi.New(store, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	application.Handle("/", desktopapi.New(store, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("desktop UI"))
 	})))
 	shared := newHandler(application, terminals, agents)

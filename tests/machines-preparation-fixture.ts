@@ -1,4 +1,4 @@
-import type { PreparationCheck } from '../apps/dashboard/src/features/machines/api';
+import type { PreparationCheck } from '../apps/dashboard/src/shared/domains/machines/api';
 
 export function preparationCheckFixture(
   overrides: Partial<PreparationCheck> = {},

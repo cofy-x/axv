@@ -36,10 +36,10 @@ func (s *Service) runDiscovery() {
 	for s.ctx.Err() == nil {
 		s.checkEnrollments(s.ctx)
 		now := time.Now()
-		settings, err := s.store.settings(s.ctx)
+		settings, err := s.store.Settings(s.ctx)
 		if err != nil {
 			s.recordError(errStore)
-		} else if settings.active() && s.scheduler.due(now, settings.IntervalMinutes) {
+		} else if settings.Active() && s.scheduler.due(now, settings.IntervalMinutes) {
 			s.scan(s.ctx, settings, now)
 			s.wakeReviews()
 		}
@@ -65,10 +65,10 @@ func (s *Service) runReviews() {
 	var pauseUntil time.Time
 	for s.ctx.Err() == nil {
 		now := time.Now()
-		saved, err := s.store.settings(s.ctx)
+		saved, err := s.store.Settings(s.ctx)
 		if err != nil {
 			s.recordError(errStore)
-		} else if saved.connected() && !now.Before(pauseUntil) {
+		} else if saved.Connected() && !now.Before(pauseUntil) {
 			err = s.processNext(s.ctx, saved, now)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) && s.ctx.Err() == nil {
 				s.recordError(err)
@@ -103,17 +103,17 @@ func (s *Service) scan(ctx context.Context, settings savedSettings, now time.Tim
 	s.scheduler.beginScan(now)
 	check, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	targets, err := s.github.Discover(check, settings.Repositories, settings.account, !settings.WatchOnly)
+	targets, err := s.github.Discover(check, settings.Repositories, settings.Account, !settings.WatchOnly)
 	s.scheduler.selectionMu.Lock()
 	targets = s.scheduler.filterSelectedLocked(targets)
 	for _, t := range targets {
-		if t.valid() {
-			err = errors.Join(err, s.observeComparison(check, settings.account, t, now))
+		if t.Valid() {
+			err = errors.Join(err, s.observeComparison(check, settings.Account, t, now))
 		}
 	}
 	selected := chooseTargets(settings.Config, targets)
 	s.policyMu.Lock()
-	saveErr := s.store.enqueue(ctx, settings.account, targets, selected, now)
+	saveErr := s.store.Enqueue(ctx, settings.Account, targets, selected, now)
 	s.policyMu.Unlock()
 	if saveErr != nil {
 		err = errStore
@@ -126,12 +126,12 @@ func chooseTargets(config Config, targets []Target) []Target {
 	selected := make([]Target, 0, len(targets))
 	keys := make(map[string]int, len(targets))
 	for _, target := range targets {
-		if !target.valid() || target.Closed || target.Draft {
+		if !target.Valid() || target.Closed || target.Draft {
 			continue
 		}
 		if !config.WatchOnly && (target.Requested || target.Source == sourceRequested) {
 			target.Source = sourceRequested
-		} else if config.watches(target.Repository) {
+		} else if config.Watches(target.Repository) {
 			target.Source = sourceRepository
 		} else {
 			continue
@@ -149,9 +149,6 @@ func chooseTargets(config Config, targets []Target) []Target {
 	return selected
 }
 
-var errStore = errors.New("GitHub Review could not save its state.")
-var errOutdated = errors.New("The pull request changed or is no longer selected for review.")
-
 func (s *Service) recordError(err error) {
 	s.scheduler.recordError(err)
 }
@@ -165,16 +162,16 @@ func safeError(err error) string {
 
 func (s *Service) processNext(ctx context.Context, saved savedSettings, now time.Time) error {
 	if s.deferredOutcome != nil {
-		if err := s.store.update(ctx, *s.deferredOutcome); err != nil {
+		if err := s.store.Update(ctx, *s.deferredOutcome); err != nil {
 			return errStore
 		}
 		s.deferredOutcome = nil
 	}
-	budget, err := s.store.budget(ctx, now)
+	budget, err := s.store.Budget(ctx, now)
 	if err != nil {
 		return errStore
 	}
-	job, err := s.store.nextJob(ctx, saved.account, now.Add(-time.Minute), budget.Used < saved.DailyLimit, saved.Enabled)
+	job, err := s.store.NextJob(ctx, saved.Account, now.Add(-time.Minute), budget.Used < saved.DailyLimit, saved.Enabled)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -190,7 +187,7 @@ func (s *Service) processNext(ctx context.Context, saved savedSettings, now time
 		return errors.New("Reconnect the local Codex CLI to continue reviewing.")
 	}
 	remote, cancel := context.WithTimeout(ctx, 40*time.Second)
-	current, err := s.github.Current(remote, job.Target, saved.account)
+	current, err := s.github.Current(remote, job.Target, saved.Account)
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -198,21 +195,21 @@ func (s *Service) processNext(ctx context.Context, saved savedSettings, now time
 	if err != nil {
 		return s.deferJob(ctx, job, err)
 	}
-	saved, err = s.store.settings(ctx)
+	saved, err = s.store.Settings(ctx)
 	if err != nil {
 		return errStore
 	}
-	if !saved.connected() || (!saved.Enabled && !job.manualReview) || !strings.EqualFold(saved.account, job.account) {
+	if !saved.Connected() || (!saved.Enabled && !job.ManualReview) || !strings.EqualFold(saved.Account, job.Account) {
 		return nil
 	}
-	if saved.holdsOutsideReview(job) {
+	if saved.HoldsOutsideReview(job) {
 		return nil
 	}
 	if !matchesJob(saved.Config, job, current) {
 		return s.setOutcome(ctx, job, "stale", errOutdated)
 	}
 	job.Requested = current.Requested
-	job.authorContext = current.authorContext
+	job.AuthorContext = current.AuthorContext
 	return s.review(ctx, saved, job)
 }
 
@@ -220,9 +217,9 @@ func (s *Service) deferJob(ctx context.Context, job Job, cause error) error {
 	if githubConnectionError(cause) {
 		return cause
 	}
-	job.attempts++
+	job.Attempts++
 	status := job.Status
-	if job.attempts >= 3 || errors.Is(cause, ErrGitHubForbidden) {
+	if job.Attempts >= 3 || errors.Is(cause, ErrGitHubForbidden) {
 		status = "failed"
 	}
 	return s.setOutcome(ctx, job, status, cause)
@@ -231,55 +228,47 @@ func (s *Service) deferJob(ctx context.Context, job Job, cause error) error {
 func matchesJob(config Config, job Job, current Target) bool {
 	return !current.Closed && !current.Draft &&
 		strings.EqualFold(job.Repository, current.Repository) && job.Number == current.Number &&
-		(job.BaseSHA == current.BaseSHA || job.equivalentBaseSHA == current.BaseSHA) && job.HeadSHA == current.HeadSHA &&
-		(config.watches(current.Repository) || current.Requested)
+		(job.BaseSHA == current.BaseSHA || job.EquivalentBaseSHA == current.BaseSHA) && job.HeadSHA == current.HeadSHA &&
+		(config.Watches(current.Repository) || current.Requested)
 }
 
 func (s *Service) review(ctx context.Context, saved savedSettings, job Job) error {
 	remote, cancel := context.WithTimeout(ctx, 30*time.Second)
-	token, err := s.github.Token(remote, saved.account)
+	token, err := s.github.Token(remote, saved.Account)
 	cancel()
 	if err != nil {
 		return s.deferJob(ctx, job, err)
 	}
-	if err := s.store.startReview(ctx, job, time.Now()); err != nil {
+	if err := s.store.StartReview(ctx, job, time.Now()); err != nil {
 		if errors.Is(err, ErrDailyLimit) || errors.Is(err, ErrInactive) || errors.Is(err, ErrConflict) {
 			return sql.ErrNoRows
 		}
 		return errStore
 	}
-	started, err := readExactJob(ctx, s.store.db, job.account, job.Target)
+	started, err := readExactJob(ctx, s.store.DB(), job.Account, job.Target)
 	if err != nil || started.Evidence == nil {
 		return errStore
 	}
 	if started.Status != "reviewing" {
 		return nil
 	}
-	job.evidenceKey = started.evidenceKey
+	job.EvidenceKey = started.EvidenceKey
 	run, cancel := context.WithTimeout(ctx, 12*time.Minute)
 	runner := s.runner
 	if local, ok := runner.(CodexRunner); ok {
-		offers, err := s.store.reviewScenarioOffers(run, started)
+		offers, err := s.store.ReviewScenarioOffers(run, started)
 		if err != nil {
 			cancel()
 			return s.setOutcome(ctx, job, "failed", errStore)
 		}
-		local.scenarios = offers
-		local.recordMergeBase = func(sha string) error {
-			_, err := s.store.db.ExecContext(run, `UPDATE review_jobs SET merge_base_sha=? WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND evidence_key=?`, sha, job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA, job.evidenceKey)
-			return err
+		local.Scenarios = offers
+		local.RecordMergeBase = func(sha string) error {
+			return s.store.RecordMergeBase(run, job, sha)
 		}
 		runner = local
 	}
 	findings, err := runner.Review(run, job.Target, token, started.Evidence.Policy.Rules, func(message string) error {
-		at := time.Now().UTC().Format(time.RFC3339Nano)
-		_, err := s.store.db.ExecContext(run, `UPDATE review_jobs SET review_stage=json_set(review_stage,
-  '$.messages[#]',json_object('at',?,'text',?),'$.updatedAt',?) WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND evidence_key=?`,
-			at, message, at, job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA, started.evidenceKey)
-		if err != nil {
-			return errStore
-		}
-		return nil
+		return s.store.AppendReviewStageMessage(run, job, message)
 	})
 	cancel()
 	if ctx.Err() != nil {
@@ -297,7 +286,7 @@ func (s *Service) review(ctx context.Context, saved savedSettings, job Job) erro
 		}
 		return s.setOutcome(ctx, job, "failed", err)
 	}
-	job.attempts = 0
+	job.Attempts = 0
 	job.Findings = findings
 	if len(findings) == 0 {
 		return s.setOutcome(ctx, job, "clean", nil)
@@ -307,7 +296,7 @@ func (s *Service) review(ctx context.Context, saved savedSettings, job Job) erro
 
 func (s *Service) setOutcome(ctx context.Context, job Job, status string, cause error) error {
 	job.Status, job.UpdatedAt, job.Error = status, time.Now().UTC(), safeError(cause)
-	if err := s.store.update(ctx, job); err != nil {
+	if err := s.store.Update(ctx, job); err != nil {
 		if status != "reviewing" {
 			s.deferredOutcome = &job
 		}

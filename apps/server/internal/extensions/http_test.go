@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 func extensionRequest(t *testing.T, handler http.Handler, expectedStore, method, path, origin, body string, remote bool) *httptest.ResponseRecorder {

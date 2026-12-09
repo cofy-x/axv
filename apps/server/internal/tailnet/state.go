@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 	"tailscale.com/ipn/ipnstate"
 )
 

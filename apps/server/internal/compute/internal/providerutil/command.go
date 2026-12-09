@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 func Command(ctx context.Context, name string, args ...string) ([]byte, error) {

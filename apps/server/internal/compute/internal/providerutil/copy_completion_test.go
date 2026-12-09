@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
 )
 
 func TestCopyCompletionVerifiesCapturedIdentityAndBytes(t *testing.T) {

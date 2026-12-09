@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { CodexActivity, CodexSessionRecord } from '../api';
+import type {
+  CodexActivity,
+  CodexSessionRecord,
+} from '../../../shared/domains/codex/api';
 import { selectSwitchableSessions } from './useCodexSessionSwitcher';
 
 function makeSession(

@@ -18,7 +18,7 @@ import (
 	desktoplaunch "github.com/cofy-x/axv/apps/server/internal/app/launch"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/config"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

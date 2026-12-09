@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 func TestMain(main *testing.M) {

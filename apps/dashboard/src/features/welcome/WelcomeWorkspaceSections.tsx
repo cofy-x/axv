@@ -1,19 +1,28 @@
 import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { DesktopAttentionItem } from '../../app/useDesktopAttention';
-import { isVMSession, sessionKey, sessionWindowTitle } from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
-import { openCodexSession } from '../codex/definition';
-import { openGitHubReviewTarget } from '../github-review/definition';
-import type { ReviewJob } from '../github-review/types';
-import { openMachineInspector } from '../machines/desktop-icons';
-import type { Machine } from '../machines/api';
-import { guestTerminalReason, humanize } from '../machines/presentation';
-import type { Project } from '../project-files/api';
-import { projectLabel } from '../project-files/presentation';
-import type { VMProject } from '../project-files/vm-api';
+import type { DesktopAttentionItem } from '../../shared/desktop/attention';
+import {
+  isVMSession,
+  sessionKey,
+  sessionWindowTitle,
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import {
+  openCodexSession,
+  openGitHubReviewTarget,
+  openMachineInspector,
+} from '../../shared/desktop/app-launchers';
+import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
+import type { Machine } from '../../shared/domains/machines/api';
+import {
+  guestTerminalReason,
+  humanize,
+} from '../../shared/domains/machines/presentation';
+import type { Project } from '../../shared/domains/projects/api';
+import { projectLabel } from '../../shared/domains/projects/presentation';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 
-function reviewSummary(job: ReviewJob): string {
+function reviewSummary(job: ReviewJobSummary): string {
   const parts = [job.title || `${job.repository} #${job.number}`];
   const findings = job.findings?.length ?? 0;
   if (findings > 0)

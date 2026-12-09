@@ -5,8 +5,6 @@ const Appearance = deferWindow(() =>
   import('./Appearance').then((module) => module.Appearance),
 );
 
-export { openRemoteAccessPreferences } from './navigation';
-
 export const appearanceApp: AppDefinition = {
   id: 'appearance',
   title: 'Preferences',

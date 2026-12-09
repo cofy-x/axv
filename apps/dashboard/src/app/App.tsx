@@ -17,12 +17,12 @@ import { createAppRegistry } from './registry';
 import { createDesktopIcons } from './desktop-items';
 import { useDesktopSession } from './useDesktopSession';
 import { useDesktopAttention } from './useDesktopAttention';
-import { DesktopAttentionContext } from './DesktopAttentionContext';
+import { DesktopAttentionContext } from '../shared/desktop/DesktopAttentionContext';
 import { DraftNamespaceContext } from '../shared/drafts/context';
 import { clientIdentityKey } from './client-identity';
 import { useBootstrap } from './useBootstrap';
 import type { ReadyDesktop } from './useBootstrap';
-import { computeStore } from '../features/machines/compute-store';
+import { computeStore } from '../shared/domains/machines/compute-store';
 import {
   inactiveSubscription,
   usePageVisibility,
@@ -35,9 +35,11 @@ import {
 import {
   CodexProvider,
   useCodexAvailability,
-} from '../features/codex/CodexContext';
-import { openCodexSession } from '../features/codex/definition';
-import { openGitHubReviewTarget } from '../features/github-review/definition';
+} from '../shared/domains/codex/CodexContext';
+import {
+  openCodexSession,
+  openGitHubReviewTarget,
+} from '../shared/desktop/app-launchers';
 import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
 import { createExtensionDefinitions } from '../features/extensions/definition';

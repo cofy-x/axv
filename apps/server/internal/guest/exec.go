@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/limitedbuffer"
+	"github.com/cofy-x/axv/apps/server/internal/platform/limitedbuffer"
 )
 
 func (s *service) execute(w http.ResponseWriter, r *http.Request) {

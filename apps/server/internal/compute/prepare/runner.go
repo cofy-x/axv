@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 

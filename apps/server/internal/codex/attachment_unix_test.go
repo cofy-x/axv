@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 )
 
 func TestAttachmentStartFailureLogsPrivateCauseWithoutEndingRun(t *testing.T) {

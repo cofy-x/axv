@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 )
 
 func TestCreateRechecksAnImageRetiredAfterTheCatalogSnapshot(t *testing.T) {
@@ -60,12 +61,12 @@ func TestCompletedOperationCannotOverwriteLaterConfiguration(t *testing.T) {
 		}
 		m, _ = s.Machine(ctx, m.ID)
 	}
-	before := fingerprint(m)
+	before := controlstore.Fingerprint(m)
 	if err := s.Finish(ctx, first, compute.Observation{Status: "running", Ready: true}, fmt.Errorf("late result")); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := s.Machine(ctx, m.ID)
-	if before != fingerprint(after) || after.Spec.Name != "Second edit" {
+	if before != controlstore.Fingerprint(after) || after.Spec.Name != "Second edit" {
 		t.Fatal("repeated completion reverted newer configuration or state")
 	}
 }
@@ -120,15 +121,15 @@ func TestUncertainAttachmentProtectsBothOwnersUntilExplicitRetry(t *testing.T) {
 func TestActivityKeepsOldActiveOperationsBeyondHistoryLimit(t *testing.T) {
 	s, _, _ := configurationFixture(t)
 	ctx := context.Background()
-	active := newOperation("old-active-request", "", "import-image")
-	if err := s.transaction(ctx, func(tx *sql.Tx) error {
-		if err := insertOperation(ctx, tx, active, "active", "old-active-image"); err != nil {
+	active := controlstore.NewOperation("old-active-request", "", "import-image")
+	if err := s.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := controlstore.InsertOperation(ctx, tx, active, "active", "old-active-image"); err != nil {
 			return err
 		}
 		for index := 0; index < 205; index++ {
-			op := newOperation(fmt.Sprintf("history-request-%d", index), "", "import-image")
+			op := controlstore.NewOperation(fmt.Sprintf("history-request-%d", index), "", "import-image")
 			op.Status = "succeeded"
-			if err := insertOperation(ctx, tx, op, "done", fmt.Sprintf("history-image-%d", index)); err != nil {
+			if err := controlstore.InsertOperation(ctx, tx, op, "done", fmt.Sprintf("history-image-%d", index)); err != nil {
 				return err
 			}
 		}

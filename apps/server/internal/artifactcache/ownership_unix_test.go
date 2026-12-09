@@ -6,6 +6,8 @@ import (
 	"os"
 	"syscall"
 	"testing"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 type foreignInfo struct{ os.FileInfo }
@@ -17,7 +19,7 @@ func TestOwnershipChecksRejectForeignUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owned(foreignInfo{info}) || privateDirectory(foreignInfo{info}) == nil {
+	if filelock.OwnedByCurrentUser(foreignInfo{info}) || privateDirectory(foreignInfo{info}) == nil {
 		t.Fatal("foreign user's cache accepted")
 	}
 }

@@ -1,7 +1,7 @@
 import { Button } from '@cofy-x/axv-nextstep';
-import type { PreparationJob } from '../api';
+import type { PreparationJob } from '../../../shared/domains/machines/api';
 import { preparationSize } from './preparation-form';
-import { humanize } from '../presentation';
+import { humanize } from '../../../shared/domains/machines/presentation';
 
 export interface PreparationProgressProps {
   job: PreparationJob;

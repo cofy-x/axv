@@ -1,21 +1,13 @@
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Volume } from '../api';
-import { integer, nameError, resourceBusy } from '../creation/form-state';
+import type { Volume } from '../../../shared/domains/machines/api';
 import { OperationFeedback, RequestDetails } from '../OperationFeedback';
 import type { useCompute } from '../useCompute';
-import { volumeActionAllowed } from './volume-policy';
-import type { VolumePolicyAction } from './volume-policy';
 import { VolumeEditorForm } from './VolumeEditorForm';
-import type { VolumeEditor } from './VolumeEditorForm';
 import { VolumeInventoryTable } from './VolumeInventoryTable';
 import { VolumeSelectionPanel } from './VolumeSelectionPanel';
-import type { VolumeMenuAction } from './VolumeSelectionPanel';
-import {
-  useVolumeManagerActions,
-  volumeResourceKey,
-} from './useVolumeManagerActions';
+import { useVolumeManagerActions } from './useVolumeManagerActions';
 
 export function VolumeManager({
   data,
@@ -30,13 +22,6 @@ export function VolumeManager({
   visible: boolean;
   onShowActivity?: (id: string) => void;
 }) {
-  const [selectedVolume, selectVolume] = useState<{
-    id: string;
-    hostId: string;
-  }>();
-  const [editor, setEditor] = useState<VolumeEditor>();
-  const [attachId, setAttach] = useState('');
-  const [attachment, setAttachment] = useState('');
   const attachmentId = useId();
   const reveal = useCallback((element: HTMLElement | null) => {
     element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -51,151 +36,48 @@ export function VolumeManager({
     },
     [reveal],
   );
-  const hostId = data.info?.hostId || '';
-  const selected =
-    selectedVolume?.hostId === hostId
-      ? data.volumes.find((volume) => volume.id === selectedVolume.id)
-      : undefined;
-  const resourceKey = (id: string, host = hostId) =>
-    volumeResourceKey(id, host);
-  const selectedKey = selected && resourceKey(selected.id);
-  const attachOpen = !!selectedKey && attachment === selectedKey;
-  const showAttach =
-    selected && !selected.machineId && volumeActionAllowed(selected, 'attach');
-  const attached = data.machines.find(
-    (machine) => machine.id === selected?.machineId,
-  );
-  const provider = data.info?.providers?.find(
-    (item) => item.provider === selected?.provider,
-  );
-  const availableProvider = data.info?.providers?.find(
-    (item) => item.available && item.volumes,
-  );
-  const createsVolumesWithVMs =
-    !availableProvider &&
-    data.info?.providers?.some(
-      (item) => item.provider === 'firecracker' && item.persistentVolumes,
-    );
   const {
+    selectedVolume,
+    selectVolume,
+    editor,
+    setEditor,
+    setAttach,
+    setAttachment,
     busy,
     error,
     accepted,
     deleted,
     requests,
+    hostId,
+    selected,
+    resourceKey,
+    attachOpen,
+    showAttach,
+    attached,
+    provider,
+    availableProvider,
+    createsVolumesWithVMs,
+    locked,
+    disabled,
+    supported,
+    stopped,
+    canAction,
+    canDelete,
+    showRowActions,
+    menuEnabled,
+    eligible,
+    targetId,
+    attachTarget,
+    latestEditorVolume,
+    latestEditorMachine,
+    editorChanged,
+    minimumSize,
+    editorReason,
     openEditor,
     run,
     applyEditor,
     confirmAction,
-  } = useVolumeManagerActions({
-    data,
-    desktop,
-    visible,
-    hostId,
-    selected,
-    attached,
-    availableProvider,
-    editor,
-    selectVolume,
-    setEditor,
-    setAttachment,
-  });
-  const locked = busy || !!requests.pending;
-  const volumeBusy = (volume: Volume) =>
-    !['ready', 'failed'].includes(volume.status) ||
-    resourceBusy(
-      data.operations,
-      volume.id,
-      volume.machineId,
-      volume.pendingMachineId,
-    );
-  const writesBlocked = locked || !!data.error || !!editor;
-  const disabled = writesBlocked || !selected || volumeBusy(selected);
-  const supported = provider?.available && provider.volumes;
-  const stopped =
-    !selected?.machineId ||
-    (!!attached &&
-      attached.status === 'stopped' &&
-      attached.desired === 'stopped' &&
-      !attached.pendingSpec);
-  const canAction = (action: VolumePolicyAction) =>
-    !disabled &&
-    !!supported &&
-    !!selected &&
-    volumeActionAllowed(selected, action) &&
-    (selected?.status === 'ready' ||
-      selected?.pendingAction === `${action}-volume`);
-  const canDelete = (volume: Volume) =>
-    !writesBlocked &&
-    !volumeBusy(volume) &&
-    !volume.machineId &&
-    !volume.pendingMachineId;
-  const showRowActions = createsVolumesWithVMs && data.volumes.some(canDelete);
-  const menuEnabled = (action: VolumeMenuAction) =>
-    action === 'delete'
-      ? !!selected && canDelete(selected)
-      : action === 'detach'
-        ? canAction(action) && !!attached && stopped
-        : canAction(action) && (action !== 'resize' || stopped);
-  const eligible = data.machines.filter(
-    (machine) =>
-      machine.status === 'stopped' &&
-      machine.desired === 'stopped' &&
-      !machine.pendingSpec &&
-      !machine.spec.volumeId &&
-      machine.spec.provider === selected?.provider &&
-      (machine.spec.kind !== 'development' || selected?.retain) &&
-      !resourceBusy(data.operations, machine.id),
-  );
-  const targetId = selected?.pendingMachineId || attachId;
-  const attachTarget = eligible.find((machine) => machine.id === targetId);
-  const latestEditorVolume = data.volumes.find(
-    (volume) => volume.id === editor?.volume?.id,
-  );
-  const latestEditorMachine = data.machines.find(
-    (machine) => machine.id === editor?.machine?.id,
-  );
-  const editorChanged =
-    !!editor?.volume &&
-    (!latestEditorVolume ||
-      editor.volume.revision !== latestEditorVolume.revision ||
-      editor.machine?.revision !== latestEditorMachine?.revision);
-  const editorProvider = data.info?.providers?.find(
-    (item) => item.provider === editor?.provider,
-  );
-  const minimumSize = editor?.volume
-    ? editor.volume.pendingSizeGiB || editor.volume.sizeGiB
-    : 1;
-  const editorReason = !editor
-    ? ''
-    : (editor.hostId !== hostId
-        ? 'This draft belongs to another VM host. Cancel it and open a new form for the current host.'
-        : '') ||
-      data.error ||
-      (latestEditorVolume &&
-      editor.kind !== 'create' &&
-      !volumeActionAllowed(latestEditorVolume, editor.kind)
-        ? 'This protected project volume cannot use this action. Use the backup and restore workflow in Project Files.'
-        : '') ||
-      (!editorProvider?.available || !editorProvider.volumes
-        ? editorProvider?.reason || 'This volume provider is unavailable.'
-        : editorChanged
-          ? 'The source or target changed. Review its current revision before applying this draft.'
-          : editor.volume &&
-              resourceBusy(
-                data.operations,
-                editor.volume.id,
-                editor.volume.machineId,
-              )
-            ? 'Wait for the active volume or VM operation to finish.'
-            : editor.kind === 'rename' ||
-                editor.kind === 'create' ||
-                editor.kind === 'copy'
-              ? nameError(editor.name)
-              : '') ||
-      (['create', 'copy', 'resize'].includes(editor.kind) &&
-      !integer(editor.size, minimumSize, data.info?.capacity?.diskGiB)
-        ? `Enter a whole disk size of at least ${minimumSize} GiB within the host capacity.`
-        : '');
+  } = useVolumeManagerActions({ data, desktop, visible });
 
   const actions = {
     hostId,
@@ -206,8 +88,8 @@ export function VolumeManager({
     openEditor,
     confirmAction,
   };
-  const currentRef = useRef(actions);
-  currentRef.current = actions;
+  const current = useRef(actions);
+  current.current = actions;
 
   function openVolumeActions(anchor: HTMLButtonElement, volume: Volume) {
     const rect = anchor.getBoundingClientRect();
@@ -216,7 +98,7 @@ export function VolumeManager({
         {
           label: 'Delete',
           action: () => {
-            const latest = currentRef.current;
+            const latest = current.current;
             const target = latest.volumes.find((item) => item.id === volume.id);
             if (
               latest.hostId === hostId &&
@@ -282,6 +164,7 @@ export function VolumeManager({
       )}
     </>
   );
+
   const selection = selected && !createsVolumesWithVMs && (
     <VolumeSelectionPanel
       desktop={desktop}
@@ -324,7 +207,7 @@ export function VolumeManager({
       }
       onOpenEditor={openEditor}
       onInvokeMenuAction={(action) => {
-        const latest = currentRef.current;
+        const latest = current.current;
         if (
           latest.hostId !== hostId ||
           latest.selected?.id !== selected.id ||
@@ -371,7 +254,7 @@ export function VolumeManager({
           hostId={hostId}
           revealRef={reveal}
           onChange={setEditor}
-          onSubmit={() => applyEditor(editorReason)}
+          onSubmit={applyEditor}
           onCancel={() => setEditor(undefined)}
         />
       )}

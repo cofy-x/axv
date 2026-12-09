@@ -1,6 +1,9 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { VMProject, VMProjectBinding } from '../vm-api';
+import type {
+  VMProject,
+  VMProjectBinding,
+} from '../../../shared/domains/projects/vm-api';
 
 export interface VMProjectToolbarProps {
   desktop: DesktopAPI;

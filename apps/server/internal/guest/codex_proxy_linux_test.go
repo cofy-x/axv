@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/codex/vmproxy"
+	guestcodex "github.com/cofy-x/axv/apps/server/internal/guest/internal/codex"
 )
 
 func TestGuestCodexProxyBridgeDetectsHostProxy(t *testing.T) {
@@ -55,12 +56,12 @@ func TestGuestCodexProxyBridgeDetectsHostProxy(t *testing.T) {
 	t.Setenv("AXV_GUEST_CODEX_PROXY_SOCKET", sockPath)
 
 	s := testService(t, "exec", "terminals", "codex")
-	defer s.codex.close()
+	defer s.codex.Close()
 	w := guestRequest(s, http.MethodGet, "/v1/codex/info", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /v1/codex/info = %d: %s", w.Code, w.Body.String())
 	}
-	var info guestCodexInfo
+	var info guestcodex.Info
 	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil {
 		t.Fatal(err)
 	}
@@ -120,26 +121,26 @@ func TestGuestCodexOAuthProxyBridgeMaterializesZeroSecretHome(t *testing.T) {
 	t.Setenv("AXV_GUEST_CODEX_PROXY_SOCKET", sockPath)
 
 	s := testService(t, "exec", "terminals", "codex")
-	defer s.codex.close()
+	defer s.codex.Close()
 	w := guestRequest(s, http.MethodGet, "/v1/codex/info", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /v1/codex/info = %d: %s", w.Code, w.Body.String())
 	}
-	var info guestCodexInfo
-	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil {
+	var info2 guestcodex.Info
+	if err := json.Unmarshal(w.Body.Bytes(), &info2); err != nil {
 		t.Fatal(err)
 	}
-	if !info.HostProxyAvailable || info.AuthMode != "proxy" || info.HostProxyMode != vmproxy.ModeOAuth {
-		t.Fatalf("expected oauth proxy mode, got %+v", info)
+	if !info2.HostProxyAvailable || info2.AuthMode != "proxy" || info2.HostProxyMode != vmproxy.ModeOAuth {
+		t.Fatalf("expected oauth proxy mode, got %+v", info2)
 	}
 
 	profileHome := filepath.Join(home, ".local", "share", "axv", "codex")
-	settings := s.codex.proxy.sessionSettings(ctx, profileHome)
-	if settings.historyHome == "" || len(settings.config) != 2 || len(settings.env) != 2 {
+	settings := s.codex.ProxySessionSettingsForTest(ctx, profileHome)
+	if settings.HistoryHome == "" || len(settings.Config) != 2 || len(settings.Env) != 2 {
 		t.Fatalf("unexpected oauth proxy sessionSettings: %+v", settings)
 	}
 	var baseURL, caCertPath string
-	for _, entry := range settings.env {
+	for _, entry := range settings.Env {
 		if strings.HasPrefix(entry, "OPENAI_BASE_URL=") {
 			baseURL = strings.TrimPrefix(entry, "OPENAI_BASE_URL=")
 		}
@@ -151,7 +152,7 @@ func TestGuestCodexOAuthProxyBridgeMaterializesZeroSecretHome(t *testing.T) {
 		t.Fatalf("expected HTTPS loopback OPENAI_BASE_URL for workspace routing, got %q", baseURL)
 	}
 	if caCertPath == "" {
-		t.Fatalf("expected CODEX_CA_CERTIFICATE env var in %+v", settings.env)
+		t.Fatalf("expected CODEX_CA_CERTIFICATE env var in %+v", settings.Env)
 	}
 	caPEM, err := os.ReadFile(caCertPath)
 	if err != nil {
@@ -176,7 +177,7 @@ func TestGuestCodexOAuthProxyBridgeMaterializesZeroSecretHome(t *testing.T) {
 		t.Fatalf("HTTPS bridge returned %d, want 200", probeResp.StatusCode)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(settings.historyHome, "auth.json"))
+	raw, err := os.ReadFile(filepath.Join(settings.HistoryHome, "auth.json"))
 	if err != nil {
 		t.Fatalf("read synthetic guest auth.json: %v", err)
 	}

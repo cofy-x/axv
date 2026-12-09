@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button, Field, TextArea } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from '../vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 
 export interface VMTaskComposeFormProps {
   composerRef: RefObject<HTMLFormElement | null>;

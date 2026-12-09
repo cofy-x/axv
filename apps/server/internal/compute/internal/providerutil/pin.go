@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 // PinJSON prevents a changed configuration from pointing at replacement resources.

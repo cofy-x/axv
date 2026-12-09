@@ -2,18 +2,30 @@ import { APIError, request } from '../../shared/api/http';
 import type {
   CandidateComparison,
   CandidateDecision,
+  ComparisonRuntime,
+  ComparisonScenarioApproval,
+  RepositoryReviewEnvironment,
   ReviewConfig,
   ReviewInboxPage,
   ReviewInboxView,
   ReviewJob,
+  ReviewPR,
+  ReviewPRRequest,
   ReviewProvider,
+  ReviewRetry,
+  ReviewSelectionResult,
   ReviewSnapshot,
   ReviewTarget,
   ReviewVMReadiness,
-  RepositoryReviewEnvironment,
 } from './types';
 
-export * from './types';
+export type * from './types';
+
+export const shellComparisonRuntime: ComparisonRuntime = {
+  id: 'shell',
+  name: 'POSIX shell',
+  command: ['/bin/sh', '-ec'],
+};
 
 export function reviewEnvironment(
   snapshot: ReviewSnapshot | undefined,
@@ -29,27 +41,6 @@ export function reviewEnvironment(
       configured: Boolean(snapshot?.comparisonReady),
     }
   );
-}
-
-export type ReviewPR = Pick<ReviewJob, 'repository' | 'number'>;
-
-export interface ReviewPRRequest extends ReviewPR {
-  revision: number;
-}
-
-export interface ReviewSelectionResult extends ReviewSnapshot {
-  selectedReview: ReviewTarget & Pick<ReviewJob, 'status'>;
-}
-
-export type ReviewRetry = ReviewPRRequest &
-  Pick<ReviewJob, 'baseSha' | 'headSha'>;
-
-export interface ComparisonScenarioApproval extends ReviewRetry {
-  account: string;
-  candidateId: string;
-  comparisonId: string;
-  name: string;
-  enable: boolean;
 }
 
 const path = '/github-review';

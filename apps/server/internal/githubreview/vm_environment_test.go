@@ -11,6 +11,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/gateway"
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 type fixedVMReadiness struct {
@@ -48,7 +49,7 @@ func TestVMReadinessChecksTheRegisteredRunningProjectAndTaskLimits(t *testing.T)
 		t.Run(check.want, func(t *testing.T) {
 			current := fixture
 			check.change(&current)
-			if got := vm.inspectReadiness(t.Context(), current); got.Status != check.want || got.Message == "" {
+			if got := vm.InspectReadiness(t.Context(), current); got.Status != check.want || got.Message == "" {
 				t.Fatalf("expected %s, got %+v", check.want, got)
 			}
 		})
@@ -58,8 +59,8 @@ func TestVMReadinessChecksTheRegisteredRunningProjectAndTaskLimits(t *testing.T)
 func TestVMReadinessRouteIsLocalAndAcceptsOneRepository(t *testing.T) {
 	service := Service{}
 	mux := http.NewServeMux()
-	service.Register(mux)
-	const path = route + "/vm-readiness"
+	githubreviewhttp.New(&service).Register(mux)
+	const path = githubreviewhttp.Route + "/vm-readiness"
 	const valid = path + "?repository=owner/repo"
 	const loopback = "127.0.0.1:39282"
 	for _, check := range []struct {

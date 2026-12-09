@@ -4,15 +4,15 @@ import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { RequestIdentity } from '../../../shared/api/request-identity';
 import { usePageVisibility } from '../../../shared/desktop/usePageVisibility';
 import { useDraftNamespace } from '../../../shared/drafts/context';
-import { vmProjectsAPI } from '../vm-api';
-import type { VMProjectVolumeScope } from '../vm-project-volume';
-import type { VMProject } from '../vm-api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import { VMProjectInitialize } from './VMProjectInitialize';
 import {
   canOpenVMProjectVolume,
   sameVMProjectVolume,
   vmProjectVolumeScope,
-} from '../vm-project-volume';
+} from '../../../shared/domains/machines/vm-project-volume';
+import type { VMProjectVolumeScope } from '../../../shared/domains/machines/vm-project-volume';
 import {
   createVMProjectPoller,
   isScopedVMBooting,

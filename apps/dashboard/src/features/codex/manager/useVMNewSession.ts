@@ -8,18 +8,18 @@ import {
 } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { startPollingTask } from '../../../shared/api/polling-task';
-import { machinesApi } from '../../machines/api';
-import type { Machine } from '../../machines/types';
-import { openGuestTerminal } from '../../machines/open-terminal';
-import { vmProjectsAPI } from '../../project-files/vm-api';
-import type { VMProject } from '../../project-files/vm-api';
-import type { CodexSessionRecord } from '../api';
-import { vmCodexAPI } from '../vm-api';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import type { Machine } from '../../../shared/domains/machines/types';
+import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
 import type {
   GuestCodexInfo,
   GuestCodexInstallStatus,
   VMTarget,
-} from '../vm-api';
+} from '../../../shared/domains/codex/vm-api';
 
 function vmTargetFor(machine: Machine): VMTarget {
   return {

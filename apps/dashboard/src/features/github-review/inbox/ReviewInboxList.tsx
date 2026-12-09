@@ -1,7 +1,7 @@
 import { Button } from '@cofy-x/axv-nextstep';
 import type { RepositoryPolicy, ReviewJob } from '../api';
 import type { CandidateFocus } from '../candidates/CandidateDecisions';
-import { latestTest, reviewStageStates } from '../review-evidence';
+import { latestTest, reviewStageStates } from './review-evidence';
 import {
   Commit,
   RevisionStatus,

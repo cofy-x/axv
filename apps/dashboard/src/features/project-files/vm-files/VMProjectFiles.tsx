@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
-import { StatusBar, Tabs } from '@cofy-x/axv-nextstep';
+import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
-import { vmProjectsAPI } from '../vm-api';
-import type { VMProjectBinding } from '../vm-api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectFileProps } from '../VMProjectWindows';
 import {
   sameVMProjectVolume,
   vmProjectVolumeScope,
-} from '../vm-project-volume';
+} from '../../../shared/domains/machines/vm-project-volume';
 import { VMProjectToolPanes } from './VMProjectToolPanes';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectFilesPane } from './VMProjectFilesPane';
@@ -310,7 +310,7 @@ export function VMProjectFiles({
   const fileErrors = Array.from(
     new Set(
       [error?.message, connection.error, listing.error, draftError].filter(
-        (item): item is string => !!item,
+        Boolean,
       ),
     ),
   );
@@ -323,6 +323,19 @@ export function VMProjectFiles({
         ? 'error'
         : '';
   const menuTitle = `${project?.name || 'VM project'} · ${id.slice(0, 8)}`;
+  const downloadAction = editor &&
+    dirty &&
+    !pendingRecovery &&
+    !blockedRecovery && (
+      <Button
+        disabled={composing || !interactive}
+        onClick={() =>
+          downloadFileDraft(binding, editor.path, navigationGeneration.current)
+        }
+      >
+        Download Draft
+      </Button>
+    );
   const {
     openingTerminal,
     openingCodex,
@@ -430,23 +443,21 @@ export function VMProjectFiles({
           <VMProjectFilesPane
             desktop={desktop}
             windowId={window.id}
-            id={id}
-            binding={binding}
+            projectId={id}
             section={section}
-            folder={folder}
-            file={file}
-            cursor={cursor}
-            isReading={isReading}
             interactive={interactive}
-            unavailable={unavailable}
+            binding={binding}
+            editor={editor}
             saving={saving}
             reading={reading}
             composing={composing}
             dirty={dirty}
             editing={editing}
-            editor={editor}
-            pendingRecovery={pendingRecovery}
-            blockedRecovery={blockedRecovery}
+            unavailable={unavailable}
+            isReading={isReading}
+            folder={folder}
+            file={file}
+            cursor={cursor}
             fileErrors={fileErrors}
             error={error}
             connectionDataPresent={!!connection.data}
@@ -455,35 +466,37 @@ export function VMProjectFiles({
             listingError={listing.error}
             existingReconnect={existingReconnect}
             feedback={feedback}
+            blockedRecovery={blockedRecovery}
+            pendingRecovery={pendingRecovery}
             visibleNotice={visibleNotice}
             observedTarget={observedTarget}
+            downloadAction={downloadAction}
+            directory={directory}
+            preview={preview}
+            editorInput={editorInput}
+            latest={latest}
             filesActive={filesActive}
             navigationGeneration={navigationGeneration}
             inputGeneration={inputGeneration}
             returnToDirectory={returnToDirectory}
-            latest={latest}
-            directory={directory}
-            preview={preview}
-            editorInput={editorInput}
             inputPending={inputPending}
-            focusContent={focusContent}
             persist={persist}
-            downloadFileDraft={downloadFileDraft}
+            focusContent={focusContent}
+            setPendingRecovery={setPendingRecovery}
+            setBlockedRecovery={setBlockedRecovery}
+            setOriginalBinding={setOriginalBinding}
+            setEditor={setEditor}
+            setManualFile={setManualFile}
+            setReadRequest={setReadRequest}
+            setRefresh={setRefresh}
+            setFeedback={setFeedback}
             navigate={navigate}
             save={save}
             finishEditing={finishEditing}
             reloadFile={reloadFile}
             reconnectProject={reconnectProject}
             checkFile={checkFile}
-            setReadRequest={setReadRequest}
-            setRefresh={setRefresh}
-            setBlockedRecovery={setBlockedRecovery}
-            setOriginalBinding={setOriginalBinding}
-            setEditor={setEditor}
-            setManualFile={setManualFile}
-            setPendingRecovery={setPendingRecovery}
-            setFeedback={setFeedback}
-            onCompositionChange={compositionChanged}
+            compositionChanged={compositionChanged}
           />
           <VMProjectToolPanes
             desktop={desktop}

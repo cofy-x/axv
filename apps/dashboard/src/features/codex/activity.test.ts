@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codexAPI } from './api';
-import type { CodexActivity, CodexSessionRecord } from './api';
+import { codexAPI } from '../../shared/domains/codex/api';
+import type {
+  CodexActivity,
+  CodexSessionRecord,
+} from '../../shared/domains/codex/api';
 import {
   activityLabel,
   canReviewActivity,

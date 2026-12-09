@@ -10,8 +10,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
 )
 
 type CopyCompletion struct {

@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ReviewJob, ReviewTarget } from '../api';
-import { reviewStageStates } from '../review-evidence';
-import type { ReviewStageState } from '../review-evidence';
+import { reviewStageStates } from './review-evidence';
+import type { ReviewStageState } from './review-evidence';
 
 const labels: Record<string, string> = {
   interrupted: 'Interrupted',

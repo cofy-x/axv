@@ -1,4 +1,4 @@
-package notifications
+package notifications_test
 
 import (
 	"bytes"
@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	"github.com/cofy-x/axv/apps/server/internal/notifications"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
+	notificationshttp "github.com/cofy-x/axv/apps/server/internal/notifications/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 const httpPrivateToken = "write-only-http-private-token"
@@ -50,9 +52,9 @@ func notificationHTTPJSON(t *testing.T, value any) string {
 	return string(data)
 }
 
-func notificationHTTPSnapshot(t *testing.T, response *httptest.ResponseRecorder) Snapshot {
+func notificationHTTPSnapshot(t *testing.T, response *httptest.ResponseRecorder) notifications.Snapshot {
 	t.Helper()
-	var snapshot Snapshot
+	var snapshot notifications.Snapshot
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &snapshot) != nil {
 		t.Fatalf("notification snapshot: HTTP %d %s", response.Code, response.Body)
 	}
@@ -60,14 +62,14 @@ func notificationHTTPSnapshot(t *testing.T, response *httptest.ResponseRecorder)
 }
 
 func TestNotificationHTTPTokenIsWriteOnlyAndMutationsBindStoreAndRevision(t *testing.T) {
-	manager := openNotificationTest(t, Options{})
+	manager := notifications.OpenTest(t, notifications.Options{})
 	mux := http.NewServeMux()
-	manager.Register(mux)
+	notificationshttp.New(manager).Register(mux)
 	initial := notificationHTTPSnapshot(t, notificationHTTPCall(t, mux, http.MethodGet, "/api/notifications", "", nil))
 	if !initial.CanConfigure || initial.Config.TokenConfigured {
 		t.Fatalf("initial local configuration: %+v", initial)
 	}
-	update := Update{StoreID: initial.StoreID, Revision: initial.Revision, Enabled: true, TokenAction: "replace", Token: httpPrivateToken,
+	update := notifications.Update{StoreID: initial.StoreID, Revision: initial.Revision, Enabled: true, TokenAction: "replace", Token: httpPrivateToken,
 		ApplicationID: "private-app", DeviceID: "private-device", ReturnOrigin: "https://axv.example", EventTypes: []string{"task_failed"}}
 	configured := notificationHTTPSnapshot(t, notificationHTTPCall(t, mux, http.MethodPost, "/api/notifications/config", notificationHTTPJSON(t, update), nil))
 	if !configured.Config.Enabled || !configured.Config.TokenConfigured || configured.Revision != initial.Revision+1 {
@@ -118,7 +120,7 @@ func TestNotificationHTTPTokenIsWriteOnlyAndMutationsBindStoreAndRevision(t *tes
 	if disabled.Config.Enabled || !disabled.Config.TokenConfigured || disabled.Events[0].Status != "disabled" {
 		t.Fatalf("disable lost credential-presence metadata or left pending delivery: %+v", disabled)
 	}
-	cleared := notificationHTTPSnapshot(t, notificationHTTPCall(t, mux, http.MethodPost, "/api/notifications/config", notificationHTTPJSON(t, Update{
+	cleared := notificationHTTPSnapshot(t, notificationHTTPCall(t, mux, http.MethodPost, "/api/notifications/config", notificationHTTPJSON(t, notifications.Update{
 		StoreID: disabled.StoreID, Revision: disabled.Revision, TokenAction: "clear", EventTypes: []string{},
 	}), nil))
 	if cleared.Config.TokenConfigured {
@@ -127,9 +129,9 @@ func TestNotificationHTTPTokenIsWriteOnlyAndMutationsBindStoreAndRevision(t *tes
 }
 
 func TestNotificationHTTPRejectsMalformedAndAmbiguousBodiesWithoutMutation(t *testing.T) {
-	manager := openNotificationTest(t, Options{})
+	manager := notifications.OpenTest(t, notifications.Options{})
 	mux := http.NewServeMux()
-	manager.Register(mux)
+	notificationshttp.New(manager).Register(mux)
 	for _, test := range []struct {
 		name string
 		body func(string) string
@@ -150,7 +152,7 @@ func TestNotificationHTTPRejectsMalformedAndAmbiguousBodiesWithoutMutation(t *te
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			before := manager.Snapshot()
-			body := notificationHTTPJSON(t, Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
+			body := notificationHTTPJSON(t, notifications.Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
 			response := notificationHTTPCall(t, mux, http.MethodPost, "/api/notifications/config", test.body(body), nil)
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("ambiguous body accepted: HTTP %d %s", response.Code, response.Body)
@@ -167,7 +169,7 @@ func TestNotificationHTTPRejectsMalformedAndAmbiguousBodiesWithoutMutation(t *te
 		}
 	}
 	before := manager.Snapshot()
-	body := notificationHTTPJSON(t, Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
+	body := notificationHTTPJSON(t, notifications.Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
 	for _, change := range []func(*http.Request){
 		func(request *http.Request) { request.URL.RawQuery = "unexpected=1" },
 		func(request *http.Request) { request.Header.Set("Content-Type", "text/plain") },
@@ -180,11 +182,11 @@ func TestNotificationHTTPRejectsMalformedAndAmbiguousBodiesWithoutMutation(t *te
 }
 
 func TestNotificationHTTPPreservesLocalConfigurationAuthority(t *testing.T) {
-	manager := openNotificationTest(t, Options{})
+	manager := notifications.OpenTest(t, notifications.Options{})
 	mux := http.NewServeMux()
-	manager.Register(mux)
+	notificationshttp.New(manager).Register(mux)
 	before := manager.Snapshot()
-	body := notificationHTTPJSON(t, Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
+	body := notificationHTTPJSON(t, notifications.Update{StoreID: before.StoreID, Revision: before.Revision, TokenAction: "keep", EventTypes: []string{}})
 	for _, test := range []struct {
 		name   string
 		change func(*http.Request)
@@ -228,18 +230,14 @@ func TestNotificationHTTPPreservesLocalConfigurationAuthority(t *testing.T) {
 func TestNotificationHTTPDetailRetainsOriginalTargetAndDoesNotMutateWork(t *testing.T) {
 	var resolved []notificationevent.Target
 	available := true
-	manager := openNotificationTest(t, Options{Resolve: func(_ context.Context, target notificationevent.Target) (notificationevent.Resolution, error) {
+	manager := notifications.OpenTest(t, notifications.Options{Resolve: func(_ context.Context, target notificationevent.Target) (notificationevent.Resolution, error) {
 		resolved = append(resolved, target)
 		return notificationevent.Resolution{Available: available, Current: false, State: "failed", Target: target}, nil
 	}})
-	enableNotificationTest(t, manager)
+	notifications.EnableTest(t, manager)
 	target := notificationevent.Target{Kind: "task", StoreID: "original-host", HostID: "original-host", ProjectID: "original-project", TaskID: "original-task", AttemptID: "original-attempt", EventID: "original-event"}
-	manager.mu.Lock()
-	next := clone(manager.state)
-	manager.ingest(&next, notificationevent.Batch{SourceID: "compute:original-host", StoreID: target.StoreID, First: 1, Next: 1,
+	err := manager.InjectTestBatch(notificationevent.Batch{SourceID: "compute:original-host", StoreID: target.StoreID, First: 1, Next: 1,
 		Events: []notificationevent.Event{{ID: target.EventID, Sequence: 1, ObservedAt: time.Now().UTC().Add(time.Second), State: "failed", Target: target}}})
-	err := manager.save(next)
-	manager.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,17 +245,17 @@ func TestNotificationHTTPDetailRetainsOriginalTargetAndDoesNotMutateWork(t *test
 	if len(before.Events) != 1 {
 		t.Fatalf("original work was not captured: %+v", before)
 	}
-	data, err := os.ReadFile(manager.path)
+	data, err := os.ReadFile(manager.StatePath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	manager.Register(mux)
+	notificationshttp.New(manager).Register(mux)
 	path := fmt.Sprintf("/api/notifications/%s?storeId=%s", before.Events[0].ID, before.StoreID)
 	for range 2 {
 		response := notificationHTTPCall(t, mux, http.MethodGet, path, "", nil)
 		var detail struct {
-			Event      Notification                 `json:"event"`
+			Event      notifications.Notification   `json:"event"`
 			Resolution notificationevent.Resolution `json:"resolution"`
 		}
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &detail) != nil || detail.Event.Target != target || detail.Resolution.Target != target || detail.Resolution.Current || detail.Resolution.Available != available {
@@ -273,7 +271,7 @@ func TestNotificationHTTPDetailRetainsOriginalTargetAndDoesNotMutateWork(t *test
 	if response.Code != http.StatusConflict || len(resolved) != 2 {
 		t.Fatalf("old notification store reached a work resolver: HTTP %d calls=%d", response.Code, len(resolved))
 	}
-	after, err := os.ReadFile(manager.path)
+	after, err := os.ReadFile(manager.StatePath())
 	if err != nil || !bytes.Equal(after, data) {
 		t.Fatalf("reading an old notification mutated durable state: %v", err)
 	}

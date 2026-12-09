@@ -1,8 +1,11 @@
 import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type { ReactNode } from 'react';
 import { MachineExpiry } from '../MachineActions';
-import type { Machine } from '../api';
-import { humanize, machineGuestStatus } from '../presentation';
+import type { Machine } from '../../../shared/domains/machines/api';
+import {
+  humanize,
+  machineGuestStatus,
+} from '../../../shared/domains/machines/presentation';
 
 export function MachineInspectorHero({
   machine,

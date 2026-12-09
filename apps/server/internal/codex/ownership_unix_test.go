@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 

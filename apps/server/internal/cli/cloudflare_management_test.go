@@ -13,8 +13,9 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/publish"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/spf13/cobra"
 )
 
@@ -23,14 +24,14 @@ func TestCloudflareJSONOutputKeepsExactCounters(t *testing.T) {
 	var output bytes.Buffer
 	cmd.SetOut(&output)
 	input := json.RawMessage(`{"requests":9007199254740993,"bytes":18446744073709551615}`)
-	if err := printCloudflareJSON(cmd, input); err != nil {
+	if err := remotecmd.PrintCloudflareJSON(cmd, input); err != nil {
 		t.Fatal(err)
 	}
 	var result struct{ Requests, Bytes uint64 }
 	if err := json.Unmarshal(output.Bytes(), &result); err != nil || result.Requests != 9007199254740993 || result.Bytes != 18446744073709551615 {
 		t.Fatalf("Cloudflare JSON output rounded counters: %s, error: %v", output.String(), err)
 	}
-	if err := printCloudflareJSON(cmd, append(input, []byte(` {}`)...)); err == nil {
+	if err := remotecmd.PrintCloudflareJSON(cmd, append(input, []byte(` {}`)...)); err == nil {
 		t.Fatal("Cloudflare JSON output accepted trailing data")
 	}
 }
@@ -125,7 +126,7 @@ func TestCloudflareCLIRejectsUnverifiedDesktopAndUnsafePublishRecovery(t *testin
 	var contacted atomic.Bool
 	home := localStatusFixture(t, "other-instance", "/api/cloudflare/config", func(http.ResponseWriter, *http.Request) { contacted.Store(true) })
 	t.Setenv("AXV_HOME", home)
-	if _, err := desktopCloudflareCall(context.Background(), "GET", "/api/cloudflare/config", nil, ""); err == nil || contacted.Load() {
+	if _, err := remotecmd.DesktopCloudflareCall(context.Background(), "GET", "/api/cloudflare/config", nil, ""); err == nil || contacted.Load() {
 		t.Fatal("contacted an unverified desktop")
 	}
 	for _, args := range [][]string{{"remote", "cloudflare", "publish", "project", "--port", "80", "--name", "app"}, {"remote", "cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--request-id", "original"}, {"remote", "cloudflare", "publish", "project", "--port", "3000", "--name", "app", "--visibility", "implicit"}} {

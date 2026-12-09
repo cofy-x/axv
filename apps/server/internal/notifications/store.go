@@ -20,11 +20,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
-	"github.com/cofy-x/axv/apps/server/internal/jsonunicode"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 	"github.com/cofy-x/axv/apps/server/internal/notifications/webpush"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 type Manager struct {
@@ -510,7 +510,8 @@ func (m *Manager) Close() error {
 	return m.lock.Close()
 }
 
-func decodeStrict(r io.Reader, value any) error {
+// DecodeStrict reads one bounded UTF-8 JSON object without unknown or duplicate fields.
+func DecodeStrict(r io.Reader, value any) error {
 	data, err := io.ReadAll(io.LimitReader(r, (64<<10)+1))
 	if err != nil || len(data) > 64<<10 || !jsonunicode.Valid(data) || !uniqueJSON(data) || len(bytes.TrimSpace(data)) == 0 || bytes.TrimSpace(data)[0] != '{' {
 		return ErrInput

@@ -40,11 +40,11 @@ func (s *Service) observeLocked(ctx context.Context, provider string) (Connectio
 	return view, nil
 }
 
-func (s *Service) snapshot(ctx context.Context) (Snapshot, error) {
-	return s.readSnapshot(ctx, false)
+func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
+	return s.ReadSnapshot(ctx, false)
 }
 
-func (s *Service) readSnapshot(ctx context.Context, summaryOnly bool) (Snapshot, error) {
+func (s *Service) ReadSnapshot(ctx context.Context, summaryOnly bool) (Snapshot, error) {
 	s.authMu.Lock()
 	github, err := s.observeLocked(ctx, "github")
 	if err != nil {
@@ -56,64 +56,62 @@ func (s *Service) readSnapshot(ctx context.Context, summaryOnly bool) (Snapshot,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	saved, err := s.store.settings(ctx)
+	saved, err := s.store.Settings(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	s.setSavedVMTargets(saved.RepositoryVMTargets)
-	if saved.account == "" {
+	if saved.Account == "" {
 		github.Connected = false
-	} else if !strings.EqualFold(saved.account, github.Account) {
+	} else if !strings.EqualFold(saved.Account, github.Account) {
 		github.Connected = false
 		if github.Error == "" {
 			github.Error = "The local GitHub login changed. Reconnect the intended account to continue."
 		}
 	}
-	if !saved.codex {
+	if !saved.Codex {
 		codex.Connected = false
 	}
 	jobs := []Job{}
 	var hasJobs bool
 	if summaryOnly {
-		if saved.account != "" {
-			err = s.store.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM review_jobs WHERE account=?)", saved.account).Scan(&hasJobs)
-		}
+		hasJobs, err = s.store.HasAnyJob(ctx, saved.Account)
 	} else {
-		jobs, err = s.store.history(ctx, saved.account)
+		jobs, err = s.store.History(ctx, saved.Account)
 		hasJobs = len(jobs) > 0
 	}
 	if err != nil {
 		return Snapshot{}, err
 	}
-	scenarios, err := approvedComparisonScenarios(ctx, s.store.db, saved.account)
+	scenarios, err := approvedComparisonScenarios(ctx, s.store.DB(), saved.Account)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	annotateCandidateValidations(jobs, &saved.Config, scenarios, s.scenarioVMReady)
 	if github.Connected {
 		for i := range jobs {
-			if vm, ok := s.vmForRepository(jobs[i].Repository).(ComputeVMTests); ok && vm.comparisonReady() {
+			if vm, ok := s.vmForRepository(jobs[i].Repository).(ComputeVMTests); ok && vm.ComparisonReady() {
 				jobs[i].QuickTestRecommendation = recommendQuickTest(jobs[i], saved, vm)
 			}
 		}
 	}
-	budget, err := s.store.budget(ctx, time.Now())
+	budget, err := s.store.Budget(ctx, time.Now())
 	if err != nil {
 		return Snapshot{}, err
 	}
-	result := Snapshot{ReviewAccount: saved.account, ComparisonReady: s.comparisonReady(), RepositoryEnvironments: s.repositoryEnvironments(saved.Repositories),
+	result := Snapshot{ReviewAccount: saved.Account, ComparisonReady: s.comparisonReady(), RepositoryEnvironments: s.repositoryEnvironments(saved.Repositories),
 		Config: saved.Config, Budget: budget, GitHub: github, Codex: codex, Jobs: jobs, HasJobs: hasJobs}
-	active := saved.active() && github.Connected && codex.Connected
+	active := saved.Active() && github.Connected && codex.Connected
 	result.Discovery, result.LastPollAt, result.Error = s.scheduler.status(active, saved.IntervalMinutes)
 	return result, nil
 }
 
-func (s *Service) exactReviewJob(ctx context.Context, target Target) (ReviewJobView, error) {
-	view, err := s.store.inboxJob(ctx, target, s.scenarioVMReady)
+func (s *Service) ExactReviewJob(ctx context.Context, target Target) (ReviewJobView, error) {
+	view, err := s.store.InboxJob(ctx, target, s.scenarioVMReady)
 	if err != nil || view.Job.Status == "stale" {
 		return view, err
 	}
-	if vm, ok := s.vmForRepository(view.Job.Repository).(ComputeVMTests); ok && vm.comparisonReady() {
+	if vm, ok := s.vmForRepository(view.Job.Repository).(ComputeVMTests); ok && vm.ComparisonReady() {
 		s.authMu.Lock()
 		github, err := s.observeLocked(ctx, "github")
 		s.authMu.Unlock()
@@ -121,11 +119,11 @@ func (s *Service) exactReviewJob(ctx context.Context, target Target) (ReviewJobV
 			return view, err
 		}
 		if github.Connected && strings.EqualFold(github.Account, view.Account) {
-			settings, err := s.store.settings(ctx)
+			settings, err := s.store.Settings(ctx)
 			if err != nil {
 				return view, err
 			}
-			if strings.EqualFold(settings.account, view.Account) {
+			if strings.EqualFold(settings.Account, view.Account) {
 				view.Job.QuickTestRecommendation = recommendQuickTest(view.Job, settings, vm)
 			}
 		}

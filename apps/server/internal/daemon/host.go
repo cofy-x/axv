@@ -11,7 +11,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/app"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/cofy-x/axv/apps/server/internal/profile/logs"
 )

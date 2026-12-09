@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field, IconButton, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
-import { projectsAPI } from './api';
-import { projectLabel } from './presentation';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import { projectLabel } from '../../shared/domains/projects/presentation';
 import { HostFolderChooser } from './HostFolderChooser';
 import { VMProjectLauncherView } from './ProjectFiles';
 

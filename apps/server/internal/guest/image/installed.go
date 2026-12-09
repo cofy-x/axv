@@ -5,7 +5,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/cofy-x/axv/apps/server/internal/filedigest"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
 )
 
 const InstalledManifest = "/usr/share/axv/image.json"

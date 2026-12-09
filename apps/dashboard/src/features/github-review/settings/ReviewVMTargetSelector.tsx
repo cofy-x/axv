@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Select } from '@cofy-x/axv-nextstep';
-import { machinesApi } from '../../machines/api';
-import type { Machine } from '../../machines/types';
-import { vmProjectsAPI } from '../../project-files/vm-api';
-import type { VMProject } from '../../project-files/vm-api';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import type { Machine } from '../../../shared/domains/machines/types';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import type { RepositoryReviewEnvironment, ReviewVMTarget } from '../api';
 
 export function ReviewVMTargetSelector({

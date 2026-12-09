@@ -19,9 +19,9 @@ import (
 	computehttp "github.com/cofy-x/axv/apps/server/internal/compute/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/compute/provider/firecracker"
 	"github.com/cofy-x/axv/apps/server/internal/compute/provider/lima"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
-	"github.com/cofy-x/axv/apps/server/internal/filelock"
-	"github.com/cofy-x/axv/apps/server/internal/owneddir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 )
 
 // Run starts the host using a configuration chosen by the caller.

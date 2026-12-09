@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 type notificationTransport func(*http.Request) (*http.Response, error)

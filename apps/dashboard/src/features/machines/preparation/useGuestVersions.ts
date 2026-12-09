@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { machinesApi } from '../api';
-import type { GuestRelease } from '../api';
-import { operationError } from '../operation-requests';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import type { GuestRelease } from '../../../shared/domains/machines/api';
+import { operationError } from '../../../shared/domains/machines/operation-requests';
 
 interface GuestVersionsResult {
   versions: GuestRelease[];

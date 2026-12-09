@@ -1,45 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import type { MutableRefObject } from 'react';
+import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
-import type { WindowCommands } from '../../../shared/desktop/window-commands';
 import { desktopDatabase } from '../../../shared/api/desktop';
-import { useDraftNamespace } from '../../../shared/drafts/context';
-import { openTerminalWindow } from '../../terminal/definition';
-import { openGuestTerminal } from '../../machines/open-terminal';
-import { machinesApi } from '../../machines/api';
-import { projectsAPI } from '../../project-files/api';
 import {
   codexAPI,
   otherActiveRun,
   sessionCanContinue,
   sessionKey,
-} from '../api';
-import { vmCodexAPI } from '../vm-api';
-import type { CodexConnection, CodexConnectionState } from '../session';
+} from '../../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
+import { projectsAPI } from '../../../shared/domains/projects/api';
+import {
+  openCodexSession,
+  openTerminalWindow,
+} from '../../../shared/desktop/app-launchers';
+import { canReviewActivity, reviewSessionActivity } from '../activity';
 import {
   confirmEndSession,
   renameSession,
   setSessionArchived,
 } from '../actions';
-import { showSessionDetails } from '../details';
-import { openCodexSession } from '../definition';
-import { publishSessionMetadata } from '../metadata';
 import { CodexResumeRequests, continueConversation } from '../continuation';
-import { useCodexAvailability } from '../CodexContext';
-import { useCodexTerminalCommands } from './useCodexTerminalCommands';
+import { showSessionDetails } from '../details';
+import { publishSessionMetadata } from '../metadata';
+import type { CodexConnection, CodexConnectionState } from '../session';
 import { terminalConnectionLabel } from './CodexTerminalFooter';
-import { isWaitingActivityState } from './quick-input';
-import { canReviewActivity, reviewSessionActivity } from '../activity';
 
-export interface CodexTerminalActionsOptions {
-  windowId: string;
-  desktop: AppWindowProps['desktop'];
-  commands: WindowCommands;
+export interface UseCodexTerminalActionsOptions {
+  desktop: DesktopAPI;
   isVM: boolean;
   vmHostId: string;
   vmMachineId: string;
   vmMachineName: string;
+  namespaceKey: string;
+  databaseId: string;
+  state: CodexConnectionState;
+  infoReady: boolean;
+  loadingEnvironment: boolean;
+  environmentError: string;
   terminal: MutableRefObject<Terminal | null>;
   connection: MutableRefObject<CodexConnection | null>;
   mounted: MutableRefObject<boolean>;
@@ -48,24 +49,23 @@ export interface CodexTerminalActionsOptions {
   ctrlActiveRef: MutableRefObject<boolean>;
   reviewFocus: MutableRefObject<HTMLButtonElement | null>;
   mayFocus: () => boolean;
-  state: CodexConnectionState;
-  hasSelection: boolean;
-  live: boolean;
-  paste: () => Promise<boolean>;
-  pasteText: () => Promise<boolean>;
-  setScrollingState: Dispatch<SetStateAction<boolean>>;
-  setFeedback: Dispatch<SetStateAction<string>>;
-  setCtrlActive: Dispatch<SetStateAction<boolean>>;
+  setScrolling: (scrolling: boolean) => void;
+  setFeedback: (feedback: string) => void;
+  setCtrlActive: (active: boolean) => void;
 }
 
 export function useCodexTerminalActions({
-  windowId,
   desktop,
-  commands,
   isVM,
   vmHostId,
   vmMachineId,
   vmMachineName,
+  namespaceKey,
+  databaseId,
+  state,
+  infoReady,
+  loadingEnvironment,
+  environmentError,
   terminal,
   connection,
   mounted,
@@ -74,23 +74,16 @@ export function useCodexTerminalActions({
   ctrlActiveRef,
   reviewFocus,
   mayFocus,
-  state,
-  hasSelection,
-  live,
-  paste,
-  pasteText,
-  setScrollingState,
+  setScrolling,
   setFeedback,
   setCtrlActive,
-}: CodexTerminalActionsOptions) {
-  const { info, loading, error: environmentError } = useCodexAvailability();
-  const namespace = useDraftNamespace();
+}: UseCodexTerminalActionsOptions) {
   const endingRef = useRef(false);
   const changingMetadataRef = useRef(false);
-  const reviewingRef = useRef(false);
   const continuingRef = useRef(false);
+  const reviewingRef = useRef(false);
   const resumeRequests = useRef(
-    new CodexResumeRequests(JSON.stringify(namespace), namespace.databaseId),
+    new CodexResumeRequests(namespaceKey, databaseId),
   );
   const [ending, setEnding] = useState(false);
   const [changingMetadata, setChangingMetadata] = useState(false);
@@ -113,48 +106,32 @@ export function useCodexTerminalActions({
     }
   }, [state.session]);
 
-  const activityState = state.session?.activity?.state;
-  useEffect(() => {
+  const review = async (button: HTMLButtonElement) => {
+    const session = connection.current?.getSnapshot().session;
     if (
-      state.phase === 'connected' &&
-      isWaitingActivityState(activityState) &&
-      scrolling.current
-    ) {
-      connection.current?.scroll(0);
-      scrolling.current = false;
-      setScrollingState(false);
+      !session ||
+      reviewingRef.current ||
+      !canReviewActivity(session.activity)
+    )
+      return;
+    reviewingRef.current = true;
+    reviewFocus.current = document.activeElement === button ? button : null;
+    setReviewing(true);
+    setFeedback('');
+    try {
+      await reviewSessionActivity(session);
+    } catch (error) {
+      if (mounted.current)
+        setFeedback(
+          error instanceof Error
+            ? error.message
+            : 'Could not dismiss this alert.',
+        );
+    } finally {
+      reviewingRef.current = false;
+      if (mounted.current) setReviewing(false);
     }
-  }, [state.phase, activityState, connection, scrolling, setScrollingState]);
-
-  const review = useCallback(
-    async (button: HTMLButtonElement) => {
-      const session = connection.current?.getSnapshot().session;
-      if (
-        !session ||
-        reviewingRef.current ||
-        !canReviewActivity(session.activity)
-      )
-        return;
-      reviewingRef.current = true;
-      reviewFocus.current = document.activeElement === button ? button : null;
-      setReviewing(true);
-      setFeedback('');
-      try {
-        await reviewSessionActivity(session);
-      } catch (error) {
-        if (mounted.current)
-          setFeedback(
-            error instanceof Error
-              ? error.message
-              : 'Could not dismiss this alert.',
-          );
-      } finally {
-        reviewingRef.current = false;
-        if (mounted.current) setReviewing(false);
-      }
-    },
-    [connection, mounted, reviewFocus, setFeedback],
-  );
+  };
 
   const copy = useCallback(async () => {
     const target = terminal.current;
@@ -229,7 +206,7 @@ export function useCodexTerminalActions({
     !!state.session &&
     (!!resumePending ||
       (sessionCanContinue(state.session) &&
-        (isVM || (info?.ready === true && !loading && !environmentError)))) &&
+        (isVM || (infoReady && !loadingEnvironment && !environmentError)))) &&
     !resumeRecoveryError &&
     !continuing;
   const activeRun = state.session ? otherActiveRun(state.session) : undefined;
@@ -417,41 +394,13 @@ export function useCodexTerminalActions({
     return true;
   }, [connection, desktop, isVM]);
 
-  useCodexTerminalCommands({
-    commands,
-    windowId,
-    phase: state.phase,
-    session: state.session,
-    hasSelection,
-    canReconnect,
-    canContinue,
-    activeRun,
-    changingMetadata,
-    live,
-    ending,
-    copy,
-    paste,
-    pasteText,
-    clear,
-    interrupt,
-    reconnect,
-    continueSession,
-    openRunning,
-    details,
-    projectFiles,
-    rename,
-    archive,
-    projectTerminal,
-    end,
-  });
-
   const scroll = useCallback(
     (lines: number) => {
       const nextScrolling = connection.current?.scroll(lines) ?? false;
       scrolling.current = lines !== 0 && nextScrolling;
-      setScrollingState(scrolling.current);
+      setScrolling(scrolling.current);
     },
-    [connection, scrolling, setScrollingState],
+    [connection, scrolling, setScrolling],
   );
 
   const returnTerminalFocus = useCallback(() => {
@@ -465,7 +414,7 @@ export function useCodexTerminalActions({
       if (scrolling.current) {
         current.scroll(0);
         scrolling.current = false;
-        setScrollingState(false);
+        setScrolling(false);
       }
       if (!current.sendText(sequence)) {
         setFeedback('Could not send input to the terminal.');
@@ -473,7 +422,7 @@ export function useCodexTerminalActions({
       }
       return true;
     },
-    [connection, scrolling, setFeedback, setScrollingState],
+    [connection, scrolling, setFeedback, setScrolling],
   );
 
   const sendPrompt = useCallback(
@@ -483,7 +432,7 @@ export function useCodexTerminalActions({
       if (scrolling.current) {
         current.scroll(0);
         scrolling.current = false;
-        setScrollingState(false);
+        setScrolling(false);
       }
       if (ctrlActiveRef.current) {
         ctrlActiveRef.current = false;
@@ -519,13 +468,14 @@ export function useCodexTerminalActions({
       scrolling,
       setCtrlActive,
       setFeedback,
-      setScrollingState,
+      setScrolling,
       terminal,
     ],
   );
 
   return {
-    databaseId: namespace.databaseId,
+    ending,
+    changingMetadata,
     reviewing,
     continuing,
     resumePending,
@@ -534,10 +484,17 @@ export function useCodexTerminalActions({
     canContinue,
     activeRun,
     review,
+    copy,
+    clear,
     reconnect,
     interrupt,
+    end,
     continueSession,
     openRunning,
+    details,
+    rename,
+    archive,
+    projectTerminal,
     projectFiles,
     scroll,
     returnTerminalFocus,

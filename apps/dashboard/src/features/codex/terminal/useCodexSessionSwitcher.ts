@@ -6,14 +6,14 @@ import {
   mergeSessionActivity,
   subscribeSessionActivity,
 } from '../activity';
-import { sessionIsLive, sessionKey } from '../api';
-import type { CodexSessionRecord } from '../api';
+import { sessionIsLive, sessionKey } from '../../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import { mergeSessionMetadata, subscribeSessionMetadata } from '../metadata';
 import {
   loadSessionSources,
   mergeSessionList,
   sessionsByCreationTime,
-} from '../session-list';
+} from '../manager/session-list';
 import { createInventorySource } from '../manager/useCodexSessionInventory';
 
 const MAX_RECENT_SESSIONS = 6;

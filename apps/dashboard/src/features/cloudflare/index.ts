@@ -1,1 +1,1 @@
-export { cloudflareApp, openCloudflarePublishing } from './definition';
+export { cloudflareApp } from './definition';

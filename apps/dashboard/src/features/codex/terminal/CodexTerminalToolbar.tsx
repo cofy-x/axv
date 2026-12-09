@@ -8,12 +8,13 @@ import {
   sessionCanContinue,
   sessionCanEnd,
   sessionTitle,
-} from '../api';
-import type { CodexSessionRecord } from '../api';
+} from '../../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import type { CodexConnectionState } from '../session';
 import { CodexActivity } from '../CodexActivity';
 import { activityLabel, canReviewActivity } from '../activity';
-import { codexMoreMenu, openCodexSession } from '../definition';
+import { codexMoreMenu } from '../definition';
+import { openCodexSession } from '../../../shared/desktop/app-launchers';
 import type { SwitchableSessions } from './useCodexSessionSwitcher';
 
 export interface CodexTerminalToolbarProps {

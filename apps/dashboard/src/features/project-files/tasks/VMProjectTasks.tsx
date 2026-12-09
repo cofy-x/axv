@@ -3,14 +3,17 @@ import { useVMTaskPolling } from './useVMTaskPolling';
 import { commandLabel, useVMTaskOperations } from './useVMTaskOperations';
 import { VMTaskStatusBar } from './VMTaskStatusBar';
 import type { VMProjectTaskProps } from '../VMProjectWindows';
-import { vmProjectsAPI } from '../vm-api';
-import type { VMProject, VMProjectBinding } from '../vm-api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type {
+  VMProject,
+  VMProjectBinding,
+} from '../../../shared/domains/projects/vm-api';
 import {
   currentTaskAttempt,
   taskFinished,
   vmTaskLogPageBytes,
-} from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+} from '../../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../../shared/domains/projects/vm-task-api';
 import { VMTaskComposeForm } from './VMTaskComposeForm';
 import { VMTaskDetailPane } from './VMTaskDetailPane';
 import { VMTaskHistoryNav } from './VMTaskHistoryNav';

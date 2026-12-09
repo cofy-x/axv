@@ -6,8 +6,8 @@ import type {
   Machine,
   PreparationRequirement,
   Volume,
-} from '../api';
-import { humanize } from '../presentation';
+} from '../../../shared/domains/machines/api';
+import { humanize } from '../../../shared/domains/machines/presentation';
 
 export function EnvironmentChecks({
   checks,

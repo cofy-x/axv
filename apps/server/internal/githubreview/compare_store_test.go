@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
@@ -18,7 +20,7 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	target := workerTestTarget("owner/alpha", 667, sourceRepository)
 	j := reviewedCandidates(t, db, target, []Finding{{Path: "src/core.py", Line: 12, Side: "head", Title: "Alias ordering changes", Severity: "medium"}})
 	merge := strings.Repeat("f", 40)
-	_, err := db.db.ExecContext(ctx, `UPDATE review_jobs SET merge_base_sha=? WHERE repository=? AND number=?`, merge, j.Repository, j.Number)
+	_, err := db.DB().ExecContext(ctx, `UPDATE review_jobs SET merge_base_sha=? WHERE repository=? AND number=?`, merge, j.Repository, j.Number)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,17 +34,17 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	g := &workerGitHub{current: func(now Target) (Target, error) { checked++; return now, nil }}
 	s := newService(ctx, func() {}, db, g, connectedCLI{}, &countedReviewer{})
 	request := comparisonRequest{RetryRequest: RetryRequest{Repository: target.Repository, Number: target.Number, HeadSHA: target.HeadSHA, BaseSHA: target.BaseSHA, Revision: saved.Revision}, Account: "owner", CandidateID: j.Candidates[0].ID, RequestID: "cbcbb44c-49cd-47f2-a27a-a8033aae8522", RuntimeID: runtime.ID, Assertion: "from typing import Tuple\nassert Tuple[int]\n"}
-	if err := s.requestComparison(ctx, request); !errors.Is(err, errComparisonVM) {
+	if err := s.RequestComparison(ctx, request); !errors.Is(err, errComparisonVM) {
 		t.Fatalf("unbound VM: %v", err)
 	}
 	s.vm = &evidenceVM{}
 	stale := request
 	stale.CandidateID = strings.Repeat("a", 64)
-	if err := s.requestComparison(ctx, stale); !errors.Is(err, errCandidateConflict) {
+	if err := s.RequestComparison(ctx, stale); !errors.Is(err, errCandidateConflict) {
 		t.Fatalf("foreign candidate: %v", err)
 	}
 	mux := http.NewServeMux()
-	s.Register(mux)
+	githubreviewhttp.New(s).Register(mux)
 	params := map[string]any{"account": request.Account, "repository": request.Repository, "number": request.Number, "baseSha": request.BaseSHA, "headSha": request.HeadSHA, "revision": request.Revision, "candidateId": request.CandidateID, "requestId": request.RequestID, "runtimeId": request.RuntimeID, "assertion": request.Assertion}
 	post := func(origin string, want int) {
 		t.Helper()
@@ -60,38 +62,38 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	post("http://localhost", 400)
 	delete(params, "command")
 	post("http://localhost", 200)
-	if err := db.db.Close(); err != nil {
+	if err := db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
 	s.store = db
-	run, err := db.nextComparison(ctx)
+	run, err := db.NextComparison(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.Baseline.TargetSHA != merge || run.Head.TargetSHA != target.HeadSHA || run.Runtime.Name != runtime.Name || run.Assertion != request.Assertion || run.version != 1 {
+	if run.Baseline.TargetSHA != merge || run.Head.TargetSHA != target.HeadSHA || run.Runtime.Name != runtime.Name || run.Assertion != request.Assertion || run.Version != 1 {
 		t.Fatalf("lost frozen request: %+v", run)
 	}
-	if ok, err := db.comparisonCurrent(ctx, run); err != nil || !ok {
+	if ok, err := db.ComparisonCurrent(ctx, run); err != nil || !ok {
 		t.Fatalf("current=%v err=%v", ok, err)
 	}
-	budget, err := db.budget(ctx, time.Now())
+	budget, err := db.Budget(ctx, time.Now())
 	if err != nil || budget.Used != 1 {
 		t.Fatalf("comparison spent a model start: %+v %v", budget, err)
 	}
 	other := request
 	other.RequestID = "abcbb44c-49cd-47f2-a27a-a8033aae8522"
-	if err = s.requestComparison(ctx, other); !errors.Is(err, errComparisonBusy) {
+	if err = s.RequestComparison(ctx, other); !errors.Is(err, errComparisonBusy) {
 		t.Fatalf("concurrent run: %v", err)
 	}
 	changed := request
 	changed.Assertion += "pass"
-	if err = s.requestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
+	if err = s.RequestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("ID reused with changed assertion: %v", err)
 	}
 	changed = request
 	changed.RuntimeID = "shell"
-	if err = s.requestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
+	if err = s.RequestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("ID reused with changed runtime: %v", err)
 	}
 	final := run
@@ -101,13 +103,13 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	final.Head.Command = []string{"python3", "-c", request.Assertion}
 	final.Status = "completed"
 	final.Outcome = "both_failed"
-	if err = db.saveComparison(ctx, run, final); err != nil {
+	if err = db.SaveComparison(ctx, run, final); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.saveComparison(ctx, run, run); !errors.Is(err, ErrConflict) {
+	if err = db.SaveComparison(ctx, run, run); !errors.Is(err, ErrConflict) {
 		t.Fatalf("delayed observer overwrote terminal state: %v", err)
 	}
-	if _, err = db.nextComparison(ctx); !errors.Is(err, sql.ErrNoRows) {
+	if _, err = db.NextComparison(ctx); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("terminal run stayed runnable: %v", err)
 	}
 	current := candidateTestView(t, db, target)
@@ -117,13 +119,13 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	}
 	replacement := target
 	replacement.HeadSHA = strings.Repeat("c", 40)
-	if err = db.enqueue(ctx, "owner", []Target{replacement}, []Target{replacement}, time.Now()); err != nil {
+	if err = db.Enqueue(ctx, "owner", []Target{replacement}, []Target{replacement}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := db.comparisonCurrent(ctx, run); err != nil || ok {
+	if ok, err := db.ComparisonCurrent(ctx, run); err != nil || ok {
 		t.Fatalf("stale current=%v err=%v", ok, err)
 	}
-	if err = s.requestComparison(ctx, other); !errors.Is(err, ErrRetryStale) {
+	if err = s.RequestComparison(ctx, other); !errors.Is(err, ErrRetryStale) {
 		t.Fatalf("started new comparison on a superseded head: %v", err)
 	}
 	summary := current.Candidates[0].Comparisons[0]
@@ -160,7 +162,7 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	get(http.StatusOK)
 	calls := checked
 	configureWorker(t, db, saved.Config)
-	if err = s.requestComparison(ctx, request); err != nil || checked != calls {
+	if err = s.RequestComparison(ctx, request); err != nil || checked != calls {
 		t.Fatalf("lost replay on changed revision: %v, lookups %d -> %d", err, calls, checked)
 	}
 	if after := candidateTestView(t, db, target); len(after.Candidates[0].Comparisons) != 1 {
@@ -168,14 +170,14 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 	}
 	changed = request
 	changed.Account = "another"
-	if err = s.requestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
+	if err = s.RequestComparison(ctx, changed); !errors.Is(err, ErrConflict) {
 		t.Fatalf("account mismatch: %v", err)
 	}
-	if err = db.attach(ctx, "github", "another"); err != nil {
+	if err = db.Attach(ctx, "github", "another"); err != nil {
 		t.Fatal(err)
 	}
 	get(http.StatusNotFound)
-	if err = db.attach(ctx, "github", ""); err != nil {
+	if err = db.Attach(ctx, "github", ""); err != nil {
 		t.Fatal(err)
 	}
 	get(http.StatusNotFound)
@@ -183,34 +185,34 @@ func TestCandidateComparisonAdmissionHistoryAndReplay(t *testing.T) {
 
 func TestComparisonRuntimeAndAssertionBounds(t *testing.T) {
 	p := RepositoryPolicy{}
-	shell, ok := p.comparisonRuntime("shell")
+	shell, ok := p.ComparisonRuntime("shell")
 	if !ok || shell.Command[1] != "-ec" {
 		t.Fatal("missing default POSIX runtime")
 	}
 	p.ComparisonRuntimes = []ComparisonRuntime{{ID: "r", Name: "Runtime", Command: []string{"interpreter", "-e"}}}
-	if !p.valid() {
+	if !p.Valid() {
 		t.Fatal("rejected configured runtime")
 	}
-	if _, ok = p.comparisonRuntime("shell"); ok {
+	if _, ok = p.ComparisonRuntime("shell"); ok {
 		t.Fatal("an unsaved runtime was offered")
 	}
 	p.ComparisonRuntimes = append(p.ComparisonRuntimes, p.ComparisonRuntimes[0])
-	if p.valid() {
+	if p.Valid() {
 		t.Fatal("duplicate runtime IDs")
 	}
 	q := comparisonRequest{Account: "o", CandidateID: strings.Repeat("a", 64), RequestID: "cbcbb44c-49cd-47f2-a27a-a8033aae8522", RuntimeID: "r", RetryRequest: RetryRequest{Repository: "o/r", Number: 1, BaseSHA: strings.Repeat("b", 40), HeadSHA: strings.Repeat("c", 40), Revision: 1}}
 	for _, v := range []string{"", "   ", "x\x00y", "x\x7fy", strings.Repeat("測", 2731), strings.Repeat("x", 8193)} {
 		q.Assertion = v
-		if q.validComparison() {
+		if q.ValidComparison() {
 			t.Fatalf("invalid assertion length %d", len(v))
 		}
 	}
 	q.Assertion = "if True:\r\n\tpass"
-	if !q.validComparison() {
+	if !q.ValidComparison() {
 		t.Fatal("valid multiline assertion")
 	}
 	q.Assertion = strings.Repeat("x", 8192)
-	if !q.validComparison() {
+	if !q.ValidComparison() {
 		t.Fatal("maximum-size assertion")
 	}
 }

@@ -8,8 +8,12 @@ import {
   publishSessionActivity,
   reviewSessionActivity,
 } from '../activity';
-import { codexAPI, sessionIsLive, sessionKey } from '../api';
-import type { CodexSessionRecord } from '../api';
+import {
+  codexAPI,
+  sessionIsLive,
+  sessionKey,
+} from '../../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import {
   confirmEndSession,
   renameSession,
@@ -22,7 +26,7 @@ import {
   launchRejectedBeforeStart,
 } from '../continuation';
 import type { SessionContinuationRecovery } from './CodexSessionRow';
-import { openCodexSession } from '../definition';
+import { openCodexSession } from '../../../shared/desktop/app-launchers';
 
 interface UseCodexManagerActionsOptions {
   desktop: DesktopAPI;

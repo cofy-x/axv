@@ -8,16 +8,15 @@ import {
   choose,
   configuration,
   diagnosticsSummary,
-  mockCloudflareDefaults,
   openCloudflare,
   panel,
+  registerCloudflareBeforeEach,
   snapshot,
   stateLabel,
 } from './cloudflare-helpers';
 
-test.beforeEach(async ({ page }) => {
-  await mockCloudflareDefaults(page);
-});
+registerCloudflareBeforeEach();
+
 test('an enabled Cloudflare desktop icon opens one utility without polling while closed', async ({
   page,
 }, info) => {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { CodexSessionRecord } from '../features/codex/api';
-import type { ReviewJob } from '../features/github-review/types';
+import type { CodexSessionRecord } from '../shared/domains/codex/api';
+import type { ReviewJobSummary as ReviewJob } from '../shared/domains/github-review/inbox';
 import {
   attentionPillSummary,
   buildAttentionItems,
-} from './useDesktopAttention';
+} from '../shared/desktop/attention';
 
 function sessionRecord(
   id: string,

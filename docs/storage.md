@@ -8,7 +8,7 @@ This guide owns the experimental storage baseline policy, the shared SQLite migr
 | --- | --- |
 | Desktop SQLite (`axv.sqlite`) | [`internal/storage`](../apps/server/internal/storage) (`settings.go`, `projects.go`, `migrations.go`, `migrations_test.go`, `recovery_test.go`) |
 | Installed extensions (shared `axv.sqlite`) | [`internal/extensions`](../apps/server/internal/extensions) (`store.go`, `migrations/0001_initial.sql`) |
-| Shared migration runner | [`internal/sqlitemigrate/migrations.go`](../apps/server/internal/sqlitemigrate/migrations.go) |
+| Shared migration runner | [`platform/sqlitemigrate/migrations.go`](../apps/server/internal/platform/sqlitemigrate/migrations.go) |
 | Host project files | [`internal/projectfiles`](../apps/server/internal/projectfiles) & [`projectfiles/httpapi`](../apps/server/internal/projectfiles/httpapi) ([API](api/project-files.md)) |
 | Browser client identity & drafts | [`client-identity.ts`](../apps/dashboard/src/app/client-identity.ts), [`vm-file-draft.ts`](../apps/dashboard/src/features/project-files/vm-files/vm-file-draft.ts), [`shared/drafts/session.ts`](../apps/dashboard/src/shared/drafts/session.ts) |
 
@@ -54,6 +54,6 @@ Registered host projects persist a canonical path and Unix device/inode root ide
 
 ## Migration runner
 
-Each SQLite owner embeds its own `NNNN_description.sql` directory (starting at `0001`) and invokes [`sqlitemigrate`](../apps/server/internal/sqlitemigrate/migrations.go), sharing only the transactional executor — never tables or identities.
+Each SQLite owner embeds its own `NNNN_description.sql` directory (starting at `0001`) and invokes [`sqlitemigrate`](../apps/server/internal/platform/sqlitemigrate/migrations.go), sharing only the transactional executor — never tables or identities.
 
 The runner owns the transaction, `PRAGMA user_version` and format-marker verification against the owning adapter; SQL files must not manage transactions or `user_version`. All pending migrations and initial seeding commit atomically or roll back completely. Unknown future versions and nonempty unversioned files are rejected without reset.

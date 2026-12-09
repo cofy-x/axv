@@ -6,7 +6,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 // HasNotificationSource reports whether a host route is configured. It does not

@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { DesktopAttentionItem } from '../../app/useDesktopAttention';
-import { codexAPI } from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
-import { vmCodexAPI } from '../codex/vm-api';
-import { githubReviewAPI } from '../github-review/api';
-import type { ReviewJob } from '../github-review/api';
-import { computeStore } from '../machines/compute-store';
-import { projectsAPI } from '../project-files/api';
-import type { Project } from '../project-files/api';
-import { vmProjectsAPI } from '../project-files/vm-api';
-import type { VMProject } from '../project-files/vm-api';
+import type { DesktopAttentionItem } from '../../shared/desktop/attention';
+import { codexAPI } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import { fetchReviewInbox } from '../../shared/domains/github-review/inbox';
+import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
+import { computeStore } from '../../shared/domains/machines/compute-store';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import type { Project } from '../../shared/domains/projects/api';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import { buildQuickSwitcherItems } from './build-items';
 import { filterQuickSwitcherItems } from './items';
 import type { QuickSwitcherFilter, QuickSwitcherItem } from './items';
@@ -40,7 +40,7 @@ export function QuickSwitcher({
       item.kind === 'codex' ? [item.session] : [],
     ),
   );
-  const [reviewJobs, setReviewJobs] = useState<ReviewJob[]>(() =>
+  const [reviewJobs, setReviewJobs] = useState<ReviewJobSummary[]>(() =>
     initialAttention.flatMap((item) =>
       item.kind === 'github-review' ? [item.job] : [],
     ),
@@ -65,7 +65,7 @@ export function QuickSwitcher({
 
     void Promise.allSettled([
       codexAPI.list(controller.signal),
-      githubReviewAPI.inbox('action', '', controller.signal),
+      fetchReviewInbox('action', '', controller.signal),
       projectsAPI.list(),
       hostId
         ? vmProjectsAPI.list(hostId, controller.signal)

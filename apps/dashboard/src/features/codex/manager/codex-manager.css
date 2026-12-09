@@ -1,0 +1,394 @@
+.codex-manager {
+  --codex-manager-inset: 12px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.codex-manager-content {
+  overflow: auto;
+  flex: 1;
+  padding: var(--codex-manager-inset);
+}
+.codex-host-manager .codex-manager-content {
+  padding: 0;
+}
+.codex-host-manager .codex-manager-toolbar {
+  padding: 8px var(--codex-manager-inset);
+  border-bottom: 0;
+}
+.codex-host-manager .codex-manager-launch-context {
+  padding: 0 var(--codex-manager-inset) 6px;
+  background: #ddd;
+  border-bottom: 1px solid var(--ns-mid);
+}
+.codex-host-manager .codex-manager-launch-context > .app-error {
+  margin: 6px 0 2px;
+}
+.codex-host-manager .codex-sessions {
+  margin-top: 0;
+  padding: 10px var(--codex-manager-inset) var(--codex-manager-inset);
+}
+.codex-vm-project {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.codex-vm-project > p {
+  margin: 6px 0;
+}
+.codex-vm-project code {
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+  overflow-wrap: anywhere;
+}
+.codex-default-project {
+  margin: 0;
+}
+.codex-default-project > .ns-disclosure {
+  min-height: max(30px, var(--ns-control-height));
+}
+.codex-default-project-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.codex-default-project-name > span {
+  color: #333;
+}
+.codex-folder-chevron {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.codex-manager-toolbar [aria-expanded='true'] .codex-folder-chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+.codex-default-project code {
+  display: block;
+  margin: 0 4px 6px;
+  color: #444;
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.codex-default-project p {
+  margin: 4px;
+}
+.codex-manager-toolbar {
+  flex-wrap: wrap;
+}
+.codex-manager-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-left: auto;
+}
+.codex-environment-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.codex-environment-notice p {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.codex-environment {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.codex-environment-toolbar {
+  flex-wrap: wrap;
+}
+.codex-environment-toolbar .toolbar-caption {
+  min-width: 130px;
+}
+.codex-environment-content {
+  flex: 1;
+  overflow: auto;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.codex-environment-content .info-list {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+}
+.codex-environment-content > .codex-note {
+  margin: 14px 0;
+}
+.codex-environment-content code {
+  display: block;
+  margin-top: 2px;
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.codex-environment-guidance {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  font-size: var(--ns-font-size-secondary);
+}
+.codex-section {
+  margin-top: 14px;
+}
+.codex-section h2 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.codex-folder-picker {
+  margin-top: 12px;
+  padding-bottom: 4px;
+}
+.codex-path-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+}
+.codex-path-form .ns-field-label {
+  flex: 1;
+  min-width: min(180px, 100%);
+}
+.codex-path-form .ns-field {
+  width: 100%;
+  box-sizing: border-box;
+}
+.codex-directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  max-width: 100%;
+}
+.codex-directory-context {
+  overflow-wrap: anywhere;
+}
+.codex-directory-context code {
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+}
+.codex-directory-list {
+  margin-top: 8px;
+  min-height: 54px;
+  max-height: 120px;
+  overflow: auto;
+  background: white;
+  box-shadow: var(--ns-recessed);
+  padding: 2px;
+}
+.codex-directory-list > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 5px 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: 12px var(--ns-font);
+}
+.codex-directory-list > button:hover:not(:disabled),
+.codex-directory-list > button:focus-visible {
+  background: #272727;
+  color: white;
+}
+.codex-directory-list > button:focus-visible {
+  outline: 2px solid #2763a5;
+  outline-offset: -2px;
+}
+.codex-directory-list > button span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.codex-directory-list p {
+  padding: 8px;
+  font-size: 12px;
+  color: #555;
+}
+.codex-empty {
+  margin-top: 12px;
+}
+.codex-project-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.codex-note {
+  font-size: var(--ns-font-size-secondary);
+  line-height: 1.45;
+  color: #444;
+  margin: 6px 0;
+}
+.codex-session-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.codex-session-heading h2 {
+  margin: 0;
+}
+.codex-session-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ns-button.codex-action-link {
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ns-button.codex-action-link:hover:not(:disabled) {
+  background: var(--ns-light);
+}
+.ns-button.codex-action-link:active:not(:disabled),
+.ns-button.codex-action-link[aria-pressed='true'] {
+  padding: 3px 4px;
+  background: var(--ns-light);
+  box-shadow: none;
+  text-decoration: underline;
+}
+.codex-session-heading .ns-button-group {
+  flex-wrap: wrap;
+}
+.codex-activity-summary {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: bold;
+}
+.codex-activity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  color: var(--ns-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.codex-activity.is-warning {
+  padding: 3px 6px;
+  border: 1px solid var(--ns-text);
+  background: var(--ns-light);
+  font-weight: bold;
+}
+.codex-activity.is-warning > .codex-activity-marker {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  background: var(--ns-text);
+  color: var(--ns-light);
+}
+.codex-activity.is-stale {
+  padding: 3px 6px;
+  border: 1px dashed var(--ns-shadow);
+}
+.codex-terminal-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+}
+.codex-terminal-activity .codex-activity {
+  align-self: center;
+}
+.codex-terminal-activity .ns-button {
+  margin-left: auto;
+}
+.codex-recent {
+  min-width: 0;
+  max-width: 100%;
+}
+.codex-session-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--ns-shadow);
+}
+.codex-session-list:empty {
+  border: 0;
+}
+.codex-session-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ns-shadow);
+}
+.codex-session-summary {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 3px;
+  min-width: 180px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.codex-session-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.codex-session-header > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.codex-session-reference {
+  white-space: nowrap;
+}
+.codex-session-summary code {
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+}
+.codex-session-summary > span {
+  font-size: var(--ns-font-size-secondary);
+}
+.codex-session-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.codex-manager > .ns-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  flex-shrink: 0;
+}

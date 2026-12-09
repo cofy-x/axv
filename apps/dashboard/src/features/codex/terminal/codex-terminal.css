@@ -172,6 +172,9 @@
   margin-left: auto;
 }
 @media (max-width: 599px) {
+  .codex-manager {
+    --codex-manager-inset: 10px;
+  }
   .codex-primary-toolbar {
     padding: 4px 6px;
     gap: 4px 6px;

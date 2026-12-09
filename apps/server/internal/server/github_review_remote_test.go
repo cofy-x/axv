@@ -13,6 +13,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet/access"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
@@ -45,7 +46,7 @@ func TestRemoteGitHubReviewAllowsReadsAndWorkflowWhileKeepingConfigLocalOnly(t *
 	defer reviews.Close()
 
 	application := http.NewServeMux()
-	reviews.Register(application)
+	githubreviewhttp.New(reviews).Register(application)
 	shared := newHandler(application, terminals, agentAPI)
 
 	owner := "123"

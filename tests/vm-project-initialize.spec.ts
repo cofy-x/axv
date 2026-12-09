@@ -3,9 +3,9 @@ import { expect, menuItem, persistedLayout, test } from './helpers';
 import type {
   VMProject,
   VMProjectBinding,
-} from '../apps/dashboard/src/features/project-files/vm-api';
+} from '../apps/dashboard/src/shared/domains/projects/vm-api';
 import type { VMProjectInitialization } from '../apps/dashboard/src/features/project-files/launcher/vm-init-api';
-import type { VMTaskResult } from '../apps/dashboard/src/features/project-files/vm-task-api';
+import type { VMTaskResult } from '../apps/dashboard/src/shared/domains/projects/vm-task-api';
 
 const parent: VMProject = {
   id: 'volume-workspace',

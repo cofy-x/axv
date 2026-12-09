@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
-import type { Machine, Volume } from '../api';
-import { humanize } from '../presentation';
-import { isProjectBackup } from './volume-policy';
+import type { Machine, Volume } from '../../../shared/domains/machines/api';
+import { humanize } from '../../../shared/domains/machines/presentation';
+import { isProjectBackup } from '../../../shared/domains/machines/volume-policy';
 
 interface VolumeInventoryTableProps {
   volumes: Volume[];

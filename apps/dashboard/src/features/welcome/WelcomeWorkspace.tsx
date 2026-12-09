@@ -8,27 +8,27 @@ import {
 } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { useSharedDesktopAttention } from '../../app/DesktopAttentionContext';
+import { useSharedDesktopAttention } from '../../shared/desktop/DesktopAttentionContext';
+import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { useDraftNamespace } from '../../shared/drafts/context';
-import { sessionCanContinue, sessionKey } from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
+import { sessionCanContinue, sessionKey } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import {
   CodexResumeRequests,
   continueConversation,
-} from '../codex/continuation-requests';
-import { openCodexSession } from '../codex/definition';
-import { computeStore } from '../machines/compute-store';
+} from '../../shared/domains/codex/continuation-requests';
+import { computeStore } from '../../shared/domains/machines/compute-store';
 import {
   currentGuestTerminalTarget,
   guestTerminalRequests,
   openGuestTerminal,
-} from '../machines/open-terminal';
-import { machinesApi } from '../machines/api';
-import type { Machine } from '../machines/api';
-import { projectsAPI } from '../project-files/api';
-import type { Project } from '../project-files/api';
-import { vmProjectsAPI } from '../project-files/vm-api';
-import type { VMProject } from '../project-files/vm-api';
+} from '../../shared/domains/machines/open-terminal';
+import { machinesApi } from '../../shared/domains/machines/api';
+import type { Machine } from '../../shared/domains/machines/api';
+import { projectsAPI } from '../../shared/domains/projects/api';
+import type { Project } from '../../shared/domains/projects/api';
+import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import {
   WelcomeAttentionSection,
   WelcomeCodexSection,
@@ -268,7 +268,6 @@ export function WelcomeWorkspace({
       ? `${actionableReviewsCount} PR review${actionableReviewsCount === 1 ? '' : 's'}`
       : '',
   ].filter(Boolean);
-
   return (
     <section className="welcome-workspace" aria-label="Workspace overview">
       <div className="welcome-workspace-header">

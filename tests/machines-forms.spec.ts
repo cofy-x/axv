@@ -9,7 +9,7 @@ import type {
   MachineSpec,
   Operation,
   Volume,
-} from '../apps/dashboard/src/features/machines/api';
+} from '../apps/dashboard/src/shared/domains/machines/api';
 import { actionMenu, expect, launch, test } from './helpers';
 
 function fixture() {

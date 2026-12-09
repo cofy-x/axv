@@ -6,17 +6,17 @@ This reference owns Codex provider integration, process/run ownership, reconcili
 
 | Change | Start here |
 | --- | --- |
-| Dashboard manager and Host/VM session list | [`CodexManager.tsx`](../apps/dashboard/src/features/codex/manager/CodexManager.tsx), [`session-list.ts`](../apps/dashboard/src/features/codex/session-list.ts), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/manager/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/features/codex/vm-api.ts) |
+| Dashboard manager and Host/VM session list | [`CodexManager.tsx`](../apps/dashboard/src/features/codex/manager/CodexManager.tsx), [`session-list.ts`](../apps/dashboard/src/features/codex/manager/session-list.ts), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/manager/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/shared/domains/codex/vm-api.ts) |
 | Dashboard windows, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`continuation.tsx`](../apps/dashboard/src/features/codex/continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
 | HTTP & WebSocket adapter | [`codex/httpapi`](../apps/server/internal/codex/httpapi) |
 | Zero-credential host VM LLM proxy | [`codex/vmproxy`](../apps/server/internal/codex/vmproxy), [`vmproxy_linux.go`](../apps/server/internal/compute/provider/firecracker/vmproxy_linux.go) |
-| Guest-embedded Codex service | [`guest/codex.go`](../apps/server/internal/guest/codex.go), [`guest/codex_proxy_linux.go`](../apps/server/internal/guest/codex_proxy_linux.go) |
-| Service queries, lifecycle & attachments | [`service.go`](../apps/server/internal/codex/service.go), [`lifecycle.go`](../apps/server/internal/codex/lifecycle.go), [`launch.go`](../apps/server/internal/codex/launch.go), [`attachment.go`](../apps/server/internal/codex/attachment.go), [`input.go`](../apps/server/internal/codex/input.go) |
-| Reconciliation, history & coordination | [`runtime.go`](../apps/server/internal/codex/runtime.go), [`history.go`](../apps/server/internal/codex/history.go), [`coordination.go`](../apps/server/internal/codex/coordination.go) |
+| Guest-embedded Codex service | [`guest/internal/codex`](../apps/server/internal/guest/internal/codex/codex.go), [`codex_proxy_linux.go`](../apps/server/internal/guest/internal/codex/codex_proxy_linux.go) |
+| Service queries, lifecycle & attachments | [`service.go`](../apps/server/internal/codex/service.go), [`lifecycle.go`](../apps/server/internal/codex/lifecycle.go), [`attachment.go`](../apps/server/internal/codex/attachment.go), [`input.go`](../apps/server/internal/codex/input.go) |
+| Reconciliation, history & coordination | [`runtime.go`](../apps/server/internal/codex/runtime.go), [`history.go`](../apps/server/internal/codex/history.go), [`manager.go`](../apps/server/internal/codex/manager.go) |
 | Independent runner, bridge & activity | [`codex/runner`](../apps/server/internal/codex/runner): `bridge.go`, `protocol.go`, `run_unix.go`, `ownership_unix.go`, `activity.go`, `activity_events_unix.go` |
 | Notification source | [`notification_events.go`](../apps/server/internal/codex/notification_events.go) |
 | Private tmux backend | [`codex/internal/tmux`](../apps/server/internal/codex/internal/tmux) |
-| Persistence | [`codex_runs.go`](../apps/server/internal/storage/codex_runs.go), [`codex_metadata.go`](../apps/server/internal/storage/codex_metadata.go), [`codex_projects.go`](../apps/server/internal/storage/codex_projects.go) |
+| Persistence | [`codex_runs.go`](../apps/server/internal/storage/codex_runs.go), [`codex_metadata.go`](../apps/server/internal/storage/codex_metadata.go), [`codex.go`](../apps/server/internal/storage/codex.go) |
 
 Start regression work with [`codex_runs_test.go`](../apps/server/internal/storage/codex_runs_test.go), [`bridge_test.go`](../apps/server/internal/codex/runner/bridge_test.go), service tests beside the changed file, and [`codex-history.spec.ts`](../tests/codex-history.spec.ts).
 
@@ -40,7 +40,7 @@ flowchart TB
     end
 ```
 
-- **Package boundaries:** `internal/codex` owns transport-agnostic Go operations and receives resolved [`Options`](../apps/server/internal/codex/options.go) from composition. `codex/httpapi` owns access checks, strict JSON decoding and WS framing. `codex/internal/tmux` accepts explicit targets without importing storage/config. `codex/runner` owns the independent process and official provider protocol without importing manager/storage (invoked directly by the CLI). Shared host directory browsing stays in [`hostdir`](../apps/server/internal/hostdir).
+- **Package boundaries:** `internal/codex` owns transport-agnostic Go operations and receives resolved [`Options`](../apps/server/internal/codex/manager.go) from composition. `codex/httpapi` owns access checks, strict JSON decoding and WS framing. `codex/internal/tmux` accepts explicit targets without importing storage/config. `codex/runner` owns the independent process and official provider protocol without importing manager/storage (invoked directly by the CLI). Shared host directory browsing stays in [`hostdir`](../apps/server/internal/hostdir).
 - **Separate identities:** A **Conversation** binds one provider UUID and host directory; each **Run** records its own ID, tmux target and socket. Attach, End, input, resize and scroll address that exact `(sessionId, runId)` pair — old windows never retarget to newer runs.
 - **Process lifetime:** Runners survive browser disconnects and desktop shutdown and reap only their own children. There is no generic multi-provider abstraction; Codex identity and protocol stay provider-specific.
 

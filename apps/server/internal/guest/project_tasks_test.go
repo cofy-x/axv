@@ -18,8 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/atomicfile"
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/tasks"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"golang.org/x/sys/unix"
 )
 
@@ -38,7 +39,7 @@ type fakeTaskGroup struct {
 	reason string
 }
 
-func (m *fakeTaskGroups) Create(name string, _ protocol.TaskLimits) (taskGroup, error) {
+func (m *fakeTaskGroups) Create(name string, _ protocol.TaskLimits) (tasks.Group, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, exists := m.groups[name]; exists {
@@ -48,7 +49,7 @@ func (m *fakeTaskGroups) Create(name string, _ protocol.TaskLimits) (taskGroup, 
 	m.groups[name] = g
 	return g, nil
 }
-func (m *fakeTaskGroups) Existing(name string) (taskGroup, error) {
+func (m *fakeTaskGroups) Existing(name string) (tasks.Group, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	g := m.groups[name]
@@ -105,13 +106,13 @@ func taskFixture(t *testing.T) (*service, protocol.ProjectFileScope, *fakeTaskGr
 	if err := atomicfile.Write(filepath.Join(parent, "tasks.owner"), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	data, _ = json.Marshal(guestTaskJournal{Version: 1, MachineID: s.config.MachineID, Attempts: map[string]*guestTaskRecord{}})
+	data, _ = json.Marshal(tasks.Journal{Version: 1, MachineID: s.config.MachineID, Attempts: map[string]*tasks.Record{}})
 	if err := atomicfile.Write(filepath.Join(root, "state.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	groups := &fakeTaskGroups{groups: map[string]*fakeTaskGroup{}, kills: map[string]int{}}
 	var err error
-	s.tasks, err = openProjectTasks(s, root, groups, uint32(os.Geteuid()))
+	s.tasks, err = tasks.Open(s.taskHost(), root, groups, uint32(os.Geteuid()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,13 +127,7 @@ func waitTask(t *testing.T, s *service, id protocol.TaskIdentity, predicate func
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for {
-		s.tasks.mu.Lock()
-		record, err := s.tasks.inspectLocked(id)
-		var result protocol.TaskExecution
-		if err == nil {
-			result = copyTaskExecution(record)
-		}
-		s.tasks.mu.Unlock()
+		result, err := s.tasks.Inspect(id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,26 +158,26 @@ func taskHTTP(t *testing.T, s *service, action string, input any) *httptest.Resp
 func TestProjectTasksDurableReceiptAndByteExactLogs(t *testing.T) {
 	s, scope, _ := taskFixture(t)
 	in := taskSubmission(scope, "durable", `printf x >> launches; printf '\377A\000B'; printf ERR >&2`)
-	first, err := s.tasks.submit(in)
+	first, err := s.tasks.Submit(in)
 	if err != nil || first.Status != "accepted" {
 		t.Fatalf("acceptance = %+v, %v", first, err)
 	}
-	if _, err := s.tasks.submit(in); err != nil {
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
 	changed := in
 	changed.Spec.Argv = []string{"/bin/false"}
 	w := taskHTTP(t, s, "submit", changed)
 	assertProblem(t, w, 409, "idempotency_conflict")
-	final := waitTask(t, s, first.TaskIdentity, func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	final := waitTask(t, s, first.TaskIdentity, func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if final.Status != "succeeded" || final.ExitCode == nil || *final.ExitCode != 0 {
 		t.Fatalf("final receipt = %+v", final)
 	}
-	log, err := s.tasks.logs(protocol.TaskLogRequest{TaskIdentity: first.TaskIdentity, Limit: 3})
+	log, err := s.tasks.Logs(protocol.TaskLogRequest{TaskIdentity: first.TaskIdentity, Limit: 3})
 	if err != nil || string(log.Data) != "\xffA\x00" || log.NextOffset != 3 {
 		t.Fatalf("first exact log page = %+v, %v", log, err)
 	}
-	log, err = s.tasks.logs(protocol.TaskLogRequest{TaskIdentity: first.TaskIdentity, Offset: log.NextOffset})
+	log, err = s.tasks.Logs(protocol.TaskLogRequest{TaskIdentity: first.TaskIdentity, Offset: log.NextOffset})
 	if err != nil || string(log.Data) != "BERR" || log.NextOffset != 7 {
 		t.Fatalf("second exact log page = %+v, %v", log, err)
 	}
@@ -190,11 +185,11 @@ func TestProjectTasksDurableReceiptAndByteExactLogs(t *testing.T) {
 	if err != nil || string(data) != "x" {
 		t.Fatalf("duplicate receipt repeated execution: %q, %v", data, err)
 	}
-	root := s.tasks.root
-	s.tasks.close()
+	root := s.tasks.Root()
+	s.tasks.Close()
 	replacement := newService(context.Background(), s.config, s.bootID, []string{"project-tasks"}, func() error { return nil }, nil)
 	t.Cleanup(replacement.close)
-	replacement.tasks, err = openProjectTasks(replacement, root, &fakeTaskGroups{groups: map[string]*fakeTaskGroup{}, kills: map[string]int{}}, uint32(os.Geteuid()))
+	replacement.tasks, err = tasks.Open(replacement.taskHost(), root, &fakeTaskGroups{groups: map[string]*fakeTaskGroup{}, kills: map[string]int{}}, uint32(os.Geteuid()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +197,7 @@ func TestProjectTasksDurableReceiptAndByteExactLogs(t *testing.T) {
 		t.Fatalf("historical receipt unavailable after executor restart: %d: %s", w.Code, w.Body)
 	}
 	assertProblem(t, taskHTTP(t, replacement, "cancel", first.TaskIdentity), 409, "binding_changed")
-	if _, err := replacement.tasks.submit(in); err != nil {
+	if _, err := replacement.tasks.Submit(in); err != nil {
 		t.Fatalf("durable receipt replay requires no relaunch: %v", err)
 	}
 }
@@ -212,32 +207,32 @@ func TestProjectTasksCancellationAddressesOnlyOriginalAttempt(t *testing.T) {
 	first := taskSubmission(scope, "cancel-one", "printf ready; sleep 30")
 	second := taskSubmission(scope, "cancel-two", "printf ready; sleep 30")
 	for _, in := range []protocol.TaskSubmit{first, second} {
-		if _, err := s.tasks.submit(in); err != nil {
+		if _, err := s.tasks.Submit(in); err != nil {
 			t.Fatal(err)
 		}
-		waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return e.Status == "running" && e.LogBytes > 0 })
+		waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return e.Status == "running" && e.LogBytes > 0 })
 	}
-	stale := taskSubmitIdentity(first)
+	stale := tasks.SubmitIdentity(first)
 	stale.InstanceID += "-old"
 	assertProblem(t, taskHTTP(t, s, "cancel", stale), 409, "binding_changed")
-	if _, err := s.tasks.cancel(taskSubmitIdentity(first)); err != nil {
+	if _, err := s.tasks.Cancel(tasks.SubmitIdentity(first)); err != nil {
 		t.Fatal(err)
 	}
-	final := waitTask(t, s, taskSubmitIdentity(first), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	final := waitTask(t, s, tasks.SubmitIdentity(first), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if final.Status != "cancelled" {
 		t.Fatalf("cancelled receipt = %+v", final)
 	}
-	waitTask(t, s, taskSubmitIdentity(second), func(e protocol.TaskExecution) bool { return e.Status == "running" })
+	waitTask(t, s, tasks.SubmitIdentity(second), func(e protocol.TaskExecution) bool { return e.Status == "running" })
 	groups.mu.Lock()
-	killedSecond := groups.kills[taskGroupName(second.AttemptID)]
+	killedSecond := groups.kills[tasks.GroupName(second.AttemptID)]
 	groups.mu.Unlock()
 	if killedSecond != 0 {
 		t.Fatal("cancelling one task killed another task's group")
 	}
-	if _, err := s.tasks.cancel(taskSubmitIdentity(second)); err != nil {
+	if _, err := s.tasks.Cancel(tasks.SubmitIdentity(second)); err != nil {
 		t.Fatal(err)
 	}
-	waitTask(t, s, taskSubmitIdentity(second), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	waitTask(t, s, tasks.SubmitIdentity(second), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 }
 
 func TestProjectTaskLogTimeoutAndResourceFailures(t *testing.T) {
@@ -256,16 +251,16 @@ func TestProjectTaskLogTimeoutAndResourceFailures(t *testing.T) {
 			if test.name == "timeout" {
 				in.Spec.Limits.TimeoutSeconds = 1
 			}
-			if _, err := s.tasks.submit(in); err != nil {
+			if _, err := s.tasks.Submit(in); err != nil {
 				t.Fatal(err)
 			}
 			if test.name == "memory" || test.name == "process" {
-				waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return e.Status == "running" && e.LogBytes > 0 })
+				waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return e.Status == "running" && e.LogBytes > 0 })
 				groups.mu.Lock()
-				groups.groups[taskGroupName(in.AttemptID)].reason = test.expected
+				groups.groups[tasks.GroupName(in.AttemptID)].reason = test.expected
 				groups.mu.Unlock()
 			}
-			final := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+			final := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 			if final.Status != "failed" || final.Reason != test.expected {
 				t.Fatalf("resource failure = %+v", final)
 			}
@@ -280,10 +275,10 @@ func TestProjectTasksRecoverAcceptedAndRunningWithoutRelaunch(t *testing.T) {
 	for _, status := range []string{"accepted", "running"} {
 		t.Run(status, func(t *testing.T) {
 			s, scope, groups := taskFixture(t)
-			root := s.tasks.root
-			s.tasks.close()
+			root := s.tasks.Root()
+			s.tasks.Close()
 			in := taskSubmission(scope, "recover-"+status, "printf bad >> relaunched")
-			record := &guestTaskRecord{TaskExecution: protocol.TaskExecution{TaskIdentity: taskSubmitIdentity(in), Spec: in.Spec, Status: status, CreatedAt: time.Now().UTC()}}
+			record := &tasks.Record{TaskExecution: protocol.TaskExecution{TaskIdentity: tasks.SubmitIdentity(in), Spec: in.Spec, Status: status, CreatedAt: time.Now().UTC()}}
 			if status == "running" {
 				record.LaunchIntent, record.LogReady = true, true
 				if err := os.WriteFile(filepath.Join(root, in.AttemptID+".log"), []byte("retained"), 0600); err != nil {
@@ -291,21 +286,21 @@ func TestProjectTasksRecoverAcceptedAndRunningWithoutRelaunch(t *testing.T) {
 				}
 				record.LogBytes = 8
 			}
-			journal := guestTaskJournal{Version: 1, MachineID: s.config.MachineID, Attempts: map[string]*guestTaskRecord{in.AttemptID: record}}
+			journal := tasks.Journal{Version: 1, MachineID: s.config.MachineID, Attempts: map[string]*tasks.Record{in.AttemptID: record}}
 			data, _ := json.Marshal(journal)
 			if err := atomicfile.Write(filepath.Join(root, "state.json"), data, 0600); err != nil {
 				t.Fatal(err)
 			}
 			var err error
-			s.tasks, err = openProjectTasks(s, root, groups, uint32(os.Geteuid()))
+			s.tasks, err = tasks.Open(s.taskHost(), root, groups, uint32(os.Geteuid()))
 			if err != nil {
 				t.Fatal(err)
 			}
-			actual := waitTask(t, s, record.TaskIdentity, func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+			actual := waitTask(t, s, record.TaskIdentity, func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 			if actual.Status != "interrupted" {
 				t.Fatalf("recovery invented an outcome: %+v", actual)
 			}
-			if _, err := s.tasks.submit(in); err != nil {
+			if _, err := s.tasks.Submit(in); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(s.config.ProjectRoot, "relaunched")); !os.IsNotExist(err) {
@@ -319,8 +314,8 @@ func TestProjectTaskStateErrorsAreVisibleWithoutReset(t *testing.T) {
 	for _, change := range []string{"missing", "invalid", "owner", "symlink"} {
 		t.Run(change, func(t *testing.T) {
 			s, _, groups := taskFixture(t)
-			root := s.tasks.root
-			s.tasks.close()
+			root := s.tasks.Root()
+			s.tasks.Close()
 			name := filepath.Join(root, "state.json")
 			switch change {
 			case "missing":
@@ -343,14 +338,14 @@ func TestProjectTaskStateErrorsAreVisibleWithoutReset(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if tasks, err := openProjectTasks(s, root, groups, uint32(os.Geteuid())); err == nil {
-				tasks.close()
+			if opened, err := tasks.Open(s.taskHost(), root, groups, uint32(os.Geteuid())); err == nil {
+				opened.Close()
 				t.Fatal("invalid established state was adopted or reset")
 			}
 		})
 	}
 	s, scope, groups := taskFixture(t)
-	s.tasks.publish = func(string, []byte, os.FileMode) error { return syscall.ENOSPC }
+	s.tasks.SetPublishForTest(func(string, []byte, os.FileMode) error { return syscall.ENOSPC })
 	assertProblem(t, taskHTTP(t, s, "submit", taskSubmission(scope, "disk-full", "printf bad")), 507, "disk_full")
 	groups.mu.Lock()
 	defer groups.mu.Unlock()
@@ -363,13 +358,13 @@ func TestProjectTaskStateRejectsFIFOsWithoutBlocking(t *testing.T) {
 	for _, kind := range []string{"journal", "log", "owner"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _ := taskFixture(t)
-			s.tasks.close()
-			name := filepath.Join(s.tasks.root, "state.json")
+			s.tasks.Close()
+			name := filepath.Join(s.tasks.Root(), "state.json")
 			mode := uint32(0600)
 			if kind == "log" {
-				name = filepath.Join(s.tasks.root, "attempt-special.log")
+				name = filepath.Join(s.tasks.Root(), "attempt-special.log")
 			} else if kind == "owner" {
-				name, mode = filepath.Join(filepath.Dir(s.tasks.root), "tasks.owner"), 0644
+				name, mode = filepath.Join(filepath.Dir(s.tasks.Root()), "tasks.owner"), 0644
 			}
 			if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
@@ -380,10 +375,10 @@ func TestProjectTaskStateRejectsFIFOsWithoutBlocking(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				if kind == "owner" {
-					done <- checkTaskState(s.tasks.root, s.config.MachineID, uint32(os.Geteuid()))
+					done <- tasks.CheckState(s.tasks.Root(), s.config.MachineID, uint32(os.Geteuid()))
 					return
 				}
-				file, err := openTaskRegular(name, os.O_RDONLY)
+				file, err := tasks.OpenRegular(name, os.O_RDONLY)
 				if file != nil {
 					file.Close()
 				}
@@ -414,7 +409,7 @@ func TestProjectTaskRequestEnvelopeAndBindingValidation(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("max escaped argv rejected: %d: %s", w.Code, w.Body)
 	}
-	waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	for index, change := range []func(*protocol.TaskSubmit){
 		func(in *protocol.TaskSubmit) { in.BootID += "old" },
 		func(in *protocol.TaskSubmit) { in.InstanceID += "old" },
@@ -430,36 +425,17 @@ func TestProjectTaskRequestEnvelopeAndBindingValidation(t *testing.T) {
 	}
 }
 
-func TestDelegatedTaskPathAndEventParsing(t *testing.T) {
-	valid := "0::/system.slice/axv-guest.service/supervisor\n"
-	if path, err := delegatedTaskPath(valid); err != nil || path != "system.slice/axv-guest.service" {
-		t.Fatalf("valid delegated path = %q, %v", path, err)
-	}
-	for _, value := range []string{"0::/", "0::/system.slice/other.service/supervisor", "0::/system.slice/axv-guest.service", "0::/a/../axv-guest.service/supervisor", valid + valid} {
-		if _, err := delegatedTaskPath(value); err == nil {
-			t.Fatalf("unsafe cgroup parent accepted: %q", value)
-		}
-	}
-	if count, err := taskEventCount("oom 0\noom_kill 3\n", "oom_kill"); err != nil || count != 3 {
-		t.Fatalf("events = %d, %v", count, err)
-	}
-	if _, err := taskEventCount("max bad", "max"); err == nil {
-		t.Fatal("invalid cgroup event accepted")
-	}
-}
-
 func TestProjectTasksBoundRetainedMetadataAndLogReservations(t *testing.T) {
 	for _, kind := range []string{"count", "metadata", "logs"} {
 		t.Run(kind, func(t *testing.T) {
 			s, scope, _ := taskFixture(t)
 			count := 32
 			if kind == "count" {
-				count = maxGuestTaskRecords
+				count = tasks.MaxRecords
 			}
 			if kind == "metadata" {
 				count = 40
 			}
-			s.tasks.mu.Lock()
 			for i := 0; i < count; i++ {
 				in := taskSubmission(scope, fmt.Sprintf("retained-%04d", i), "true")
 				if kind == "logs" {
@@ -469,12 +445,11 @@ func TestProjectTasksBoundRetainedMetadataAndLogReservations(t *testing.T) {
 					in.Spec.Argv = []string{"/bin/echo", strings.Repeat("\x01", (32<<10)-len("/bin/echo"))}
 				}
 				now := time.Now().UTC()
-				s.tasks.journal.Attempts[in.AttemptID] = &guestTaskRecord{TaskExecution: protocol.TaskExecution{TaskIdentity: taskSubmitIdentity(in), Spec: in.Spec, Status: "failed", CreatedAt: now, FinishedAt: &now}}
+				s.tasks.SeedAttemptForTest(in.AttemptID, &tasks.Record{TaskExecution: protocol.TaskExecution{TaskIdentity: tasks.SubmitIdentity(in), Spec: in.Spec, Status: "failed", CreatedAt: now, FinishedAt: &now}})
 			}
-			s.tasks.mu.Unlock()
 			assertProblem(t, taskHTTP(t, s, "submit", taskSubmission(scope, "beyond-quota", "printf bad")), 503, "task_limit")
-			if s.tasks.fault != nil {
-				t.Fatalf("capacity rejection poisoned existing task history: %v", s.tasks.fault)
+			if err := s.tasks.FaultForTest(); err != nil {
+				t.Fatalf("capacity rejection poisoned existing task history: %v", err)
 			}
 		})
 	}
@@ -484,12 +459,12 @@ func TestProjectTaskActiveLimitAndRequestDetachment(t *testing.T) {
 	s, scope, _ := taskFixture(t)
 	for i := 0; i < 8; i++ {
 		in := taskSubmission(scope, fmt.Sprintf("concurrent-%d", i), "printf ready; sleep 30")
-		if _, err := s.tasks.submit(in); err != nil {
+		if _, err := s.tasks.Submit(in); err != nil {
 			t.Fatal(err)
 		}
 	}
 	assertProblem(t, taskHTTP(t, s, "submit", taskSubmission(scope, "concurrent-nine", "printf bad")), 503, "task_limit")
-	s.tasks.close()
+	s.tasks.Close()
 	// A separate guest fixture proves cancelling the submit request after its
 	// receipt does not become an instruction to stop the accepted command.
 	s, scope, _ = taskFixture(t)
@@ -505,7 +480,7 @@ func TestProjectTaskActiveLimitAndRequestDetachment(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("acceptance: %d: %s", w.Code, w.Body)
 	}
-	final := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	final := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if final.Status != "succeeded" || final.LogBytes != 8 {
 		t.Fatalf("request cancellation stopped guest task: %+v", final)
 	}
@@ -524,9 +499,7 @@ func TestProjectTaskCapabilityReflectsActualStateSupport(t *testing.T) {
 	}
 	assertProblem(t, taskHTTP(t, s, "inspect", protocol.TaskIdentity{}), 501, "unsupported")
 	s, _, _ = taskFixture(t)
-	s.tasks.mu.Lock()
-	s.tasks.fault = errors.New("sync failed")
-	s.tasks.mu.Unlock()
+	s.tasks.SetFaultForTest(errors.New("sync failed"))
 	w = guestRequest(s, "GET", "/v1/health", "")
 	if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil {
 		t.Fatal(err)
@@ -636,13 +609,13 @@ func TestProjectTaskWatchdogDoesNotWaitForReceiptSync(t *testing.T) {
 	in.Spec.Limits.TimeoutSeconds = 1
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	s.tasks.publish = func(name string, data []byte, mode os.FileMode) error {
+	s.tasks.SetPublishForTest(func(name string, data []byte, mode os.FileMode) error {
 		if strings.Contains(string(data), `"status":"running"`) {
 			once.Do(func() { close(entered); <-release })
 		}
 		return atomicfile.Write(name, data, mode)
-	}
-	if _, err := s.tasks.submit(in); err != nil {
+	})
+	if _, err := s.tasks.Submit(in); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -656,7 +629,7 @@ func TestProjectTaskWatchdogDoesNotWaitForReceiptSync(t *testing.T) {
 	killed := false
 	for time.Now().Before(deadline) {
 		groups.mu.Lock()
-		killed = groups.kills[taskGroupName(in.AttemptID)] > 0
+		killed = groups.kills[tasks.GroupName(in.AttemptID)] > 0
 		groups.mu.Unlock()
 		if killed {
 			break
@@ -667,148 +640,8 @@ func TestProjectTaskWatchdogDoesNotWaitForReceiptSync(t *testing.T) {
 	if !killed {
 		t.Fatal("journal sync blocked deadline enforcement")
 	}
-	final := waitTask(t, s, taskSubmitIdentity(in), func(e protocol.TaskExecution) bool { return guestTaskFinal(e.Status) })
+	final := waitTask(t, s, tasks.SubmitIdentity(in), func(e protocol.TaskExecution) bool { return tasks.Final(e.Status) })
 	if final.Status != "failed" || final.Reason != "timeout" {
 		t.Fatalf("deadline result = %+v", final)
-	}
-}
-
-func TestTaskCgroupControlsStayOnOriginalDirectoryHandle(t *testing.T) {
-	fixture := t.TempDir()
-	root, err := os.OpenRoot(fixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	manager := &linuxTaskGroups{root: root}
-	name, other := taskGroupName("original-attempt"), taskGroupName("another-attempt")
-	for _, child := range []string{name, other} {
-		if err := os.Mkdir(filepath.Join(fixture, child), 0700); err != nil {
-			t.Fatal(err)
-		}
-		for file, value := range map[string]string{"cgroup.kill": "0", "cgroup.events": "populated 1\n", "memory.events": "oom_kill 0\n", "pids.events": "max 0\n"} {
-			if err := os.WriteFile(filepath.Join(fixture, child, file), []byte(value), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	group, err := manager.Existing(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer group.Close()
-	cmd := exec.Command("/bin/true")
-	if err := group.Configure(cmd); err != nil {
-		t.Fatal(err)
-	}
-	if cmd.SysProcAttr == nil || !cmd.SysProcAttr.UseCgroupFD || cmd.SysProcAttr.Pdeathsig != 0 {
-		t.Fatal("task launch must use atomic cgroup placement without creating-thread lifetime signals")
-	}
-	if err := group.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	for child, expected := range map[string]string{name: "1", other: "0"} {
-		data, err := os.ReadFile(filepath.Join(fixture, child, "cgroup.kill"))
-		if err != nil || string(data) != expected {
-			t.Fatalf("cancellation changed another cgroup: %q %v", data, err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(fixture, name, "memory.events"), []byte("oom_kill 1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if reason, populated, err := group.Events(); err != nil || reason != "memory_limit" || !populated {
-		t.Fatalf("memory event: %q %v %v", reason, populated, err)
-	}
-	if err := os.WriteFile(filepath.Join(fixture, name, "memory.events"), []byte("oom_kill 0\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(fixture, name, "pids.events"), []byte("max 1\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if reason, _, err := group.Events(); err != nil || reason != "process_limit" {
-		t.Fatalf("pids event: %q %v", reason, err)
-	}
-}
-
-func TestTaskCgroupCleanupRemovesOnlyOriginalNestedDirectories(t *testing.T) {
-	fixture := t.TempDir()
-	root, err := os.OpenRoot(fixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	manager := &linuxTaskGroups{root: root}
-	name, sibling := taskGroupName("cleanup-original"), taskGroupName("cleanup-sibling")
-	for _, directory := range []string{filepath.Join(name, "tool", "worker"), filepath.Join(name, "another"), sibling} {
-		if err := os.MkdirAll(filepath.Join(fixture, directory), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sentinel := filepath.Join(fixture, sibling, "unrelated")
-	if err := os.WriteFile(sentinel, []byte("retained"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	group, err := manager.Existing(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer group.Close()
-	if err := group.Remove(); err != nil {
-		t.Fatalf("empty nested task groups blocked cleanup: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(fixture, name)); !os.IsNotExist(err) {
-		t.Fatalf("original attempt group was not removed: %v", err)
-	}
-	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "retained" {
-		t.Fatalf("cleanup touched another attempt: %q, %v", data, err)
-	}
-}
-
-func TestTaskCgroupCleanupFailsWithoutDeletingUnknownContents(t *testing.T) {
-	for _, kind := range []string{"file", "symlink", "count", "depth"} {
-		t.Run(kind, func(t *testing.T) {
-			fixture := t.TempDir()
-			child := filepath.Join(fixture, "child")
-			if err := os.Mkdir(child, 0700); err != nil {
-				t.Fatal(err)
-			}
-			remaining := maxTaskGroupDescendants
-			sentinel := filepath.Join(child, "unknown")
-			switch kind {
-			case "file":
-				if err := os.WriteFile(sentinel, []byte("retained"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			case "symlink":
-				if err := os.Symlink(t.TempDir(), sentinel); err != nil {
-					t.Fatal(err)
-				}
-			case "count":
-				remaining = 1
-				if err := os.Mkdir(filepath.Join(fixture, "another-child"), 0700); err != nil {
-					t.Fatal(err)
-				}
-			case "depth":
-				for i := 0; i < maxTaskGroupDepth; i++ {
-					child = filepath.Join(child, "child")
-					if err := os.Mkdir(child, 0700); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			root, err := os.OpenRoot(fixture)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer root.Close()
-			if err := removeTaskGroupChildren(root, 0, &remaining); err == nil {
-				t.Fatal("unsafe or unbounded group cleanup was accepted")
-			}
-			if kind == "file" || kind == "symlink" {
-				if _, err := os.Lstat(sentinel); err != nil {
-					t.Fatalf("cleanup removed unknown contents: %v", err)
-				}
-			}
-		})
 	}
 }

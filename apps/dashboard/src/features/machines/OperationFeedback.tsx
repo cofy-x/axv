@@ -1,6 +1,9 @@
 import { Button } from '@cofy-x/axv-nextstep';
-import type { Operation } from './api';
-import { humanize, operationPhase } from './presentation';
+import type { Operation } from '../../shared/domains/machines/api';
+import {
+  humanize,
+  operationPhase,
+} from '../../shared/domains/machines/presentation';
 
 export function RequestDetails({
   requestId,

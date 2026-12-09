@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 const Format = 1
@@ -188,7 +189,7 @@ func (c *Cache) copyToProfile(ctx context.Context, r *os.Root, payload *os.File,
 		return fmt.Errorf("profile output resolves inside AXV_CACHE_HOME")
 	}
 	if existing, statErr := output.Lstat(filepath.Base(destination)); statErr == nil {
-		if !existing.Mode().IsRegular() || !owned(existing) || !singleLink(existing) {
+		if !existing.Mode().IsRegular() || !filelock.OwnedByCurrentUser(existing) || !filelock.SingleLink(existing) {
 			return fmt.Errorf("existing profile artifact must be an independently owned regular file")
 		}
 		return verifyIn(ctx, output, filepath.Base(destination), a.SHA256, a.MaxBytes)

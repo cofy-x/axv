@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -74,12 +75,12 @@ func TestProjectFilesRejectLinksAndSpecialFilesAndConfineAncestors(t *testing.T)
 	defer root.Close()
 	// Even if the Lstat check races with FIFO replacement, the final open does
 	// not wait for a writer. A final symlink is never followed by that open.
-	file, err := projectFileOpen(root, "fifo")
+	file, err := projectfs.FileOpen(root, "fifo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	file.Close()
-	if file, err := projectFileOpen(root, "final"); err == nil {
+	if file, err := projectfs.FileOpen(root, "final"); err == nil {
 		file.Close()
 		t.Fatal("low-level open followed final symlink")
 	}
@@ -95,7 +96,7 @@ func TestProjectFileReplacementDoesNotModifyOutsideHardlink(t *testing.T) {
 	if err := os.Link(outside, filepath.Join(s.config.ProjectRoot, "linked")); err != nil {
 		t.Fatal(err)
 	}
-	decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "linked", "replacement", projectDigest([]byte("original")))))
+	decodeProjectFileResult(t, projectFileRequest(t, s, "write", projectWriteRequest(scope, "linked", "replacement", projectfs.Digest([]byte("original")))))
 	data, err := os.ReadFile(outside)
 	if err != nil || string(data) != "original" {
 		t.Fatalf("atomic replacement changed hardlink alias: %q, %v", data, err)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/guest/internal/githubread"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -253,9 +254,9 @@ func TestParseUpstreamTrack(t *testing.T) {
 		{"[gone]", 0, 0, true},
 		{"", 0, 0, false},
 	} {
-		a, b, g := parseUpstreamTrack(tc.raw)
+		a, b, g := githubread.ParseUpstreamTrack(tc.raw)
 		if a != tc.ahead || b != tc.behind || g != tc.gone {
-			t.Errorf("parseUpstreamTrack(%q) = (%d,%d,%v), want (%d,%d,%v)", tc.raw, a, b, g, tc.ahead, tc.behind, tc.gone)
+			t.Errorf("githubread.ParseUpstreamTrack(%q) = (%d,%d,%v), want (%d,%d,%v)", tc.raw, a, b, g, tc.ahead, tc.behind, tc.gone)
 		}
 	}
 }

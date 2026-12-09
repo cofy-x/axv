@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
 )
 
 func TestCloudflareStatusIsReadOnlyAndDistinguishesLocalListener(t *testing.T) {
@@ -33,7 +35,7 @@ func TestCloudflareStatusIsReadOnlyAndDistinguishesLocalListener(t *testing.T) {
 	if err := Execute(context.Background(), []string{"remote", "cloudflare", "status", "--json"}, nil, &output, nil, "dev"); err != nil {
 		t.Fatal(err)
 	}
-	var value cloudflareStatus
+	var value remotecmd.CloudflareStatus
 	if err := json.Unmarshal(output.Bytes(), &value); err != nil || value.Enabled == nil || !*value.Enabled || value.Configured == nil || !*value.Configured {
 		t.Fatalf("status lost flags: %s %v", output.String(), err)
 	}
@@ -49,11 +51,11 @@ func TestCloudflareStatusRequiresVerifiedDesktopAndDoesNotCreateProfile(t *testi
 	home := localStatusFixture(t, "another-instance", "/api/cloudflare/status", func(w http.ResponseWriter, _ *http.Request) {
 		contacted.Store(true)
 	})
-	if _, err := readCloudflareStatus(context.Background(), home); err == nil || contacted.Load() {
+	if _, err := remotecmd.ReadCloudflareStatus(context.Background(), home); err == nil || contacted.Load() {
 		t.Fatalf("queried an unverified desktop: %v", err)
 	}
 	home = filepath.Join(t.TempDir(), "absent")
-	value, err := readCloudflareStatus(context.Background(), home)
+	value, err := remotecmd.ReadCloudflareStatus(context.Background(), home)
 	if err != nil || value.State != "stopped" {
 		t.Fatalf("stopped status = %+v %v", value, err)
 	}

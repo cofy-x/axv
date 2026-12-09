@@ -1,6 +1,9 @@
 import type { RefObject } from 'react';
 import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding, vmProjectsAPI } from '../vm-api';
+import type {
+  VMProjectBinding,
+  vmProjectsAPI,
+} from '../../../shared/domains/projects/vm-api';
 
 type VMProjectFileListing = Awaited<ReturnType<typeof vmProjectsAPI.files>>;
 

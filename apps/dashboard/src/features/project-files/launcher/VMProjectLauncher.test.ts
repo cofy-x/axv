@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { desktopDatabase } from '../../../shared/api/desktop';
-import { machinesApi } from '../../machines/api';
-import type { Machine, HostInfo } from '../../machines/types';
-import { vmProjectsAPI } from '../vm-api';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import type { Machine, HostInfo } from '../../../shared/domains/machines/types';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import { createVMProjectPoller } from './VMProjectLauncher';
 
 const scope = { hostId: 'host', machineId: 'machine', volumeId: 'volume' };

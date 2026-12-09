@@ -17,7 +17,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/guest/sshkey"
-	"github.com/cofy-x/axv/apps/server/internal/sshstream"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sshstream"
 )
 
 func registerGuestSSH(mux *http.ServeMux, service *control.Service) {

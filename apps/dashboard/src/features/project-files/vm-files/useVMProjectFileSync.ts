@@ -8,8 +8,8 @@ import type {
 import { APIError } from '../../../shared/api/http';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
 import { canTransferWindowFocus } from '../../../shared/desktop/focus-transfer';
-import { vmProjectsAPI } from '../vm-api';
-import type { VMProjectBinding } from '../vm-api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import type { VMFileEditorState } from './vm-file-draft';
 import {
   vmFileBindingError,

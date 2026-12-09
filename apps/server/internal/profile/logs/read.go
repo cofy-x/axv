@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 // Tail reads a bounded canonical log without creating or following files.
@@ -28,7 +30,7 @@ func tail(home, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.IsDir() || !owned(info) || info.Mode().Perm()&0077 != 0 {
+	if !info.IsDir() || !filelock.OwnedByEffectiveUser(info) || info.Mode().Perm()&0077 != 0 {
 		return nil, fmt.Errorf("unsafe profile log directory")
 	}
 	root, err := os.OpenRoot(dir)
@@ -51,7 +53,7 @@ func tail(home, name string, limit int64) ([]byte, error) {
 	if err = privateFile(before); err != nil {
 		return nil, err
 	}
-	f, err := openRootFile(root, path, os.O_RDONLY, 0)
+	f, err := filelock.OpenRootNoFollow(root, path, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, err
 	}

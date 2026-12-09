@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/cliutil"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 )
 
@@ -170,7 +171,7 @@ func TestReadProjectBindingRejectsInvalidUnicodeWithoutReplacement(t *testing.T)
 		if err := os.WriteFile(filename, []byte(modified), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readProjectBinding(filename, binding.Project.ID); err == nil || ExitCode(err) != 2 {
+		if _, err := cliutil.ReadProjectBinding(filename, binding.Project.ID); err == nil || ExitCode(err) != 2 {
 			t.Fatalf("invalid Unicode binding was silently decoded: %q %v", value, err)
 		}
 	}

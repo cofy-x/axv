@@ -1,4 +1,4 @@
-import type { CodexActivity } from '../api';
+import type { CodexActivity } from '../../../shared/domains/codex/api';
 import type { CodexConnectionState } from '../session';
 
 export interface QuickKey {

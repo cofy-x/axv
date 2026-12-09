@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { CodexSessionRecord } from './api';
-import { isVMSession, sessionTitle } from './api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { isVMSession, sessionTitle } from '../../shared/domains/codex/api';
 import { activityLabel } from './activity';
-import { openTerminalWindow } from '../terminal/definition';
+import { openTerminalWindow } from '../../shared/desktop/app-launchers';
 
 interface TerminalDetails {
   connection: string;

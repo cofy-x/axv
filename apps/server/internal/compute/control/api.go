@@ -4,8 +4,10 @@ import (
 	"context"
 	"runtime"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 // Runtime reports controller recovery and identity without provider I/O.
@@ -188,4 +190,69 @@ func (s *Service) BoundGuestAccess(ctx context.Context, id, capability, hostID s
 		return GuestAccess{}, err
 	}
 	return GuestAccess{Machine: machine, Driver: driver, HostID: s.store.HostID}, nil
+}
+
+func (s *Service) currentConfig(ctx context.Context) (compute.Config, error) {
+	c := s.config
+	records, err := s.store.Images(ctx)
+	if err != nil {
+		return c, err
+	}
+	c.Images = nil
+	for _, record := range records {
+		if record.Status == "configured" || record.Status == "ready" {
+			c.Images = append(c.Images, record.Image)
+		}
+	}
+	return c, nil
+}
+
+func (s *Service) Create(ctx context.Context, req compute.CreateRequest) (compute.Result, error) {
+	c, err := s.currentConfig(ctx)
+	if err != nil {
+		return compute.Result{}, err
+	}
+	return s.store.Create(ctx, c, req)
+}
+
+func (s *Service) resolveImage(ctx context.Context, id, provider string) (compute.Image, error) {
+	c, err := s.currentConfig(ctx)
+	if err != nil {
+		return compute.Image{}, err
+	}
+	return c.Image(id, provider)
+}
+
+// NotificationEvents reads one consistent, bounded owner journal snapshot. The
+// desktop checkpoints only after durably importing all returned events.
+func (s *Service) NotificationEvents(ctx context.Context, after uint64, hostID string) (notificationevent.Batch, error) {
+	if err := s.requireProjectHost(hostID); err != nil {
+		return notificationevent.Batch{}, err
+	}
+	return s.store.TaskNotificationEvents(ctx, after)
+}
+
+// ResolveNotification inspects the original recorded attempt without contacting
+// a guest or substituting the task's latest retry.
+func (s *Service) ResolveNotification(ctx context.Context, target notificationevent.Target) (notificationevent.Resolution, error) {
+	result := notificationevent.Resolution{Target: target}
+	if target.Kind != "task" || target.StoreID != s.store.HostID || target.HostID != s.store.HostID {
+		return result, compute.Problem("binding_changed", "The notification belongs to another task store or host.")
+	}
+	for _, id := range []string{target.ProjectID, target.TaskID, target.AttemptID} {
+		if id == "" || len(id) > 128 || !utf8.ValidString(id) {
+			return result, compute.Problem("invalid_request", "The original project, task and attempt identities are required.")
+		}
+	}
+	read, err := s.store.TaskResult(ctx, target.ProjectID, target.TaskID, target.AttemptID)
+	if compute.ErrorCode(err) == "not_found" {
+		return result, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	result.Available = true
+	result.Current = read.Task.CurrentAttemptID == target.AttemptID
+	result.State = read.Attempt.Status
+	return result, nil
 }

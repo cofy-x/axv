@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 func privateDirectory(info os.FileInfo) error {
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0700 || !owned(info) {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0700 || !filelock.OwnedByCurrentUser(info) {
 		return fmt.Errorf("cache directories must be real, owned by the current user and mode 0700")
 	}
 	return nil
@@ -47,7 +49,7 @@ func checkedFile(r *os.Root, name string, mode os.FileMode) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !before.Mode().IsRegular() || !owned(before) || before.Mode().Perm() != mode || !singleLink(before) {
+	if !before.Mode().IsRegular() || !filelock.OwnedByCurrentUser(before) || before.Mode().Perm() != mode || !filelock.SingleLink(before) {
 		return nil, fmt.Errorf("cache file must be an owned regular file with mode %04o and one link", mode)
 	}
 	f, err := r.Open(name)
@@ -70,7 +72,7 @@ func openLock(r *os.Root, name string) (*os.File, error) {
 		if e != nil {
 			return nil, e
 		}
-		if !before.Mode().IsRegular() || before.Mode().Perm() != 0600 || !owned(before) || !singleLink(before) {
+		if !before.Mode().IsRegular() || before.Mode().Perm() != 0600 || !filelock.OwnedByCurrentUser(before) || !filelock.SingleLink(before) {
 			return nil, fmt.Errorf("unsafe cache lock file")
 		}
 		f, err = r.OpenFile(name, os.O_RDWR, 0600)
@@ -95,7 +97,7 @@ func acquire(ctx context.Context, r *os.Root, name string, wait bool) (*os.File,
 		return nil, false, err
 	}
 	for {
-		ok, e := tryLock(f)
+		ok, e := filelock.TryLockFile(f)
 		if e != nil {
 			f.Close()
 			return nil, false, e
@@ -103,7 +105,7 @@ func acquire(ctx context.Context, r *os.Root, name string, wait bool) (*os.File,
 		if ok {
 			info, statErr := f.Stat()
 			entry, entryErr := r.Lstat(name)
-			if statErr != nil || entryErr != nil || !entry.Mode().IsRegular() || !os.SameFile(info, entry) || !owned(info) || !singleLink(info) || info.Mode().Perm() != 0600 {
+			if statErr != nil || entryErr != nil || !entry.Mode().IsRegular() || !os.SameFile(info, entry) || !filelock.OwnedByCurrentUser(info) || !filelock.SingleLink(info) || info.Mode().Perm() != 0600 {
 				f.Close()
 				return nil, false, fmt.Errorf("cache lock changed while acquiring")
 			}

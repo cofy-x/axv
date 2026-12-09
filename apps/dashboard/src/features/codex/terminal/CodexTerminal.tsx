@@ -1,24 +1,34 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
-import { useSharedDesktopAttention } from '../../../app/DesktopAttentionContext';
+import { useSharedDesktopAttention } from '../../../shared/desktop/DesktopAttentionContext';
+import {
+  openCodexSession,
+  openGitHubReviewTarget,
+} from '../../../shared/desktop/app-launchers';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
 import { useTerminalPaste } from '../../../shared/terminal/use-terminal-paste';
 import {
   applyCtrlModifier,
   MobileTerminalKeybar,
 } from '../../../shared/terminal/MobileTerminalKeybar';
-import { sessionCanEnd, sessionKey, sessionWindowTitle } from '../api';
+import {
+  sessionCanEnd,
+  sessionKey,
+  sessionWindowTitle,
+} from '../../../shared/domains/codex/api';
 import type { CodexConnection, CodexConnectionState } from '../session';
-import { openCodexSession } from '../definition';
-import { openGitHubReviewTarget } from '../../github-review/definition';
+import { useCodexAvailability } from '../../../shared/domains/codex/CodexContext';
+import { useDraftNamespace } from '../../../shared/drafts/context';
+import { useCodexTerminalCommands } from './useCodexTerminalCommands';
 import { useCodexTerminalEmulator } from './useCodexTerminalEmulator';
 import { useCodexRunPolling } from './useCodexRunPolling';
-import { useCodexTerminalActions } from './useCodexTerminalActions';
 import { CodexTerminalFooter } from './CodexTerminalFooter';
 import { CodexTerminalToolbar } from './CodexTerminalToolbar';
 import { CodexQuickInputBar } from './CodexQuickInputBar';
+import { isWaitingActivityState } from './quick-input';
 import { useCodexSessionSwitcher } from './useCodexSessionSwitcher';
+import { useCodexTerminalActions } from './useCodexTerminalActions';
 
 function mayFocus() {
   return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');
@@ -37,6 +47,7 @@ export function CodexTerminal({
   const vmMachineName = window.params.machineName || vmMachineId;
   const isVM = window.params.target === 'vm' && !!vmHostId && !!vmMachineId;
   const currentSessionKey = isVM ? `vm:${vmHostId}:${vmMachineId}:${id}` : id;
+  const { info, loading, error: environmentError } = useCodexAvailability();
   const setTitle = desktop.setTitle;
   const screen = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
@@ -49,6 +60,7 @@ export function CodexTerminal({
   const activeRef = useRef(active);
   const interactiveRef = useRef(interactive && active);
   const mounted = useRef(false);
+  const namespace = useDraftNamespace();
   const scrolling = useRef(false);
   const commands = useWindowCommands();
   const [state, setState] = useState<CodexConnectionState>({
@@ -59,9 +71,12 @@ export function CodexTerminal({
   const [scrollingState, setScrollingState] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [metadataError, setMetadataError] = useState('');
   const [ctrlActive, setCtrlActive] = useState(false);
   const ctrlActiveRef = useRef(false);
   ctrlActiveRef.current = ctrlActive;
+  const reviewFocus = useRef<HTMLButtonElement | null>(null);
+
   const {
     pasteClipboard: paste,
     pasteText,
@@ -76,55 +91,9 @@ export function CodexTerminal({
     mayFocus,
     setFeedback,
   });
-  const [metadataError, setMetadataError] = useState('');
-  const reviewFocus = useRef<HTMLButtonElement | null>(null);
+
   const live =
     state.phase !== 'ended' && !!state.session && sessionCanEnd(state.session);
-
-  const {
-    databaseId,
-    reviewing,
-    continuing,
-    resumePending,
-    resumeRecoveryError,
-    canReconnect,
-    canContinue,
-    activeRun,
-    review,
-    reconnect,
-    interrupt,
-    continueSession,
-    openRunning,
-    projectFiles,
-    scroll,
-    returnTerminalFocus,
-    sendSequence,
-    sendPrompt,
-  } = useCodexTerminalActions({
-    windowId: window.id,
-    desktop,
-    commands,
-    isVM,
-    vmHostId,
-    vmMachineId,
-    vmMachineName,
-    terminal,
-    connection,
-    mounted,
-    scrolling,
-    interactiveRef,
-    ctrlActiveRef,
-    reviewFocus,
-    mayFocus,
-    state,
-    hasSelection,
-    live,
-    paste,
-    pasteText,
-    setScrollingState,
-    setFeedback,
-    setCtrlActive,
-  });
 
   useLayoutEffect(() => {
     interactiveRef.current = interactive && active;
@@ -136,21 +105,6 @@ export function CodexTerminal({
       if (!interactiveRef.current) terminal.current.blur();
     }
   }, [interactive, active, visible]);
-
-  useLayoutEffect(() => {
-    const button = reviewFocus.current;
-    if (!button || button.isConnected) return;
-    reviewFocus.current = null;
-    if (
-      visible &&
-      active &&
-      interactiveRef.current &&
-      mayFocus() &&
-      document.hasFocus() &&
-      document.activeElement === document.body
-    )
-      terminal.current?.focus();
-  }, [state.session?.activity, reviewing, active, interactive, visible]);
 
   useEffect(() => {
     const newlyActive = active && !activeRef.current;
@@ -176,7 +130,7 @@ export function CodexTerminal({
     vmHostId,
     vmMachineId,
     vmMachineName,
-    databaseId,
+    databaseId: namespace.databaseId,
     screen,
     terminal,
     connection,
@@ -257,6 +211,93 @@ export function CodexTerminal({
     desktop,
   ]);
 
+  const activityState = state.session?.activity?.state;
+  useEffect(() => {
+    if (
+      state.phase === 'connected' &&
+      isWaitingActivityState(activityState) &&
+      scrolling.current
+    ) {
+      connection.current?.scroll(0);
+      scrolling.current = false;
+      setScrollingState(false);
+    }
+  }, [state.phase, activityState]);
+
+  const actions = useCodexTerminalActions({
+    desktop,
+    isVM,
+    vmHostId,
+    vmMachineId,
+    vmMachineName,
+    namespaceKey: JSON.stringify(namespace),
+    databaseId: namespace.databaseId,
+    state,
+    infoReady: info?.ready === true,
+    loadingEnvironment: loading,
+    environmentError,
+    terminal,
+    connection,
+    mounted,
+    scrolling,
+    interactiveRef,
+    ctrlActiveRef,
+    reviewFocus,
+    mayFocus,
+    setScrolling: setScrollingState,
+    setFeedback,
+    setCtrlActive,
+  });
+
+  useLayoutEffect(() => {
+    const button = reviewFocus.current;
+    if (!button || button.isConnected) return;
+    reviewFocus.current = null;
+    if (
+      visible &&
+      active &&
+      interactiveRef.current &&
+      mayFocus() &&
+      document.hasFocus() &&
+      document.activeElement === document.body
+    )
+      terminal.current?.focus();
+  }, [
+    state.session?.activity,
+    actions.reviewing,
+    active,
+    interactive,
+    visible,
+  ]);
+
+  useCodexTerminalCommands({
+    commands,
+    windowId: window.id,
+    phase: state.phase,
+    session: state.session,
+    hasSelection,
+    canReconnect: actions.canReconnect,
+    canContinue: actions.canContinue,
+    activeRun: actions.activeRun,
+    changingMetadata: actions.changingMetadata,
+    live,
+    ending: actions.ending,
+    copy: actions.copy,
+    paste,
+    pasteText,
+    clear: actions.clear,
+    interrupt: actions.interrupt,
+    reconnect: actions.reconnect,
+    continueSession: actions.continueSession,
+    openRunning: actions.openRunning,
+    details: actions.details,
+    projectFiles: actions.projectFiles,
+    rename: actions.rename,
+    archive: actions.archive,
+    projectTerminal: actions.projectTerminal,
+    end: actions.end,
+  });
+
   return (
     <div
       className="terminal-app codex-terminal"
@@ -282,22 +323,22 @@ export function CodexTerminal({
         isVM={isVM}
         vmMachineName={vmMachineName}
         state={state}
-        canReconnect={canReconnect}
-        canContinue={canContinue}
-        continuing={continuing}
-        resumePending={resumePending}
-        activeRun={activeRun}
+        canReconnect={actions.canReconnect}
+        canContinue={actions.canContinue}
+        continuing={actions.continuing}
+        resumePending={actions.resumePending}
+        activeRun={actions.activeRun}
         metadataError={metadataError}
         feedback={feedback}
-        resumeRecoveryError={resumeRecoveryError}
-        reviewing={reviewing}
+        resumeRecoveryError={actions.resumeRecoveryError}
+        reviewing={actions.reviewing}
         switcher={switcher}
-        onInterrupt={() => void interrupt()}
-        onReconnect={() => void reconnect()}
-        onContinue={() => void continueSession()}
-        onOpenRunning={() => void openRunning()}
-        onReview={(button) => void review(button)}
-        onProjectFiles={projectFiles}
+        onInterrupt={() => void actions.interrupt()}
+        onReconnect={() => void actions.reconnect()}
+        onContinue={() => void actions.continueSession()}
+        onOpenRunning={() => void actions.openRunning()}
+        onReview={(button) => void actions.review(button)}
+        onProjectFiles={actions.projectFiles}
       />
       <div
         className="terminal-screen codex-terminal-screen"
@@ -313,15 +354,15 @@ export function CodexTerminal({
         nextAttentionCount={nextAttention.count}
         onOpenNextAttention={nextAttention.openNext}
         onSetComposerOpen={setComposerOpen}
-        onJumpLive={() => scroll(0)}
-        onSendSequence={sendSequence}
-        onSendPrompt={sendPrompt}
-        onReturnFocus={returnTerminalFocus}
+        onJumpLive={() => actions.scroll(0)}
+        onSendSequence={actions.sendSequence}
+        onSendPrompt={actions.sendPrompt}
+        onReturnFocus={actions.returnTerminalFocus}
       />
       <MobileTerminalKeybar
         disabled={state.phase !== 'connected'}
         ctrlActive={ctrlActive}
-        onToggleCtrl={() => setCtrlActive((active) => !active)}
+        onToggleCtrl={() => setCtrlActive((isCtrl) => !isCtrl)}
         onSend={(sequence) => {
           const payload = ctrlActiveRef.current
             ? (applyCtrlModifier(sequence) ?? sequence)
@@ -330,8 +371,8 @@ export function CodexTerminal({
             ctrlActiveRef.current = false;
             setCtrlActive(false);
           }
-          sendSequence(payload);
-          returnTerminalFocus();
+          actions.sendSequence(payload);
+          actions.returnTerminalFocus();
         }}
       />
       <CodexTerminalFooter
@@ -339,7 +380,7 @@ export function CodexTerminal({
         rows={size.rows}
         composerOpen={composerOpen}
         onToggleComposer={() => setComposerOpen((open) => !open)}
-        onScroll={scroll}
+        onScroll={actions.scroll}
       />
     </div>
   );

@@ -1,117 +1,44 @@
-import { Button } from '@cofy-x/axv-nextstep';
+import type { MouseEvent, MutableRefObject, ReactNode, RefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { MutableRefObject, RefObject } from 'react';
-import type { CodeEditorHandle } from '../../../shared/code-editor';
-import type { VMProjectBinding, vmProjectsAPI } from '../vm-api';
+import type {
+  CodeEditorChange,
+  CodeEditorHandle,
+} from '../../../shared/code-editor';
+import type { ProjectFile } from '../../../shared/domains/projects/api';
+import type {
+  VMProject,
+  VMProjectBinding,
+} from '../../../shared/domains/projects/vm-api';
 import { VMProjectDirectoryPane } from './VMProjectDirectoryPane';
 import { VMProjectEditorPane } from './VMProjectEditorPane';
 import { VMProjectRecoveryBanners } from './VMProjectRecoveryBanners';
-import { needsVMProjectReconnect } from './useVMProjectFileSync';
-import type { useVMProjectFileSync } from './useVMProjectFileSync';
+import type { VMProjectRecoveryBannersProps } from './VMProjectRecoveryBanners';
+import type { VMFileDraft, VMFileEditorState } from './vm-file-draft';
+import { vmFileTargetKey } from './vm-file-observer';
 import type {
   VMProjectFeedback,
   VMProjectFileError,
 } from './useVMProjectFileActions';
-import type { VMFileDraft, VMFileEditorState } from './vm-file-draft';
-import { vmFileTargetKey } from './vm-file-observer';
-
-export interface VMProjectFilesPaneProps {
-  desktop: DesktopAPI;
-  windowId: string;
-  id: string;
-  binding: VMProjectBinding | null;
-  section: string;
-  folder: string;
-  file: string;
-  cursor: string;
-  isReading: boolean;
-  interactive: boolean;
-  unavailable: boolean;
-  saving: boolean;
-  reading: boolean;
-  composing: boolean;
-  dirty: boolean;
-  editing: boolean;
-  editor: VMFileEditorState | null;
-  pendingRecovery: VMFileDraft | null;
-  blockedRecovery: boolean;
-  fileErrors: string[];
-  error: VMProjectFileError | null;
-  connectionDataPresent: boolean;
-  connectionError: string | undefined;
-  listingData:
-    Awaited<ReturnType<typeof vmProjectsAPI.files>> | null | undefined;
-  listingError: string | undefined;
-  existingReconnect: boolean;
-  feedback: VMProjectFeedback | null;
-  visibleNotice: ReturnType<typeof useVMProjectFileSync>['visibleNotice'];
-  observedTarget: string;
-  filesActive: MutableRefObject<boolean>;
-  navigationGeneration: MutableRefObject<number>;
-  inputGeneration: MutableRefObject<number>;
-  returnToDirectory: MutableRefObject<boolean>;
-  latest: MutableRefObject<{
-    editor: VMFileEditorState | null;
-    manualFile: string | null;
-    binding: VMProjectBinding | null;
-    dirty: boolean;
-    blockedRecovery: boolean;
-  }>;
-  directory: RefObject<HTMLElement | null>;
-  preview: RefObject<HTMLElement | null>;
-  editorInput: RefObject<CodeEditorHandle | null>;
-  inputPending: () => boolean;
-  focusContent: () => void;
-  persist: (
-    next: VMFileEditorState | null,
-    nextBinding?: VMProjectBinding | null,
-  ) => boolean;
-  downloadFileDraft: (
-    binding: VMProjectBinding,
-    path: string,
-    generation: number,
-  ) => void;
-  navigate: (path: string, nextFile?: string) => Promise<void>;
-  save: () => Promise<void>;
-  finishEditing: () => Promise<void>;
-  reloadFile: (
-    binding: VMProjectBinding,
-    path: string,
-    generation: number,
-  ) => Promise<void>;
-  reconnectProject: () => Promise<void>;
-  checkFile: () => void;
-  setReadRequest: (updater: (value: number) => number) => void;
-  setRefresh: (updater: (value: number) => number) => void;
-  setBlockedRecovery: (blocked: boolean) => void;
-  setOriginalBinding: (binding: VMProjectBinding | null) => void;
-  setEditor: (editor: VMFileEditorState | null) => void;
-  setManualFile: (path: string | null) => void;
-  setPendingRecovery: (recovery: VMFileDraft | null) => void;
-  setFeedback: (feedback: VMProjectFeedback | null) => void;
-  onCompositionChange: (active: boolean) => void;
-}
+import { needsVMProjectReconnect } from './useVMProjectFileSync';
 
 export function VMProjectFilesPane({
   desktop,
   windowId,
-  id,
-  binding,
+  projectId,
   section,
-  folder,
-  file,
-  cursor,
-  isReading,
   interactive,
-  unavailable,
+  binding,
+  editor,
   saving,
   reading,
   composing,
   dirty,
   editing,
-  editor,
-  pendingRecovery,
-  blockedRecovery,
+  unavailable,
+  isReading,
+  folder,
+  file,
+  cursor,
   fileErrors,
   error,
   connectionDataPresent,
@@ -120,51 +47,118 @@ export function VMProjectFilesPane({
   listingError,
   existingReconnect,
   feedback,
+  blockedRecovery,
+  pendingRecovery,
   visibleNotice,
   observedTarget,
+  downloadAction,
+  directory,
+  preview,
+  editorInput,
+  latest,
   filesActive,
   navigationGeneration,
   inputGeneration,
   returnToDirectory,
-  latest,
-  directory,
-  preview,
-  editorInput,
   inputPending,
-  focusContent,
   persist,
-  downloadFileDraft,
+  focusContent,
+  setPendingRecovery,
+  setBlockedRecovery,
+  setOriginalBinding,
+  setEditor,
+  setManualFile,
+  setReadRequest,
+  setRefresh,
+  setFeedback,
   navigate,
   save,
   finishEditing,
   reloadFile,
   reconnectProject,
   checkFile,
-  setReadRequest,
-  setRefresh,
-  setBlockedRecovery,
-  setOriginalBinding,
-  setEditor,
-  setManualFile,
-  setPendingRecovery,
-  setFeedback,
-  onCompositionChange,
-}: VMProjectFilesPaneProps) {
-  const downloadAction = editor &&
-    dirty &&
-    !pendingRecovery &&
-    !blockedRecovery &&
-    binding && (
-      <Button
-        disabled={composing || !interactive}
-        onClick={() =>
-          downloadFileDraft(binding, editor.path, navigationGeneration.current)
-        }
-      >
-        Download Draft
-      </Button>
-    );
-
+  compositionChanged,
+}: {
+  desktop: DesktopAPI;
+  windowId: string;
+  projectId: string;
+  section: string;
+  interactive: boolean;
+  binding: VMProjectBinding | null;
+  editor: VMFileEditorState | null;
+  saving: boolean;
+  reading: boolean;
+  composing: boolean;
+  dirty: boolean;
+  editing: boolean;
+  unavailable: boolean;
+  isReading: boolean;
+  folder: string;
+  file: string;
+  cursor: string;
+  fileErrors: (string | undefined)[];
+  error: VMProjectFileError | null;
+  connectionDataPresent: boolean;
+  connectionError?: string;
+  listingData?: {
+    project: VMProject;
+    binding: VMProjectBinding;
+    entries: ProjectFile[];
+    nextCursor?: string;
+    truncated?: boolean;
+  } | null;
+  listingError?: string;
+  existingReconnect: boolean;
+  feedback: VMProjectFeedback | null;
+  blockedRecovery: boolean;
+  pendingRecovery: VMFileDraft | null;
+  visibleNotice: VMProjectRecoveryBannersProps['visibleNotice'];
+  observedTarget: string;
+  downloadAction: ReactNode;
+  directory: RefObject<HTMLElement | null>;
+  preview: RefObject<HTMLElement | null>;
+  editorInput: RefObject<CodeEditorHandle | null>;
+  latest: MutableRefObject<{
+    editor: VMFileEditorState | null;
+    manualFile: string | null;
+    binding: VMProjectBinding | null;
+    saving: boolean;
+    dirty: boolean;
+    pendingRecovery: VMFileDraft | null;
+    blockedRecovery: boolean;
+    error: VMProjectFileError | null;
+    draftError: string;
+  }>;
+  filesActive: MutableRefObject<boolean>;
+  navigationGeneration: MutableRefObject<number>;
+  inputGeneration: MutableRefObject<number>;
+  returnToDirectory: MutableRefObject<boolean>;
+  inputPending: () => boolean;
+  persist: (
+    next: VMFileEditorState | null,
+    nextBinding?: VMProjectBinding | null,
+  ) => boolean;
+  focusContent: () => void;
+  setPendingRecovery: (next: VMFileDraft | null) => void;
+  setBlockedRecovery: (blocked: boolean) => void;
+  setOriginalBinding: (next: VMProjectBinding | null) => void;
+  setEditor: (next: VMFileEditorState | null) => void;
+  setManualFile: (next: string | null) => void;
+  setReadRequest: (updater: (value: number) => number) => void;
+  setRefresh: (updater: (value: number) => number) => void;
+  setFeedback: (next: VMProjectFeedback | null) => void;
+  navigate: (path: string, nextFile?: string) => Promise<void>;
+  save: () => Promise<void>;
+  finishEditing: () => Promise<void>;
+  reloadFile: (
+    targetBinding: VMProjectBinding | null,
+    targetPath: string,
+    generation: number,
+  ) => Promise<void>;
+  reconnectProject: () => Promise<void>;
+  checkFile: () => void;
+  compositionChanged: (active: boolean) => void;
+}) {
   return (
     <section
       className="vm-project-pane vm-project-files-pane"
@@ -197,7 +191,7 @@ export function VMProjectFilesPane({
           setReadRequest((value) => value + 1);
         }}
         onReloadFile={() => {
-          if (!editor || !binding) return;
+          if (!editor) return;
           focusContent();
           void reloadFile(binding, editor.path, navigationGeneration.current);
         }}
@@ -279,7 +273,7 @@ export function VMProjectFilesPane({
           unavailable={unavailable}
           interactive={interactive}
           readFailed={error?.operation === 'read'}
-          onBack={(event) => {
+          onBack={(event: MouseEvent<HTMLButtonElement>) => {
             if (!filesActive.current || inputPending()) return;
             event.currentTarget.focus({ preventScroll: true });
             navigationGeneration.current++;
@@ -289,7 +283,7 @@ export function VMProjectFilesPane({
             });
           }}
           onReload={() => {
-            if (editor && binding)
+            if (editor)
               void reloadFile(
                 binding,
                 editor.path,
@@ -307,8 +301,8 @@ export function VMProjectFilesPane({
             };
             editorInput.current?.focus();
           }}
-          onCompositionChange={onCompositionChange}
-          onEditorChange={(text, change) => {
+          onCompositionChange={compositionChanged}
+          onEditorChange={(text: string, change: CodeEditorChange) => {
             const current = latest.current;
             if (
               (!filesActive.current && change.source !== 'composition') ||
@@ -317,7 +311,7 @@ export function VMProjectFilesPane({
               !current.binding ||
               current.manualFile !== current.editor.path ||
               change.documentId !==
-                vmFileTargetKey(id, current.binding, current.editor.path)
+                vmFileTargetKey(projectId, current.binding, current.editor.path)
             )
               return;
             inputGeneration.current++;

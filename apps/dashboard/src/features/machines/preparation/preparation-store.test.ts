@@ -4,7 +4,7 @@ import type {
   PreparationJob,
   PreparationPlan,
   machinesApi,
-} from '../api';
+} from '../../../shared/domains/machines/api';
 import { PreparationStore } from './preparation-store';
 
 const check: PreparationCheck = {

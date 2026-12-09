@@ -13,7 +13,8 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/app/launch"
-	"github.com/cofy-x/axv/apps/server/internal/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
+	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 )
 
 func remoteStatusFixture(t *testing.T, runtimeID string, handler http.HandlerFunc) string {
@@ -41,7 +42,7 @@ func localStatusFixture(t *testing.T, runtimeID, path string, handler http.Handl
 }
 
 func TestRemoteStatusPrintsVerifiedEnrollmentAndHasNoConfigurationSideEffects(t *testing.T) {
-	want := remoteStatus{InstanceID: "desktop-fixture", State: "needs-login", AuthURL: "https://login.tailscale.com/a/test-only", OwnerUserID: "123"}
+	want := remotecmd.RemoteStatus{InstanceID: "desktop-fixture", State: "needs-login", AuthURL: "https://login.tailscale.com/a/test-only", OwnerUserID: "123"}
 	home := remoteStatusFixture(t, want.InstanceID, func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(want)
 	})
@@ -51,7 +52,7 @@ func TestRemoteStatusPrintsVerifiedEnrollmentAndHasNoConfigurationSideEffects(t 
 	if err := Execute(context.Background(), []string{"remote", "status", "--json"}, nil, &output, nil, "dev"); err != nil {
 		t.Fatal(err)
 	}
-	var got remoteStatus
+	var got remotecmd.RemoteStatus
 	if err := json.Unmarshal(output.Bytes(), &got); err != nil || got != want {
 		t.Fatalf("status = %+v, %v; want %+v", got, err, want)
 	}
@@ -101,15 +102,15 @@ func TestRemoteStatusRejectsUnverifiedOrReplacedDesktop(t *testing.T) {
 	var contacted atomic.Bool
 	home := remoteStatusFixture(t, "another-instance", func(w http.ResponseWriter, _ *http.Request) {
 		contacted.Store(true)
-		json.NewEncoder(w).Encode(remoteStatus{InstanceID: "desktop-fixture", State: "ready"})
+		json.NewEncoder(w).Encode(remotecmd.RemoteStatus{InstanceID: "desktop-fixture", State: "ready"})
 	})
-	if _, err := readRemoteStatus(context.Background(), home); err == nil || contacted.Load() {
+	if _, err := remotecmd.ReadRemoteStatus(context.Background(), home); err == nil || contacted.Load() {
 		t.Fatalf("queried remote state before verifying desktop ownership: %v", err)
 	}
 	home = remoteStatusFixture(t, "desktop-fixture", func(w http.ResponseWriter, _ *http.Request) {
-		json.NewEncoder(w).Encode(remoteStatus{InstanceID: "replacement", State: "ready"})
+		json.NewEncoder(w).Encode(remotecmd.RemoteStatus{InstanceID: "replacement", State: "ready"})
 	})
-	if _, err := readRemoteStatus(context.Background(), home); err == nil || !strings.Contains(err.Error(), "another desktop instance") {
+	if _, err := remotecmd.ReadRemoteStatus(context.Background(), home); err == nil || !strings.Contains(err.Error(), "another desktop instance") {
 		t.Fatalf("accepted a listener replaced after verification: %v", err)
 	}
 }
@@ -118,19 +119,19 @@ func TestRemoteStatusDoesNotFollowRedirectsOrAcceptUnboundedResponses(t *testing
 	var contacted atomic.Bool
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		contacted.Store(true)
-		json.NewEncoder(w).Encode(remoteStatus{InstanceID: "desktop-fixture", State: "ready"})
+		json.NewEncoder(w).Encode(remotecmd.RemoteStatus{InstanceID: "desktop-fixture", State: "ready"})
 	}))
 	t.Cleanup(target.Close)
 	home := remoteStatusFixture(t, "desktop-fixture", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target.URL, http.StatusFound)
 	})
-	if _, err := readRemoteStatus(context.Background(), home); err == nil || contacted.Load() {
+	if _, err := remotecmd.ReadRemoteStatus(context.Background(), home); err == nil || contacted.Load() {
 		t.Fatalf("remote status followed a redirect: %v", err)
 	}
 	home = remoteStatusFixture(t, "desktop-fixture", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte(strings.Repeat(" ", 1<<20+1)))
 	})
-	if _, err := readRemoteStatus(context.Background(), home); err == nil || !strings.Contains(err.Error(), "exceeds 1 MiB") {
+	if _, err := remotecmd.ReadRemoteStatus(context.Background(), home); err == nil || !strings.Contains(err.Error(), "exceeds 1 MiB") {
 		t.Fatalf("accepted unbounded remote status: %v", err)
 	}
 }

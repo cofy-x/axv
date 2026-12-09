@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { usePollingResource } from '../../../shared/api/usePollingResource';
 import { cloudflareAPI } from '../api';
 import {
   configDraft,
@@ -13,7 +14,6 @@ import type {
   CloudflareWizardResult,
   CloudflareWizardStep,
 } from '../types';
-import { usePollingResource } from '../../../shared/api/usePollingResource';
 
 const readConfig = (signal: AbortSignal) =>
   cloudflareAPI.config({ local: true }, signal);
@@ -24,18 +24,18 @@ export function useCloudflareSetupActions({
   allowed,
   desktop,
   enabled,
-  section,
   onSaved,
   onDirtyChange,
+  section,
 }: {
   active: boolean;
   present: boolean;
   allowed: boolean;
   desktop: DesktopAPI;
   enabled: boolean;
-  section?: 'desktop' | 'account';
   onSaved: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  section?: 'desktop' | 'account';
 }) {
   const resource = usePollingResource(readConfig, active && allowed);
   const [baseline, setBaseline] = useState<CloudflareConfig>();
@@ -57,7 +57,6 @@ export function useCloudflareSetupActions({
   latest.current = { active, present, allowed, draft, baseline, enabled };
   const wizardHeading = useRef<HTMLParagraphElement>(null);
   const visibleStep = useRef<number | undefined>(undefined);
-
   const selectedSection =
     section ||
     (baseline?.access.origin && !baseline.account.configured

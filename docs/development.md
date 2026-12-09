@@ -73,11 +73,11 @@ Each run writes a report directory under `.data/test` (`--binary` compares retai
 
 ```bash
 make format
-make format-check check-docs check-arch test typecheck lint build
+make check test build
 make smoke-production
 ```
 
-[AGENTS.md](../AGENTS.md#verify-and-finish) sets the full static baseline of `make format-check check-docs check-arch typecheck lint`. The local runtime sequence above includes that baseline. CI also runs the opt-in production install test (`AXV_TEST_PRODUCTION_INSTALL=1`), `make security` and a macOS arm64 cross-build. See [focused checks](#focused-checks) to reproduce the install test locally.
+[AGENTS.md](../AGENTS.md#verify-and-finish) sets the full static baseline of `make check` (`format-check check-docs check-arch typecheck lint`). The local runtime sequence above includes that baseline. CI also runs the opt-in production install test (`AXV_TEST_PRODUCTION_INSTALL=1`), `make security` and a macOS arm64 cross-build. See [focused checks](#focused-checks) to reproduce the install test locally.
 
 For desktop or cross-layer changes, also run `make test-e2e` and complete visual/interaction acceptance. For live-provider, physical-device, or native hypervisor changes, run the applicable checks in [acceptance](acceptance.md).
 
@@ -97,17 +97,17 @@ node scripts/ci/test-go.mjs -race ./apps/server/internal/guest/...
 
 # Startup, config precedence, launch snapshots, supervision and CLI
 node scripts/ci/test-go.mjs -race \
-  ./apps/server/internal/profile/... ./apps/server/internal/diagnostics \
+  ./apps/server/internal/profile/... ./apps/server/internal/platform/diagnostics \
   ./apps/server/internal/artifactcache ./apps/server/internal/config \
   ./apps/server/internal/app/... ./apps/server/internal/daemon \
-  ./apps/server/internal/cli ./apps/server/internal/setup
+  ./apps/server/internal/cli/... ./apps/server/internal/setup
 
 # Remote transports (Tailscale, Cloudflare), access guards and route composition
 node scripts/ci/test-go.mjs -race \
   ./apps/server/internal/tailnet/... \
   ./apps/server/internal/cloudflare/... \
-  ./apps/server/internal/httpaccess ./apps/server/internal/server \
-  ./apps/server/internal/profile ./apps/server/internal/config ./apps/server/internal/cli
+  ./apps/server/internal/platform/httpaccess ./apps/server/internal/server \
+  ./apps/server/internal/profile ./apps/server/internal/config ./apps/server/internal/cli/...
 ```
 
 - **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs` (pass `VERSION` for custom versions).

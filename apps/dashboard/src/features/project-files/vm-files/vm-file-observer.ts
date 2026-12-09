@@ -1,5 +1,8 @@
 import { SerialPoller } from '../../../shared/api/serial-poller';
-import type { VMProjectBinding, VMProjectContent } from '../vm-api';
+import type {
+  VMProjectBinding,
+  VMProjectContent,
+} from '../../../shared/domains/projects/vm-api';
 
 export interface VMFileObservation {
   projectId: string;

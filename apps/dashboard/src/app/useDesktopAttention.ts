@@ -1,10 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { request } from '../shared/api/http';
 import { useVisiblePoller } from '../shared/api/useVisiblePoller';
-import { codexAPI, sessionKey } from '../features/codex/api';
-import type { CodexActivity, CodexSessionRecord } from '../features/codex/api';
 import {
-  hasActivityAction,
+  attentionPillSummary,
+  buildAttentionItems,
+  codexAttentionBadge,
+} from '../shared/desktop/attention';
+import type {
+  AttentionPillSummary,
+  DesktopAttentionItem,
+} from '../shared/desktop/attention';
+import { codexAPI, sessionKey } from '../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../shared/domains/codex/api';
+import { vmCodexAPI } from '../shared/domains/codex/vm-api';
+import { fetchReviewInbox } from '../shared/domains/github-review/inbox';
+import type { ReviewJobSummary } from '../shared/domains/github-review/inbox';
+import type { Machine } from '../shared/domains/machines/types';
+import {
   mergeSessionActivity,
   subscribeSessionActivityPassive,
 } from '../features/codex/activity';
@@ -12,146 +23,14 @@ import {
   mergeSessionMetadata,
   subscribeSessionMetadata,
 } from '../features/codex/metadata';
-import { vmCodexAPI } from '../features/codex/vm-api';
-import type {
-  ReviewInboxPage,
-  ReviewJob,
-} from '../features/github-review/types';
-import type { Machine } from '../features/machines/types';
 
-export type DesktopAttentionItem =
-  | {
-      kind: 'codex';
-      id: string;
-      urgency: number;
-      updatedAt: string;
-      badge: string;
-      session: CodexSessionRecord;
-    }
-  | {
-      kind: 'github-review';
-      id: string;
-      urgency: number;
-      updatedAt: string;
-      badge: string;
-      job: ReviewJob;
-    };
-
-export interface AttentionPillSummary {
-  label: string;
-  ariaLabel: string;
-  hasApproval: boolean;
-}
-
-export function codexAttentionBadge(state?: CodexActivity['state']): string {
-  switch (state) {
-    case 'waiting_approval':
-      return 'Approval';
-    case 'waiting_input':
-      return 'Input';
-    case 'failed':
-      return 'Failed';
-    case 'interrupted':
-      return 'Interrupted';
-    default:
-      return 'Attention';
-  }
-}
-
-function codexUrgency(state?: CodexActivity['state']): number {
-  if (state === 'waiting_approval' || state === 'waiting_input') return 0;
-  return 1;
-}
-
-function reviewKey(job: ReviewJob): string {
-  return `${job.repository.toLowerCase()}#${job.number}:${job.baseSha}:${job.headSha}`;
-}
-
-export function buildAttentionItems(
-  sessions: CodexSessionRecord[],
-  reviewJobs: ReviewJob[],
-): DesktopAttentionItem[] {
-  const items: DesktopAttentionItem[] = [];
-  const seenSessions = new Set<string>();
-
-  for (const session of sessions) {
-    if (!hasActivityAction(session.activity)) continue;
-    const dedupeKey = `${sessionKey(session)}:${session.runId}`;
-    if (seenSessions.has(dedupeKey)) continue;
-    seenSessions.add(dedupeKey);
-    items.push({
-      kind: 'codex',
-      id: `codex:${dedupeKey}`,
-      urgency: codexUrgency(session.activity?.state),
-      updatedAt: session.activity?.updatedAt || session.createdAt,
-      badge: codexAttentionBadge(session.activity?.state),
-      session,
-    });
-  }
-
-  const seenReviews = new Set<string>();
-  for (const job of reviewJobs) {
-    if (job.status === 'stale') continue;
-    const key = reviewKey(job);
-    if (seenReviews.has(key)) continue;
-    seenReviews.add(key);
-    items.push({
-      kind: 'github-review',
-      id: `github-review:${key}`,
-      urgency: 2,
-      updatedAt: job.updatedAt,
-      badge: 'PR review',
-      job,
-    });
-  }
-
-  return items.sort(
-    (a, b) => a.urgency - b.urgency || b.updatedAt.localeCompare(a.updatedAt),
-  );
-}
-
-export function attentionPillSummary(
-  items: DesktopAttentionItem[],
-): AttentionPillSummary {
-  const hasApproval = items.some(
-    (item) =>
-      item.kind === 'codex' &&
-      item.session.activity?.state === 'waiting_approval',
-  );
-  if (items.length === 1) {
-    const only = items[0]!;
-    if (only.kind === 'codex') {
-      const state = only.session.activity?.state;
-      if (state === 'waiting_approval')
-        return {
-          label: '1 approval',
-          ariaLabel: '1 Codex session waiting for approval',
-          hasApproval: true,
-        };
-      if (state === 'waiting_input')
-        return {
-          label: '1 input',
-          ariaLabel: '1 Codex session waiting for input',
-          hasApproval: false,
-        };
-      return {
-        label: '1 alert',
-        ariaLabel: '1 Codex alert needs review',
-        hasApproval: false,
-      };
-    }
-    return {
-      label: '1 review',
-      ariaLabel: '1 pull request needs review',
-      hasApproval: false,
-    };
-  }
-  return {
-    label: `${items.length} attention`,
-    ariaLabel: `${items.length} items need attention`,
-    hasApproval,
-  };
-}
+export {
+  attentionPillSummary,
+  buildAttentionItems,
+  codexAttentionBadge,
+  type AttentionPillSummary,
+  type DesktopAttentionItem,
+};
 
 export function useDesktopAttention({
   enabled,
@@ -163,7 +42,7 @@ export function useDesktopAttention({
   machines: Machine[];
 }) {
   const [codexSessions, setCodexSessions] = useState<CodexSessionRecord[]>([]);
-  const [reviewJobs, setReviewJobs] = useState<ReviewJob[]>([]);
+  const [reviewJobs, setReviewJobs] = useState<ReviewJobSummary[]>([]);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -241,10 +120,7 @@ export function useDesktopAttention({
                 .catch(() => [] as CodexSessionRecord[]),
             ),
           ),
-          request<ReviewInboxPage>('/github-review/inbox?view=action', {
-            signal,
-            cache: 'no-store',
-          }),
+          fetchReviewInbox('action', '', signal),
         ]);
       if (!mounted.current || !isCurrent() || signal.aborted) return;
 

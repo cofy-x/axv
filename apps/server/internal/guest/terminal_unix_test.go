@@ -82,16 +82,13 @@ func TestTerminalDetachReplayAndExplicitEnd(t *testing.T) {
 			}
 		}
 	}
-	session := s.terminals.lookup(terminalInfo.ID)
+	session := s.terminals.Lookup(terminalInfo.ID)
 	waitDetached := func() {
 		t.Helper()
 		ticker := time.NewTicker(5 * time.Millisecond)
 		defer ticker.Stop()
 		for {
-			session.mu.Lock()
-			attached := session.attached
-			session.mu.Unlock()
-			if !attached {
+			if !session.Attached() {
 				return
 			}
 			select {
@@ -111,7 +108,7 @@ func TestTerminalDetachReplayAndExplicitEnd(t *testing.T) {
 	assertProblem(t, guestRequest(s, "GET", path+"/attach", ""), 409, "terminal_attached")
 	conn.CloseNow()
 	waitDetached()
-	if got := session.description(s.bootID).Status; got != "running" {
+	if got := session.Description(s.bootID).Status; got != "running" {
 		t.Fatalf("disconnect ended the terminal: %s", got)
 	}
 
@@ -120,7 +117,7 @@ func TestTerminalDetachReplayAndExplicitEnd(t *testing.T) {
 	conn.CloseNow()
 	waitDetached()
 	ended := guestRequest(s, "DELETE", path, "")
-	if ended.Code != 200 || session.description(s.bootID).Status != "ended" {
+	if ended.Code != 200 || session.Description(s.bootID).Status != "ended" {
 		t.Fatalf("explicit end = %d %s", ended.Code, ended.Body)
 	}
 	if again := guestRequest(s, "DELETE", path, ""); again.Code != 200 {
@@ -142,7 +139,7 @@ func TestTerminalDetachReplayAndExplicitEnd(t *testing.T) {
 	if next.Code != 201 || another.ID == terminalInfo.ID || another.Sequence != 2 {
 		t.Fatalf("second terminal = %d %s", next.Code, next.Body)
 	}
-	if session.description(s.bootID).Sequence != terminalInfo.Sequence {
+	if session.Description(s.bootID).Sequence != terminalInfo.Sequence {
 		t.Fatal("ending a session or creating another one changed the original sequence")
 	}
 }
@@ -155,6 +152,6 @@ func TestTerminalValidationAndClosedRegistry(t *testing.T) {
 	} {
 		assertProblem(t, guestRequest(s, "POST", "/v1/terminals", body), 400, "invalid_request")
 	}
-	s.terminals.close()
+	s.terminals.Close()
 	assertProblem(t, guestRequest(s, "POST", "/v1/terminals", `{"requestId":"terminal-test"}`), 503, "terminal_limit")
 }

@@ -10,35 +10,37 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
 
 func reviewedCandidates(t *testing.T, db *store, target Target, findings []Finding) Job {
 	t.Helper()
 	ctx := t.Context()
-	if err := db.enqueue(ctx, "owner", []Target{target}, []Target{target}, time.Now()); err != nil {
+	if err := db.Enqueue(ctx, "owner", []Target{target}, []Target{target}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
+	job, err := db.Job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.startReview(ctx, job, time.Now()); err != nil {
+	if err = db.StartReview(ctx, job, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	job, err = db.job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
+	job, err = db.Job(ctx, "owner", target.Repository, target.Number, target.HeadSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	job.Status = "analyzed"
 	job.Findings = findings
-	if err = db.update(ctx, job); err != nil {
+	if err = db.Update(ctx, job); err != nil {
 		t.Fatal(err)
 	}
 	return candidateTestView(t, db, target)
 }
 func candidateTestView(t *testing.T, db *store, target Target) Job {
 	t.Helper()
-	jobs, err := db.history(t.Context(), "owner")
+	jobs, err := db.History(t.Context(), "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func TestCandidateDecisionKeepsVerifiedEvidenceAndTracksEachRevision(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET tests=? WHERE number=7", string(tests)); err != nil {
+	if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET tests=? WHERE number=7", string(tests)); err != nil {
 		t.Fatal(err)
 	}
 	original = candidateTestView(t, db, first)
@@ -75,17 +77,17 @@ func TestCandidateDecisionKeepsVerifiedEvidenceAndTracksEachRevision(t *testing.
 	}
 	c := original.Candidates[0]
 	req := candidateDecision{Account: "owner", Target: first, CandidateID: c.ID, Revision: c.Revision, Note: "The pinned test reproduces the failure.", Status: "confirmed", EvidenceIDs: []string{"forged"}}
-	if err := db.saveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
+	if err := db.SaveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
 		t.Fatal(err)
 	}
 	req.EvidenceIDs = []string{original.EvidenceOptions[0].ID}
-	if err := db.saveCandidate(ctx, req); err != nil {
+	if err := db.SaveCandidate(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.saveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
+	if err := db.SaveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
 		t.Fatalf("lost update: %v", err)
 	}
-	if err = db.db.Close(); err != nil {
+	if err = db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
@@ -104,13 +106,13 @@ func TestCandidateDecisionKeepsVerifiedEvidenceAndTracksEachRevision(t *testing.
 	req.Target = second
 	req.CandidateID = fresh.ID
 	req.Revision = 1
-	if err := db.saveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
+	if err := db.SaveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
 		t.Fatalf("other head's evidence: %v", err)
 	}
 	req.Target = first
 	req.CandidateID = old.ID
 	req.Revision = 2
-	if err := db.saveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
+	if err := db.SaveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
 		t.Fatalf("stale review write: %v", err)
 	}
 	third := second
@@ -122,7 +124,7 @@ func TestCandidateDecisionKeepsVerifiedEvidenceAndTracksEachRevision(t *testing.
 		t.Fatal("ambiguous title auto-linked")
 	}
 	req = candidateDecision{Account: "owner", Target: third, CandidateID: manual.ID, PreviousID: fresh.ID, Revision: 1, Status: "false_positive", Note: "Checked the default config.", EvidenceIDs: []string{}}
-	if err := db.saveCandidate(ctx, req); err != nil {
+	if err := db.SaveCandidate(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	manuallyLinked := candidateTestView(t, db, third).Candidates[0]
@@ -161,7 +163,7 @@ func TestCandidateLinksSnapshotOneVersionOfCIAndSeparateVMObservations(t *testin
 	tests := []VMTestAttempt{{Attempt: 2, Status: "passed", TaskID: "task-1", AttemptID: "attempt-2", CheckoutSHA: target.HeadSHA, Command: []string{"go", "test", "./pkg"}}}
 	encodedChecks, _ := json.Marshal(checks)
 	encodedTests, _ := json.Marshal(tests)
-	if _, err := db.db.ExecContext(ctx, `UPDATE review_jobs SET checks=?,tests=? WHERE number=9`, string(encodedChecks), string(encodedTests)); err != nil {
+	if _, err := db.DB().ExecContext(ctx, `UPDATE review_jobs SET checks=?,tests=? WHERE number=9`, string(encodedChecks), string(encodedTests)); err != nil {
 		t.Fatal(err)
 	}
 	j = candidateTestView(t, db, target)
@@ -172,13 +174,13 @@ func TestCandidateLinksSnapshotOneVersionOfCIAndSeparateVMObservations(t *testin
 	ids := []string{j.EvidenceOptions[0].ID, j.EvidenceOptions[1].ID}
 	c := j.Candidates[0]
 	r := candidateDecision{Account: "owner", Target: target, CandidateID: c.ID, Revision: c.Revision, Status: "pending", EvidenceIDs: ids}
-	if err := db.saveCandidate(ctx, r); err != nil {
+	if err := db.SaveCandidate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	checks.Runs[0].ExecutionSHA = target.HeadSHA
 	checks.Runs[0].Scope = "Replacement run"
 	encodedChecks, _ = json.Marshal(checks)
-	if _, err := db.db.ExecContext(ctx, `UPDATE review_jobs SET checks=? WHERE number=9`, string(encodedChecks)); err != nil {
+	if _, err := db.DB().ExecContext(ctx, `UPDATE review_jobs SET checks=? WHERE number=9`, string(encodedChecks)); err != nil {
 		t.Fatal(err)
 	}
 	j = candidateTestView(t, db, target)
@@ -187,7 +189,7 @@ func TestCandidateLinksSnapshotOneVersionOfCIAndSeparateVMObservations(t *testin
 	}
 	r.Revision = 2
 	r.Note = "Rechecking the original results."
-	if err := db.saveCandidate(ctx, r); err != nil {
+	if err := db.SaveCandidate(ctx, r); err != nil {
 		t.Fatalf("cannot preserve frozen CI evidence after rerun: %v", err)
 	}
 }
@@ -200,17 +202,17 @@ func TestSameHeadCanBeReviewedAgainstAnotherBase(t *testing.T) {
 	current := first
 	f := Finding{Title: "Invalid defaults prevent startup", Path: "app/config.go", Severity: "medium", Body: "The old config has no defaults.", Line: 80, Side: "head"}
 	original := reviewedCandidates(t, db, first, []Finding{f})
-	if _, err := db.db.ExecContext(ctx, `UPDATE review_jobs SET checks='{"status":"passed","runs":[{"name":"Old base check","status":"completed","conclusion":"success"}]}' WHERE number=30`); err != nil {
+	if _, err := db.DB().ExecContext(ctx, `UPDATE review_jobs SET checks='{"status":"passed","runs":[{"name":"Old base check","status":"completed","conclusion":"success"}]}' WHERE number=30`); err != nil {
 		t.Fatal(err)
 	}
 	original = candidateTestView(t, db, first)
 	c := original.Candidates[0]
 	req := candidateDecision{Target: first, Account: "owner", CandidateID: c.ID, Revision: c.Revision, Status: "confirmed", Note: "Old configuration verified", EvidenceIDs: []string{original.EvidenceOptions[0].ID}}
-	if err := db.saveCandidate(ctx, req); err != nil {
+	if err := db.SaveCandidate(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	draft := candidateCommentDraftRequest{Account: "owner", Target: first, CandidateID: c.ID, Body: "Please initialize defaults here."}
-	if err := db.saveCandidateCommentDraft(ctx, draft, time.Now()); err != nil {
+	if err := db.SaveCandidateCommentDraft(ctx, draft, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	g := &workerGitHub{
@@ -219,7 +221,7 @@ func TestSameHeadCanBeReviewedAgainstAnotherBase(t *testing.T) {
 	}
 	s := newService(ctx, func() {}, db, g, connectedCLI{}, &countedReviewer{})
 	current.BaseSHA = strings.Repeat("f", 40)
-	if _, err := s.reviewLatest(ctx, latestReviewRef(first, workerSettings(t, db).Revision)); err != nil {
+	if _, err := s.ReviewLatest(ctx, latestReviewRef(first, workerSettings(t, db).Revision)); err != nil {
 		t.Fatal(err)
 	}
 	f.Line++
@@ -227,12 +229,12 @@ func TestSameHeadCanBeReviewedAgainstAnotherBase(t *testing.T) {
 	if after.ID == c.ID || after.TrackID != c.TrackID || after.Status != "pending" || after.Note != "" || len(after.Evidence) != 0 || len(after.History) != 1 || after.History[0].BaseSHA != c.BaseSHA || after.History[0].Note != "Old configuration verified" {
 		t.Fatalf("old base leaked into new decision: %+v", after)
 	}
-	if err := db.db.Close(); err != nil {
+	if err := db.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
 	db = testReviewStore(t, filename, false)
 	mux := http.NewServeMux()
-	newService(ctx, func() {}, db, g, connectedCLI{}, &countedReviewer{}).Register(mux)
+	githubreviewhttp.New(newService(ctx, func() {}, db, g, connectedCLI{}, &countedReviewer{})).Register(mux)
 	read := func(target Target) Job {
 		t.Helper()
 		query := url.Values{"repository": {target.Repository}, "number": {strconv.Itoa(target.Number)}, "baseSha": {target.BaseSHA}, "headSha": {target.HeadSHA}}
@@ -252,11 +254,11 @@ func TestSameHeadCanBeReviewedAgainstAnotherBase(t *testing.T) {
 		t.Fatalf("new link lost its own review: %+v", next)
 	}
 	req.Revision = 2
-	if err := db.saveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
+	if err := db.SaveCandidate(ctx, req); !errors.Is(err, errCandidateConflict) {
 		t.Fatal("superseded write accepted", err)
 	}
 	req.Target, req.CandidateID, req.Revision, req.EvidenceIDs = current, after.ID, after.Revision, []string{}
-	if err := db.saveCandidate(ctx, req); err != nil {
+	if err := db.SaveCandidate(ctx, req); err != nil {
 		t.Fatalf("current comparison was not editable: %v", err)
 	}
 }
@@ -268,23 +270,23 @@ func TestMissingFindingCanBeFollowedAndResolvedWithoutManufacturingModelOutput(t
 	f := Finding{Path: "app/settings.go", Line: 80, Title: "Old settings prevent startup", Body: "Required keys are absent"}
 	original := reviewedCandidates(t, db, first, []Finding{f}).Candidates[0]
 	originalDecision := candidateDecision{Account: "owner", Target: first, CandidateID: original.ID, Revision: 1, Status: "confirmed", EvidenceIDs: []string{}, Note: "Failed during startup."}
-	if err := db.saveCandidate(ctx, originalDecision); err != nil {
+	if err := db.SaveCandidate(ctx, originalDecision); err != nil {
 		t.Fatal(err)
 	}
 	next := first
 	next.HeadSHA = strings.Repeat("d", 40)
 	review := reviewedCandidates(t, db, next, nil)
-	if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET status='clean' WHERE account='owner' AND number=? AND head_sha=?", next.Number, next.HeadSHA); err != nil {
+	if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET status='clean' WHERE account='owner' AND number=? AND head_sha=?", next.Number, next.HeadSHA); err != nil {
 		t.Fatal(err)
 	}
 	if len(review.Findings) != 0 || len(review.PreviousCandidates) != 1 || review.PreviousCandidates[0].Note != "Failed during startup." || len(review.Followups) != 0 {
 		t.Fatalf("lost prior concern: %+v", review)
 	}
 	r := candidateDecision{Account: "owner", Target: next, PreviousID: original.ID}
-	if err := db.followCandidate(ctx, r); err != nil {
+	if err := db.FollowCandidate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.followCandidate(ctx, r); err != nil {
+	if err := db.FollowCandidate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	view := candidateTestView(t, db, next)
@@ -297,7 +299,7 @@ func TestMissingFindingCanBeFollowedAndResolvedWithoutManufacturingModelOutput(t
 	}
 	checks := Checks{Status: "passed", Runs: []CheckRun{{Name: "Regression", Status: "completed", Conclusion: "success", ExecutionSHA: next.HeadSHA}}}
 	data, _ := json.Marshal(checks)
-	if _, err := db.db.ExecContext(ctx, "UPDATE review_jobs SET checks=? WHERE number=? AND head_sha=?", string(data), next.Number, next.HeadSHA); err != nil {
+	if _, err := db.DB().ExecContext(ctx, "UPDATE review_jobs SET checks=? WHERE number=? AND head_sha=?", string(data), next.Number, next.HeadSHA); err != nil {
 		t.Fatal(err)
 	}
 	view = candidateTestView(t, db, next)
@@ -307,7 +309,7 @@ func TestMissingFindingCanBeFollowedAndResolvedWithoutManufacturingModelOutput(t
 	r.Status = "resolved"
 	r.Note = "Current revision now renders the fixture."
 	r.EvidenceIDs = []string{view.EvidenceOptions[0].ID}
-	if err := db.saveCandidate(ctx, r); err != nil {
+	if err := db.SaveCandidate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	view = candidateTestView(t, db, next)
@@ -316,7 +318,7 @@ func TestMissingFindingCanBeFollowedAndResolvedWithoutManufacturingModelOutput(t
 	}
 	r.Status = "pending"
 	r.Revision = 2
-	if err := db.saveCandidate(ctx, r); err != nil {
+	if err := db.SaveCandidate(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	if candidateTestView(t, db, next).Followups[0].Status != "pending" {

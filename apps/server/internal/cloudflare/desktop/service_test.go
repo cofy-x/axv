@@ -16,7 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/internal/accessfixture"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 func startFixtureService(t *testing.T, f *accessfixture.Fixture, options Options) *Service {

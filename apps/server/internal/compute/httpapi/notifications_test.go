@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/notificationevent"
+	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
 func TestTaskNotificationHTTPReadsExactAttemptWithoutGuestAccess(t *testing.T) {

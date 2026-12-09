@@ -2,7 +2,7 @@
 
 [API index](README.md)
 
-Consumes content-free observations from the [Codex runner](../codex.md#provider-activity), [compute task owner](compute.md#vm-project-tasks) and [GitHub Review](github-review.md) for optional Pocket Alert and browser Web Push delivery. Observation never approves requests, cancels tasks or controls execution. Implementation: [`internal/notifications`](../../apps/server/internal/notifications), composed in [`server/notifications.go`](../../apps/server/internal/server/notifications.go).
+Consumes content-free observations from the [Codex runner](../codex.md#provider-activity), [compute task owner](compute.md#vm-project-tasks) and [GitHub Review](github-review.md) for optional Pocket Alert and browser Web Push delivery. Observation never approves requests, cancels tasks or controls execution. Implementation: [`internal/notifications`](../../apps/server/internal/notifications), HTTP routes in [`notifications/httpapi`](../../apps/server/internal/notifications/httpapi), composed in [`server/notifications.go`](../../apps/server/internal/server/notifications.go).
 
 ## Intake and storage
 

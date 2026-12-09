@@ -186,5 +186,5 @@ AXV_TEST_FIRECRACKER_NETWORK=1 node scripts/ci/test-go.mjs -race \
 For a focused SSH framing/EOF/forwarding check without VMs (requires local `sshd`, `ssh`, `scp`, `sftp`):
 
 ```sh
-AXV_TEST_TMPDIR=.data/test AXV_TEST_OPENSSH=1 node scripts/ci/test-go.mjs -race -run TestNativeOpenSSH -v ./apps/server/internal/sshstream
+AXV_TEST_TMPDIR=.data/test AXV_TEST_OPENSSH=1 node scripts/ci/test-go.mjs -race -run TestNativeOpenSSH -v ./apps/server/internal/platform/sshstream
 ```

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cofy-x/axv/apps/server/internal/hostpath"
+	"github.com/cofy-x/axv/apps/server/internal/platform/hostpath"
 )
 
 // Home is user-scoped and deliberately independent of profile/test roots.

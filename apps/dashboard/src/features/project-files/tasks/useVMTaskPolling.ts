@@ -7,8 +7,8 @@ import {
   readVMTaskLog,
   vmTaskLogPageBytes,
   vmTasksAPI,
-} from './vm-task-api';
-import type { VMTaskResult } from './vm-task-api';
+} from '../../../shared/domains/projects/vm-task-api';
+import type { VMTaskResult } from '../../../shared/domains/projects/vm-task-api';
 
 type LogPage = Awaited<ReturnType<typeof readVMTaskLog>>;
 

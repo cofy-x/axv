@@ -11,10 +11,10 @@ func TestProjectTaskFailureMetadataIsBoundedWithoutChangingFinalOutcome(t *testi
 	f := newTaskFixture(t)
 	accepted := f.submit(t, "bounded-failure-original")
 	reason := strings.Repeat("项目<\n\x1b", 4096) + "\xff"
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", reason); err != nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "failed", reason); err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.service.store.taskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, "")
+	result, err := f.service.store.TaskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,10 +28,10 @@ func TestProjectTaskFailureMetadataIsBoundedWithoutChangingFinalOutcome(t *testi
 	if result.Attempt.Status != "failed" || result.Attempt.FinishedAt == nil {
 		t.Fatalf("missing final failure: %+v", result.Attempt)
 	}
-	if err := f.service.store.saveTaskFailure(t.Context(), accepted.Attempt.ID, "unknown", reason); err != nil {
+	if err := f.service.store.SaveTaskFailure(t.Context(), accepted.Attempt.ID, "unknown", reason); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := f.service.store.taskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, "")
+	updated, err := f.service.store.TaskResult(t.Context(), f.bound.Project.ID, accepted.Task.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}

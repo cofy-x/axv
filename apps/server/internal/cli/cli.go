@@ -3,7 +3,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +12,9 @@ import (
 	"syscall"
 
 	"github.com/cofy-x/axv/apps/server/internal/app"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/cliutil"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/remotecmd"
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/vmcmd"
 	"github.com/cofy-x/axv/apps/server/internal/codex/runner"
 	"github.com/cofy-x/axv/apps/server/internal/daemon"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
@@ -21,34 +23,9 @@ import (
 
 const appName = "axv"
 
-type exitError struct {
-	code int
-	err  error
-}
+func ExitCode(err error) int { return cliutil.ExitCode(err) }
 
-func (e *exitError) Error() string {
-	if e.err == nil {
-		return ""
-	}
-	return e.err.Error()
-}
-func (e *exitError) Unwrap() error { return e.err }
-
-func ExitCode(err error) int {
-	var status *exitError
-	if errors.As(err, &status) {
-		return status.code
-	}
-	if errors.Is(err, context.Canceled) {
-		return 130
-	}
-	if err != nil {
-		return 1
-	}
-	return 0
-}
-
-func usageError(err error) error { return &exitError{code: 2, err: err} }
+func usageError(err error) error { return cliutil.UsageError(err) }
 
 // Run owns process signals for convenience callers. Execute uses only the
 // caller's context and streams, including the main executable's signal context.
@@ -84,12 +61,7 @@ func Execute(ctx context.Context, args []string, input io.Reader, output, diagno
 }
 
 func arguments(validate cobra.PositionalArgs) cobra.PositionalArgs {
-	return func(cmd *cobra.Command, args []string) error {
-		if err := validate(cmd, args); err != nil {
-			return usageError(err)
-		}
-		return nil
-	}
+	return cliutil.Arguments(validate)
 }
 
 func newRoot(version string) *cobra.Command {
@@ -122,7 +94,7 @@ func newRoot(version string) *cobra.Command {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "AXV configuration: %s\nRun axv setup to prepare VM hosting, or axv to open the desktop.\n", filepath.Join(home, "config.json"))
 		return err
 	}})
-	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newSetup(), newVM(), newSSHProxy(), newCache(), newRemote())
+	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newSetup(), vmcmd.NewVM(), remotecmd.NewSSHProxy(), newCache(), remotecmd.NewRemote())
 	root.AddCommand(newHost(version))
 	root.AddCommand(&cobra.Command{Use: "internal-codex-run <manifest>", Hidden: true, Args: arguments(cobra.ExactArgs(1)), RunE: func(_ *cobra.Command, args []string) error { return runner.Run(args[0]) }})
 	var snapshot string
@@ -135,15 +107,9 @@ func newRoot(version string) *cobra.Command {
 }
 
 func nonemptyFlags(cmd *cobra.Command, names ...string) error {
-	for _, name := range names {
-		flag := cmd.Flags().Lookup(name)
-		if flag == nil || !flag.Changed {
-			continue
-		}
-		value := flag.Value.String()
-		if strings.TrimSpace(value) == "" || strings.HasPrefix(value, "-") {
-			return usageError(fmt.Errorf("--%s requires a non-empty value (prefix paths starting with '-' with './')", name))
-		}
-	}
-	return nil
+	return cliutil.NonemptyFlags(cmd, names...)
+}
+
+func jsonResult(out io.Writer, value any) error {
+	return cliutil.JSONResult(out, value)
 }

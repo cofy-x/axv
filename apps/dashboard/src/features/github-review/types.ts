@@ -1,3 +1,10 @@
+import type {
+  ReviewInboxView,
+  ReviewTarget,
+} from '../../shared/domains/github-review/inbox';
+
+export type { ReviewInboxView, ReviewTarget };
+
 export type ReviewProvider = 'github' | 'codex';
 
 export interface TestProfile {
@@ -22,12 +29,6 @@ export interface ComparisonScenario {
   side: 'base' | 'head';
   sourceComparisonId: string;
 }
-
-export const shellComparisonRuntime: ComparisonRuntime = {
-  id: 'shell',
-  name: 'POSIX shell',
-  command: ['/bin/sh', '-ec'],
-};
 
 export interface ComparisonLeg {
   targetSha: string;
@@ -302,18 +303,11 @@ export interface ReviewJob {
   updatedAt: string;
 }
 
-export type ReviewInboxView = 'action' | 'active' | 'history';
-
 export interface ReviewInboxPage {
   account: string;
   jobs: ReviewJob[];
   nextCursor?: string;
 }
-
-export type ReviewTarget = Pick<
-  ReviewJob,
-  'repository' | 'number' | 'headSha' | 'baseSha'
->;
 
 export interface RepositoryReviewEnvironment {
   name: string;
@@ -348,4 +342,25 @@ export interface ReviewSnapshot {
   };
   lastPollAt?: string;
   error?: string;
+}
+
+export type ReviewPR = Pick<ReviewJob, 'repository' | 'number'>;
+
+export interface ReviewPRRequest extends ReviewPR {
+  revision: number;
+}
+
+export interface ReviewSelectionResult extends ReviewSnapshot {
+  selectedReview: ReviewTarget & Pick<ReviewJob, 'status'>;
+}
+
+export type ReviewRetry = ReviewPRRequest &
+  Pick<ReviewJob, 'baseSha' | 'headSha'>;
+
+export interface ComparisonScenarioApproval extends ReviewRetry {
+  account: string;
+  candidateId: string;
+  comparisonId: string;
+  name: string;
+  enable: boolean;
 }

@@ -20,13 +20,15 @@ import (
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
 	"github.com/cofy-x/axv/apps/server/internal/config"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/extensions"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 	hostdirhttp "github.com/cofy-x/axv/apps/server/internal/hostdir/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	notificationshttp "github.com/cofy-x/axv/apps/server/internal/notifications/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
+	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
 	"github.com/cofy-x/axv/apps/server/internal/webui"
@@ -138,22 +140,21 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	}
 	if reviewErr != nil {
 		logger.Error("github_review.unavailable", reviewErr)
-		githubreview.RegisterUnavailable(application, registryErr != nil)
+		githubreviewhttp.RegisterUnavailable(application, registryErr != nil)
 	} else {
-		reviews.Register(application)
+		githubreviewhttp.New(reviews).Register(application)
 		lifecycle.add("github_review.close_failed", reviews.Close, func(error) error {
 			return errors.New("close GitHub Review failed")
 		})
 	}
 	workNotifications, notificationErr := workstationNotifications(ctx, settings.Home, codexSessions, computeGateway, reviews)
 	if notificationErr != nil {
-		application.HandleFunc("/api/notifications", notificationsUnavailable)
-		application.HandleFunc("/api/notifications/", notificationsUnavailable)
+		notificationshttp.RegisterUnavailable(application)
 	} else {
 		lifecycle.add("notifications.close_failed", workNotifications.Close, func(error) error {
 			return errors.New("close notification delivery failed")
 		})
-		workNotifications.Register(application)
+		notificationshttp.New(workNotifications).Register(application)
 	}
 	previews := preview.New(ctx, preview.GatewayResolver(computeGateway))
 	lifecycle.addVoid(previews.Close)
@@ -169,7 +170,7 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		application.Handle("/api/compute/preparation/", options.PreparationHandler)
 	}
 	application.Handle("/api/compute/", computeGateway)
-	application.Handle("/", httpapi.New(store, webui.Handler()))
+	application.Handle("/", desktopapi.New(store, webui.Handler()))
 	handler := newHandler(application, terminals, codexAPI)
 	remote := newRemoteController(ctx, settings.Home, handler)
 	lifecycle.add("remote.close_failed", remote.Close, func(err error) error {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Machine } from './api';
-import type { ComputeSnapshot } from './compute-store';
+import type { Machine } from '../../shared/domains/machines/api';
+import type { ComputeSnapshot } from '../../shared/domains/machines/compute-store';
 import {
   createMachineDesktopIcons,
   createMachineDesktopMenu,

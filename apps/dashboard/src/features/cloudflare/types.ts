@@ -1,4 +1,7 @@
-import type { VMProjectBinding } from '../project-files/vm-api';
+import type { VMProjectBinding } from '../../shared/domains/projects/vm-api';
+import type { CloudflarePublishTarget } from '../../shared/desktop/app-launchers';
+
+export type { CloudflarePublishTarget } from '../../shared/desktop/app-launchers';
 
 export type CloudflareState =
   'disabled' | 'starting' | 'listening' | 'error' | 'stopped';
@@ -122,11 +125,6 @@ export interface CloudflareTraffic {
     bytes: number;
     cachedRequests: number;
   }[];
-}
-
-export interface CloudflarePublishTarget {
-  binding: VMProjectBinding;
-  port: number;
 }
 
 export interface CloudflarePublishRequest extends CloudflarePublishTarget {

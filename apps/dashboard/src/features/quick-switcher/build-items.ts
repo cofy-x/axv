@@ -1,23 +1,25 @@
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
-import { codexAttentionBadge } from '../../app/useDesktopAttention';
-import { hasActivityAction } from '../codex/activity';
+import { codexAttentionBadge } from '../../shared/desktop/attention';
 import {
+  openCodexSession,
+  openGitHubReviewTarget,
+  openMachineInspector,
+} from '../../shared/desktop/app-launchers';
+import {
+  hasActivityAction,
   isVMSession,
   sessionCanContinue,
   sessionIsLive,
   sessionKey,
   sessionWindowTitle,
-} from '../codex/api';
-import type { CodexSessionRecord } from '../codex/api';
-import { openCodexSession } from '../codex/definition';
-import { openGitHubReviewTarget } from '../github-review/definition';
-import type { ReviewJob } from '../github-review/types';
-import { openMachineInspector } from '../machines/desktop-icons';
-import { humanize } from '../machines/presentation';
-import type { Machine } from '../machines/types';
-import type { Project } from '../project-files/api';
-import { projectLabel } from '../project-files/presentation';
-import type { VMProject } from '../project-files/vm-api';
+} from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
+import { humanize } from '../../shared/domains/machines/presentation';
+import type { Machine } from '../../shared/domains/machines/types';
+import type { Project } from '../../shared/domains/projects/api';
+import { projectLabel } from '../../shared/domains/projects/presentation';
+import type { VMProject } from '../../shared/domains/projects/vm-api';
 import type { QuickSwitcherItem } from './items';
 
 const MAX_RECENT_CODEX = 5;
@@ -35,7 +37,7 @@ export function buildQuickSwitcherItems({
   apps: AppDefinition[];
   desktop: DesktopAPI;
   sessions: CodexSessionRecord[];
-  reviewJobs: ReviewJob[];
+  reviewJobs: ReviewJobSummary[];
   hostProjects: Project[];
   vmProjects: VMProject[];
   machines: Machine[];

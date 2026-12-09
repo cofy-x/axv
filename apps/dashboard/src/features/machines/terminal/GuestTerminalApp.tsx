@@ -16,11 +16,11 @@ import {
 } from '../../../shared/terminal/MobileTerminalKeybar';
 import { createShellTerminal } from '../../../shared/terminal/shell-terminal';
 import { GuestTerminalSession } from './guest-terminal-session';
-import { machinesApi } from '../api';
+import { machinesApi } from '../../../shared/domains/machines/api';
 import type { TerminalState } from '../../../shared/terminal/terminal-state';
 import { bindTerminalEvents } from '../../../shared/terminal/terminal-events';
 import { guestTerminalSessionMenu } from '../definition';
-import { guestTerminalLabel } from '../open-terminal';
+import { guestTerminalLabel } from '../../../shared/domains/machines/open-terminal';
 
 function mayFocus() {
   return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');

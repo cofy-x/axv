@@ -2,12 +2,35 @@ package control
 
 import (
 	"context"
+	"database/sql"
+	"embed"
 	"maps"
 	"runtime"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/diagnostics"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
+	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 )
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+const databaseApplicationID = controlstore.DatabaseApplicationID
+
+type Store = controlstore.Store
+
+type operationRecord = controlstore.OperationRecord
+
+// OpenStore opens or initializes compute.sqlite in dir.
+func OpenStore(dir string) (*Store, error) {
+	return controlstore.Open(dir, migrationFiles)
+}
+
+func encode(v any) string { return controlstore.Encode(v) }
+
+func writeCatalog(ctx context.Context, tx *sql.Tx, id, kind string, value any, diskGiB int64) error {
+	return controlstore.WriteCatalog(ctx, tx, id, kind, value, diskGiB)
+}
 
 // Options supplies the controller's owned store, fixed configuration, and drivers.
 // The host keeps the store open until Run and all request handlers have stopped.

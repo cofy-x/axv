@@ -11,6 +11,88 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 )
 
+func (s *Service) RequestComparison(ctx context.Context, q comparisonRequest) error {
+	if !q.ValidComparison() {
+		return ErrInvalid
+	}
+	cfg, replay, err := s.store.RequestComparisonCheck(ctx, q)
+	if err != nil || replay {
+		return err
+	}
+	if !reviewVMConfigured(s.vmForRepository(q.Repository)) {
+		return errComparisonVM
+	}
+	target := Target{Repository: q.Repository, Number: q.Number, BaseSHA: q.BaseSHA, HeadSHA: q.HeadSHA}
+	check, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	current, err := s.github.Current(check, target, cfg.Account)
+	if err != nil {
+		return err
+	}
+	return s.store.InsertComparisonForCurrent(ctx, q, current, matchesJob)
+}
+
+// ComparisonDetail keeps logs and runnable assertion text out of the polling snapshot.
+func (s *Service) ComparisonDetail(ctx context.Context, id string) (CandidateComparison, error) {
+	var v CandidateComparison
+	if !comparisonRequestID.MatchString(id) {
+		return v, ErrInvalid
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	observation, known := s.observed["github"]
+	view := observation.value
+	if known && (!view.Connected || view.Account == "") {
+		return v, errComparisonNotFound
+	}
+	return s.store.ComparisonDetail(ctx, id, view.Account)
+}
+
+func (s *Service) ApproveComparisonScenario(ctx context.Context, q approveScenarioRequest) error {
+	s.policyMu.Lock()
+	defer s.policyMu.Unlock()
+	return s.store.ApproveComparisonScenario(ctx, q)
+}
+
+// observeComparison preserves the raw base of the original review while caching equivalence for this head.
+func (s *Service) observeComparison(ctx context.Context, account string, target Target, now time.Time) error {
+	state, found, err := s.store.LookupComparisonTarget(ctx, account, target)
+	if err != nil || !found {
+		return err
+	}
+	if (target.BaseSHA == state.Base || target.BaseSHA == state.Equivalent) && state.Observed == "" {
+		return nil
+	}
+	reader, ok := s.github.(interface {
+		MergeBase(context.Context, string, Target) (string, error)
+	})
+	same := target.BaseSHA == state.Base
+	if !same && ok {
+		if state.Merge == "" {
+			old := target
+			old.BaseSHA = state.Base
+			state.Merge, err = reader.MergeBase(ctx, account, old)
+		}
+		if err == nil {
+			var latest string
+			latest, err = reader.MergeBase(ctx, account, target)
+			same = err == nil && commitSHA.MatchString(state.Merge) && latest == state.Merge
+		}
+	}
+	// Invalidation and the final quick-test submission check share this lock.
+	// The GitHub lookup above does not hold it.
+	s.policyMu.Lock()
+	defer s.policyMu.Unlock()
+	if same {
+		return s.store.RestoreEquivalentBase(ctx, account, target, state)
+	}
+	reason := "The comparison base changed. Review this head again against the current target."
+	if err != nil || !ok {
+		reason = "The target changed and its comparison base could not be verified. Review this head again."
+	}
+	return errors.Join(err, s.store.RecordChangedBase(s.ctx, account, target, state.Base, state.EvidenceKey, state.Merge, reason, now))
+}
+
 func (s *Service) runComparisons() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -27,11 +109,11 @@ func (s *Service) runComparisons() {
 }
 
 func (s *Service) advanceComparison(ctx context.Context) error {
-	before, err := s.store.nextComparison(ctx)
+	before, err := s.store.NextComparison(ctx)
 	if err != nil {
 		return err
 	}
-	current, err := s.store.comparisonCurrent(ctx, before)
+	current, err := s.store.ComparisonCurrent(ctx, before)
 	if err != nil {
 		return err
 	}
@@ -41,10 +123,10 @@ func (s *Service) advanceComparison(ctx context.Context) error {
 	}
 	stepCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
-	if current && run.ScenarioID != "" && run.Error == "" && needsAutomaticComparisonCheckout(run) {
+	if current && run.ScenarioID != "" && run.Error == "" && needsAutoComparisonCheckout(run) {
 		target := Target{Repository: run.Repository, Number: run.Number, BaseSHA: run.BaseSHA, HeadSHA: run.HeadSHA}
 		live, err := s.github.Current(stepCtx, target, run.Account)
-		if err != nil || !live.valid() || live.Closed || live.Draft || !strings.EqualFold(live.Repository, target.Repository) || live.Number != target.Number || live.BaseSHA != target.BaseSHA || live.HeadSHA != target.HeadSHA {
+		if err != nil || !live.Valid() || live.Closed || live.Draft || !strings.EqualFold(live.Repository, target.Repository) || live.Number != target.Number || live.BaseSHA != target.BaseSHA || live.HeadSHA != target.HeadSHA {
 			run.Error = "The PR's exact commits could not be verified before submitting the approved assertion."
 		}
 		if run.Error == "" {
@@ -52,7 +134,7 @@ func (s *Service) advanceComparison(ctx context.Context) error {
 			// submission against changes to the approved configuration.
 			s.policyMu.Lock()
 			defer s.policyMu.Unlock()
-			current, err = s.store.comparisonCurrent(ctx, run)
+			current, err = s.store.ComparisonCurrent(ctx, run)
 			if err != nil {
 				return err
 			}
@@ -69,22 +151,7 @@ func (s *Service) advanceComparison(ctx context.Context) error {
 		return err
 	}
 	run.UpdatedAt = time.Now().UTC()
-	return s.store.saveComparison(ctx, before, run)
-}
-
-func needsAutomaticComparisonCheckout(run CandidateComparison) bool {
-	if pendingComparisonLeg(run.Baseline) {
-		return run.Baseline.TaskID == ""
-	}
-	return pendingComparisonLeg(run.Head) && run.Head.TaskID == ""
-}
-
-func pendingComparisonLeg(leg ComparisonLeg) bool {
-	return leg.Status == "queued" || leg.Status == "running"
-}
-
-func completeComparisonBinding(b *compute.ProjectBinding) bool {
-	return b != nil && b.HostID != "" && b.ProjectID != "" && b.MachineID != "" && b.BootID != "" && b.InstanceID != ""
+	return s.store.SaveComparison(ctx, before, run)
 }
 
 func (s *Service) advanceComparisonLeg(ctx context.Context, run *CandidateComparison, allowed bool) {
@@ -155,42 +222,5 @@ func (s *Service) pollComparisonLeg(ctx context.Context, run *CandidateCompariso
 		leg.VMTestAttempt = result
 	default:
 		leg.Status, leg.Error = "error", "Compute returned an unknown comparison task status."
-	}
-}
-
-func comparisonLegKey(run *CandidateComparison, side string) string {
-	return reviewDigest("candidate-comparison", run.Account, run.Repository, run.Number, run.CandidateID, run.ID, side)
-}
-
-func finishComparison(run *CandidateComparison) {
-	run.Outcome = "inconclusive"
-	b, h := run.Baseline, run.Head
-	if b.Status == "canceled" || h.Status == "canceled" {
-		run.Status = "canceled"
-		return
-	}
-	run.Status = "error"
-	if (b.Status != "passed" && b.Status != "failed") || (h.Status != "passed" && h.Status != "failed") {
-		if run.Error == "" {
-			run.Error = "The VM could not complete both assertions."
-		}
-		return
-	}
-	if !completeComparisonBinding(b.Binding) || !completeComparisonBinding(h.Binding) || *b.Binding != *h.Binding ||
-		b.TaskID == "" || h.TaskID == "" || b.AttemptID == "" || h.AttemptID == "" || b.TaskID == h.TaskID ||
-		b.CheckoutSHA != run.MergeBaseSHA || h.CheckoutSHA != run.HeadSHA || b.TargetSHA != b.CheckoutSHA || h.TargetSHA != h.CheckoutSHA {
-		run.Error = "The two original guest checkouts and their common VM binding could not be verified."
-		return
-	}
-	run.Status, run.Error = "completed", ""
-	switch {
-	case b.Status == "passed" && h.Status == "passed":
-		run.Outcome = "both_passed"
-	case b.Status == "failed" && h.Status == "failed":
-		run.Outcome = "both_failed"
-	case h.Status == "failed":
-		run.Outcome = "head_only_failed"
-	default:
-		run.Outcome = "baseline_only_failed"
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/cli/internal/cliutil"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 )
 
@@ -248,7 +249,7 @@ func TestDeleteConfirmationCancellationAndTimeoutUnblockInput(t *testing.T) {
 		if cancelNow {
 			cancel()
 		}
-		line, err := confirmationLine(ctx, reader)
+		line, err := cliutil.ConfirmationLine(ctx, reader)
 		cancel()
 		writer.Close()
 		if line != "" || (!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)) {

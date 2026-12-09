@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 )
 
 func TestOperationJournalPreservesPrivateInputsAcrossRecovery(t *testing.T) {
@@ -22,11 +23,11 @@ func TestOperationJournalPreservesPrivateInputsAcrossRecovery(t *testing.T) {
 			_ = store.Close()
 		}
 	})
-	op := newOperation("private-image-request", "", "import-image")
+	op := controlstore.NewOperation("private-image-request", "", "import-image")
 	op.ResourceKind, op.ResourceID, op.Status = "image", "image-private", "running"
 	op.Payload = json.RawMessage(`{"url":"https://example.invalid/image?token=private-secret","upload":"/private/upload"}`)
-	if err := store.transaction(ctx, func(tx *sql.Tx) error {
-		return insertOperation(ctx, tx, op, "fingerprint", op.ResourceID)
+	if err := store.Transaction(ctx, func(tx *sql.Tx) error {
+		return controlstore.InsertOperation(ctx, tx, op, "fingerprint", op.ResourceID)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func TestOperationJournalPreservesPrivateInputsAcrossRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.ExecContext(ctx, "UPDATE operations SET data=? WHERE id=?", string(legacy), op.ID); err != nil {
+	if _, err := store.DB().ExecContext(ctx, "UPDATE operations SET data=? WHERE id=?", string(legacy), op.ID); err != nil {
 		t.Fatal(err)
 	}
 	hostID := store.HostID
@@ -68,7 +69,7 @@ func TestOperationJournalPreservesPrivateInputsAcrossRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var payload string
-	if err := store.db.QueryRowContext(ctx, "SELECT json_extract(data,'$.payload.url') FROM operations WHERE id=?", op.ID).Scan(&payload); err != nil || payload != "https://example.invalid/image?token=private-secret" {
+	if err := store.DB().QueryRowContext(ctx, "SELECT json_extract(data,'$.payload.url') FROM operations WHERE id=?", op.ID).Scan(&payload); err != nil || payload != "https://example.invalid/image?token=private-secret" {
 		t.Fatalf("phase publication lost the private journal: %q, %v", payload, err)
 	}
 	service := &Service{store: store}

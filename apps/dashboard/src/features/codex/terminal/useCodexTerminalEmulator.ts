@@ -3,9 +3,9 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { createShellTerminal } from '../../../shared/terminal/shell-terminal';
 import { bindTerminalEvents } from '../../../shared/terminal/terminal-events';
-import { codexAPI } from '../api';
-import { vmCodexAPI } from '../vm-api';
-import type { VMTarget } from '../vm-api';
+import { codexAPI } from '../../../shared/domains/codex/api';
+import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
+import type { VMTarget } from '../../../shared/domains/codex/vm-api';
 import { CodexConnection } from '../session';
 import type { CodexConnectionState } from '../session';
 

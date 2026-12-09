@@ -1,100 +1,12 @@
 import { Button } from '@cofy-x/axv-nextstep';
-import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { HostInfo, ImageInfo, Machine, Operation } from '../api';
-import { resourceBusy } from '../creation/form-state';
-import { humanize } from '../presentation';
-
-export async function showImageDetails({
-  desktop,
-  image,
-  imageMachines,
-  administratorImages,
-  canRemove,
-  onRemove,
-}: {
-  desktop: DesktopAPI;
-  image: ImageInfo;
-  imageMachines: Machine[];
-  administratorImages: boolean;
-  canRemove: boolean;
-  onRemove: (image: ImageInfo) => Promise<void>;
-}) {
-  const answer = await desktop.dialog({
-    title: 'Image Details',
-    showIcon: false,
-    message: (
-      <div className="machines-resource-details">
-        <strong>{image.name}</strong>
-        <dl className="info-list">
-          <dt>Source</dt>
-          <dd>
-            {image.source || (image.managed ? 'Managed' : 'Host configuration')}
-          </dd>
-          {!!image.minRootGiB && (
-            <>
-              <dt>Minimum root disk</dt>
-              <dd>{image.minRootGiB} GiB</dd>
-            </>
-          )}
-          {!!image.sizeBytes && (
-            <>
-              <dt>Image size</dt>
-              <dd>{(image.sizeBytes / 1024 ** 2).toFixed(0)} MiB</dd>
-            </>
-          )}
-          <dt>Image ID</dt>
-          <dd>
-            <code>{image.id}</code>
-          </dd>
-          {image.sha256 && (
-            <>
-              <dt>SHA-256</dt>
-              <dd>
-                <code>{image.sha256}</code>
-              </dd>
-            </>
-          )}
-        </dl>
-        {administratorImages && !!imageMachines.length && (
-          <p>
-            Used by{' '}
-            {imageMachines.map((machine) => machine.spec.name).join(', ')}.
-          </p>
-        )}
-      </div>
-    ),
-    buttons: [
-      ...(administratorImages && canRemove
-        ? [{ label: 'Remove', value: 'remove' }]
-        : []),
-      { label: 'Close', value: 'close', default: true, cancel: true },
-    ],
-  });
-  if (answer?.button === 'remove') await onRemove(image);
-}
-
-export function canRemoveManagedImage(
-  image: ImageInfo,
-  hasUsers: boolean,
-  locked: boolean,
-  editing: boolean,
-  hasError: boolean,
-  operations: Operation[],
-) {
-  return (
-    !locked &&
-    !editing &&
-    !hasError &&
-    !resourceBusy(operations, image.id) &&
-    !hasUsers
-  );
-}
+import type { HostInfo, ImageInfo } from '../../../shared/domains/machines/api';
+import { humanize } from '../../../shared/domains/machines/presentation';
 
 export function ImageInventoryTable({
   images,
   providers,
   hostArch,
-  selected,
+  selectedId,
   administratorImages,
   onSelect,
   onShowDetails,
@@ -102,9 +14,9 @@ export function ImageInventoryTable({
   images: ImageInfo[];
   providers: NonNullable<HostInfo['providers']>;
   hostArch: string;
-  selected?: ImageInfo;
+  selectedId?: string;
   administratorImages: boolean;
-  onSelect: (image: ImageInfo) => void;
+  onSelect: (imageId: string) => void;
   onShowDetails: (image: ImageInfo) => void;
 }) {
   return (
@@ -144,15 +56,15 @@ export function ImageInventoryTable({
                   ? 'stopped'
                   : 'transitioning';
           return (
-            <tr key={image.id} data-selected={selected?.id === image.id}>
+            <tr key={image.id} data-selected={selectedId === image.id}>
               <td>
                 {administratorImages ? (
                   <strong>{image.name}</strong>
                 ) : (
                   <button
                     className="machines-select"
-                    aria-pressed={selected?.id === image.id}
-                    onClick={() => onSelect(image)}
+                    aria-pressed={selectedId === image.id}
+                    onClick={() => onSelect(image.id)}
                   >
                     {image.name}
                   </button>

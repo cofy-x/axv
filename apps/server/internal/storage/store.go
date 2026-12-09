@@ -6,9 +6,10 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 
-	"github.com/cofy-x/axv/apps/server/internal/sqlitemigrate"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type Store struct{ db *sql.DB }
@@ -68,4 +69,26 @@ func randomUUID() (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
+// Error describes a rejected storage operation without choosing an HTTP status.
+type Error struct {
+	Code, Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+func problem(code, message string) error { return &Error{Code: code, Message: message} }
+
+type Preferences struct {
+	Wallpaper   string `json:"wallpaper"`
+	IconSnap    bool   `json:"iconSnap"`
+	Clock24Hour bool   `json:"clock24Hour"`
+}
+
+type Bootstrap struct {
+	DatabaseID  string          `json:"databaseId"`
+	Preferences Preferences     `json:"preferences"`
+	Layout      json.RawMessage `json:"layout"`
+	LayoutError string          `json:"layoutError,omitempty"`
 }

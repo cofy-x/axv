@@ -11,7 +11,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 )
+
+const route = githubreviewhttp.Route
 
 type workerGitHub struct {
 	merge   func(Target) (string, error)
@@ -63,7 +67,7 @@ type countedReviewer struct {
 
 func (r *countedReviewer) Review(_ context.Context, target Target, _, _ string, _ func(string) error) ([]Finding, error) {
 	r.numbers = append(r.numbers, target.Number)
-	r.authorContext = target.authorContext
+	r.authorContext = target.AuthorContext
 	return []Finding{{Path: "main.go", Line: 12, Side: "head", Severity: "medium", Title: "Handle nil input", Body: "An empty input causes a panic."}}, nil
 }
 
@@ -78,14 +82,14 @@ func testReviewStore(t *testing.T, filename string, initialize bool) *store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ledger.db.Close() })
+	t.Cleanup(func() { _ = ledger.DB().Close() })
 	if !initialize {
 		return ledger
 	}
-	if err := ledger.attach(ctx, "github", "owner"); err != nil {
+	if err := ledger.Attach(ctx, "github", "owner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ledger.attach(ctx, "codex", "chatgpt"); err != nil {
+	if err := ledger.Attach(ctx, "codex", "chatgpt"); err != nil {
 		t.Fatal(err)
 	}
 	configureWorker(t, ledger, Config{
@@ -98,7 +102,7 @@ func testReviewStore(t *testing.T, filename string, initialize bool) *store {
 func configureWorker(t *testing.T, ledger *store, config Config) savedSettings {
 	t.Helper()
 	config.Revision = workerSettings(t, ledger).Revision
-	if err := ledger.configure(t.Context(), config); err != nil {
+	if err := ledger.Configure(t.Context(), config); err != nil {
 		t.Fatal(err)
 	}
 	return workerSettings(t, ledger)
@@ -106,7 +110,7 @@ func configureWorker(t *testing.T, ledger *store, config Config) savedSettings {
 
 func workerSettings(t *testing.T, ledger *store) savedSettings {
 	t.Helper()
-	saved, err := ledger.settings(context.Background())
+	saved, err := ledger.Settings(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +119,7 @@ func workerSettings(t *testing.T, ledger *store) savedSettings {
 
 func workerJob(t *testing.T, ledger *store, target Target, status string) Job {
 	t.Helper()
-	job, err := ledger.job(t.Context(), "owner", target.Repository, target.Number, target.HeadSHA)
+	job, err := ledger.Job(t.Context(), "owner", target.Repository, target.Number, target.HeadSHA)
 	if err != nil || job.Status != status {
 		t.Fatalf("%s#%d status = %q, want %q, err=%v", target.Repository, target.Number, job.Status, status, err)
 	}
@@ -166,7 +170,7 @@ func TestWorkerMergesDiscoveryAndSkipsSupersededReview(t *testing.T) {
 	now := time.Now()
 	service.scan(ctx, saved, now)
 	service.scan(ctx, saved, now)
-	view, err := ledger.history(ctx, "owner")
+	view, err := ledger.History(ctx, "owner")
 	if err != nil || len(view) != 2 || view[0].Source != sourceRequested || view[1].Source != sourceRequested {
 		t.Fatalf("incorrectly merged targets: %#v, %v", view, err)
 	}
@@ -240,7 +244,7 @@ func TestWorkerHonorsDailyCapForWatchedAndRequestedPullRequests(t *testing.T) {
 		t.Fatal("the directly requested off-list review did not retain its findings")
 	}
 	workerJob(t, ledger, requested, "analyzed")
-	if budget, err := ledger.budget(ctx, now); err != nil || budget.Used != 2 {
+	if budget, err := ledger.Budget(ctx, now); err != nil || budget.Used != 2 {
 		t.Fatalf("daily budget = %#v, err=%v", budget, err)
 	}
 	if err := service.processNext(ctx, saved, now); !errors.Is(err, sql.ErrNoRows) {
@@ -276,7 +280,7 @@ func TestRetryRevalidatesHeadAndUsesNewBaseForOnePullRequest(t *testing.T) {
 	}}
 	service := newService(ctx, func() {}, ledger, github, connectedCLI{}, &countedReviewer{})
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	service.scan(ctx, saved, time.Now())
 	for _, target := range []Target{selected, other} {
 		job := workerJob(t, ledger, target, "queued")
@@ -303,7 +307,7 @@ func TestGitHubReviewRoutesAreLocalAndRevisionChecked(t *testing.T) {
 	ledger := testReviewStore(t, filepath.Join(t.TempDir(), "jobs.sqlite"), false)
 	service := newService(context.Background(), func() {}, ledger, &workerGitHub{}, connectedCLI{}, &countedReviewer{})
 	mux := http.NewServeMux()
-	service.Register(mux)
+	githubreviewhttp.New(service).Register(mux)
 	send := func(method, path, origin, remote, body string) *httptest.ResponseRecorder {
 		return reviewRequest(t, mux, method, path, origin, remote, body)
 	}
@@ -351,7 +355,7 @@ func TestReviewUsesAuthorContextFromVerifiedRevision(t *testing.T) {
 	current := &AuthorContext{Title: "At review start", Description: "Reject stale profiles."}
 	github := &workerGitHub{targets: []Target{queued}, current: func(t Target) (Target, error) {
 		t.Title = current.Title
-		t.authorContext = current
+		t.AuthorContext = current
 		return t, nil
 	}}
 	runner := &countedReviewer{}
@@ -388,7 +392,7 @@ func TestReviewUsesAuthorContextFromVerifiedRevision(t *testing.T) {
 	s.scan(ctx, saved, now)
 	github.current = func(t Target) (Target, error) {
 		t.HeadSHA = strings.Repeat("d", 40)
-		t.authorContext = &AuthorContext{Title: "Different head", Description: "Different feature."}
+		t.AuthorContext = &AuthorContext{Title: "Different head", Description: "Different feature."}
 		return t, nil
 	}
 	if err := s.processNext(ctx, saved, now); err != nil {

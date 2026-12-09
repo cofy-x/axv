@@ -1,8 +1,8 @@
 import { createPollingTask } from '../../../shared/api/polling-task';
 import { desktopDatabase } from '../../../shared/api/desktop';
-import { machinesApi } from '../../machines/api';
-import { vmProjectsAPI } from '../vm-api';
-import type { VMProjectVolumeScope } from '../vm-project-volume';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProjectVolumeScope } from '../../../shared/domains/machines/vm-project-volume';
 
 export function shortResourceId(id: string): string {
   const stripped = id.replace(/^(?:project|vol)-/, '');

@@ -8,7 +8,7 @@ import type {
   WindowCommand,
   WindowCommands,
 } from '../../shared/desktop/window-commands';
-import type { VMAction } from './lifecycle';
+import type { VMAction } from '../../shared/domains/machines/lifecycle';
 
 export type MachineMenuAction = VMAction | 'terminal' | 'inspect';
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/cofy-x/axv/apps/server/internal/wspty"
+	"github.com/cofy-x/axv/apps/server/internal/platform/wspty"
 )
 
 const (

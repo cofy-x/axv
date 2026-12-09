@@ -3,8 +3,8 @@ import {
   TerminalInputQueue,
   TerminalOutputQueue,
 } from '../../shared/terminal/ws-buffers';
-import { sessionIsLive } from './api';
-import type { CodexSessionRecord } from './api';
+import { sessionIsLive } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { mergeSessionMetadata } from './metadata';
 import {
   mergeSessionActivity,

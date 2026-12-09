@@ -32,13 +32,13 @@ var (
 // Manifest contains no credentials or transcript. The server creates one
 // private manifest for each runtime attempt, before launching it in tmux.
 type Manifest struct {
-	SessionID     string `json:"sessionId"`
-	RunID         string `json:"runId"`
-	ProjectPath   string `json:"projectPath"`
-	CodexPath     string `json:"codexPath"`
-	HistoryHome   string `json:"historyHome"`
-	SocketRoot    string `json:"socketRoot"`
-	OwnershipPath string `json:"ownershipPath"`
+	SessionID     string   `json:"sessionId"`
+	RunID         string   `json:"runId"`
+	ProjectPath   string   `json:"projectPath"`
+	CodexPath     string   `json:"codexPath"`
+	HistoryHome   string   `json:"historyHome"`
+	SocketRoot    string   `json:"socketRoot"`
+	OwnershipPath string   `json:"ownershipPath"`
 	Mode          string   `json:"mode"`
 	ThreadID      string   `json:"threadId,omitempty"`
 	FullAuto      bool     `json:"fullAuto,omitempty"`
@@ -147,4 +147,38 @@ func writeFailure(path string, fallback State, code string) {
 	}
 	fallback.Status, fallback.ErrorCode = StatusFailed, code
 	_ = writeState(path, fallback)
+}
+
+// Exit proves that one exact runner has finished cleaning up its owned runtime.
+// It is separate from readiness state and is never inferred from an empty pane.
+type Exit struct {
+	RunID    string `json:"runId"`
+	ExitCode int    `json:"exitCode"`
+}
+
+const (
+	activityEventsFile            = "activity-events.json"
+	activityEventsUnavailableFile = "activity-events-unavailable"
+	maxActivityEvents             = 512
+	maxActivityEventsBytes        = 512 << 10
+)
+
+// ActivityEvents retains sanitized observations of one exact run, independently
+// of desktop lifetime. Next is the highest retained sequence, not the next ID.
+type ActivityEvents struct {
+	First       uint64
+	Next        uint64
+	Events      []Activity
+	Latest      Activity
+	Gap         bool
+	Unavailable bool
+}
+
+type activityEventJournal struct {
+	Version  int        `json:"version"`
+	RunID    string     `json:"runId"`
+	ThreadID string     `json:"threadId"`
+	First    uint64     `json:"first"`
+	Last     uint64     `json:"last"`
+	Events   []Activity `json:"events"`
 }

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import type { CloudflarePublication } from '../apps/dashboard/src/features/cloudflare/types';
-import { expect, menuItem } from './helpers';
+import { expect, menuItem, test } from './helpers';
 
 export const address = 'https://workstation.example.com';
 
@@ -120,33 +120,35 @@ export function retainedPublication(
   };
 }
 
-export async function mockCloudflareDefaults(page: Page) {
-  await page.route('**/api/cloudflare/capabilities', (route) =>
-    route.fulfill({
-      json: { configure: true, publish: true, health: true, traffic: true },
-    }),
-  );
-  await page.route('**/api/cloudflare/health*', (route) =>
-    route.fulfill({
-      json: {
-        state: 'unconfigured',
-        checkedAt: '2026-10-24T00:00:00Z',
-        message: 'Account publishing is not configured.',
-      },
-    }),
-  );
-  await page.route('**/api/cloudflare/config', (route) =>
-    route.fulfill({ json: configuration() }),
-  );
-  await page.route('**/api/cloudflare-publications', (route) =>
-    route.fulfill({
-      json: {
-        instanceId: 'cf-instance',
-        supported: false,
-        domain: '',
-        reason: 'Connect an account in Setup.',
-        publications: [],
-      },
-    }),
-  );
+export function registerCloudflareBeforeEach() {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/cloudflare/capabilities', (route) =>
+      route.fulfill({
+        json: { configure: true, publish: true, health: true, traffic: true },
+      }),
+    );
+    await page.route('**/api/cloudflare/health*', (route) =>
+      route.fulfill({
+        json: {
+          state: 'unconfigured',
+          checkedAt: '2026-10-24T00:00:00Z',
+          message: 'Account publishing is not configured.',
+        },
+      }),
+    );
+    await page.route('**/api/cloudflare/config', (route) =>
+      route.fulfill({ json: configuration() }),
+    );
+    await page.route('**/api/cloudflare-publications', (route) =>
+      route.fulfill({
+        json: {
+          instanceId: 'cf-instance',
+          supported: false,
+          domain: '',
+          reason: 'Connect an account in Setup.',
+          publications: [],
+        },
+      }),
+    );
+  });
 }

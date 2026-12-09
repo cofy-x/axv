@@ -1,6 +1,10 @@
 import { request } from '../../../shared/api/http';
-import type { MachineSpec, Volume, Operation } from '../../machines/api';
-import type { VMProject } from '../vm-api';
+import type {
+  MachineSpec,
+  Volume,
+  Operation,
+} from '../../../shared/domains/machines/api';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
 
 export type ProjectBackup = Volume;
 

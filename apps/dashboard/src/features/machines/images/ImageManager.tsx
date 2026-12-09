@@ -1,20 +1,28 @@
 import { useRef, useState } from 'react';
-import { Button, Field, IconButton, Select } from '@cofy-x/axv-nextstep';
+import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { machinesApi } from '../api';
-import type { ComputeBinding, ImageImport, ImageInfo, Operation } from '../api';
-import { nameError } from '../creation/form-state';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import type {
+  ComputeBinding,
+  ImageImport,
+  ImageInfo,
+  Operation,
+} from '../../../shared/domains/machines/api';
 import {
-  canRemoveManagedImage,
-  ImageInventoryTable,
-  showImageDetails,
-} from './ImageInventoryTable';
+  nameError,
+  resourceBusy,
+} from '../../../shared/domains/machines/form-state';
 import { OperationFeedback, RequestDetails } from '../OperationFeedback';
-import { computeStore } from '../compute-store';
-import { OperationRequest, operationError } from '../operation-requests';
-import { linuxVMSetupGuide } from '../presentation';
+import { computeStore } from '../../../shared/domains/machines/compute-store';
+import {
+  OperationRequest,
+  operationError,
+} from '../../../shared/domains/machines/operation-requests';
+import { linuxVMSetupGuide } from '../../../shared/domains/machines/presentation';
 import type { useCompute } from '../useCompute';
 import { useGuestVersions } from '../preparation/useGuestVersions';
+import { ImageImportForm } from './ImageImportForm';
+import { ImageInventoryTable } from './ImageInventoryTable';
 
 type ImageInput = { binding: ComputeBinding } & (
   | { kind: 'import'; spec: ImageImport; file?: File }
@@ -132,14 +140,11 @@ export function ImageManager({
   const canVersion =
     !locked && !editing && !data.error && !!available && !!selected;
   const canRemoveImage = (image: ImageInfo, hasUsers: boolean) =>
-    canRemoveManagedImage(
-      image,
-      hasUsers,
-      locked,
-      editing,
-      !!data.error,
-      data.operations,
-    );
+    !locked &&
+    !editing &&
+    !data.error &&
+    !resourceBusy(data.operations, image.id) &&
+    !hasUsers;
   const canRemove = !!selected && canRemoveImage(selected, !!usedBy.length);
   const validation =
     (editing && editingHost !== hostId
@@ -265,16 +270,61 @@ export function ImageManager({
     );
   }
 
-  function openDetails(image: ImageInfo) {
+  async function showDetails(image: ImageInfo) {
     const imageMachines = imageUsers(image);
-    void showImageDetails({
-      desktop,
-      image,
-      imageMachines,
-      administratorImages,
-      canRemove: canRemoveImage(image, !!imageMachines.length),
-      onRemove: remove,
+    const answer = await desktop.dialog({
+      title: 'Image Details',
+      showIcon: false,
+      message: (
+        <div className="machines-resource-details">
+          <strong>{image.name}</strong>
+          <dl className="info-list">
+            <dt>Source</dt>
+            <dd>
+              {image.source ||
+                (image.managed ? 'Managed' : 'Host configuration')}
+            </dd>
+            {!!image.minRootGiB && (
+              <>
+                <dt>Minimum root disk</dt>
+                <dd>{image.minRootGiB} GiB</dd>
+              </>
+            )}
+            {!!image.sizeBytes && (
+              <>
+                <dt>Image size</dt>
+                <dd>{(image.sizeBytes / 1024 ** 2).toFixed(0)} MiB</dd>
+              </>
+            )}
+            <dt>Image ID</dt>
+            <dd>
+              <code>{image.id}</code>
+            </dd>
+            {image.sha256 && (
+              <>
+                <dt>SHA-256</dt>
+                <dd>
+                  <code>{image.sha256}</code>
+                </dd>
+              </>
+            )}
+          </dl>
+          {administratorImages && !!imageMachines.length && (
+            <p>
+              Used by{' '}
+              {imageMachines.map((machine) => machine.spec.name).join(', ')}.
+            </p>
+          )}
+        </div>
+      ),
+      buttons: [
+        ...(administratorImages && canRemoveImage(image, !!imageMachines.length)
+          ? [{ label: 'Remove', value: 'remove' }]
+          : []),
+        { label: 'Close', value: 'close', default: true, cancel: true },
+      ],
     });
+    if (answer?.button === 'remove') await remove(image);
   }
 
   const current = useRef({
@@ -416,127 +466,45 @@ export function ImageManager({
         </p>
       )}
       {editing && (
-        <form
-          className="app-pad machines-form machines-volume-editor"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
+        <ImageImportForm
+          arch={arch}
+          mode={mode}
+          locked={locked}
+          busy={busy}
+          uploading={uploading}
+          hasError={!!data.error}
+          available={available}
+          name={name}
+          url={url}
+          sha256={sha256}
+          selectedVersion={selectedVersion}
+          availableVersions={availableVersions}
+          validation={validation}
+          upload={upload}
+          onModeChange={(nextMode) => {
+            setMode(nextMode);
+            setFile(null);
           }}
-        >
-          <fieldset disabled={locked}>
-            <legend>New image version · {arch}</legend>
-            <Select
-              label="Source"
-              value={mode}
-              onChange={(event) => {
-                setMode(event.target.value as typeof mode);
-                setFile(null);
-              }}
-            >
-              <option value="guest">Official AXV Guest</option>
-              <option value="url">HTTPS download</option>
-              <option value="file">Local image file</option>
-            </Select>
-            {mode === 'guest' ? (
-              <Select
-                label="Guest version"
-                value={selectedVersion}
-                onChange={(event) => setGuestVersion(event.target.value)}
-              >
-                {!selectedVersion && (
-                  <option value="">No versions available</option>
-                )}
-                {selectedVersion &&
-                  !availableVersions.includes(selectedVersion) && (
-                    <option value={selectedVersion}>
-                      {selectedVersion} (unavailable)
-                    </option>
-                  )}
-                {availableVersions.map((version) => (
-                  <option key={version} value={version}>
-                    {version}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <>
-                <Field
-                  label="Image name"
-                  value={name}
-                  maxLength={80}
-                  required
-                  onChange={(event) => setName(event.target.value)}
-                />
-                {mode === 'url' ? (
-                  <Field
-                    label="Image URL"
-                    type="url"
-                    value={url}
-                    required
-                    onChange={(event) => setURL(event.target.value)}
-                  />
-                ) : (
-                  <Field
-                    label="Linux cloud image"
-                    type="file"
-                    accept=".img,.qcow2,.raw"
-                    required
-                    onChange={(event) =>
-                      setFile(event.target.files?.[0] || null)
-                    }
-                  />
-                )}
-                <Field
-                  label="Expected SHA-256"
-                  value={sha256}
-                  minLength={64}
-                  maxLength={64}
-                  pattern="[a-fA-F0-9]{64}"
-                  required
-                  onChange={(event) => setSHA256(event.target.value.trim())}
-                />
-                <p className="machines-form-help">
-                  Use a native {arch} Linux cloud image with cloud-init, systemd
-                  and apt. Files are limited to 8 GiB. Compare the checksum with
-                  the publisher’s value. Existing VMs keep their current image
-                  version.
-                </p>
-              </>
-            )}
-            {validation && <p className="machines-warning">{validation}</p>}
-            <div className="machines-form-actions">
-              <Button
-                type="submit"
-                disabled={!!validation || !!data.error || !available}
-              >
-                {mode === 'file' ? 'Upload and Verify' : 'Download and Verify'}
-              </Button>
-              <Button onClick={() => setEditing(false)}>Cancel</Button>
-            </div>
-          </fieldset>
-          {busy && (
-            <p role="status">
-              {uploading ? 'Uploading image…' : 'Submitting request…'}{' '}
-              {uploading && (
-                <Button onClick={() => upload.current?.abort()}>
-                  Cancel Upload
-                </Button>
-              )}
-            </p>
-          )}
-        </form>
+          onGuestVersionChange={setGuestVersion}
+          onNameChange={setName}
+          onURLChange={setURL}
+          onFileChange={setFile}
+          onSHA256Change={setSHA256}
+          onSubmit={submit}
+          onCancel={() => setEditing(false)}
+        />
       )}
       <ImageInventoryTable
         images={data.images}
         providers={providers}
         hostArch={hostArch}
-        selected={selected}
+        selectedId={selected?.id}
         administratorImages={administratorImages}
-        onSelect={(image) => {
-          setSelected(image.id);
+        onSelect={(imageId) => {
+          setSelected(imageId);
           setSelectedHost(hostId);
         }}
-        onShowDetails={openDetails}
+        onShowDetails={(image) => void showDetails(image)}
       />
     </div>
   );

@@ -1,9 +1,9 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Machine, Volume } from '../../machines/api';
-import { openMachineInspector } from '../../machines/desktop-icons';
-import type { VMProject } from '../vm-api';
-import type { VMProjectVolumeScope } from '../vm-project-volume';
+import type { Machine, Volume } from '../../../shared/domains/machines/api';
+import { openMachineInspector } from '../../../shared/desktop/app-launchers';
+import type { VMProject } from '../../../shared/domains/projects/vm-api';
+import type { VMProjectVolumeScope } from '../../../shared/domains/machines/vm-project-volume';
 import { shortResourceId } from './vm-project-launcher-poller';
 import type { Inventory } from './vm-project-launcher-poller';
 

@@ -2,44 +2,15 @@ package githubreview
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
-)
 
-func seedEvidence(ctx context.Context, tx *sql.Tx, job Job, policy RepositoryPolicy, now time.Time) error {
-	encoded, err := json.Marshal(policy)
-	if err != nil {
-		return err
-	}
-	tests := []VMTestAttempt{}
-	var testDue any
-	if len(policy.TestProfiles) > 0 || len(policy.TestCommand) > 0 {
-		a, err := newTestAttempt(policy, "", job.BaseSHA, 1, now)
-		if err != nil {
-			return err
-		}
-		tests = append(tests, a)
-		testDue = now.UnixMilli()
-	}
-	attempts, err := json.Marshal(tests)
-	if err != nil {
-		return err
-	}
-	var key [16]byte
-	if _, err := rand.Read(key[:]); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE review_jobs SET policy=?,checks='{"status":"queued"}',tests=?,checks_due=?,test_due=?,evidence_key=?
-  WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND policy IS NULL`, string(encoded), string(attempts), now.UnixMilli(), testDue, hex.EncodeToString(key[:]), job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA)
-	return err
-}
+	reviewstore "github.com/cofy-x/axv/apps/server/internal/githubreview/internal/store"
+)
 
 // Independent observers let a long model review, an unavailable check provider
 // and a running guest task make progress without blocking PR discovery.
@@ -66,15 +37,11 @@ func (s *Service) runEvidence() {
 }
 
 func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Time) error {
-	due := "test_due"
-	if stage == "checks" {
-		due = "checks_due"
-	}
-	job, err := scanJob(s.store.db.QueryRowContext(ctx, "SELECT "+jobFields+" FROM review_jobs WHERE account=(SELECT github_account FROM review_settings) AND "+due+"<=? ORDER BY "+due+", repository,number LIMIT 1", now.UnixMilli()))
+	job, err := s.store.DueEvidenceJob(ctx, stage, now)
 	if err != nil {
 		return err
 	}
-	key := job.evidenceKey
+	key := job.EvidenceKey
 	if job.Evidence == nil {
 		return errStore
 	}
@@ -85,20 +52,20 @@ func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Ti
 			return s.writeChecks(ctx, job, key, job.Evidence.Checks, nil)
 		}
 		observing := job.Evidence.Checks
-		if !observing.hasObservation() {
+		if !hasCheckObservation(observing) {
 			observing.Status = "running"
 		}
 		if err := s.writeChecks(ctx, job, key, observing, now.UnixMilli()); err != nil {
 			return errStore
 		}
-		result, err := s.github.Checks(run, job.Target, job.account, job.Evidence.Checks)
+		result, err := s.github.Checks(run, job.Target, job.Account, job.Evidence.Checks)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		observed := time.Now().UTC()
 		if err != nil {
 			result = job.Evidence.Checks
-			if !result.hasObservation() {
+			if !hasCheckObservation(result) {
 				result = Checks{Status: "error"}
 			}
 			result.Error = safeError(err)
@@ -113,17 +80,12 @@ func (s *Service) advanceEvidence(ctx context.Context, stage string, now time.Ti
 	return s.advanceTest(ctx, job, key, now)
 }
 
-func (c Checks) hasObservation() bool {
+func hasCheckObservation(c Checks) bool {
 	return c.UpdatedAt != nil && (c.Status == "passed" || c.Status == "failed" || c.Status == "empty" || c.Status == "neutral" || c.Status == "pending")
 }
 
 func (s *Service) writeChecks(ctx context.Context, job Job, key string, result Checks, due any) error {
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		return err
-	}
-	_, err = s.store.db.ExecContext(ctx, `UPDATE review_jobs SET checks=?,checks_due=? WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND evidence_key=?`, string(encoded), due, job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA, key)
-	return err
+	return s.store.UpdateChecks(ctx, job, key, result, due)
 }
 
 func (s *Service) advanceTest(ctx context.Context, job Job, key string, now time.Time) error {
@@ -153,29 +115,29 @@ func (s *Service) advanceTest(ctx context.Context, job Job, key string, now time
 	// Once submitted, observation stays attached to the original compute task,
 	// even if discovery subsequently marks this revision stale.
 	if latest.TaskID == "" {
-		settings, err := s.store.settings(ctx)
+		settings, err := s.store.Settings(ctx)
 		if err != nil {
 			return errStore
 		}
-		policy := settings.policy(job.Repository)
+		policy := settings.Policy(job.Repository)
 		switch {
-		case (latest.SelectionBaseSHA != "" && latest.SelectionBaseSHA != job.BaseSHA) || job.Status == "stale" || !settings.watches(job.Repository) || !latest.matchesPolicy(policy, command):
+		case (latest.SelectionBaseSHA != "" && latest.SelectionBaseSHA != job.BaseSHA) || job.Status == "stale" || !settings.Watches(job.Repository) || !latest.MatchesPolicy(policy, command):
 			latest.Status, latest.Error = "canceled", "The PR or repository test configuration changed before submission."
-		case !strings.EqualFold(settings.account, job.account):
+		case !strings.EqualFold(settings.Account, job.Account):
 			return nil
 		default:
-			current, err := s.github.Current(run, job.Target, job.account)
+			current, err := s.github.Current(run, job.Target, job.Account)
 			if err != nil {
 				latest.Status, latest.Error = "error", safeError(err)
 			} else if !matchesJob(settings.Config, job, current) {
 				s.policyMu.Lock()
-				if current.valid() && !current.Closed && !current.Draft && strings.EqualFold(job.Repository, current.Repository) &&
+				if current.Valid() && !current.Closed && !current.Draft && strings.EqualFold(job.Repository, current.Repository) &&
 					job.Number == current.Number && job.HeadSHA == current.HeadSHA && job.BaseSHA != current.BaseSHA {
 					// Preflight can see the new base before discovery does. Preserve the
 					// completed review so selecting its exact comparison can reuse it.
-					err = s.store.recordChangedBase(ctx, job.account, current, job.BaseSHA, key, job.MergeBaseSHA, errOutdated.Error(), now)
+					err = s.store.RecordChangedBase(ctx, job.Account, current, job.BaseSHA, key, job.MergeBaseSHA, errOutdated.Error(), now)
 				} else {
-					_, err = s.store.db.ExecContext(ctx, `UPDATE review_jobs SET status='stale',error=?,updated_at=? WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=? AND evidence_key=?`, errOutdated.Error(), now.UnixMilli(), job.account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA, key)
+					err = s.store.MarkStaleEvidence(ctx, job, errOutdated.Error(), now)
 				}
 				s.policyMu.Unlock()
 				if err != nil {
@@ -271,105 +233,53 @@ func (s *Service) saveObservedTest(ctx context.Context, job Job, index int, late
 		return errors.New("The VM task adapter returned an unknown status.")
 	}
 	tests[index] = latest
-	return saveTestAttempts(ctx, s.store.db, job, job.evidenceKey, tests, due)
+	return reviewstore.SaveTestAttempts(ctx, s.store.DB(), job, job.EvidenceKey, tests, due)
 }
 
 func (s *Service) quickTestDispatchAllowed(ctx context.Context, job Job, attempt VMTestAttempt, command []string) (bool, error) {
-	settings, err := s.store.settings(ctx)
+	settings, err := s.store.Settings(ctx)
 	if err != nil {
 		return false, err
 	}
-	if !strings.EqualFold(settings.account, job.account) || !settings.watches(job.Repository) ||
-		!attempt.matchesPolicy(settings.policy(job.Repository), command) {
+	if !strings.EqualFold(settings.Account, job.Account) || !settings.Watches(job.Repository) ||
+		!attempt.MatchesPolicy(settings.Policy(job.Repository), command) {
 		return false, nil
 	}
-	current, err := s.store.job(ctx, job.account, job.Repository, job.Number, job.HeadSHA)
+	current, err := s.store.Job(ctx, job.Account, job.Repository, job.Number, job.HeadSHA)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return err == nil && current.BaseSHA == job.BaseSHA && current.evidenceKey == job.evidenceKey && current.Status != "stale", err
-}
-
-type evidenceWriter interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func saveTestAttempts(ctx context.Context, db evidenceWriter, job Job, key string, tests []VMTestAttempt, due any) error {
-	encoded, err := json.Marshal(tests)
-	if err != nil {
-		return err
-	}
-	_, err = db.ExecContext(ctx, `UPDATE review_jobs SET tests=?,test_due=? WHERE account=? AND repository=? AND number=? AND base_sha=? AND head_sha=? AND evidence_key=?`, string(encoded), due, job.account, job.Repository, job.Number, job.BaseSHA, job.HeadSHA, key)
-	return err
+	return err == nil && current.BaseSHA == job.BaseSHA && current.EvidenceKey == job.EvidenceKey && current.Status != "stale", err
 }
 
 func (s *Service) retryTest(ctx context.Context, req RetryRequest, attempt int) error {
-	return s.retrySelectedTest(ctx, req, attempt, "")
+	return s.RetrySelectedTest(ctx, req, attempt, "")
 }
 
-func (s *Service) retrySelectedTest(ctx context.Context, req RetryRequest, attempt int, testID string) error {
-	if !req.valid() || attempt < 0 || (testID != "" && !testProfileID.MatchString(testID)) {
+func (s *Service) RetrySelectedTest(ctx context.Context, req RetryRequest, attempt int, testID string) error {
+	if !req.Valid() || attempt < 0 || (testID != "" && !testProfileID.MatchString(testID)) {
 		return ErrInvalid
 	}
-	saved, err := s.store.settings(ctx)
+	saved, err := s.store.Settings(ctx)
 	if err != nil {
 		return errStore
 	}
 	if saved.Revision != req.Revision {
 		return ErrConflict
 	}
-	if saved.account == "" || !saved.watches(req.Repository) {
+	if saved.Account == "" || !saved.Watches(req.Repository) {
 		return ErrRetryStale
 	}
 	target := Target{Repository: req.Repository, Number: req.Number, BaseSHA: req.BaseSHA, HeadSHA: req.HeadSHA}
 	check, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	current, err := s.github.Current(check, target, saved.account)
+	current, err := s.github.Current(check, target, saved.Account)
 	if err != nil {
 		return err
 	}
-	tx, err := s.store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return errStore
-	}
-	defer tx.Rollback()
-	settings, err := readSettings(ctx, tx)
-	if err != nil {
-		return errStore
-	}
-	if settings.Revision != req.Revision {
-		return ErrConflict
-	}
-	job, err := readJob(ctx, tx, saved.account, req.Repository, req.Number, req.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrRetryStale
-	}
-	if err != nil {
-		return errStore
-	}
-	if !matchesJob(settings.Config, job, current) || job.BaseSHA != req.BaseSHA || job.Status == "stale" || job.Evidence == nil {
-		return ErrRetryStale
-	}
-	latest, idle := lastQuickTestAttempt(job.Evidence.Tests)
-	if !idle || latest != attempt {
-		return ErrRetryStale
-	}
-	if err := queueQuickTest(ctx, tx, job, settings.policy(job.Repository), testID, attempt, false); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.store.CommitRetrySelectedTest(ctx, saved.Account, req, current, attempt, testID, matchesJob, lastQuickTestAttempt)
 }
 
-func queueQuickTest(ctx context.Context, tx *sql.Tx, job Job, policy RepositoryPolicy, testID string, attempt int, exactComparison bool) error {
-	now := time.Now().UTC()
-	next, err := newTestAttempt(policy, testID, job.BaseSHA, attempt+1, now)
-	if err != nil {
-		return err
-	}
-	next.ExactComparison = exactComparison
-	tests := append(job.Evidence.Tests, next)
-	if err := saveTestAttempts(ctx, tx, job, job.evidenceKey, tests, now.UnixMilli()); err != nil {
-		return errStore
-	}
-	return nil
+func (s *Service) RefreshChecks(ctx context.Context, req RetryRequest) error {
+	return s.store.RefreshChecks(ctx, req)
 }

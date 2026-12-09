@@ -1,9 +1,15 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from '../vm-api';
-import { currentTaskAttempt, taskFinished } from './vm-task-api';
-import type { VMTaskAttempt, VMTaskResult } from './vm-task-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
+import {
+  currentTaskAttempt,
+  taskFinished,
+} from '../../../shared/domains/projects/vm-task-api';
+import type {
+  VMTaskAttempt,
+  VMTaskResult,
+} from '../../../shared/domains/projects/vm-task-api';
 import { createVMTaskRequests } from './vm-task-requests';
 import type { RecoveryRecord } from './vm-task-requests';
 

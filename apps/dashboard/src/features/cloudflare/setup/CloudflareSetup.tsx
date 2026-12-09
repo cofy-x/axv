@@ -61,9 +61,9 @@ export function CloudflareSetup({
     allowed,
     desktop,
     enabled,
-    section,
     onSaved,
     onDirtyChange,
+    section,
   });
 
   if (!allowed)

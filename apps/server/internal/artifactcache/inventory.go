@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 type Status struct {
@@ -237,7 +239,7 @@ func (c *Cache) Remove(ctx context.Context, sum string) error {
 		if e != nil {
 			return e
 		}
-		if (!info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0) || !owned(info) {
+		if (!info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0) || !filelock.OwnedByCurrentUser(info) {
 			return fmt.Errorf("cache entry contains unowned or unsupported files; automatic removal refused")
 		}
 	}

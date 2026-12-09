@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { WindowCommands } from '../../../shared/desktop/window-commands';
-import type { CodexSessionRecord } from '../api';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 
 interface CodexTerminalCommandBindings {
   commands: WindowCommands;

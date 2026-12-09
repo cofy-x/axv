@@ -1,5 +1,5 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from '../vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 
 interface OpenVMProjectMoreMenuOptions {
   desktop: DesktopAPI;

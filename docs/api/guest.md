@@ -27,7 +27,7 @@ The host downloads the pinned official Linux Codex package once per architecture
 
 When a guest declares the `codex` capability, `axv-guest` embeds `internal/codex` and `codex/httpapi` directly on the VM root disk (`~/.local/share/axv/codex/codex.sqlite`, tmux + `axv-guest codex-runner`, `~/.codex` conversation history). New VM Codex sessions default to full-auto sandbox mode (`--dangerously-bypass-approvals-and-sandbox`, `approval_policy="never"`, `sandbox_mode="danger-full-access"`). Credentials never cross from the host into VM disks or project volumes: VMs either authenticate independently with local OAuth (`~/.codex/auth.json`, `0600`) or use the optional host-side zero-credential LLM proxy over Firecracker vsock port **1025** (`AXV_VM_CODEX_API_KEY` / `OPENAI_API_KEY` stays strictly on the host).
 
-Implementation entry points: [`internal/guest`](../../apps/server/internal/guest), wire types in [`guest/protocol`](../../apps/server/internal/guest/protocol/protocol.go) and host transport in [`compute/guest_client.go`](../../apps/server/internal/compute/guest_client.go).
+Implementation entry points: [`internal/guest`](../../apps/server/internal/guest), wire types in [`guest/protocol`](../../apps/server/internal/guest/protocol/protocol.go) and host transport in [`compute/driver.go`](../../apps/server/internal/compute/driver.go).
 
 ## Command execution and terminals
 
@@ -74,7 +74,7 @@ Private-host-only routes (excluded from browser gateway and remote transports; r
 | POST | `/v1/machines/:id/ssh/clients` | Register plain Ed25519 key `{ bootId, clientId, publicKey }` (max 128 clients / 64 KiB) |
 | GET | `/v1/machines/:id/ssh/attach?bootId=...` | HTTP `101` upgrade (`Upgrade: axv-ssh-v1`) to framed SSH byte stream |
 
-Frames use 1-byte type (`1` = 1–32,768 data bytes, `2` = half-close EOF) + 4-byte big-endian length ([`sshstream`](../../apps/server/internal/sshstream/stream.go)). Max 32 simultaneous streams per guest; host/boot mismatch returns `409`. Sessions are ordinary connection-bound `axv` SSH sessions (SFTP + local/loopback-remote forwarding; no agent forwarding, X11, root/password login or AXV replay).
+Frames use 1-byte type (`1` = 1–32,768 data bytes, `2` = half-close EOF) + 4-byte big-endian length ([`sshstream`](../../apps/server/internal/platform/sshstream/stream.go)). Max 32 simultaneous streams per guest; host/boot mismatch returns `409`. Sessions are ordinary connection-bound `axv` SSH sessions (SFTP + local/loopback-remote forwarding; no agent forwarding, X11, root/password login or AXV replay).
 
 ## Network observation
 

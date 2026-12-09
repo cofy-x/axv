@@ -1,8 +1,13 @@
 import { desktopDatabase } from '../../shared/api/desktop';
-import { sessionKey } from './api';
-import type { CodexActivity, CodexSessionRecord } from './api';
-import { codexTargetAPI } from './vm-api';
+import { hasActivityAction, sessionKey } from '../../shared/domains/codex/api';
+import type {
+  CodexActivity,
+  CodexSessionRecord,
+} from '../../shared/domains/codex/api';
+import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
 import { mergeSessionMetadata } from './metadata';
+
+export { hasActivityAction };
 
 const labels: Record<CodexActivity['state'], string> = {
   unknown: 'Activity unavailable',
@@ -17,15 +22,6 @@ const labels: Record<CodexActivity['state'], string> = {
 
 export function activityLabel(activity?: CodexActivity) {
   return labels[activity?.state || 'unknown'];
-}
-
-export function hasActivityAction(activity?: CodexActivity) {
-  return (
-    !!activity?.needsAttention &&
-    ['waiting_approval', 'waiting_input', 'failed', 'interrupted'].includes(
-      activity.state,
-    )
-  );
 }
 
 export function canReviewActivity(activity?: CodexActivity) {

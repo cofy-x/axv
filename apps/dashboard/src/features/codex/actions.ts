@@ -1,7 +1,7 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { sessionTitle } from './api';
-import type { CodexSessionRecord } from './api';
-import { codexTargetAPI } from './vm-api';
+import { sessionTitle } from '../../shared/domains/codex/api';
+import type { CodexSessionRecord } from '../../shared/domains/codex/api';
+import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
 import { APIError } from '../../shared/api/http';
 import { publishSessionMetadata } from './metadata';
 

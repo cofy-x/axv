@@ -1,7 +1,7 @@
 import { Button, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { Machine } from '../../machines/types';
-import type { CodexSessionRecord } from '../api';
+import type { Machine } from '../../../shared/domains/machines/types';
+import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import { useVMNewSession } from './useVMNewSession';
 
 export { startVMInstallPoller } from './useVMNewSession';

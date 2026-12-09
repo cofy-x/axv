@@ -1,4 +1,7 @@
-import type { VMProject, VMProjectBinding } from '../vm-api';
+import type {
+  VMProject,
+  VMProjectBinding,
+} from '../../../shared/domains/projects/vm-api';
 
 export interface VMProjectLocationDetailsProps {
   section: 'files' | 'previews' | 'backups' | 'github';

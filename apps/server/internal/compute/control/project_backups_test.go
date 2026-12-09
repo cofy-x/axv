@@ -71,18 +71,18 @@ func TestProjectBackupRequiresStoppedSourceAndReconciledTasks(t *testing.T) {
 	if _, err := f.service.BackupProject(ctx, b.Project.ID, running); compute.ErrorCode(err) != "volume_conflict" {
 		t.Fatalf("running source accepted: %v", err)
 	}
-	task, err := f.service.store.admitTask(ctx, b.Project.ID, "", "backup-active-task", "task-hash", b.Binding, compute.NormalizeTaskSpec(compute.TaskSpec{Argv: []string{"sleep", "30"}}))
+	task, err := f.service.store.AdmitTask(ctx, b.Project.ID, "", "backup-active-task", "task-hash", b.Binding, compute.NormalizeTaskSpec(compute.TaskSpec{Argv: []string{"sleep", "30"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.store.saveTaskFailure(ctx, task.Attempt.ID, "unknown", "transport lost"); err != nil {
+	if err := f.service.store.SaveTaskFailure(ctx, task.Attempt.ID, "unknown", "transport lost"); err != nil {
 		t.Fatal(err)
 	}
 	req := stopBackupSource(t, f, b)
 	if _, err := f.service.BackupProject(ctx, b.Project.ID, req); compute.ErrorCode(err) != "task_conflict" {
 		t.Fatalf("unknown work accepted: %v", err)
 	}
-	if err := f.service.store.saveTaskFailure(ctx, task.Attempt.ID, "interrupted", "VM confirmed stopped"); err != nil {
+	if err := f.service.store.SaveTaskFailure(ctx, task.Attempt.ID, "interrupted", "VM confirmed stopped"); err != nil {
 		t.Fatal(err)
 	}
 	accepted, err := f.service.BackupProject(ctx, b.Project.ID, req)
@@ -132,7 +132,7 @@ func TestProjectRestoreCreatesSeparateVolumeAndExplicitProject(t *testing.T) {
 	f, b, _ := backupFixture(t)
 	ctx := context.Background()
 	b.Project.Name = strings.Repeat("n", 80)
-	if _, err := f.service.store.db.ExecContext(ctx, "UPDATE projects SET data=? WHERE id=?", encode(b.Project), b.Project.ID); err != nil {
+	if _, err := f.service.store.DB().ExecContext(ctx, "UPDATE projects SET data=? WHERE id=?", encode(b.Project), b.Project.ID); err != nil {
 		t.Fatal(err)
 	}
 	req := stopBackupSource(t, f, b)
@@ -190,13 +190,13 @@ func TestProjectRestoreCreatesSeparateVolumeAndExplicitProject(t *testing.T) {
 	}
 	originalImage := encode(image)
 	image.Image.Guest.Capabilities = []string{"project-files", "project-tasks"}
-	if _, err := f.service.store.db.ExecContext(ctx, "UPDATE catalog SET data=? WHERE id=? AND kind='image'", encode(image), image.Image.ID); err != nil {
+	if _, err := f.service.store.DB().ExecContext(ctx, "UPDATE catalog SET data=? WHERE id=? AND kind='image'", encode(image), image.Image.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.service.BindRestoredProject(ctx, backup.ID, bind); compute.ErrorCode(err) != "unsupported" {
 		t.Fatalf("runtime capability bypassed the selected image's restore declaration: %v", err)
 	}
-	if _, err := f.service.store.db.ExecContext(ctx, "UPDATE catalog SET data=? WHERE id=? AND kind='image'", originalImage, image.Image.ID); err != nil {
+	if _, err := f.service.store.DB().ExecContext(ctx, "UPDATE catalog SET data=? WHERE id=? AND kind='image'", originalImage, image.Image.ID); err != nil {
 		t.Fatal(err)
 	}
 	p, err := f.service.BindRestoredProject(ctx, backup.ID, bind)

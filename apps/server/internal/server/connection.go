@@ -7,8 +7,8 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
-	"github.com/cofy-x/axv/apps/server/internal/httpaccess"
-	"github.com/cofy-x/axv/apps/server/internal/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet"
 )
 

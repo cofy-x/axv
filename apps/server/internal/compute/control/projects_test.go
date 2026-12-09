@@ -121,7 +121,7 @@ func TestProjectRegistrationPersistsAndReplaysWithoutGuest(t *testing.T) {
 		t.Fatalf("persistent project identity: %+v %v", projects, err)
 	}
 	var dir string
-	if err := f.service.store.db.QueryRow("SELECT substr(file,1,length(file)-length('/compute.sqlite')) FROM pragma_database_list WHERE name='main'").Scan(&dir); err != nil {
+	if err := f.service.store.DB().QueryRow("SELECT substr(file,1,length(file)-length('/compute.sqlite')) FROM pragma_database_list WHERE name='main'").Scan(&dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.service.store.Close(); err != nil {

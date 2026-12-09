@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import type { VMProjectBinding } from '../vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import { VMProjectBackups } from '../backups/VMProjectBackups';
 import { VMProjectGitHub } from '../integrations/VMProjectGitHub';
 import { VMProjectPreviews } from '../integrations/VMProjectPreviews';

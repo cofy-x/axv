@@ -74,7 +74,7 @@ func TestChecksFailurePreservesPreviousObservation(t *testing.T) {
 	refresh := func() Checks {
 		t.Helper()
 		req := RetryRequest{Repository: target.Repository, Number: target.Number, HeadSHA: target.HeadSHA, BaseSHA: target.BaseSHA, Revision: saved.Revision}
-		if err := s.refreshChecks(ctx, req); err != nil {
+		if err := s.RefreshChecks(ctx, req); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.advanceEvidence(ctx, "checks", now.Add(time.Hour)); err != nil {
