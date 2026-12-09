@@ -124,8 +124,8 @@ details[open] > .ns-disclosure::after {
   transform: translateY(calc(-50% + 2px)) rotate(225deg);
 }
 @media (hover: hover) {
-  .ns-disclosure:hover::before {
-    background-color: rgb(0 0 0 / 8%);
+  .ns-disclosure:hover {
+    background-color: rgb(0 0 0 / 6%);
   }
 }
 .ns-field-label {

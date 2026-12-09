@@ -542,3 +542,206 @@ test('an existing Linux service is connected without offering to start it', asyn
     }),
   ).toHaveCount(0);
 });
+
+test(
+  'ready Linux connection keeps upgrade guidance secondary',
+  { tag: '@vm-ui' },
+  async ({ page }, info) => {
+    await page.setViewportSize({ width: 769, height: 854 });
+    const state = fixture('linux');
+    state.check.localService = {
+      status: 'ready',
+      socket: '/run/axv-host/control.sock',
+      detail: 'Service detected.',
+    };
+    state.executablePath = '/test/long/versioned/snapshot/path/to/axv';
+    state.hostService = {
+      supported: true,
+      installed: true,
+      enabled: true,
+      active: true,
+      state: 'active',
+      socketReachable: true,
+      installedVersion: 'dev',
+      currentVersion: '0.1.0-rc.13-20-g7c8ad1f-dirty',
+      versionDrift: true,
+    };
+    const manager = await host(page, state);
+    const connect = manager.getByRole('button', {
+      name: 'Connect',
+      exact: true,
+    });
+    await expect(connect).toBeVisible();
+    await expect(
+      manager.getByText('/run/axv-host/control.sock', { exact: true }),
+    ).toBeVisible();
+    const upgrade = manager.getByText(
+      'VM service version differs · Upgrade recommended',
+    );
+    await expect(upgrade).toBeVisible();
+    await expect(manager.getByText(/sudo .* host upgrade/)).toBeHidden();
+    await capture(page, info, 'linux-connection-ready');
+    await upgrade.click();
+    await expect(manager.getByText(/sudo .* host upgrade/)).toBeVisible();
+    await expect(connect).toBeVisible();
+    const advisory = manager.locator('.machines-service-advisory');
+    await expect(advisory.getByText('dev', { exact: true })).toBeVisible();
+    await expect(
+      advisory.getByText('0.1.0-rc.13 (local build)', { exact: true }),
+    ).toBeVisible();
+    expect(await advisory.innerText()).not.toContain('g7c8ad1f');
+    await manager.getByRole('button', { name: 'Diagnostics' }).click();
+    const diagnostics = page.getByRole('dialog', { name: 'VM Diagnostics' });
+    await expect(
+      diagnostics.getByText('0.1.0-rc.13-20-g7c8ad1f-dirty', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await diagnostics.getByRole('button', { name: 'Close' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const versionRows = advisory.locator('.machines-service-versions > div');
+    const firstVersion = await versionRows.nth(0).boundingBox();
+    const secondVersion = await versionRows.nth(1).boundingBox();
+    expect(firstVersion && secondVersion).toBeTruthy();
+    expect(secondVersion!.y).toBeGreaterThan(firstVersion!.y);
+    const summary = advisory.locator('summary');
+    const content = advisory.locator('.machines-service-advisory-content');
+    await expect
+      .poll(async () => {
+        const heading = await summary.boundingBox();
+        const body = await content.boundingBox();
+        return !!heading && !!body && body.y >= heading.y + heading.height - 1;
+      })
+      .toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    const command = advisory.locator('code.machines-command');
+    await expect
+      .poll(() =>
+        command.evaluate(
+          (node) =>
+            getComputedStyle(node).whiteSpace === 'pre' &&
+            node.scrollWidth > node.clientWidth,
+        ),
+      )
+      .toBe(true);
+    await capture(page, info, 'linux-connection-upgrade-narrow');
+    const clipboard = await recordCopiedText(page);
+    await advisory.getByRole('button', { name: 'Copy command' }).click();
+    await expect(clipboard).toHaveAttribute(
+      'data-vm-clipboard',
+      "sudo '/test/long/versioned/snapshot/path/to/axv' host upgrade",
+    );
+    await expect(advisory.getByRole('status')).toHaveText('Copied');
+    await expect(
+      advisory.getByRole('button', { name: 'Open Host Terminal' }),
+    ).toBeVisible();
+    await capture(page, info, 'linux-connection-upgrade-copied');
+    await expect(advisory.getByRole('status')).toBeHidden({ timeout: 6000 });
+    await expect(
+      advisory.getByRole('button', { name: 'Copy & Open Terminal' }),
+    ).toBeVisible();
+    state.hostService.installedVersion = '0.1.0-rc.13-19-g12345678';
+    await refreshMachines(page, false);
+    await expect(
+      advisory.getByText('0.1.0-rc.13-19-g12345678', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      advisory.getByText('0.1.0-rc.13-20-g7c8ad1f-dirty', { exact: true }),
+    ).toBeVisible();
+    state.executablePath = '/test/newline\n/axv';
+    await refreshMachines(page, false);
+    await expect(advisory.locator('.machines-command')).toHaveCount(0);
+    await expect(
+      advisory.getByText(/could not identify a usable path/),
+    ).toBeVisible();
+  },
+);
+
+test('disconnecting a Linux desktop binding returns to Connect and leaves host inventory untouched', async ({
+  page,
+}, info) => {
+  const state = fixture('linux');
+  state.check.configured = true;
+  state.check.defaults = { socket: '/run/axv-host/control.sock' };
+  state.check.localService = {
+    status: 'ready',
+    socket: '/run/axv-host/control.sock',
+    detail: 'Service detected.',
+  };
+  state.ready = true;
+  state.hostInfo = { hostId: 'host-preparation' };
+  const manager = await host(page, state);
+  await manager.getByRole('button', { name: 'VM Host', exact: true }).click();
+  const disconnect = manager.getByRole('button', {
+    name: 'Disconnect this desktop',
+  });
+  await expect(disconnect).toBeVisible();
+  const windowBounds = await manager.boundingBox();
+  const buttonBounds = await disconnect.boundingBox();
+  expect(windowBounds && buttonBounds).toBeTruthy();
+  expect(buttonBounds!.y + buttonBounds!.height).toBeLessThan(
+    windowBounds!.y + windowBounds!.height,
+  );
+  await capture(page, info, 'linux-connected-host');
+  await disconnect.click();
+  await expect(
+    page.getByText(/VM service, running VMs and volumes remain/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(state.writes).toHaveLength(0);
+  await disconnect.click();
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(
+    manager.getByRole('button', { name: 'Connect', exact: true }),
+  ).toBeVisible();
+  expect(state.writes).toEqual([
+    {
+      path: '/preparation/disconnect',
+      body: { hostId: 'host-preparation', generation: 1 },
+      instance: state.check.instanceId,
+    },
+  ]);
+});
+
+test('disconnect dismisses a failed task from the previous desktop binding', async ({
+  page,
+}) => {
+  const state = fixture('linux');
+  state.check.configured = true;
+  state.check.defaults = { socket: '/run/axv-host/control.sock' };
+  state.check.localService = {
+    status: 'ready',
+    socket: '/run/axv-host/control.sock',
+    detail: 'Service detected.',
+  };
+  state.ready = true;
+  state.hostInfo = { hostId: 'host-preparation' };
+  state.plan = makePlan(state, state.check.defaults);
+  state.job = {
+    ...makeJob(state, { requestId: 'previous-failed-connection' }),
+    status: 'failed',
+    revision: 2,
+    committed: true,
+    canCancel: false,
+    canRetry: false,
+  };
+  const manager = await host(page, state);
+  await manager.getByRole('button', { name: 'VM Host', exact: true }).click();
+  await expect(
+    manager.getByRole('heading', { name: 'VM service connection failed' }),
+  ).toBeVisible();
+  await manager.getByRole('button', { name: 'Settings', exact: true }).click();
+  await manager
+    .getByRole('button', { name: 'Disconnect this desktop' })
+    .click();
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(
+    manager.getByRole('button', { name: 'Connect', exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    manager.getByRole('button', { name: 'Connect', exact: true }),
+  ).toBeVisible();
+});

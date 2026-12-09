@@ -6,7 +6,11 @@ import { PreparationProgress } from './PreparationProgress';
 import { PreparationReview } from './PreparationReview';
 import { LinuxPreparationForm } from './LinuxPreparationForm';
 import { MacOSPreparationForm } from './MacOSPreparationForm';
-import { HostServiceGuidance, hostUpgradeCommand } from './HostServiceGuidance';
+import {
+  displayServiceVersions,
+  HostServiceGuidance,
+  hostUpgradeCommand,
+} from './HostServiceGuidance';
 import { useMachineEnvironment } from './useMachineEnvironment';
 
 export function MachineEnvironment({
@@ -51,6 +55,10 @@ export function MachineEnvironment({
     running,
     failed,
     busy,
+    canDisconnect,
+    disconnecting,
+    disconnectError,
+    disconnect,
     ready,
     jobVersion,
     showJob,
@@ -96,6 +104,11 @@ export function MachineEnvironment({
         {provider.reason || `${provider.provider} is unavailable.`}
       </p>
     ));
+  const versions = displayServiceVersions(
+    environment?.hostService?.installedVersion,
+    environment?.hostService?.currentVersion,
+  );
+  const upgradeCommand = hostUpgradeCommand(environment?.executablePath);
 
   return (
     <section
@@ -134,12 +147,30 @@ export function MachineEnvironment({
           profile’s disk space and permissions.
         </p>
       )}
-      {environment?.hostService?.versionDrift && (
-        <HostServiceGuidance
-          instruction={`The installed Linux VM service runs AXV ${environment.hostService.installedVersion || 'an older build'} while this desktop runs ${environment.hostService.currentVersion || 'a newer build'}. Upgrade the service to stay in sync (running VMs are preserved).`}
-          command={hostUpgradeCommand(environment.executablePath)}
-          desktop={desktop}
-        />
+      {canDisconnect && !showJob && !showReview && (
+        <div className="machines-host-connection">
+          <h3>Desktop connection</h3>
+          {check?.defaults.socket && (
+            <p>
+              <code>{check.defaults.socket}</code>
+            </p>
+          )}
+          <p>
+            Disconnecting this desktop leaves the VM service and its VMs
+            running.
+          </p>
+          <Button
+            disabled={disconnecting || busy || reviewing}
+            onClick={() => void disconnect()}
+          >
+            {disconnecting ? 'Disconnecting…' : 'Disconnect this desktop'}
+          </Button>
+        </div>
+      )}
+      {disconnectError && (
+        <p className="machines-error" role="alert">
+          {disconnectError}
+        </p>
       )}
       {launcherConnection ? (
         <>
@@ -298,6 +329,35 @@ export function MachineEnvironment({
             </>
           )}
         </>
+      )}
+      {environment?.hostService?.versionDrift && (
+        <details className="machines-service-advisory">
+          <summary className="ns-disclosure">
+            VM service version differs · Upgrade recommended
+          </summary>
+          <div className="machines-service-advisory-content">
+            <dl className="machines-service-versions">
+              <div>
+                <dt>VM service</dt>
+                <dd>{versions.service}</dd>
+              </div>
+              <div>
+                <dt>Desktop</dt>
+                <dd>{versions.desktop}</dd>
+              </div>
+            </dl>
+            <HostServiceGuidance
+              instruction={
+                upgradeCommand
+                  ? 'Upgrade the VM service to match this desktop. Running VMs stay in place.'
+                  : 'AXV could not identify a usable path to its running executable. Choose Machines → Refresh before upgrading the VM service.'
+              }
+              command={upgradeCommand}
+              desktop={desktop}
+              secondary
+            />
+          </div>
+        </details>
       )}
     </section>
   );

@@ -264,7 +264,7 @@ func printStatusReport(r StatusReport, output io.Writer) error {
 		}
 		fmt.Fprintf(output, "Linux VM service (%s): %s (boot autostart: %s, socket: %s)\n", hostinstall.UnitName, sys.State, enabledText, sys.Socket)
 		if sys.VersionDrift {
-			fmt.Fprintf(output, "  Warning: VM service runs AXV %s while this CLI is %s. Run `sudo axv daemon upgrade` to sync.\n", sys.InstalledVersion, sys.CurrentVersion)
+			fmt.Fprintf(output, "  Warning: VM service runs AXV %s while this CLI is %s. Run `sudo \"$(command -v axv)\" host upgrade` to sync.\n", sys.InstalledVersion, sys.CurrentVersion)
 		}
 	}
 	printHostStatus(r.VMHost, output)
@@ -542,12 +542,14 @@ func Upgrade(ctx context.Context, settings app.Settings, vmOnly, desktopOnly boo
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	hostUpgraded := false
 	if !desktopOnly && runtime.GOOS == "linux" {
 		sys := hostinstall.Status(ctx, "")
 		if sys.Installed {
 			if err := hostinstall.UpgradeService(ctx, output); err != nil {
 				return err
 			}
+			hostUpgraded = true
 		} else if vmOnly {
 			return fmt.Errorf("Linux VM service (%s) is not installed; run `sudo axv host install-service` first", hostinstall.UnitName)
 		}
@@ -565,7 +567,13 @@ func Upgrade(ctx context.Context, settings app.Settings, vmOnly, desktopOnly boo
 			fmt.Fprintln(output, "Desktop is running in foreground (`axv serve`); restart it in its terminal to apply this executable.")
 			return nil
 		}
-		return Restart(ctx, settings, output, false)
+		if err := Restart(ctx, settings, output, false); err != nil {
+			if hostUpgraded {
+				return fmt.Errorf("VM host upgrade completed, but desktop restart failed; retry `axv daemon upgrade --desktop-only` as the desktop profile owner with access to its user service manager: %w", err)
+			}
+			return fmt.Errorf("desktop restart failed; retry `axv daemon upgrade --desktop-only` as the desktop profile owner in its desktop session: %w", err)
+		}
+		return nil
 	}
 	if !strings.EqualFold(runtime.GOOS, "linux") {
 		fmt.Fprintln(output, "No running background desktop found. The next `axv` or `axv daemon start` will use this executable.")

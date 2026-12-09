@@ -41,6 +41,11 @@ func (f *fakePreparation) CheckWithLocalService(ctx context.Context) (prepare.Ch
 	return f.check, f.err
 }
 
+func (f *fakePreparation) Disconnect(ctx context.Context, request prepare.DisconnectRequest) error {
+	f.record(ctx, "disconnect", "", request)
+	return f.err
+}
+
 func (f *fakePreparation) GuestVersions(ctx context.Context) ([]prepare.GuestRelease, error) {
 	f.record(ctx, "guest-versions", "", nil)
 	return []prepare.GuestRelease{{Version: "0.1.0-guest.3", SHA256: strings.Repeat("a", 64)}}, f.err
@@ -124,6 +129,32 @@ func TestCheckExposesInstanceAndStableDirectShape(t *testing.T) {
 	}
 	if response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing no-store")
+	}
+}
+
+func TestDisconnectRequiresLocalOriginAndCurrentInstance(t *testing.T) {
+	service := &fakePreparation{}
+	handler := New(service, "test-instance")
+	for _, change := range []func(*http.Request){
+		func(r *http.Request) { r.RemoteAddr = "192.0.2.3:4000" },
+		func(r *http.Request) { r.Header.Set("Origin", "https://other.example") },
+		func(r *http.Request) { r.Header.Set("X-AXV-Instance-ID", "old-instance") },
+	} {
+		request := request(http.MethodPost, "disconnect", `{"hostId":"host-one","generation":2}`)
+		change(request)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusForbidden && response.Code != http.StatusConflict {
+			t.Fatalf("invalid caller accepted: %d %s", response.Code, response.Body)
+		}
+		if service.called != "" {
+			t.Fatal("invalid caller reached disconnect service")
+		}
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request(http.MethodPost, "disconnect", `{"hostId":"host-one","generation":2}`))
+	if response.Code != http.StatusOK || service.called != "disconnect" || service.input != (prepare.DisconnectRequest{HostID: "host-one", Generation: 2}) {
+		t.Fatalf("disconnect did not use exact binding: %d %s %+v", response.Code, response.Body, service.input)
 	}
 }
 

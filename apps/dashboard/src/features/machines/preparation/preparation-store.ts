@@ -52,6 +52,7 @@ export class PreparationStore {
   private readonly listeners = new Set<() => void>();
   private readonly poller: SerialPoller;
   private checkNeeded = true;
+  private dismissedLatestJob = '';
   private mutationFlight?: Promise<void>;
   private readonly mutations: OperationRequest<
     PreparationMutation,
@@ -106,6 +107,22 @@ export class PreparationStore {
     this.checkNeeded = true;
     if (!this.listeners.size || this.mutationFlight) return;
     this.poller.refresh();
+  };
+
+  clearConnection = () => {
+    this.poller.stop();
+    this.checkNeeded = true;
+    const job = this.snapshot.job;
+    this.dismissedLatestJob = job ? `${job.id}:${job.revision}` : '';
+    this.publish({
+      check: undefined,
+      job: undefined,
+      loading: true,
+      refreshing: false,
+      connectionError: undefined,
+      error: undefined,
+    });
+    if (this.listeners.size) this.poller.start();
   };
 
   review = (
@@ -226,7 +243,14 @@ export class PreparationStore {
       this.checkNeeded = false;
       this.publish({ check });
       if (!current()) return;
-      this.accept(check.activeJob || check.latestJob);
+      const latest = check.activeJob || check.latestJob;
+      this.accept(
+        !check.activeJob &&
+          latest &&
+          `${latest.id}:${latest.revision}` === this.dismissedLatestJob
+          ? undefined
+          : latest,
+      );
     }
     if (current()) this.publish({ connectionError: undefined });
   }

@@ -14,6 +14,15 @@ import (
 // activator prepares configuration only, as used by an offline setup command.
 type Activator func(context.Context, Activation) (Binding, error)
 
+// Deactivator removes only this desktop profile's host binding. The host and
+// its VMs remain owned by the independent host service.
+type Deactivator func(context.Context, DisconnectRequest) error
+
+type DisconnectRequest struct {
+	HostID     string `json:"hostId"`
+	Generation uint64 `json:"generation"`
+}
+
 type Activation struct {
 	Compute        profile.Compute
 	Host           *compute.Config
@@ -34,6 +43,7 @@ type Options struct {
 	ImageBundle               string
 	ConfigurationLockedReason string
 	Activator                 Activator
+	Deactivator               Deactivator
 }
 
 type Request struct {

@@ -14,6 +14,7 @@ import { preparationCheckFixture } from './machines-preparation-fixture';
 export interface PreparationFixture {
   check: PreparationCheck;
   executablePath?: string;
+  hostService?: ComputeEnvironment['hostService'];
   job?: PreparationJob;
   plan?: PreparationPlan;
   runtimeError?: string;
@@ -223,6 +224,12 @@ export async function host(page: Page, state: PreparationFixture) {
           canCancel: false,
         };
         await route.fulfill({ json: state.job });
+      } else if (path === '/preparation/disconnect') {
+        state.check.configured = false;
+        state.ready = false;
+        state.hostInfo = undefined;
+        state.generation = (state.generation ?? 1) + 1;
+        await route.fulfill({ json: { disconnected: true } });
       } else
         throw new Error(`Unexpected preparation mutation ${method} ${path}`);
       return;
@@ -247,7 +254,10 @@ export async function host(page: Page, state: PreparationFixture) {
       state.checks++;
       value = {
         ...state.check,
-        ...(state.job
+        ...(state.job &&
+        (state.check.configured ||
+          !state.job.committed ||
+          ['queued', 'running'].includes(state.job.status))
           ? ['queued', 'running'].includes(state.job.status)
             ? { activeJob: state.job }
             : { latestJob: state.job }
@@ -262,6 +272,7 @@ export async function host(page: Page, state: PreparationFixture) {
         profileHome: '/test/axv',
         logPath: '/test/axv/logs/daemon.log',
         executablePath: state.executablePath ?? '/test/bin/axv',
+        hostService: state.hostService,
         requiredLimaVersion: '2.2.1',
         automaticSetupSupported: state.check.automaticSetupSupported,
         runtime: {
@@ -273,7 +284,11 @@ export async function host(page: Page, state: PreparationFixture) {
                 ? 'starting'
                 : 'not_configured',
           error: state.runtimeError,
-          mode: state.check.platform === 'linux' ? 'external' : 'local',
+          mode: state.check.configured
+            ? state.check.platform === 'linux'
+              ? 'external'
+              : 'managed'
+            : 'disabled',
           hostId: state.hostInfo?.hostId,
           generation: state.generation ?? 1,
           readOnly: false,

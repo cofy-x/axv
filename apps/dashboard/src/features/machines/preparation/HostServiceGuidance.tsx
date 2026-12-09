@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { canTransferWindowFocus } from '../../../shared/desktop/focus-transfer';
@@ -49,8 +49,24 @@ export function hostUpgradeCommand(executablePath: string | undefined) {
     executablePath?.startsWith('/') &&
     !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(executablePath)
   )
-    return `sudo ${quoteShellArgument(executablePath)} daemon upgrade`;
-  return 'sudo axv daemon upgrade';
+    return `sudo ${quoteShellArgument(executablePath)} host upgrade`;
+}
+
+export function displayAXVVersion(version?: string) {
+  if (!version) return 'Unknown';
+  const short = version
+    .replace(/-\d+-g[0-9a-f]+(?:-dirty)?$/i, '')
+    .replace(/-dirty$/, '');
+  return short === version ? version : `${short} (local build)`;
+}
+
+export function displayServiceVersions(installed?: string, current?: string) {
+  const service = displayAXVVersion(installed);
+  const desktop = displayAXVVersion(current);
+  // Two builds from the same tag can shorten to identical labels.
+  if (installed !== current && service === desktop)
+    return { service: installed || 'Unknown', desktop: current || 'Unknown' };
+  return { service, desktop };
 }
 
 export function hostInstallerCommand(executablePath: string | undefined) {
@@ -98,11 +114,19 @@ export function getHostServiceGuidance(
 export function HostCommand({
   command,
   desktop,
+  secondary = false,
 }: {
   command: string;
   desktop: DesktopAPI;
+  secondary?: boolean;
 }) {
   const [feedback, setFeedback] = useState<'copying' | 'copied' | 'blocked'>();
+
+  useEffect(() => {
+    if (feedback !== 'copied') return;
+    const timeout = window.setTimeout(() => setFeedback(undefined), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [feedback]);
 
   async function copy(openFrom?: HTMLButtonElement) {
     if (feedback === 'copying') return;
@@ -118,16 +142,33 @@ export function HostCommand({
       openTerminalWindow(desktop);
   }
 
+  const copyButton = (
+    <IconButton
+      icon="copy"
+      label="Copy command"
+      aria-disabled={feedback === 'copying'}
+      onClick={() => void copy()}
+    />
+  );
+
   return (
     <>
       <div className="machines-command-line">
-        <code className="machines-command">{command}</code>
-        <IconButton
-          icon="copy"
-          label="Copy command"
-          aria-disabled={feedback === 'copying'}
-          onClick={() => void copy()}
-        />
+        <code className="machines-command" tabIndex={secondary ? 0 : undefined}>
+          {command}
+        </code>
+        {secondary ? (
+          <div className="machines-command-copy">
+            {copyButton}
+            {feedback === 'copied' && (
+              <span className="machines-command-copy-feedback" role="status">
+                Copied
+              </span>
+            )}
+          </div>
+        ) : (
+          copyButton
+        )}
       </div>
       {feedback === 'blocked' && (
         <p role="alert">
@@ -135,19 +176,22 @@ export function HostCommand({
           the terminal.
         </p>
       )}
-      {feedback === 'copied' && (
+      {feedback === 'copied' && !secondary && (
         <p role="status">
           Command copied. Paste and run it in the host terminal.
         </p>
       )}
       <div className="machines-host-actions">
-        {feedback === 'blocked' ? (
-          <Button primary onClick={() => openTerminalWindow(desktop)}>
+        {feedback === 'blocked' || (secondary && feedback === 'copied') ? (
+          <Button
+            primary={!secondary}
+            onClick={() => openTerminalWindow(desktop)}
+          >
             Open Host Terminal
           </Button>
         ) : (
           <Button
-            primary
+            primary={!secondary}
             aria-disabled={feedback === 'copying'}
             onClick={(event) => void copy(event.currentTarget)}
           >
@@ -164,16 +208,23 @@ export function HostServiceGuidance({
   instruction,
   command,
   desktop,
+  secondary = false,
 }: {
   instruction: string;
   command?: string;
   desktop: DesktopAPI;
+  secondary?: boolean;
 }) {
   return (
     <div className="machines-host-guidance">
       <p>{instruction}</p>
       {command ? (
-        <HostCommand key={command} command={command} desktop={desktop} />
+        <HostCommand
+          key={command}
+          command={command}
+          desktop={desktop}
+          secondary={secondary}
+        />
       ) : (
         setupGuide
       )}

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useGuestVersions } from './useGuestVersions';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import { computeStore } from '../../../shared/domains/machines/compute-store';
+import { preparationStore } from './preparation-store';
 import type { PreparationPlan } from '../../../shared/domains/machines/api';
 import {
   defaultFirecrackerSocket,
@@ -41,6 +44,8 @@ export function useMachineEnvironment({
   const [plan, setPlan] = useState<PreparationPlan>();
   const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState('');
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectError, setDisconnectError] = useState('');
   const [reviewedJob, setReviewedJob] = useState('');
   const [stage, setStage] = useState<'settings' | 'review' | 'progress'>(
     'settings',
@@ -93,6 +98,14 @@ export function useMachineEnvironment({
     environment?.runtime?.state !== 'failed' &&
     environment?.runtime?.state !== 'starting' &&
     !!info?.providers?.some((provider) => provider.available);
+  const canDisconnect =
+    check?.configured === true &&
+    !!check?.instanceId &&
+    environment?.configurationSource !== 'environment' &&
+    runtime?.mode === 'external' &&
+    !runtime.readOnly &&
+    !!runtime.hostId &&
+    runtime.generation > 0;
   const jobVersion = job ? `${job.id}:${job.revision}` : '';
   const showJob =
     !!job &&
@@ -214,6 +227,10 @@ export function useMachineEnvironment({
 
   useEffect(() => () => reviewRequest.current?.abort(), []);
 
+  useEffect(() => {
+    setDisconnectError('');
+  }, [runtime?.hostId, runtime?.generation]);
+
   function change<Key extends keyof PreparationDraft>(
     key: Key,
     value: PreparationDraft[Key],
@@ -324,6 +341,53 @@ export function useMachineEnvironment({
     void openMachineDiagnostics(desktop, data, { status, detail, connection });
   }
 
+  async function disconnect() {
+    if (
+      !canDisconnect ||
+      busy ||
+      reviewing ||
+      disconnecting ||
+      !runtime?.hostId ||
+      !check?.instanceId
+    )
+      return;
+    const { hostId, generation } = runtime;
+    const answer = await desktop.dialog({
+      title: 'Disconnect VM host from this desktop?',
+      message:
+        'This stops this AXV desktop from sending VM commands and detaches guest terminals. The VM service, running VMs and volumes remain in place.',
+      buttons: [
+        { label: 'Cancel', value: 'cancel', default: true, cancel: true },
+        { label: 'Disconnect', value: 'disconnect' },
+      ],
+    });
+    if (answer?.button !== 'disconnect') return;
+    const latest = computeStore.getSnapshot().environment?.runtime;
+    if (latest?.hostId !== hostId || latest.generation !== generation) {
+      setDisconnectError(
+        'The VM host connection changed. Refresh and try again.',
+      );
+      return;
+    }
+    setDisconnecting(true);
+    setDisconnectError('');
+    try {
+      await machinesApi.disconnectHost(hostId, generation, check.instanceId);
+      setStage('settings');
+      setPlan(undefined);
+      setError('');
+      setConnectionEdits(undefined);
+      setReviewedJob(jobVersion);
+      computeStore.clearConnection();
+      preparationStore.clearConnection();
+    } catch (failure) {
+      setDisconnectError(operationError(failure));
+      data.refresh();
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
   return {
     environment,
     info,
@@ -356,6 +420,10 @@ export function useMachineEnvironment({
     running,
     failed,
     busy,
+    canDisconnect,
+    disconnecting,
+    disconnectError,
+    disconnect,
     ready,
     jobVersion,
     showJob,

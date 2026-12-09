@@ -32,6 +32,7 @@ Start regression work with [`recovery_test.go`](../apps/server/internal/compute/
 - Preparation resolves a concrete, frozen plan (paths, budgets, digests, mirror URLs) before execution. Confirmed jobs persist in `preparation.sqlite` (one active job per profile), survive browser disconnects, use task-owned staging + full SHA-256 verification, and record config-commit intent before writing `host.json` / `config.json`.
 - [`artifactcache`](../apps/server/internal/artifactcache) owns immutable public downloads and per-digest cross-process locks independently of profiles; profiles receive independent copies. Failed or cancelled jobs never delete existing VM storage.
 - Activation verifies host identity, protocol, effective config, provider availability and usable images before publishing a gateway binding generation (never silently retargeting live Guest Terminals).
+- Desktop disconnection revokes only a profile-owned external gateway binding and detaches browser guest connections. The independent host service, VMs and volumes retain their own lifetimes ([Compute API](api/compute.md#environment-preparation)).
 
 ## State and operations
 

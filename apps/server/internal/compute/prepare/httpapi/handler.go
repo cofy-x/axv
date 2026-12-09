@@ -18,6 +18,7 @@ const prefix = "/api/compute/preparation/"
 
 type preparation interface {
 	CheckWithLocalService(context.Context) (prepare.Check, error)
+	Disconnect(context.Context, prepare.DisconnectRequest) error
 	GuestVersions(context.Context) ([]prepare.GuestRelease, error)
 	Plan(context.Context, prepare.Request) (prepare.Plan, error)
 	Start(context.Context, prepare.StartRequest) (prepare.Job, error)
@@ -45,6 +46,12 @@ func New(service preparation, instanceID string) http.Handler {
 				prepare.Check
 				InstanceID string `json:"instanceId"`
 			}{check, instanceID}
+		case path == "disconnect" && r.Method == http.MethodPost:
+			var request prepare.DisconnectRequest
+			if err = decode(r, &request); err == nil {
+				err = service.Disconnect(r.Context(), request)
+				value = map[string]bool{"disconnected": err == nil}
+			}
 		case path == "lima-shell" && r.Method == http.MethodGet:
 			value, err = service.LimaShell(r.Context(), r.URL.Query().Get("machineId"))
 		case path == "guest-versions" && r.Method == http.MethodGet:

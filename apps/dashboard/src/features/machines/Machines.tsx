@@ -243,45 +243,47 @@ export function Machines({
       <Button onClick={() => setLastAction(undefined)}>Dismiss</Button>
     </div>
   );
-  const hostButton = (
-    <Button aria-pressed={showHost} onClick={() => setShowHost(!showHost)}>
-      VM Host
-    </Button>
-  );
-
   const viewSwitcher = (
     <div className="machines-tabs" ref={viewNav}>
       <ButtonGroup label="VM views">
-        {(['machines', 'volumes', 'images', 'operations'] as const).map(
-          (name) => (
-            <Button
-              key={name}
-              data-view={name}
-              aria-pressed={!showHost && tab === name}
-              onClick={() => {
-                setTab(name);
-                setShowHost(false);
-              }}
-            >
-              {name === 'machines'
-                ? 'VMs'
-                : name === 'volumes'
-                  ? 'Volumes'
-                  : name === 'images'
-                    ? 'Images'
-                    : 'Activity'}
-            </Button>
-          ),
-        )}
+        {configured &&
+          (['machines', 'volumes', 'images', 'operations'] as const).map(
+            (name) => (
+              <Button
+                key={name}
+                data-view={name}
+                aria-pressed={!showHost && tab === name}
+                onClick={() => {
+                  setTab(name);
+                  setShowHost(false);
+                }}
+              >
+                {name === 'machines'
+                  ? 'VMs'
+                  : name === 'volumes'
+                    ? 'Volumes'
+                    : name === 'images'
+                      ? 'Images'
+                      : 'Activity'}
+              </Button>
+            ),
+          )}
+        <Button
+          data-view="host"
+          aria-pressed={!configured || showHost}
+          onClick={() => setShowHost(true)}
+        >
+          VM Host
+        </Button>
       </ButtonGroup>
     </div>
   );
 
   return (
     <div className="machines-app">
-      {configured && !offlineActions && (
+      {!offlineActions && (
         <div className="app-toolbar machines-toolbar">
-          {!data.error && (
+          {configured && !data.error && (
             <Button
               primary={emptyInventory && tab === 'machines' && !showHost}
               disabled={!canCreate || busy}
@@ -296,7 +298,6 @@ export function Machines({
             </Button>
           )}
           {viewSwitcher}
-          <div className="machines-toolbar-actions">{hostButton}</div>
         </div>
       )}
       {(error || inventoryError) && (
@@ -316,7 +317,6 @@ export function Machines({
               <Button primary disabled={data.refreshing} onClick={refreshData}>
                 Retry connection
               </Button>
-              {offlineActions && hostButton}
             </div>
           )}
         </div>

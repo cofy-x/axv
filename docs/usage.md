@@ -140,7 +140,9 @@ Submit the clean HTTPS/SSH URL in **Clone Repository**, wait for task completion
 
 **Virtual Machines** manages VMs on the deployment machine ([VM architecture](vm-platform.md)).
 
-- **Connect the VM host:** On macOS, review storage/limits/downloads in **VM Host** before starting preparation (runs in background; cancelable before config commit). On Linux, choose **Connect** for a detected `axv-host.service`, or copy and run the displayed `sudo ... host install-service` command in Host Terminal ([Linux setup](startup.md#linux-privilege-boundary)).
+- **Connect the VM host:** **VM Host** remains available before and after connection. On macOS, review storage, limits and downloads before starting preparation (runs in the background; cancelable before config commit). On Linux, choose **Connect** for a detected `axv-host.service`, or run the displayed installation command in Host Terminal ([Linux setup](startup.md#linux-privilege-boundary)).
+- **Upgrade the Linux VM service:** A version difference appears in expandable guidance with a host-only upgrade command. It does not hide **Connect**.
+- **Disconnect this desktop:** For a profile-owned external host, remove this desktop's connection and detach guest terminals. The host service and VMs keep running, and volumes are preserved.
 - **Create & manage VMs:** Choose **New VM**, set a unique name, VM type (**Development** retains project volumes on delete; **Task** expires by TTL and defaults to disposable storage), optional **After creation** handoff (**Open VM Inspector**, **Create a new project**, or **Clone a Git repository**) and optional resource limits under **Advanced**. VM deletion removes only the root disk; retained volumes survive independently.
 - **Images.** On a local Lima host, choose **Images → Add Image → Official AXV Guest**. Install the suggested version or choose an earlier one. After the image is ready, **New VM** offers it alongside the other installed images. Use **Activity** to follow the download and verification.
 - **Volumes.** Manage detached or retained volumes. **Attach** requires a stopped VM and **Delete** removes the volume permanently.

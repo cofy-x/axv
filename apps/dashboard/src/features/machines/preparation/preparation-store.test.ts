@@ -88,6 +88,41 @@ afterEach(() => {
 });
 
 describe('shared preparation jobs', () => {
+  it('dismisses the old completed job after disconnect while accepting later revisions', async () => {
+    const { api, store, subscribe } = harness();
+    const failed = {
+      ...job,
+      status: 'failed' as const,
+      revision: 2,
+      canCancel: false,
+    };
+    api.preparationCheck.mockResolvedValue({
+      ...check,
+      configured: true,
+      latestJob: failed,
+    });
+    subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().job).toEqual(failed);
+
+    api.preparationCheck.mockResolvedValue({
+      ...check,
+      latestJob: failed,
+    });
+    store.clearConnection();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().job).toBeUndefined();
+    expect(store.getSnapshot().check?.configured).toBe(false);
+
+    api.preparationCheck.mockResolvedValue({
+      ...check,
+      latestJob: { ...failed, revision: 3 },
+    });
+    store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().job?.revision).toBe(3);
+  });
+
   it('only reads on discovery, shares one job poller and resumes after all windows close', async () => {
     const { api, store, subscribe } = harness();
     api.preparationCheck.mockResolvedValue({ ...check, activeJob: job });

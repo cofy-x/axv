@@ -175,6 +175,50 @@ func TestLiveComputeActivationDoesNotChangeDesktopIdentity(t *testing.T) {
 	}
 }
 
+func TestDisconnectExternalDesktopBindingPreservesHost(t *testing.T) {
+	s, cfg := runtimeFixture(t)
+	identity := compute.Runtime{Ready: true, HostID: "independent-host", ProtocolVersion: compute.ProtocolVersion, ConfigFingerprint: cfg.Fingerprint()}
+	fakeHost(t, cfg.Socket, identity)
+	connection := profile.Compute{Mode: "external", Socket: cfg.Socket}
+	if err := profile.SaveCompute(s.Home, connection); err != nil {
+		t.Fatal(err)
+	}
+	gateway := computegateway.NewGateway("", computegateway.GatewayOptions{})
+	defer gateway.Close()
+	coordinator := newComputeCoordinator(t.Context(), s, io.Discard, gateway, nil)
+	defer coordinator.close()
+	if _, err := coordinator.activatePrepared(t.Context(), prepare.Activation{Compute: connection, ExpectedHostID: identity.HostID}); err != nil {
+		t.Fatal(err)
+	}
+	status := coordinator.runtimeStatus()
+	request := prepare.DisconnectRequest{HostID: identity.HostID, Generation: status.Generation}
+	if err := coordinator.deactivate(t.Context(), prepare.DisconnectRequest{HostID: identity.HostID, Generation: status.Generation + 1}); err == nil {
+		t.Fatal("stale generation disconnected the host")
+	}
+	if err := coordinator.deactivate(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	profileState, err := profile.ReadCompute(s.Home)
+	if err != nil || profileState.Compute.Mode != "disabled" {
+		t.Fatalf("profile was not disconnected: %+v %v", profileState.Compute, err)
+	}
+	if current := coordinator.runtimeStatus(); current.State != "not_configured" || current.HostID != "" || current.Generation <= status.Generation {
+		t.Fatalf("old binding retained: %+v", current)
+	}
+	apiRequest := httptest.NewRequest("GET", "/api/compute/info", nil)
+	apiRequest.Host, apiRequest.RemoteAddr = "localhost:3001", "127.0.0.1:1234"
+	response := httptest.NewRecorder()
+	gateway.ServeHTTP(response, apiRequest)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"configured":false`) {
+		t.Fatalf("desktop still routed to host: %d %s", response.Code, response.Body)
+	}
+	connected := s
+	connected.Compute = connection
+	if _, err := HostStatus(t.Context(), connected); err != nil {
+		t.Fatalf("independent host was stopped: %v", err)
+	}
+}
+
 func TestActivationRequiresUsableProviderAndNativeImage(t *testing.T) {
 	for _, kind := range []string{"provider", "image", "expected identity", "configuration changed"} {
 		t.Run(kind, func(t *testing.T) {

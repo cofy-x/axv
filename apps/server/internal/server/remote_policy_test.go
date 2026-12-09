@@ -78,6 +78,7 @@ var remoteRouteInventory = map[string]remoteAccessLevel{
 	"GET /api/compute/operations/by-request/{requestId}":                     remoteAccessAllowed,
 	"GET /api/compute/operations/{id}":                                       remoteAccessAllowed,
 	"GET /api/compute/preparation/check":                                     remoteAccessLocalOnly,
+	"POST /api/compute/preparation/disconnect":                               remoteAccessLocalOnly,
 	"GET /api/compute/preparation/guest-versions":                            remoteAccessLocalOnly,
 	"POST /api/compute/preparation/jobs":                                     remoteAccessLocalOnly,
 	"GET /api/compute/preparation/jobs/{id}":                                 remoteAccessLocalOnly,

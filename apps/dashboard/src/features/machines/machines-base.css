@@ -16,14 +16,6 @@
 .machines-toolbar .machines-tabs {
   padding: 0;
 }
-.machines-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px;
-  margin-inline-start: auto;
-}
 .machines-filter {
   display: flex;
   flex-wrap: wrap;

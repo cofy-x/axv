@@ -204,6 +204,90 @@ func TestActivationFailureRetryPreservesCommitAndRequest(t *testing.T) {
 	}
 }
 
+func TestCommittedPreparationCannotRetryAfterDisconnect(t *testing.T) {
+	var calls atomic.Int32
+	e, home := testEngine(t, func(context.Context, Activation) (Binding, error) {
+		calls.Add(1)
+		return Binding{}, errors.New("test startup failure")
+	})
+	socket := testHost(t, func(w http.ResponseWriter, _ *http.Request) { hostResponse(w) })
+	job := startPlan(t, e, planFor(t, e, socket), "disconnect-retry-start")
+	failed := awaitJob(t, e, job.ID, "failed")
+	if !failed.Committed || !failed.CanRetry {
+		t.Fatalf("invalid failed state: %+v", failed)
+	}
+	e.options.Deactivator = func(_ context.Context, _ DisconnectRequest) error {
+		lock, err := profile.Lock(home)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		return profile.SaveCompute(home, profile.Compute{Mode: "disabled"})
+	}
+	if err := e.Disconnect(t.Context(), DisconnectRequest{HostID: "test-host", Generation: 1}); err != nil {
+		t.Fatal(err)
+	}
+	check, err := e.Check(t.Context())
+	if err != nil || check.LatestJob != nil {
+		t.Fatalf("disconnected task remained current: %+v %v", check.LatestJob, err)
+	}
+	_, err = e.Retry(t.Context(), job.ID, ActionRequest{RequestID: "retry-after-disconnect", ExpectedRevision: failed.Revision})
+	assertCode(t, err, "configuration_changed")
+	current, err := e.Job(t.Context(), job.ID)
+	if err != nil || current.Status != "failed" || current.Revision != failed.Revision || calls.Load() != 1 {
+		t.Fatalf("stale task resumed: %+v %v", current, err)
+	}
+	compute, err := profile.ReadCompute(home)
+	if err != nil || compute.Compute.Mode != "disabled" {
+		t.Fatalf("disconnect was undone: %+v %v", compute.Compute, err)
+	}
+}
+
+func TestCommittedRetryRejectsProfileChangeBeforeCommit(t *testing.T) {
+	var calls atomic.Int32
+	e, home := testEngine(t, func(context.Context, Activation) (Binding, error) {
+		calls.Add(1)
+		return Binding{}, errors.New("test startup failure")
+	})
+	socket := testHost(t, func(w http.ResponseWriter, _ *http.Request) { hostResponse(w) })
+	job := startPlan(t, e, planFor(t, e, socket), "retry-profile-change-start")
+	failed := awaitJob(t, e, job.ID, "failed")
+	if !failed.Committed || !failed.CanRetry {
+		t.Fatalf("invalid failed state: %+v", failed)
+	}
+	e.beforeCommit = func() error {
+		lock, err := profile.Lock(home)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		return profile.SaveCompute(home, profile.Compute{Mode: "disabled"})
+	}
+	if _, err := e.Retry(t.Context(), job.ID, ActionRequest{RequestID: "retry-profile-change-action", ExpectedRevision: failed.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	var final Job
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var err error
+		final, err = e.Job(t.Context(), job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if final.Status == "failed" && final.Revision > failed.Revision {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if final.Error == nil || final.Error.Code != "configuration_changed" || calls.Load() != 1 {
+		t.Fatalf("retry restored an old connection: %+v", final)
+	}
+	compute, err := profile.ReadCompute(home)
+	if err != nil || compute.Compute.Mode != "disabled" {
+		t.Fatalf("profile change was overwritten: %+v %v", compute.Compute, err)
+	}
+}
+
 func TestPreparationOutlivesStartingRequestContext(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	e, _ := testEngine(t, func(ctx context.Context, _ Activation) (Binding, error) {
@@ -330,6 +414,74 @@ func TestReviewAndReadOnlyChecksDoNotConfigureProfile(t *testing.T) {
 	}
 }
 
+func TestDisconnectAndStartCannotRaceAcrossProfileChange(t *testing.T) {
+	e, home := testEngine(t, nil)
+	socket := testHost(t, func(w http.ResponseWriter, _ *http.Request) { hostResponse(w) })
+	if _, err := profile.Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := profile.Lock(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = profile.SaveCompute(home, profile.Compute{Mode: "external", Socket: socket})
+	lock.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := planFor(t, e, socket)
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	e.options.Deactivator = func(ctx context.Context, _ DisconnectRequest) error {
+		close(entered)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		lock, err := profile.Lock(home)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		return profile.SaveCompute(home, profile.Compute{Mode: "disabled"})
+	}
+	disconnected := make(chan error, 1)
+	go func() {
+		disconnected <- e.Disconnect(t.Context(), DisconnectRequest{HostID: "test-host", Generation: 1})
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("disconnect did not reach the profile change")
+	}
+	started := make(chan error, 1)
+	go func() {
+		_, err := e.Start(t.Context(), StartRequest{RequestID: "start-after-disconnect", PlanID: plan.ID, Confirmed: true})
+		started <- err
+	}()
+	select {
+	case err := <-started:
+		t.Fatalf("preparation started during disconnect: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	if err := <-disconnected; err != nil {
+		t.Fatal(err)
+	}
+	assertCode(t, <-started, "configuration_changed")
+	active, _, err := e.store.recent(t.Context())
+	if err != nil || active != nil {
+		t.Fatalf("disconnect left active preparation: %+v %v", active, err)
+	}
+}
+
 func TestCommitCASPreservesConcurrentUnknownSettings(t *testing.T) {
 	e, home := testEngine(t, nil)
 	_, fingerprint, err := readCompute(home)
@@ -342,7 +494,7 @@ func TestCommitCASPreservesConcurrentUnknownSettings(t *testing.T) {
 	if err = jsonfile.Write(filepath.Join(home, "config.json"), map[string]any{"workspace_dir": "/tmp/new-workspace", "future_setting": 42}, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = e.commit(context.Background(), spec, intent); err != nil {
+	if err = e.commit(context.Background(), spec, intent, false); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(home, "config.json"))
@@ -350,7 +502,7 @@ func TestCommitCASPreservesConcurrentUnknownSettings(t *testing.T) {
 		t.Fatal("lost unrelated changes")
 	}
 	other, _ := json.Marshal(profile.Compute{Mode: "external", Socket: "/tmp/different.sock"})
-	err = e.commit(context.Background(), spec, commitIntent{ComputeJSON: other})
+	err = e.commit(context.Background(), spec, commitIntent{ComputeJSON: other}, false)
 	assertCode(t, err, "configuration_changed")
 	after, _ := os.ReadFile(filepath.Join(home, "config.json"))
 	if string(after) != string(b) {
@@ -369,14 +521,14 @@ func TestCommitIntentRecoversPublishedHostConfiguration(t *testing.T) {
 	if err := atomicCreate(hostPath, hostJSON); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.commit(context.Background(), specification{ComputeFingerprint: fingerprint}, intent); err != nil {
+	if err := e.commit(context.Background(), specification{ComputeFingerprint: fingerprint}, intent, false); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := profile.Read(home)
 	if err != nil || profile.Compute.HostConfig != hostPath {
 		t.Fatalf("not recovered: %+v %v", profile, err)
 	}
-	if err = e.commit(context.Background(), specification{ComputeFingerprint: fingerprint}, intent); err != nil {
+	if err = e.commit(context.Background(), specification{ComputeFingerprint: fingerprint}, intent, false); err != nil {
 		t.Fatal("idempotent commit failed", err)
 	}
 }

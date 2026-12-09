@@ -87,7 +87,7 @@ export function createMachinesMenu(
           checked: environment,
           action: () =>
             desktop.updateWindowState(window.id, {
-              vmEnvironment: !environment,
+              vmEnvironment: true,
             }),
         },
       ],

@@ -148,6 +148,25 @@ export class ComputeStore {
     this.poller.refresh();
   };
 
+  /** An explicit disconnect discards the old host inventory before polling. */
+  clearConnection = () => {
+    this.poller.stop();
+    this.pendingProbe = Symbol();
+    this.publish({
+      environment: undefined,
+      info: undefined,
+      machines: [],
+      volumes: [],
+      operations: [],
+      images: [],
+      loading: true,
+      refreshing: false,
+      error: undefined,
+      lastUpdated: undefined,
+    });
+    if (this.observed) this.poller.start();
+  };
+
   receiveMachineOperation(machine: Machine, operation: Operation) {
     const { info, machines, operations } = this.snapshot;
     if (info?.hostId !== machine.hostId) return;

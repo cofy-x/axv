@@ -265,7 +265,7 @@ func newDaemon(version string) *cobra.Command {
 	var upgradeVMOnly, upgradeDesktopOnly bool
 	upgradeCmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Apply this AXV binary to installed services (Linux VM host and/or desktop daemon)",
+		Short: "Apply this AXV binary to installed services (desktop requires its owner's user session)",
 		Args:  arguments(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if upgradeVMOnly && upgradeDesktopOnly {

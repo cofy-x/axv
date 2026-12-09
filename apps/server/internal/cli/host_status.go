@@ -101,7 +101,7 @@ func runHostStatus(ctx context.Context, version string, asJSON bool, out io.Writ
 			fmt.Fprintf(out, "Installed version: %s (current CLI: %s)\n", st.InstalledVersion, st.CurrentVersion)
 		}
 		if st.VersionDrift {
-			fmt.Fprintln(out, "Version drift detected; run `sudo axv host upgrade` or `sudo axv daemon upgrade`.")
+			fmt.Fprintln(out, "Version drift detected; run `sudo \"$(command -v axv)\" host upgrade`.")
 		}
 		return nil
 	}
