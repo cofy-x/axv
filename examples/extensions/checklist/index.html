@@ -623,16 +623,6 @@
             status();
           }
         });
-        document.addEventListener(
-          'pointerdown',
-          () => {
-            if (!connection) return;
-            void axv.request('window.focus').catch((failure) => {
-              showError('Could not focus the window: ' + failure.message);
-            });
-          },
-          { capture: true, passive: true },
-        );
         axv.onEvent((event) => {
           if (event.type === 'lifecycle') {
             interactive = event.interactive;
