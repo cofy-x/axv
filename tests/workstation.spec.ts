@@ -760,7 +760,11 @@ for (const viewport of [
     await expect(
       machines.getByRole('button', { name: 'Refresh', exact: true }),
     ).toHaveCount(0);
-    await expect(machines.locator('.machines-toolbar')).toHaveCount(0);
+    await expect(
+      machines
+        .locator('.machines-toolbar')
+        .getByRole('button', { name: 'VM Host', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     const compute = await request.get('/api/compute/info');
     expect((await compute.json()).configured).toBe(false);
     const capture = async (name: string) => {

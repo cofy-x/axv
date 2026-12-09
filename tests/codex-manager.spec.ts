@@ -175,8 +175,8 @@ test('the compact launch group keeps the default path and folder picker separate
     if (!hasTouch) {
       await summary.hover({ position: { x: 12, y: 12 } });
       const hovered = await indicator();
-      expect(hovered.rowBackground).toBe(resting.rowBackground);
-      expect(hovered.background).not.toBe(resting.background);
+      expect(hovered.rowBackground).not.toBe(resting.rowBackground);
+      expect(hovered.background).toBe(resting.background);
     }
     const reads = directoryReads;
     await choose(summary, hasTouch);

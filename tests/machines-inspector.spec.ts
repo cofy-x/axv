@@ -634,8 +634,8 @@ test('VM Host and tabs preserve mounted volume and image drafts', async ({
     true,
   );
   await expect(environment).toHaveAttribute('aria-pressed', 'true');
-  await expect(views.getByRole('button', { pressed: true })).toHaveCount(0);
-  await press(environment);
+  await expect(views.getByRole('button', { pressed: true })).toHaveCount(1);
+  await press(imageView);
   await expect(image).toBeVisible();
   await expect(imageView).toHaveAttribute('aria-pressed', 'true');
   await expect(environment).toHaveAttribute('aria-pressed', 'false');

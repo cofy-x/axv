@@ -121,7 +121,7 @@ func serveContext(ctx context.Context, s Settings, output io.Writer, runner Host
 	if s.ComputeOverride != "" {
 		lockedReason = "AXV_COMPUTE_SOCKET supplies this connection. Change it in the launcher before configuring another VM service."
 	}
-	preparation, err := prepare.New(prepare.Options{Home: s.Home, ConfigurationLockedReason: lockedReason, Activator: coordinator.activatePrepared, Logger: logger.With("component", "preparation")})
+	preparation, err := prepare.New(prepare.Options{Home: s.Home, ConfigurationLockedReason: lockedReason, Activator: coordinator.activatePrepared, Deactivator: coordinator.deactivate, Logger: logger.With("component", "preparation")})
 	var preparationHandler http.Handler
 	if err != nil {
 		logger.Error("preparation.unavailable", err)

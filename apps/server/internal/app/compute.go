@@ -141,6 +141,54 @@ func (c *computeCoordinator) activatePrepared(ctx context.Context, activation pr
 	return c.activate(ctx, &activation)
 }
 
+// deactivate removes only the desktop profile's verified external binding.
+// Host service supervision and guest lifetimes are independent of this action.
+func (c *computeCoordinator) deactivate(ctx context.Context, request prepare.DisconnectRequest) error {
+	c.activation.Lock()
+	defer c.activation.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	bound, status := c.bound, c.status
+	c.mu.Unlock()
+	if c.settings.ComputeOverride != "" || bound == nil || bound.Compute.Mode != "external" {
+		return &prepare.Error{Kind: prepare.KindConflict, Code: "connection_locked", Message: "Only a profile-owned external VM connection can be disconnected here."}
+	}
+	if status.HostID != request.HostID || status.Generation != request.Generation {
+		return &prepare.Error{Kind: prepare.KindConflict, Code: "binding_changed", Message: "The VM host connection changed. Refresh the VM Host view before disconnecting."}
+	}
+	lock, err := profile.Lock(c.settings.Home)
+	if err != nil {
+		return &prepare.Error{Kind: prepare.KindConflict, Code: "profile_busy", Message: "The AXV profile is busy. Try again after its current change finishes."}
+	}
+	defer lock.Close()
+	live, err := c.settings.LiveCompute()
+	if err != nil {
+		return err
+	}
+	if live.ComputeError != "" || live.Compute.Mode != "external" || live.Compute.Socket != bound.Compute.Socket {
+		return &prepare.Error{Kind: prepare.KindConflict, Code: "configuration_changed", Message: "The VM connection configuration changed. Refresh before disconnecting."}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := profile.SaveCompute(c.settings.Home, profile.Compute{Mode: "disabled"}); err != nil {
+		return err
+	}
+	generation := c.gateway.Unbind()
+	c.mu.Lock()
+	c.bound, c.boundIdentity = nil, compute.Runtime{}
+	c.status = computegateway.RuntimeStatus{State: "not_configured", Mode: "disabled", Generation: generation}
+	status = c.status
+	c.mu.Unlock()
+	c.gateway.SetRuntime(status)
+	if c.settings.Logger != nil {
+		c.settings.Logger.Info("compute.disconnected", "hostId", request.HostID)
+	}
+	return nil
+}
+
 func (c *computeCoordinator) activate(ctx context.Context, activation *prepare.Activation) (result prepare.Binding, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stopCancellation := context.AfterFunc(c.ctx, cancel)

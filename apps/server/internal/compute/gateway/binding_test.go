@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -92,6 +94,33 @@ func TestBindingKeepsInflightRequestOnItsOriginalHost(t *testing.T) {
 	if response.Code != http.StatusConflict {
 		t.Fatalf("old host mutation accepted: %d", response.Code)
 	}
+}
+
+func TestUnbindRevokesAnInflightTransportDial(t *testing.T) {
+	socket := filepath.Join(shortSocketDirectory(t), "host.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	gateway := NewGateway(socket, GatewayOptions{})
+	defer gateway.Close()
+	old := gateway.binding.transport
+	gateway.Unbind()
+	conn, err := old.DialContext(context.Background(), "tcp", "host")
+	if conn != nil {
+		conn.Close()
+		t.Fatal("revoked transport opened a host connection")
+	}
+	if !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("revoked transport error = %v, want closed", err)
+	}
+	gateway.Bind(socket, "", "")
+	conn, err = gateway.binding.transport.DialContext(context.Background(), "tcp", "host")
+	if err != nil {
+		t.Fatalf("new binding did not reconnect: %v", err)
+	}
+	conn.Close()
 }
 
 func TestReplacingSocketCannotRetargetAnExistingBinding(t *testing.T) {

@@ -77,6 +77,7 @@ type Gateway struct {
 type gatewayBinding struct {
 	errorMu            sync.Mutex
 	lastTransportError string
+	revoked            bool // guarded by Gateway.mu
 	socket             string
 	hostID             string
 	fingerprint        string
@@ -150,7 +151,7 @@ func (g *Gateway) Bind(socket, hostID, fingerprint string) uint64 {
 		}
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		if g.closed {
+		if g.closed || b.revoked {
 			conn.Close()
 			return nil, net.ErrClosed
 		}
@@ -196,6 +197,34 @@ func (g *Gateway) Bind(socket, hostID, fingerprint string) uint64 {
 		previous.transport.CloseIdleConnections()
 	}
 	return b.generation
+}
+
+// Unbind revokes new routing and closes existing desktop attachments. The
+// independently managed host service and its VMs are not stopped.
+func (g *Gateway) Unbind() uint64 {
+	g.mu.Lock()
+	g.binding = nil
+	g.generation++
+	g.environment.Configured = false
+	g.environment.Runtime = nil
+	bindings := append([]*gatewayBinding{}, g.bindings...)
+	g.bindings = nil
+	for _, binding := range bindings {
+		binding.revoked = true
+	}
+	connections := make([]*trackedConn, 0, len(g.connections))
+	for conn := range g.connections {
+		connections = append(connections, conn)
+	}
+	generation := g.generation
+	g.mu.Unlock()
+	for _, binding := range bindings {
+		binding.transport.CloseIdleConnections()
+	}
+	for _, conn := range connections {
+		_ = conn.Close()
+	}
+	return generation
 }
 
 func (g *Gateway) SetRuntime(status RuntimeStatus) {

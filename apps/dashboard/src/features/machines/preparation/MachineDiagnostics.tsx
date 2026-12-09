@@ -43,7 +43,7 @@ function diagnosticRows(
     : ['Socket', socket, true];
   const hostService = environment?.hostService;
   const versionDriftDetail = hostService?.versionDrift
-    ? `Linux VM service runs ${hostService.installedVersion || 'an older build'} while desktop runs ${hostService.currentVersion || 'current'}. Run sudo axv daemon upgrade.`
+    ? 'Update the VM service to match this desktop.'
     : undefined;
   const issues: DiagnosticRow[] = [
     ['Details', detail],
@@ -64,6 +64,16 @@ function diagnosticRows(
     ['Status', status],
     connectionRow,
     ...distinctIssues,
+    [
+      'VM service version',
+      hostService?.versionDrift ? hostService.installedVersion : undefined,
+      true,
+    ],
+    [
+      'Desktop version',
+      hostService?.versionDrift ? hostService.currentVersion : undefined,
+      true,
+    ],
     ['Desktop log', environment?.logPath, true],
     [
       'Service logs',

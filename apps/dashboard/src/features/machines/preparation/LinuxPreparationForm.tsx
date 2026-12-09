@@ -82,6 +82,20 @@ export function LinuxPreparationForm({
           desktop={desktop}
         />
       )}
+      {simpleConnect && !connectionEdits && (
+        <dl className="machines-connection-summary">
+          <div>
+            <dt>Service</dt>
+            <dd>Local Firecracker · ready</dd>
+          </div>
+          <div>
+            <dt>Connection</dt>
+            <dd>
+              <code>{connectionPath}</code>
+            </dd>
+          </div>
+        </dl>
+      )}
       {!simpleConnect &&
         !hostGuidance &&
         (connectionEdits ? (

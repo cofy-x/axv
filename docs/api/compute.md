@@ -12,6 +12,9 @@ Implementation: [`compute/gateway`](../../apps/server/internal/compute/gateway),
 | --- | --- | --- |
 | GET | `/environment` | Desktop compute environment & coordinator snapshot (desktop-only) |
 | GET | `/preparation/check` | Cached checks, defaults, `instanceId`, `localService?` & recent tasks (desktop-only) |
+| GET | `/preparation/guest-versions` | Compatible published Lima Guest versions and disk digests (desktop-only) |
+| GET | `/preparation/lima-shell?machineId=<id>` | Exact local Lima shell command for a running VM (desktop-only) |
+| POST | `/preparation/disconnect` | `200 { disconnected: true }`; detach the external desktop binding (desktop-only) |
 | POST | `/preparation/plan` | Reviewed frozen preparation plan (desktop-only) |
 | POST | `/preparation/jobs` | `202` preparation task (desktop-only) |
 | GET | `/preparation/jobs/:id` | Preparation task status/steps (desktop-only) |
@@ -44,8 +47,9 @@ Implementation: [`compute/gateway`](../../apps/server/internal/compute/gateway),
 Local-only, `no-store`. Mutations require exact Origin and `X-AXV-Instance-ID` (`409 instance_changed` on stale instance). Never accepts arbitrary shell commands.
 
 - `GET /preparation/guest-versions` lists compatible published Lima Guest versions and disk SHA-256 digests for the desktop architecture.
-- `POST /preparation/plan` freezes storage, resource budgets, image source, digests and mirror URLs. With `imageSource: "official"`, `guestVersion` accepts an exact version or `latest`. The resulting plan records the resolved version. See the [preparation contract](../vm-platform.md#environment-preparation).
 - `GET /preparation/lima-shell?machineId=<id>` (local-only, `no-store`) resolves the exact profile-managed `limactl` executable, `LIMA_HOME`, and instance identifier for a running local Lima VM without exposing host paths to remote transports.
+- `POST /preparation/disconnect` accepts the current `{ hostId, generation }` for a profile-owned external connection with no active preparation job. Missing binding fields return `400 invalid_binding`; an active job, stale binding, launcher-locked configuration or concurrent profile edit returns `409` without changing the connection. Inspect fresh environment and preparation state before retrying. On success, AXV saves `compute.mode = disabled`, revokes desktop routing and detaches guest connections; the independent VM host service and running VMs continue, and retained volumes are preserved. Previously committed preparation tasks cannot restore a changed binding through Retry; reconnecting requires a new review.
+- `POST /preparation/plan` freezes storage, resource budgets, image source, digests and mirror URLs. With `imageSource: "official"`, `guestVersion` accepts an exact version or `latest`. The resulting plan records the resolved version. See the [preparation contract](../vm-platform.md#environment-preparation).
 - `POST /preparation/jobs` (`{ requestId, planId, confirmed: true }`) is idempotent per `requestId` (`409 request_conflict` on payload mismatch; max 1 active job per profile; persisted in `AXV_HOME/preparation/preparation.sqlite`).
 - `retry` and `cancel` take `{ requestId, expectedRevision }`. Cancel is valid only before config commit; retry resumes the exact original plan without deleting existing storage.
 

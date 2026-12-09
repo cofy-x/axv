@@ -14,7 +14,12 @@ AXV runs as the invoking OS user (including root) with no user switching or cros
 
 **Build from source:** `make install && axv` ([pinned toolchain](../README.md#install-and-use)). `make install` embeds the Web UI, strips the binary, and installs to `~/.local/bin` (`BINDIR` / `GOBIN` and `VERSION` override) without creating profiles or services.
 
-**Apply an update:** Live services capture immutable copies under `AXV_HOME/bin`. Run `axv daemon restart` (or `axv daemon upgrade` to sync desktop and Linux VM host services); running Codex sessions keep their binary and identity.
+**Apply an update:** Live services capture immutable copies under `AXV_HOME/bin`; running Codex sessions keep their binary and identity.
+
+- **Desktop:** Run `axv daemon restart` as the desktop profile owner.
+- **Linux VM service:** After installing the updated binary, run `sudo "$(command -v axv)" host upgrade`; running VMs are preserved.
+
+`axv daemon upgrade` updates both only when the invoking account can access its desktop user service manager and update the system VM service. Running it through plain `sudo` can update the VM service but fail to restart the desktop.
 
 ### Install a release archive
 
@@ -159,7 +164,7 @@ On Linux amd64, run the command shown in **Virtual Machines** (`--check` validat
 sudo "$(command -v axv)" host install-service --apply-sysctl
 ```
 
-Downloads verified Firecracker/jailer and the [default Guest + kernel](../apps/server/internal/compute/artifacts/firecracker.go) into `/opt/axv`, configures `/etc/axv/host.json`, enables `net.ipv4.ip_forward=1`, starts `axv-host.service`, and connects the user's profile (`axv setup --socket /run/axv-host/control.sock`). Manage via `axv daemon status|logs --vm -f` and `sudo axv daemon start|stop|upgrade|uninstall --vm`.
+Downloads verified Firecracker/jailer and the [default Guest + kernel](../apps/server/internal/compute/artifacts/firecracker.go) into `/opt/axv`, configures `/etc/axv/host.json`, enables `net.ipv4.ip_forward=1`, starts `axv-host.service`, and connects the user's profile (`axv setup --socket /run/axv-host/control.sock`). Inspect with `axv host status` or `axv daemon logs --vm -f`. Use the `axv host` subcommands with `sudo` to start, stop, restart, upgrade or uninstall the system service.
 
 ### Custom Linux service
 

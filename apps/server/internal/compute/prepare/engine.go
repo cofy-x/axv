@@ -162,6 +162,30 @@ func (e *Engine) CheckWithLocalService(ctx context.Context) (Check, error) {
 	return c, err
 }
 
+// Disconnect requires the exact live binding and leaves the host process,
+// running VMs and retained volumes untouched.
+func (e *Engine) Disconnect(ctx context.Context, request DisconnectRequest) error {
+	if request.HostID == "" || request.Generation == 0 {
+		return problem(KindInvalidInput, "invalid_binding", "Choose the current VM host before disconnecting.")
+	}
+	if e.options.ConfigurationLockedReason != "" || e.options.Deactivator == nil {
+		return problem(KindConflict, "connection_locked", "This VM connection is managed by the AXV launcher and cannot be changed here.")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return problem(KindUnavailable, "preparation_stopping", "The preparation service is stopping.")
+	}
+	active, _, err := e.store.recent(ctx)
+	if err != nil {
+		return err
+	}
+	if active != nil {
+		return problem(KindConflict, "preparation_active", "Wait for VM preparation to finish before disconnecting.")
+	}
+	return e.options.Deactivator(ctx, request)
+}
+
 func (e *Engine) Check(ctx context.Context) (Check, error) {
 	c := Check{Platform: e.platform, Arch: e.arch, ConfigurationSource: "profile", CacheHome: e.cache.Home, RequiredLimaVersion: compute.SupportedLimaVersion, AutomaticSetupSupported: e.platform == "darwin" && (e.arch == "arm64" || e.arch == "amd64"), Defaults: e.defaults(), Checks: []Requirement{}}
 	release, published := e.catalog.AXV["lima/"+e.arch]
@@ -190,6 +214,11 @@ func (e *Engine) Check(ctx context.Context) (Check, error) {
 		c.Checks = append(c.Checks, blocked("platform", "VM platform", "VM preparation supports macOS and a local Linux Firecracker service."))
 	}
 	c.ActiveJob, c.LatestJob, err = e.store.recent(ctx)
+	if !c.Configured && c.LatestJob != nil && c.LatestJob.Committed && c.ActiveJob == nil {
+		// A committed task belongs to a connection that the profile no longer has.
+		// Keep its record by ID, but do not offer it as the current task.
+		c.LatestJob = nil
+	}
 	return c, err
 }
 
@@ -258,6 +287,11 @@ func (e *Engine) Start(ctx context.Context, request StartRequest) (Job, error) {
 	if e.options.ConfigurationLockedReason != "" {
 		return Job{}, problem(KindConflict, "configuration_locked", "%s", e.options.ConfigurationLockedReason)
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return Job{}, problem(KindUnavailable, "preparation_stopping", "The preparation service is stopping.")
+	}
 	_, current, err := readCompute(e.options.Home)
 	if err != nil {
 		return Job{}, err
@@ -267,11 +301,6 @@ func (e *Engine) Start(ctx context.Context, request StartRequest) (Job, error) {
 	}
 	timestamp := now()
 	r := record{Spec: spec, Job: Job{ID: compute.NewID("prepare"), RequestID: request.RequestID, PlanID: spec.Plan.ID, Revision: 1, Status: "queued", Attempt: 1, Phase: "queued", Steps: stepsFor(spec), CreatedAt: timestamp, UpdatedAt: timestamp, CanCancel: !spec.Existing, Committed: spec.Existing, Plan: spec.Plan}}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.closed {
-		return Job{}, problem(KindUnavailable, "preparation_stopping", "The preparation service is stopping.")
-	}
 	r, created, err := e.store.create(ctx, r, fingerprint)
 	if err == nil && created {
 		e.jobLogger(r.Job).Info("preparation.queued")
@@ -295,6 +324,23 @@ func (e *Engine) Retry(ctx context.Context, id string, request ActionRequest) (J
 		}
 		if e.options.ConfigurationLockedReason != "" {
 			return problem(KindConflict, "configuration_locked", "%s", e.options.ConfigurationLockedReason)
+		}
+		if r.Job.Committed {
+			_, current, err := readCompute(e.options.Home)
+			if err != nil {
+				return err
+			}
+			expected := r.Spec.ComputeFingerprint
+			if r.Intent != nil {
+				var committed any
+				if err := json.Unmarshal(r.Intent.ComputeJSON, &committed); err != nil {
+					return err
+				}
+				expected = digestJSON(committed)
+			}
+			if current != expected {
+				return problem(KindConflict, "configuration_changed", "The committed VM connection changed. Review a new plan before reconnecting.")
+			}
 		}
 		r.Job.Status, r.Job.Error, r.Job.CanRetry = "queued", nil, false
 		r.Job.CanCancel = !r.Job.Committed && r.Intent == nil

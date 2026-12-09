@@ -185,7 +185,7 @@ func (e *Engine) execute(ctx context.Context, id string, r record) error {
 					return err
 				}
 			}
-			return e.commit(ctx, spec, intent)
+			return e.commit(ctx, spec, intent, r.Job.Committed)
 		}); err != nil {
 			return err
 		}
@@ -323,7 +323,7 @@ func (e *Engine) progress(ctx context.Context, id, phase string) progressFunc {
 	}
 }
 
-func (e *Engine) commit(ctx context.Context, spec specification, intent commitIntent) error {
+func (e *Engine) commit(ctx context.Context, spec specification, intent commitIntent, committed bool) error {
 	var lock *os.File
 	var err error
 	deadline := time.NewTimer(10 * time.Second)
@@ -361,6 +361,9 @@ func (e *Engine) commit(ctx context.Context, spec specification, intent commitIn
 		return err
 	}
 	target := digestJSON(generic)
+	if committed && current != target {
+		return problem(KindConflict, "configuration_changed", "The committed VM connection changed. Review a new plan before reconnecting.")
+	}
 	if current != spec.ComputeFingerprint && current != target {
 		return problem(KindConflict, "configuration_changed", "Another action changed VM configuration. The existing profile was preserved.")
 	}

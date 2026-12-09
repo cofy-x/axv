@@ -39,6 +39,13 @@ export const machinesApi = {
     request<DoctorReport>('/doctor', { signal }),
   preparationCheck: (signal?: AbortSignal) =>
     request<PreparationCheck>(`${base}/preparation/check`, { signal }),
+  disconnectHost: (hostId: string, generation: number, instanceId: string) =>
+    request<{ disconnected: boolean }>(`${base}/preparation/disconnect`, {
+      method: 'POST',
+      body: JSON.stringify({ hostId, generation }),
+      headers: { 'X-AXV-Instance-ID': instanceId },
+      signal: AbortSignal.timeout(15000),
+    }),
   guestVersions: (signal: AbortSignal) =>
     request<{ versions: GuestRelease[] }>(
       `${base}/preparation/guest-versions`,

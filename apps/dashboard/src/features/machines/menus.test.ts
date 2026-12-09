@@ -76,7 +76,7 @@ describe('VM application menu ownership', () => {
     });
     view.find((item) => item.label === 'VM Host')!.action!();
     expect(desktop.updateWindowState).toHaveBeenLastCalledWith(owner.id, {
-      vmEnvironment: false,
+      vmEnvironment: true,
     });
   });
   it('keeps unconfigured views disabled while marking the environment as the visible view', () => {

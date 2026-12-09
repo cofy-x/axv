@@ -172,7 +172,7 @@ func checkPlatform(ctx context.Context, r *Report, _ string, version string) {
 			Label:    "Linux VM service (" + hostinstall.UnitName + ")",
 			Status:   StatusWarn,
 			Detail:   fmt.Sprintf("Running AXV %s while this CLI is %s.", sys.InstalledVersion, sys.CurrentVersion),
-			Fix:      "sudo axv daemon upgrade",
+			Fix:      "sudo \"$(command -v axv)\" host upgrade",
 		})
 	case !sys.Enabled:
 		r.add(Check{

@@ -30,18 +30,18 @@
   font-weight: 600;
 }
 .machines-environment[data-ready-to-connect='true'] {
-  max-inline-size: 420px;
-  margin-inline: auto;
-  padding-block-start: clamp(24px, 8vh, 60px);
+  max-inline-size: 660px;
+  margin-inline: 0;
+  padding-block-start: 18px;
 }
 .machines-environment[data-ready-to-connect='true'] .machines-host-heading {
-  justify-content: center;
-  text-align: center;
+  justify-content: space-between;
+  text-align: start;
 }
 .machines-environment[data-ready-to-connect='true'] .machines-host-heading h2 {
-  margin-block-end: 14px;
-  font-size: 14px;
-  font-weight: normal;
+  margin-block-end: 10px;
+  font-size: 18px;
+  font-weight: 600;
 }
 .machines-section-heading p {
   margin: 8px 0 14px;
@@ -170,6 +170,70 @@
 .machines-host-guidance .machines-command-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+}
+.machines-host-connection,
+.machines-service-advisory {
+  margin-block-start: 14px;
+  border: 1px solid var(--ns-shadow);
+  background: color-mix(in srgb, var(--ns-face), var(--ns-light) 20%);
+}
+.machines-host-connection {
+  padding: 12px 14px;
+  margin-block-end: 12px;
+}
+.machines-host-connection h3 {
+  margin: 0 0 8px;
+}
+.machines-host-connection p {
+  margin: 0 0 10px;
+}
+.machines-host-connection code {
+  overflow-wrap: anywhere;
+}
+.machines-service-advisory > summary.ns-disclosure {
+  padding: 6px calc(var(--ns-disclosure-indicator-size) + 12px) 6px 12px;
+}
+.machines-service-advisory[open] > summary.ns-disclosure {
+  border-bottom: 1px solid var(--ns-shadow);
+}
+.machines-service-advisory-content {
+  padding: 10px 12px 12px;
+}
+.machines-service-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 4px 18px;
+  margin: 0 0 10px;
+}
+.machines-service-versions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  min-width: 0;
+}
+.machines-service-versions dt {
+  color: #4a4a4a;
+  font-weight: 600;
+}
+.machines-service-versions dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.machines-service-advisory .machines-command {
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.machines-command-copy {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-inline-size: 44px;
+}
+.machines-command-copy-feedback {
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .machines-copy-result {
   display: inline-block;

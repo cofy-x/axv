@@ -55,6 +55,21 @@ afterEach(() => {
 });
 
 describe('shared compute inventory', () => {
+  it('drops the old host inventory immediately after an explicit disconnect', async () => {
+    const { store, api, subscribe } = harness();
+    subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().machines).toEqual([machine]);
+    api.environment.mockResolvedValue({ ...environment, configured: false });
+    api.info.mockResolvedValue({ configured: false });
+    store.clearConnection();
+    expect(store.getSnapshot().machines).toEqual([]);
+    expect(store.getDesktopSnapshot().info).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getSnapshot().info?.configured).toBe(false);
+    expect(store.getSnapshot().error).toBeUndefined();
+  });
+
   it('refreshes when a VM view appears and slows the shared poller when it leaves', async () => {
     const { store, api, subscribe } = harness();
     const desktop = vi.fn();

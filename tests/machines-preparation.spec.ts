@@ -18,7 +18,11 @@ test('unconfigured VM menus keep setup visible and unavailable views disabled', 
   await expect(
     manager.getByRole('heading', { name: 'Enable virtual machines' }),
   ).toBeVisible();
-  await expect(manager.locator('.machines-toolbar')).toHaveCount(0);
+  const views = manager.getByRole('group', { name: 'VM views', exact: true });
+  await expect(
+    views.getByRole('button', { name: 'VM Host', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(views.getByRole('button')).toHaveCount(1);
   const steps = manager.getByRole('list', { name: 'Setup steps', exact: true });
   await expect(steps.getByRole('listitem')).toHaveText([
     '1. Settings',
@@ -256,7 +260,11 @@ test(
     await expect(
       manager.getByRole('list', { name: 'Setup steps', exact: true }),
     ).toHaveCount(0);
-    await expect(manager.locator('.machines-toolbar')).toHaveCount(0);
+    await expect(
+      manager.locator('.machines-toolbar').getByRole('button', {
+        name: 'VM Host',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
     await expect(
       manager.getByLabel('VM storage directory', { exact: true }),
     ).toHaveCount(0);
@@ -359,10 +367,9 @@ test(
       bounds(diagnostics),
     ]);
     expect(connectBox.y).toBeGreaterThan(statusBox.y + statusBox.height);
-    expect(Math.min(editBox.y, diagnosticsBox.y)).toBeGreaterThan(
-      connectBox.y + connectBox.height,
-    );
-    await expect(manager.getByText(socket, { exact: true })).toHaveCount(0);
+    expect(editBox.y).toBeGreaterThanOrEqual(connectBox.y);
+    expect(diagnosticsBox.y).toBeGreaterThanOrEqual(connectBox.y);
+    await expect(manager.getByText(socket, { exact: true })).toBeVisible();
     await expect(
       manager.getByText('Linux · arm64', { exact: true }),
     ).toHaveCount(0);
@@ -398,7 +405,7 @@ test(
     await choose(cancel);
     await expect(source).toBeHidden();
     await expect(edit).toBeFocused();
-    await expect(manager.getByText(socket, { exact: true })).toHaveCount(0);
+    await expect(manager.getByText(socket, { exact: true })).toBeVisible();
     await expect(connect).toBeEnabled();
     expect(state.writes).toHaveLength(0);
 
