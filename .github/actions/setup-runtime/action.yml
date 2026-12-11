@@ -47,6 +47,12 @@ runs:
         # Retain HTTPS fallback mirrors for DNS/download failures.
         node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
         sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+        # Drop unrelated preinstalled Microsoft APT repos that intermittently return 403 on runners.
+        for list in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+          if [ -f "$list" ] && grep -q 'packages\.microsoft\.com' "$list"; then
+            sudo rm -f "$list"
+          fi
+        done
         sudo apt-get update
         sudo apt-get install --yes tmux
 
