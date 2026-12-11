@@ -40,20 +40,25 @@ type DecodeOptions struct {
 	RequireContentType bool
 	RequireUnicode     bool
 	RequireObject      bool
+	AllowEmptyObject   bool
 }
 
 // ReadJSONBody validates Content-Type, reads up to DecodeOptions.MaxBytes, and
 // verifies optional Unicode and JSON-object prefix invariants before returning
 // trimmed JSON bytes.
 func ReadJSONBody(w http.ResponseWriter, r *http.Request, opts DecodeOptions) ([]byte, error) {
-	if opts.RequireContentType {
-		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	rawContentType := r.Header.Get("Content-Type")
+	if opts.RequireContentType && (rawContentType != "" || !opts.AllowEmptyObject) {
+		media, _, err := mime.ParseMediaType(rawContentType)
 		if err != nil || media != "application/json" {
 			return nil, ErrContentType
 		}
 	}
 	body := r.Body
-	if body == nil {
+	if body == nil || body == http.NoBody {
+		if opts.AllowEmptyObject {
+			return []byte("{}"), nil
+		}
 		return nil, ErrInvalidJSON
 	}
 	if opts.MaxBytes > 0 {
@@ -66,6 +71,12 @@ func ReadJSONBody(w http.ResponseWriter, r *http.Request, opts DecodeOptions) ([
 			return nil, ErrBodyTooLarge
 		}
 		return nil, fmt.Errorf("%w: %v", ErrInvalidJSON, err)
+	}
+	if len(data) == 0 && opts.AllowEmptyObject {
+		return []byte("{}"), nil
+	}
+	if opts.RequireContentType && rawContentType == "" {
+		return nil, ErrContentType
 	}
 	if opts.RequireUnicode && !jsonunicode.Valid(data) {
 		return nil, fmt.Errorf("%w: invalid unicode escape or surrogate", ErrInvalidJSON)

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkExtendedArchitecture } from './check-architecture-rules.mjs';
 
 const ALLOWED_SCRIPTS_DIRS = new Set([
   'build',
@@ -578,6 +579,12 @@ export function checkArchitecture(
       });
     }
   }
+
+  checkExtendedArchitecture(
+    root,
+    { walkFiles, isGoTest, isTSTest },
+    violations,
+  );
 
   return violations;
 }

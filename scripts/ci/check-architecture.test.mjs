@@ -383,4 +383,119 @@ describe('check-architecture', () => {
       ]);
     });
   });
+
+  it('enforces toolchain pins, GH Action SHA pinning, CI shard alignment, SQLite/HTTP helpers, Nextstep isolation, lightweight launchers, and CSS @import order', () => {
+    withTempRepo((dir) => {
+      mkdirSync(join(dir, '.github/workflows'), { recursive: true });
+      mkdirSync(join(dir, 'scripts/ci'), { recursive: true });
+      mkdirSync(join(dir, 'apps/server/go.mod').replace('/go.mod', ''), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'apps/server/internal/foo'), { recursive: true });
+      mkdirSync(join(dir, 'apps/server/internal/extensions'), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, 'packages/nextstep/src'), { recursive: true });
+      mkdirSync(join(dir, 'apps/dashboard/src/shared/desktop'), {
+        recursive: true,
+      });
+
+      writeFileSync(join(dir, '.node-version'), '24.16.0\n');
+      writeFileSync(join(dir, '.nvmrc'), '24.15.0\n');
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({
+          engines: { node: '24.15.0', pnpm: '12.11.2' },
+          packageManager: 'pnpm@12.11.1',
+        }),
+      );
+      writeFileSync(join(dir, '.go-version'), '1.27.5\n');
+      writeFileSync(join(dir, 'go.work'), 'go 1.27.4\n');
+      writeFileSync(join(dir, 'apps/server/go.mod'), 'module x\ngo 1.27.4\n');
+      writeFileSync(
+        join(dir, 'Makefile'),
+        'PNPM ?= $(shell command -v pnpm 2>/dev/null || echo npx --yes pnpm@12.11.0)\n',
+      );
+      writeFileSync(
+        join(dir, 'README.md'),
+        'Install Go 1.27.0, Node 24.0.0, and pnpm 12.0.0.\n',
+      );
+      writeFileSync(
+        join(dir, 'scripts/ci/ci-changes.mjs'),
+        'const SHARDS = [1, 2, 3, 4];\n',
+      );
+      writeFileSync(
+        join(dir, '.github/workflows/ci.yml'),
+        [
+          'jobs:',
+          '  test:',
+          '    steps:',
+          '      - uses: actions/checkout@v7',
+          '      - uses: ./.github/actions/setup-runtime',
+          '      - run: pnpm test:e2e --shard="$BROWSER_SHARD/3"',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'apps/server/internal/foo/bad.go'),
+        [
+          'package foo',
+          'func open() { _, _ = sql.Open("sqlite", "foo.db") }',
+          'func decode(r *http.Request) { _ = json.NewDecoder(r.Body).Decode(nil) }',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'apps/server/internal/extensions/store.go'),
+        'package extensions\nfunc mem() { _, _ = sql.Open("sqlite", ":memory:") }\n',
+      );
+      writeFileSync(
+        join(dir, 'packages/nextstep/src/Shell.tsx'),
+        "export const id = 'github-review';\n",
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/desktop/app-launchers.ts'),
+        "import React from 'react';\nimport { View } from './View.tsx';\n",
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/shared/desktop/styles.css'),
+        ".foo { color: red; }\n@import './bar.css';\n",
+      );
+
+      const violations = checkArchitecture(dir);
+      expect(violations.some((v) => v.includes('.nvmrc'))).toBe(true);
+      expect(violations.some((v) => v.includes('engines.node'))).toBe(true);
+      expect(violations.some((v) => v.includes('packageManager'))).toBe(true);
+      expect(violations.some((v) => v.includes('go.work'))).toBe(true);
+      expect(violations.some((v) => v.includes('apps/server/go.mod'))).toBe(
+        true,
+      );
+      expect(violations.some((v) => v.includes('Makefile fallback'))).toBe(
+        true,
+      );
+      expect(violations.some((v) => v.includes('README.md Go'))).toBe(true);
+      expect(violations.some((v) => v.includes('README.md Node'))).toBe(true);
+      expect(violations.some((v) => v.includes('README.md pnpm'))).toBe(true);
+      expect(violations.some((v) => v.includes('actions/checkout@v7'))).toBe(
+        true,
+      );
+      expect(violations.some((v) => v.includes('E2E shard total /3'))).toBe(
+        true,
+      );
+      expect(
+        violations.some((v) => v.includes('sqlitemigrate.OpenSingleWriter')),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('extensions/store.go'))).toBe(
+        false,
+      );
+      expect(violations.some((v) => v.includes('httpx.DecodeJSON'))).toBe(true);
+      expect(violations.some((v) => v.includes('hard-coded AXV app IDs'))).toBe(
+        true,
+      );
+      expect(violations.some((v) => v.includes('disallowed import'))).toBe(
+        true,
+      );
+      expect(
+        violations.some((v) => v.includes('CSS @import must appear before')),
+      ).toBe(true);
+    });
+  });
 });

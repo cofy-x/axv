@@ -1,18 +1,8 @@
 # Documentation map
 
-Find the single document that owns the fact you are changing. [AGENTS.md](../AGENTS.md) holds repository-wide rules and [project status](../README.md#project-status) records current availability.
-
-## Choose context
-
-- **Orientation:** Read [README](../README.md), [ownership overview](architecture.md#ownership-and-dependencies) and [lifetime comparison](architecture.md#codex-attachment-and-process-lifetime). Use [product direction](product.md) for identity, scope and open decisions.
-- **Feature work:** Start with the ownership overview and one row in [Read by task](#read-by-task). Read only that owner's affected sections and linked implementation files. Use the [API map](api/README.md#find-the-implementation) for routes and [state ownership](architecture.md#state-ownership) for lifecycle changes.
-- **Documentation work:** Start with [Content ownership](#content-ownership) and verify facts against the implementation or tests.
-
-Add [cross-cutting context](#cross-cutting-context) only for affected boundaries, run the required [checks](development.md#verification), and follow [Maintain the map](#maintain-the-map).
+Find the single document that owns the fact you are changing. [AGENTS.md](../AGENTS.md) holds the repository layout and verification entry points, and [project status](../README.md#project-status) records current availability.
 
 ## Read by task
-
-Choose the row for the behavior being changed. The primary reference owns the mechanism and source links; additional references are conditional.
 
 | Task | Start here | Add when affected |
 | --- | --- | --- |
@@ -42,24 +32,15 @@ Choose the row for the behavior being changed. The primary reference owns the me
 
 Contribution, support, conduct and vulnerability-reporting paths are linked from [README](../README.md#contributing-and-support).
 
-## Cross-cutting context
-
-Apply these reads only to affected boundaries:
-
-- **UI changes:** Relevant sections of [Design](design.md) (`settings-and-disclosures`, `interface-copy`, `acceptance-checks`).
-- **Startup, lifecycle or config changes:** [Startup](startup.md).
-- **HTTP, WebSocket or guest protocol changes:** [API index](api/README.md) shared rules and the affected API page.
-- **Product boundary changes:** [Product direction](product.md).
-
 ## Content ownership
 
-Each fact has one owner. Other pages may state the consequence their reader needs and link to the owner for full rules or procedures.
+Each fact has one owner. Other pages link to the owner rather than copying.
 
 | Owner | Keep here |
 | --- | --- |
 | [Project README](../README.md) | Product overview, platform/validation status, pinned toolchain summary and quickstart |
-| [AGENTS.md](../AGENTS.md) | Repository layout, working rules and high-risk guardrails |
-| [This map](README.md) | Reading paths, content ownership and documentation maintenance |
+| [AGENTS.md](../AGENTS.md) | Repository layout and verification commands |
+| [This map](README.md) | Task index and content ownership |
 | [Product direction](product.md) | Identity, established direction, boundaries and open decisions |
 | [Architecture overview](architecture.md) | Component dependencies, identity boundaries, cross-service lifetimes and shared infrastructure |
 | [Desktop architecture](desktop.md) | Application registration, lazy loading, mounted windows, menus, layout persistence and Host Terminal |
@@ -79,12 +60,4 @@ Each fact has one owner. Other pages may state the consequence their reader need
 | [Third-party notices](../THIRD_PARTY_NOTICES.md) | Distribution boundaries, upstream sources and retained license notices |
 | [Community docs](../CONTRIBUTING.md) | [Contributing](../CONTRIBUTING.md), [Support](../SUPPORT.md), [Code of Conduct](../CODE_OF_CONDUCT.md), [Security](../SECURITY.md) |
 
-Manifests and lockfiles declare toolchain versions; code and tests establish current behavior. When code disagrees with an intentional rule or product decision, report and resolve the discrepancy explicitly rather than silently rewriting the rule.
-
-## Maintain the map
-
-- **One owner, replace in place:** Verify claims against implementation or tests, update the single owner first and link from other pages. When behavior changes, rewrite or delete obsolete text in place — never append historical caveats (`previously`, `legacy`, `in this phase`).
-- **Keep docs thin (invariants over code mirrors):** Document architecture boundaries, invariants, ownership, user/operator contracts and source entry points. Do not mirror Go structs, exhaustive constant lists or UI button copy that code and tests already enforce.
-- **Readable size and shape:** Aim to keep individual architecture and API pages concise (~150–250 lines). Prefer tables and short bullet lists over long prose paragraphs.
-- **No permanent audit/roadmap pages:** Keep task plans, PR validation logs and screenshots in task/PR history.
-- **Verify links and format:** Preserve code-referenced anchors or update all inbound links when moving a section, then run `make format-check check-docs` and the [documentation review](development.md#documentation-review).
+Manifests and lockfiles declare toolchain versions; code and tests establish current behavior. Run `make format-check check-docs` after editing Markdown.

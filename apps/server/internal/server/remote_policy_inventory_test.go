@@ -6,6 +6,8 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -344,5 +346,65 @@ func TestRemoteIngressPolicyWiring(t *testing.T) {
 				t.Fatalf("missing %s transport options", tc.options)
 			}
 		})
+	}
+}
+
+var serverAPIRouteInventory = map[string]remoteAccessLevel{
+	"GET /api/runtime":              remoteAccessDenied,
+	"/api/compute/preparation/":     remoteAccessLocalOnly,
+	"/api/compute/":                 remoteAccessDenied,
+	"GET /api/remote/status":        remoteAccessLocalOnly,
+	"PUT /api/remote":               remoteAccessLocalOnly,
+	"GET /api/doctor":               remoteAccessLocalOnly,
+	"/api/cloudflare-publications":  remoteAccessAllowed,
+	"/api/cloudflare-publications/": remoteAccessAllowed,
+	"GET /api/cloudflare/status":    remoteAccessLocalOnly,
+	"PUT /api/cloudflare":           remoteAccessLocalOnly,
+	"GET /api/connection":           remoteAccessAllowed,
+	"GET /api/terminal/info":        remoteAccessAllowed,
+	"GET /api/terminal":             remoteAccessAllowed,
+}
+
+func TestServerAPIRoutesHaveExplicitRemotePolicy(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("read server files: %v", err)
+	}
+	found := make(map[string]bool)
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") || file == "remote_policy.go" {
+			continue
+		}
+		src, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := make(map[string]bool)
+		readMuxPatterns(t, file, src, raw)
+		for pattern := range raw {
+			if strings.Contains(pattern, "/api/") {
+				found[pattern] = true
+			}
+		}
+	}
+	for pattern := range found {
+		want, ok := serverAPIRouteInventory[pattern]
+		if !ok {
+			t.Errorf("classify server API route %q in serverAPIRouteInventory and remote_policy.go", pattern)
+			continue
+		}
+		method, path, hasMethod := strings.Cut(pattern, " ")
+		if !hasMethod {
+			method, path = http.MethodGet, pattern
+		}
+		req := httptest.NewRequest(method, path, nil)
+		if got := evaluateRemoteAccess(req); got != want {
+			t.Errorf("evaluateRemoteAccess(%q) = %d, want %d", pattern, got, want)
+		}
+	}
+	for pattern := range serverAPIRouteInventory {
+		if !found[pattern] {
+			t.Errorf("serverAPIRouteInventory route %q has no registration in package server", pattern)
+		}
 	}
 }
