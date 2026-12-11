@@ -4,6 +4,7 @@ package owneddir
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -46,7 +47,17 @@ func Ensure(path, owner string) error {
 
 // Check verifies the existing AXV ownership marker without creating resources.
 func Check(path, owner string) error {
-	b, err := os.ReadFile(filepath.Join(path, ".axv-owner"))
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.Open(".axv-owner")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 4096))
 	if err != nil {
 		return err
 	}

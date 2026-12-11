@@ -203,7 +203,12 @@ func (s *Service) ResolveDir(relative string) (string, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("directory is outside the project volume")
 	}
-	info, err := os.Stat(resolved)
+	dirRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer dirRoot.Close()
+	info, err := dirRoot.Stat(rel)
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("working directory does not exist")
 	}

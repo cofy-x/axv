@@ -143,7 +143,11 @@ export function createPreparationHarness(config) {
   }
 
   async function api(path, method = 'GET', body, address = state.base) {
-    const response = await fetch(address + path, {
+    const originUrl = new URL(address);
+    const target = new URL(path, originUrl);
+    assert.equal(target.origin, originUrl.origin);
+    assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname));
+    const response = await fetch(target, {
       method,
       headers: {
         Origin: address,

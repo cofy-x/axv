@@ -36,6 +36,17 @@ func Cached(ctx context.Context, a artifactcache.Artifact) (string, error) {
 	return status.Path, err
 }
 
+func canonicalDigest(s string) (string, bool) {
+	if len(s) != sha256.Size*2 || s != strings.ToLower(s) {
+		return "", false
+	}
+	raw, err := hex.DecodeString(s)
+	if err != nil || len(raw) != sha256.Size {
+		return "", false
+	}
+	return hex.EncodeToString(raw), true
+}
+
 // InstalledDigest identifies an AXV-managed complete runtime by its immutable directory.
 func InstalledDigest(home, executable string) string {
 	resolved, err := filepath.EvalSymlinks(executable)
@@ -45,15 +56,11 @@ func InstalledDigest(home, executable string) string {
 	root := filepath.Join(home, ".local", "share", "axv", "codex-packages")
 	name := filepath.Base(filepath.Dir(filepath.Dir(resolved)))
 	digest, _, _ := strings.Cut(name, "-")
-	if validDigest(digest) && resolved == filepath.Join(root, name, "bin", "codex") && complete(filepath.Join(root, name)) == nil {
-		return digest
+	safeDigest, ok := canonicalDigest(digest)
+	if ok && resolved == filepath.Join(root, name, "bin", "codex") && complete(filepath.Join(root, name)) == nil {
+		return safeDigest
 	}
 	return ""
-}
-
-func validDigest(s string) bool {
-	raw, err := hex.DecodeString(s)
-	return err == nil && len(raw) == sha256.Size && s == strings.ToLower(s)
 }
 
 func extract(ctx context.Context, archive io.Reader, stage, prefix string) error {
@@ -123,8 +130,13 @@ func extract(ctx context.Context, archive io.Reader, stage, prefix string) error
 }
 
 func complete(stage string) error {
-	for _, dir := range []string{stage, filepath.Join(stage, "bin")} {
-		info, err := os.Lstat(dir)
+	stageRoot, err := os.OpenRoot(stage)
+	if err != nil {
+		return err
+	}
+	defer stageRoot.Close()
+	for _, dir := range []string{".", "bin"} {
+		info, err := stageRoot.Lstat(dir)
 		if err != nil {
 			return err
 		}
@@ -133,7 +145,7 @@ func complete(stage string) error {
 		}
 	}
 	for _, name := range []string{"codex", "codex-code-mode-host"} {
-		info, err := os.Lstat(filepath.Join(stage, "bin", name))
+		info, err := stageRoot.Lstat(filepath.Join("bin", name))
 		if err != nil {
 			return err
 		}
@@ -147,7 +159,8 @@ func complete(stage string) error {
 // Receive expands into a private sibling directory and switches the entry point
 // only after the complete compressed stream matches the authenticated host's pin.
 func Receive(ctx context.Context, home, arch, digest string, body io.Reader) error {
-	if !validDigest(digest) {
+	safeDigest, ok := canonicalDigest(digest)
+	if !ok {
 		return fmt.Errorf("invalid Codex package SHA-256")
 	}
 	triplet := "x86_64-unknown-linux-musl"
@@ -165,14 +178,20 @@ func Receive(ctx context.Context, home, arch, digest string, body io.Reader) err
 			return err
 		}
 	}
-	stage, err := os.MkdirTemp(root, digest+"-")
+	pkgRoot, err := os.OpenRoot(root)
 	if err != nil {
 		return err
 	}
+	defer pkgRoot.Close()
+	stage, err := os.MkdirTemp(pkgRoot.Name(), safeDigest+"-")
+	if err != nil {
+		return err
+	}
+	stageName := filepath.Base(stage)
 	keepStage := false
 	defer func() {
 		if !keepStage {
-			os.RemoveAll(stage)
+			_ = pkgRoot.RemoveAll(stageName)
 		}
 	}()
 	limited := &io.LimitedReader{R: body, N: 512 << 20}
@@ -184,17 +203,17 @@ func Receive(ctx context.Context, home, arch, digest string, body io.Reader) err
 	if _, err := io.Copy(io.Discard, stream); err != nil {
 		return err
 	}
-	if limited.N == 0 || hex.EncodeToString(hash.Sum(nil)) != digest {
+	if limited.N == 0 || hex.EncodeToString(hash.Sum(nil)) != safeDigest {
 		return fmt.Errorf("Codex package size or SHA-256 mismatch")
 	}
-	dest := filepath.Join(root, digest)
-	if err := os.Rename(stage, dest); err != nil {
-		if _, statErr := os.Lstat(dest); statErr != nil {
+	destName := safeDigest
+	if err := pkgRoot.Rename(stageName, destName); err != nil {
+		if _, statErr := pkgRoot.Lstat(destName); statErr != nil {
 			return err
 		}
 		// Never move a directory that a running Codex process may still need.
-		if complete(dest) != nil {
-			dest = stage
+		if complete(filepath.Join(root, destName)) != nil {
+			destName = stageName
 		}
 	}
 	linkDir, err := os.MkdirTemp(bin, ".codex-link-")
@@ -203,13 +222,13 @@ func Receive(ctx context.Context, home, arch, digest string, body io.Reader) err
 	}
 	defer os.RemoveAll(linkDir)
 	link := filepath.Join(linkDir, "codex")
-	if err := os.Symlink(filepath.Join(dest, "bin", "codex"), link); err != nil {
+	if err := os.Symlink(filepath.Join(root, destName, "bin", "codex"), link); err != nil {
 		return err
 	}
 	if err := os.Rename(link, filepath.Join(bin, "codex")); err != nil {
 		return err
 	}
-	keepStage = dest == stage
+	keepStage = destName == stageName
 	return nil
 }
 

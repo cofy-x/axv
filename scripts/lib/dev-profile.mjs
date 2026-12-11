@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
 import {
   lstat,
   mkdir,
   mkdtemp,
   open,
-  readFile,
   readdir,
   realpath,
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { readRegularFile } from './regular-file.mjs';
 
 /** One persistent profile per physical checkout, independent of production overrides. */
 export async function developmentProfile({
@@ -53,34 +54,53 @@ export async function createDevelopmentRun(profileHome) {
     .digest('hex')
     .slice(0, 16);
   const marker = join(runDirectory, '.axv-owner');
-  let existing;
+  let markerContent;
   try {
-    existing = await lstat(marker);
+    markerContent = (await readRegularFile(marker, { encoding: 'utf8' }))
+      .content;
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  if (!existing) {
-    if ((await readdir(runDirectory)).length !== 0)
+    if (error.code === 'ENOENT') {
+      if ((await readdir(runDirectory)).length !== 0)
+        throw new Error(
+          'The development run directory is not empty and has no AXV owner; its files were preserved.',
+          { cause: error },
+        );
+      let file;
+      try {
+        file = await open(
+          marker,
+          constants.O_WRONLY |
+            constants.O_CREAT |
+            constants.O_EXCL |
+            (constants.O_NOFOLLOW ?? 0),
+          0o600,
+        );
+        await file.writeFile(owner);
+        await file.sync();
+      } catch (openError) {
+        if (openError.code !== 'EEXIST') throw openError;
+      } finally {
+        await file?.close();
+      }
+      try {
+        markerContent = (await readRegularFile(marker, { encoding: 'utf8' }))
+          .content;
+      } catch (readError) {
+        throw new Error(
+          'The development run directory has a different AXV owner; its files were preserved.',
+          { cause: readError },
+        );
+      }
+    } else if (error.code === 'ELOOP' || error.code === 'EISDIR') {
       throw new Error(
-        'The development run directory is not empty and has no AXV owner; its files were preserved.',
+        'The development run directory has a different AXV owner; its files were preserved.',
+        { cause: error },
       );
-    let file;
-    try {
-      file = await open(marker, 'wx', 0o600);
-      await file.writeFile(owner);
-      await file.sync();
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    } finally {
-      await file?.close();
+    } else {
+      throw error;
     }
-    existing = await lstat(marker);
   }
-  if (
-    !existing.isFile() ||
-    existing.isSymbolicLink() ||
-    (await readFile(marker, 'utf8')) !== owner
-  ) {
+  if (markerContent !== owner) {
     throw new Error(
       'The development run directory has a different AXV owner; its files were preserved.',
     );

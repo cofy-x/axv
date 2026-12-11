@@ -14,6 +14,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { captureCommand, exitAfterCleanup, go, root } from '../lib/lib.mjs';
+import { readRegularFile } from '../lib/regular-file.mjs';
 import { validateGuestBuild } from './guest-release-notices.mjs';
 import {
   readReleaseSource,
@@ -41,10 +42,12 @@ function safePath(path) {
 }
 
 async function readMetadata(path, limit = 4 * 1024 ** 2) {
-  const state = await lstat(path);
-  if (!state.isFile() || state.size > limit)
-    throw new Error(`Bundle metadata must be a bounded regular file: ${path}`);
-  return readFile(path, 'utf8');
+  const { content } = await readRegularFile(path, {
+    encoding: 'utf8',
+    maxBytes: limit,
+    notRegularMessage: `Bundle metadata must be a bounded regular file: ${path}`,
+  });
+  return content;
 }
 
 export async function verifyGuestReleaseAsset(path) {

@@ -74,8 +74,16 @@ async function describeBuild(executable, bundleReport, label) {
   };
 }
 
+function loopbackTarget(base, path) {
+  const originUrl = new URL(base);
+  const target = new URL(path, originUrl);
+  assert.equal(target.origin, originUrl.origin);
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname));
+  return target;
+}
+
 async function api(base, databaseId, path, method = 'GET', body) {
-  const response = await fetch(`${base}/api${path}`, {
+  const response = await fetch(loopbackTarget(base, `/api${path}`), {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -209,8 +217,11 @@ try {
     '/bootstrap?clientId=reopen-acceptance',
   );
   assert.equal(restarted.databaseId, original.databaseId);
-  assert.equal((await fetch(base + before.terminal)).status, 404);
-  assert.equal((await fetch(base + after.terminal)).status, 200);
+  assert.equal(
+    (await fetch(loopbackTarget(base, before.terminal))).status,
+    404,
+  );
+  assert.equal((await fetch(loopbackTarget(base, after.terminal))).status, 200);
   const oldTerminal = await launchTerminal(page);
   await expect(oldTerminal.getByRole('alert')).toBeVisible();
   await expect.poll(() => oldTerminalRequests).toBeGreaterThan(0);

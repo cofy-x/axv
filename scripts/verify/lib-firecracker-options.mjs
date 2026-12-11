@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import http from 'node:http';
 import { createConnection, isIPv4 } from 'node:net';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { root, spawnChild, stop } from '../lib/lib.mjs';
+import { readRegularFile } from '../lib/regular-file.mjs';
 
 export const requiredGuestCapabilities = [
   'exec',
@@ -334,12 +335,13 @@ export async function sha256(path) {
 }
 
 export async function verifiedBundle(path, arch) {
-  const metadata = await lstat(path);
-  assert.ok(
-    metadata.isFile() && metadata.size <= 64 * 1024,
-    'Bundle manifest must be a regular file of at most 64 KiB.',
-  );
-  const bundle = JSON.parse(await readFile(path, 'utf8'));
+  const { content } = await readRegularFile(path, {
+    encoding: 'utf8',
+    maxBytes: 64 * 1024,
+    notRegularMessage:
+      'Bundle manifest must be a regular file of at most 64 KiB.',
+  });
+  const bundle = JSON.parse(content);
   assert.equal(bundle.version, 1);
   assert.equal(bundle.provider, 'firecracker');
   assert.equal(bundle.arch, arch);
