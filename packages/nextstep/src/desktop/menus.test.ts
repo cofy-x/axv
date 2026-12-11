@@ -74,7 +74,7 @@ describe('host-independent desktop commands', () => {
     const owner = win('source');
     api.windows = [owner];
     api.activeWindowId = owner.id;
-    api.workspaces[0].clip = [
+    api.workspaces[0]!.clip = [
       {
         id: 'saved',
         appId: 'editor',
@@ -102,14 +102,14 @@ describe('host-independent desktop commands', () => {
     const shortcuts = workspaces.find(
       (item) => item.label === 'Shortcuts',
     )!.children!;
-    shortcuts[0].children![0].action?.();
+    shortcuts[0]!.children![0]!.action?.();
     expect(api.openApp).toHaveBeenCalledExactlyOnceWith('editor', {
       entry: 'saved',
     });
-    expect(shortcuts[1].children![0].disabled).toBe(true);
-    shortcuts[1].children![0].action?.();
+    expect(shortcuts[1]!.children![0]!.disabled).toBe(true);
+    shortcuts[1]!.children![0]!.action?.();
     expect(api.launchApp).not.toHaveBeenCalled();
-    shortcuts[0].children![1].action?.();
+    shortcuts[0]!.children![1]!.action?.();
     expect(api.removeClipShortcut).toHaveBeenCalledExactlyOnceWith('saved');
     workspaces.find((item) => item.label === 'Add Active Window')!.action?.();
     expect(api.addClipShortcut).toHaveBeenCalledWith({
@@ -119,7 +119,7 @@ describe('host-independent desktop commands', () => {
     });
     workspaces
       .find((item) => item.label === 'Add Application Shortcut')!
-      .children![0].action?.();
+      .children![0]!.action?.();
     expect(api.addClipShortcut).toHaveBeenCalledWith({
       appId: 'editor',
       title: 'editor',
@@ -160,7 +160,7 @@ describe('host-independent desktop commands', () => {
       (item) => item.label === 'Switch Workspace',
     )!.children!;
     expect(extras.map((item) => item.label)).toEqual(['Workspace 5 · Sandbox']);
-    extras[0].action?.();
+    extras[0]!.action?.();
     expect(api.switchWorkspace).toHaveBeenCalledExactlyOnceWith('saved-extra');
   });
 
@@ -172,7 +172,7 @@ describe('host-independent desktop commands', () => {
     const props: DesktopProps = { apps: [contextual], icons: [] };
     api.windows = [unbound, bound];
     api.activeWindowId = unbound.id;
-    api.workspaces[0].clip = [unbound, bound].map((window) => ({
+    api.workspaces[0]!.clip = [unbound, bound].map((window) => ({
       id: window.id,
       title: window.title,
       appId: window.appId,
@@ -190,10 +190,10 @@ describe('host-independent desktop commands', () => {
     const shortcuts = workspace.find(
       (item) => item.label === 'Shortcuts',
     )!.children!;
-    expect(shortcuts[0].children![0].disabled).toBe(true);
-    shortcuts[0].children![1].action?.();
+    expect(shortcuts[0]!.children![0]!.disabled).toBe(true);
+    shortcuts[0]!.children![1]!.action?.();
     expect(api.removeClipShortcut).toHaveBeenCalledExactlyOnceWith(unbound.id);
-    shortcuts[1].children![0].action?.();
+    shortcuts[1]!.children![0]!.action?.();
     expect(api.openApp).toHaveBeenCalledExactlyOnceWith(
       bound.appId,
       bound.params,
@@ -229,10 +229,10 @@ describe('host-independent desktop commands', () => {
       'Open',
       'Remove from Desktop',
     ]);
-    menu[0].action?.();
+    menu[0]!.action?.();
     expect(api.launchApp).toHaveBeenCalledExactlyOnceWith('example');
     expect(api.openApp).not.toHaveBeenCalled();
-    menu[1].action?.();
+    menu[1]!.action?.();
     expect(api.showDesktopApplication).toHaveBeenCalledExactlyOnceWith(
       'example',
       false,
@@ -269,13 +269,13 @@ describe('host-independent desktop commands', () => {
       'system:example',
       'resource',
     ]);
-    mixed[0].action?.();
+    mixed[0]!.action?.();
     expect(onOpen).toHaveBeenCalledOnce();
     expect(api.openApp).toHaveBeenCalledExactlyOnceWith('example', {
       resourceId: 'original',
     });
-    expect(mixed[1].disabled).toBe(true);
-    mixed[1].action?.();
+    expect(mixed[1]!.disabled).toBe(true);
+    mixed[1]!.action?.();
     expect(api.showDesktopApplication).not.toHaveBeenCalled();
     expect(custom).not.toHaveBeenCalled();
     createDesktopContextMenu(props, api, ['resource']);
@@ -295,7 +295,7 @@ describe('host-independent desktop commands', () => {
     const menus = createDesktopContextMenu(props, api, []);
     const apps = menus.find((item) => item.label === 'Applications')!.children!;
     expect(apps.map((item) => item.label)).toEqual(['inventory', 'reporting']);
-    apps[0].action?.();
+    apps[0]!.action?.();
     expect(api.launchApp).toHaveBeenCalledWith('inventory');
     expect(api.openApp).not.toHaveBeenCalled();
   });
@@ -315,7 +315,7 @@ describe('host-independent desktop commands', () => {
         { id: 'custom', label: 'Custom', icon: 'folder', onOpen },
       ],
     };
-    createDesktopContextMenu(props, api, ['sku', 'custom'])[0].action?.();
+    createDesktopContextMenu(props, api, ['sku', 'custom'])[0]!.action?.();
     expect(api.openApp).toHaveBeenCalledWith('inventory', { sku: '42' });
     expect(onOpen).toHaveBeenCalledOnce();
     expect(
@@ -344,16 +344,16 @@ describe('host-independent desktop commands', () => {
     const props: DesktopProps = { apps: [editor], icons: [] };
     createApplicationMenus(props, api)!
       .groups.find((group) => group.id === 'file')!
-      .items[0].action?.();
+      .items[0]!.action?.();
     expect(invoke).toHaveBeenCalledExactlyOnceWith(a.id);
     api.activeWindowId = b.id;
-    createApplicationMenus(props, api)!.groups[0].items[0].action?.();
+    createApplicationMenus(props, api)!.groups[0]!.items[0]!.action?.();
     expect(invoke).toHaveBeenLastCalledWith(b.id);
   });
   it('distinguishes document actions, app launchers, and workspace membership', () => {
     const api = desktopAPI();
     const a = win('a');
-    api.workspaces[1].name = 'Sandbox';
+    api.workspaces[1]!.name = 'Sandbox';
     const items = createWindowMenu(a, api, app('editor'));
     items.find((item) => item.label === 'Miniaturize')!.action?.();
     expect(api.minimizeWindow).toHaveBeenCalledWith(a.id);

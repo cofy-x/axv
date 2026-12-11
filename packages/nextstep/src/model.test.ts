@@ -223,10 +223,10 @@ it('uses numbered workspace labels and restores custom names without changing wo
     'Workspace 3',
     'Workspace 4',
   ]);
-  workspaces[2].name = 'Documents';
+  workspaces[2]!.name = 'Documents';
   const restored = sanitizeLayout({ version: 2, workspaces }, []);
   expect(restored.workspaces).toEqual(workspaces);
-  expect(workspaceLabel(restored.workspaces[2], 2)).toBe(
+  expect(workspaceLabel(restored.workspaces[2]!, 2)).toBe(
     'Workspace 3 · Documents',
   );
 });
@@ -480,8 +480,8 @@ describe('desktop selection', () => {
         const points = Array.from({ length: 9 }, (_, index) =>
           initialIconPosition(index, area),
         );
-        expect(points[0].x + ICON_SIZE.width).toBe(area.x + area.width);
-        expect(points[0].y).toBe(area.y);
+        expect(points[0]!.x + ICON_SIZE.width).toBe(area.x + area.width);
+        expect(points[0]!.y).toBe(area.y);
         expect(area.y).toBe(68);
         expect(area.x + area.width).toBe(
           viewport.width - (viewport.width < 600 ? 8 : 68),
@@ -528,7 +528,7 @@ describe('desktop selection', () => {
       expect(
         intersects(
           { ...point, ...ICON_SIZE },
-          { ...positions.new, ...ICON_SIZE },
+          { ...positions.new!, ...ICON_SIZE },
         ),
       ).toBe(false);
     expect(saved).toEqual(before);
@@ -536,10 +536,10 @@ describe('desktop selection', () => {
   it('keeps unmodified default positions while moving one icon and makes overflow scrollable', () => {
     const area = iconWorkArea({ width: 390, height: 400 }, false);
     const ids = Array.from({ length: 30 }, (_, i) => `icon-${i}`);
-    const saved = { [ids[0]]: { x: area.x, y: area.y } };
+    const saved = { [ids[0]!]: { x: area.x, y: area.y } };
     const { positions, height } = fitDesktopIcons(ids, saved, area);
-    expect(positions[ids[0]]).toEqual(saved[ids[0]]);
-    expect(positions[ids[1]]).toEqual(initialIconPosition(1, area));
+    expect(positions[ids[0]!]).toEqual(saved[ids[0]!]);
+    expect(positions[ids[1]!]).toEqual(initialIconPosition(1, area));
     expect(height).toBeGreaterThan(area.height);
     const rects = Object.values(positions).map((point) => ({
       ...point,
@@ -582,14 +582,14 @@ describe('desktop selection', () => {
           area,
           snap,
         );
-        expect(result.second.x - result.first.x).toBe(90);
-        expect(result.second.y - result.first.y).toBe(84);
-        expect(result.first.x).toBeGreaterThanOrEqual(area.x);
-        expect(result.first.y).toBeGreaterThanOrEqual(area.y);
-        expect(result.second.x + ICON_SIZE.width).toBeLessThanOrEqual(
+        expect(result.second!.x - result.first!.x).toBe(90);
+        expect(result.second!.y - result.first!.y).toBe(84);
+        expect(result.first!.x).toBeGreaterThanOrEqual(area.x);
+        expect(result.first!.y).toBeGreaterThanOrEqual(area.y);
+        expect(result.second!.x + ICON_SIZE.width).toBeLessThanOrEqual(
           area.x + area.width,
         );
-        expect(result.second.y + ICON_SIZE.height).toBeLessThanOrEqual(
+        expect(result.second!.y + ICON_SIZE.height).toBeLessThanOrEqual(
           area.y + area.height,
         );
       }
@@ -666,7 +666,7 @@ describe('versioned workspace persistence', () => {
     const missing = sanitizeLayout(saved, []);
     expect(missing.windows).toEqual([savedWindow]);
     expect(missing.dock).toEqual(saved.dock);
-    expect(missing.workspaces[0].clip).toEqual(saved.workspaces[0].clip);
+    expect(missing.workspaces[0]!.clip).toEqual(saved.workspaces[0]!.clip);
     expect(missing).not.toHaveProperty('pinnedMenus');
     const definition = {
       ...app,
@@ -731,7 +731,7 @@ describe('versioned workspace persistence', () => {
       { appId: 'org.example.tool', pinned: true },
     ]);
     expect(
-      restored.workspaces[0].clip.map((shortcut) => shortcut.appId),
+      restored.workspaces[0]!.clip.map((shortcut) => shortcut.appId),
     ).toEqual(['org.example.tool']);
   });
 
@@ -781,9 +781,9 @@ describe('versioned workspace persistence', () => {
       [app],
     );
     expect(broken.windows).toHaveLength(1);
-    expect(broken.windows[0].restoreBounds).toBeUndefined();
-    expect(broken.workspaces[0].order).toEqual(['files:b']);
-    expect(broken.workspaces[0].clip).toEqual([
+    expect(broken.windows[0]!.restoreBounds).toBeUndefined();
+    expect(broken.workspaces[0]!.order).toEqual(['files:b']);
+    expect(broken.workspaces[0]!.clip).toEqual([
       { id: 'bad', appId: 'missing', title: 'missing', params: {} },
     ]);
   });
@@ -801,7 +801,7 @@ describe('versioned workspace persistence', () => {
     };
     const repaired = sanitizeLayout(layout, [app]);
     expect(repaired.dock).toEqual([{ appId: 'files', pinned: false }]);
-    expect(repaired.windows[0].zoomed).toBe(false);
+    expect(repaired.windows[0]!.zoomed).toBe(false);
   });
   it('keeps independent order/focus and object identities when switching workspaces', () => {
     const base = sanitizeLayout(undefined, [app]);
@@ -817,7 +817,7 @@ describe('versioned workspace persistence', () => {
     layout = activateLayoutWindow(layout, b.id);
     layout = switchWorkspaceLayout(layout, 'workspace-1');
     expect(layout.activeWindowId).toBe(a.id);
-    expect(layout.windows[1].viewState).toEqual({ draft: 'unsaved' });
+    expect(layout.windows[1]!.viewState).toEqual({ draft: 'unsaved' });
   });
   it('restores exactly a minimized document and switches to its owning workspace', () => {
     const base = sanitizeLayout(undefined, [app]);
@@ -834,9 +834,9 @@ describe('versioned workspace persistence', () => {
     );
     expect(result.currentWorkspaceId).toBe('workspace-2');
     expect(result.activeWindowId).toBe(a.id);
-    expect(result.windows[0].minimized).toBe(false);
-    expect(result.windows[0].shaded).toBe(false);
-    expect(result.workspaces[1].order).toEqual([b.id, a.id]);
+    expect(result.windows[0]!.minimized).toBe(false);
+    expect(result.windows[0]!.shaded).toBe(false);
+    expect(result.workspaces[1]!.order).toEqual([b.id, a.id]);
   });
   it('restores focus to a visible workspace window when saved focus is minimized', () => {
     const base = sanitizeLayout(undefined, [app]);
@@ -849,7 +849,7 @@ describe('versioned workspace persistence', () => {
     });
     expect(layout.activeWindowId).toBe(a.id);
     expect(inWorkspace({ ...a, sticky: true }, 'workspace-4')).toBe(true);
-    expect(defaultWorkspaces()[0].order).toEqual([]);
+    expect(defaultWorkspaces()[0]!.order).toEqual([]);
   });
   it('snaps windows cleanly onto the left or right half of the work area', () => {
     const area = { x: 10, y: 30, width: 1200, height: 700 };

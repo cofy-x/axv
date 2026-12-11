@@ -88,7 +88,7 @@ export function useDesktopGestures({
     iconArea,
   );
   const iconPosition = (icon: DesktopIcon): Point =>
-    iconPreview[icon.id] ?? fittedIcons.positions[icon.id];
+    iconPreview[icon.id] ?? fittedIcons.positions[icon.id] ?? { x: 0, y: 0 };
   const contentPoint = (point: Point): Point => ({
     x: point.x + (desktopRef.current?.scrollLeft ?? 0),
     y: point.y + (desktopRef.current?.scrollTop ?? 0),

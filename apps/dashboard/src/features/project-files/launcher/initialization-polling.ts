@@ -1,4 +1,4 @@
-import { SerialPoller } from '../../../shared/api/serial-poller';
+import { createPollingTask } from '../../../shared/api/polling-task';
 import { verifyInitializationReceipt } from './vm-init-api';
 import type { VMProjectInitialization } from './vm-init-api';
 import {
@@ -23,7 +23,7 @@ export function startInitializationPolling(
   fail: (error: unknown) => void,
 ) {
   const intervalMs = 1500;
-  const poller = new SerialPoller({
+  const task = createPollingTask({
     intervalMs,
     timeoutMs: 30000,
     async read({ signal }) {
@@ -36,14 +36,14 @@ export function startInitializationPolling(
       signal.throwIfAborted();
       const receipt = verifyInitializationReceipt(result, submission);
       receive(receipt);
-      if (taskFinished(receipt.attempt.status)) poller.stop();
+      if (taskFinished(receipt.attempt.status)) task.stop();
     },
     onError: fail,
   });
   // Submission already returned a receipt. Delay the first status lookup too.
-  const firstRead = setTimeout(() => poller.start(), intervalMs);
+  const firstRead = setTimeout(() => task.start(), intervalMs);
   return () => {
     clearTimeout(firstRead);
-    poller.stop();
+    task.stop();
   };
 }

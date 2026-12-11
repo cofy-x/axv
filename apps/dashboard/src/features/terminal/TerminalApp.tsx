@@ -1,29 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect } from 'react';
 import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import type { Terminal } from '@xterm/xterm';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
-import { useTerminalPaste } from '../../shared/terminal/use-terminal-paste';
-import {
-  applyCtrlModifier,
-  MobileTerminalKeybar,
-} from '../../shared/terminal/MobileTerminalKeybar';
-import { createShellTerminal } from '../../shared/terminal/shell-terminal';
+import { MobileTerminalKeybar } from '../../shared/terminal/MobileTerminalKeybar';
+import { useShellTerminalSession } from '../../shared/terminal/use-shell-terminal-session';
+import type { CreateShellSessionContext } from '../../shared/terminal/use-shell-terminal-session';
 import { TerminalSession } from './terminal-session';
-import type { TerminalState } from '../../shared/terminal/terminal-state';
 import type { TerminalInfo } from './terminal-session';
-import { bindTerminalEvents } from '../../shared/terminal/terminal-events';
 import { terminalSessionMenu } from './definition';
-
-function mayFocus() {
-  return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');
-}
 
 export function TerminalApp({
   window,
@@ -34,114 +18,44 @@ export function TerminalApp({
   getInfo: (signal: AbortSignal) => Promise<TerminalInfo>;
 }) {
   const projectPath = window.params.projectPath;
-  const screen = useRef<HTMLDivElement>(null);
-  const terminal = useRef<Terminal | null>(null);
-  const session = useRef<TerminalSession | null>(null);
-  const active =
-    desktop.activeWindowId === window.id &&
-    !window.shaded &&
-    !window.minimized &&
-    (window.sticky || desktop.currentWorkspaceId === window.workspaceId);
-  const activeRef = useRef(active);
-  const interactiveRef = useRef(interactive && active);
   const commands = useWindowCommands();
-  const [generation, setGeneration] = useState(0);
-  const [state, setState] = useState<TerminalState>({ phase: 'connecting' });
-  const [size, setSize] = useState({ cols: 80, rows: 24 });
-  const [hasSelection, setHasSelection] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [ctrlActive, setCtrlActive] = useState(false);
-  const ctrlActiveRef = useRef(false);
-  ctrlActiveRef.current = ctrlActive;
-  const { pasteClipboard, pasteText, invalidatePaste, recordPasteInput } =
-    useTerminalPaste({
-      desktop,
-      title: window.title,
-      terminal,
-      connection: session,
-      interactive: interactiveRef,
-      mayFocus,
-      setFeedback,
-    });
-  const live = state.phase === 'connecting' || state.phase === 'connected';
-
-  useLayoutEffect(() => {
-    interactiveRef.current = interactive && active;
-    if (terminal.current) {
-      terminal.current.options.disableStdin =
-        !interactiveRef.current ||
-        session.current?.getSnapshot().phase !== 'connected';
-      if (!interactiveRef.current) terminal.current.blur();
-    }
-  }, [interactive, active]);
-
-  useEffect(() => {
-    const newlyActive = active && !activeRef.current;
-    activeRef.current = active;
-    if (
-      active &&
-      interactiveRef.current &&
-      mayFocus() &&
-      (newlyActive || document.activeElement === document.body)
-    )
-      terminal.current?.focus();
-    else if (!active) terminal.current?.blur();
-  }, [active, interactive]);
-
-  useEffect(() => {
-    const host = screen.current;
-    if (!host) return;
-    let disposed = false;
-    setState({ phase: 'connecting' });
-    setFeedback('');
-    setHasSelection(false);
-    const { term, observeSize } = createShellTerminal(host);
-    terminal.current = term;
-    const connection = new TerminalSession({
-      baseURL: globalThis.location.href,
-      projectPath,
-      getInfo,
-      createSocket: (url) => new WebSocket(url),
-      write: (data, done) => term.write(data, done),
-      onState: (next) => {
-        if (disposed) return;
-        if (next.phase !== 'connected') invalidatePaste();
-        term.options.disableStdin =
-          next.phase !== 'connected' || !interactiveRef.current;
-        setState(next);
-      },
-      onInputRejected: () =>
-        setFeedback(
-          'Input not sent: connection busy. Wait, then try a smaller paste.',
-        ),
-    });
-    session.current = connection;
-    const unbind = bindTerminalEvents(term, connection, {
-      ctrlActiveRef,
-      interactiveRef,
-      setCtrlActive,
-      recordPasteInput,
-      setSize,
-      setHasSelection,
-      setFeedback,
-    });
-
-    const stopObserving = observeSize(
-      'Host terminal input',
-      connection,
-      () => activeRef.current && interactiveRef.current && mayFocus(),
-    );
-    return () => {
-      disposed = true;
-      invalidatePaste();
-      stopObserving();
-      connection.dispose();
-      unbind();
-      term.dispose();
-      terminal.current = null;
-      session.current = null;
-    };
-  }, [generation, projectPath, getInfo, invalidatePaste, recordPasteInput]);
+  const createSession = useCallback(
+    ({ term, onState, onInputRejected }: CreateShellSessionContext) =>
+      new TerminalSession({
+        baseURL: globalThis.location.href,
+        projectPath,
+        getInfo,
+        createSocket: (url) => new WebSocket(url),
+        write: (data, done) => term.write(data, done),
+        onState,
+        onInputRejected,
+      }),
+    [projectPath, getInfo],
+  );
+  const {
+    screen,
+    session,
+    state,
+    size,
+    hasSelection,
+    feedback,
+    ctrlActive,
+    setCtrlActive,
+    live,
+    pasteClipboard,
+    pasteText,
+    copySelection,
+    restartSession: newSession,
+    clear,
+    interrupt,
+    sendKeybarSequence,
+  } = useShellTerminalSession({
+    window,
+    desktop,
+    interactive,
+    inputLabel: 'Host terminal input',
+    createSession,
+  });
 
   useEffect(
     () =>
@@ -159,7 +73,7 @@ export function TerminalApp({
         });
         return answer?.button === 'end';
       }),
-    [desktop, window.id],
+    [desktop, window.id, session],
   );
 
   useEffect(() => {
@@ -172,43 +86,7 @@ export function TerminalApp({
     };
     globalThis.addEventListener('beforeunload', prevent);
     return () => globalThis.removeEventListener('beforeunload', prevent);
-  }, []);
-
-  const copySelection = useCallback(async () => {
-    const target = terminal.current;
-    const text = target?.getSelection();
-    if (!text) return false;
-    try {
-      await navigator.clipboard.writeText(text);
-      if (terminal.current !== target) return false;
-      setFeedback('');
-      return true;
-    } catch {
-      if (terminal.current !== target) return false;
-      setFeedback(
-        'Clipboard access was denied. Use the browser’s Copy command for the selected text.',
-      );
-      return false;
-    }
-  }, []);
-
-  const newSession = useCallback(async () => {
-    const phase = session.current?.getSnapshot().phase;
-    if (phase === 'connecting' || phase === 'connected') return false;
-    setGeneration((value) => value + 1);
-    return true;
-  }, []);
-
-  const clear = useCallback(async () => {
-    terminal.current?.clear();
-    return !!terminal.current;
-  }, []);
-
-  const interrupt = useCallback(async () => {
-    const sent = session.current?.sendText('\u0003') ?? false;
-    if (interactiveRef.current && mayFocus()) terminal.current?.focus();
-    return sent;
-  }, []);
+  }, [session]);
 
   const details = useCallback(async () => {
     await desktop.dialog({
@@ -359,19 +237,8 @@ export function TerminalApp({
       <MobileTerminalKeybar
         disabled={state.phase !== 'connected'}
         ctrlActive={ctrlActive}
-        onToggleCtrl={() => setCtrlActive((active) => !active)}
-        onSend={(sequence) => {
-          if (session.current?.getSnapshot().phase !== 'connected') return;
-          if (ctrlActiveRef.current) {
-            const modified = applyCtrlModifier(sequence);
-            ctrlActiveRef.current = false;
-            setCtrlActive(false);
-            session.current.sendText(modified ?? sequence);
-          } else {
-            session.current.sendText(sequence);
-          }
-          if (interactiveRef.current && mayFocus()) terminal.current?.focus();
-        }}
+        onToggleCtrl={() => setCtrlActive((current) => !current)}
+        onSend={sendKeybarSequence}
       />
       <StatusBar>
         <span data-testid="terminal-status" data-state={state.phase}>

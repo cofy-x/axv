@@ -256,10 +256,14 @@ export function moveIconGroup(
   area: Bounds,
   snap = false,
 ): Record<string, Point> {
-  const selected = ids.filter((id) => positions[id]);
-  if (!selected.length) return {};
-  const points = selected.map((id) => positions[id]);
-  const anchor = points[0];
+  const entries = ids.flatMap((id) => {
+    const point = positions[id];
+    return point ? [[id, point] as const] : [];
+  });
+  const anchorEntry = entries[0];
+  if (!anchorEntry) return {};
+  const anchor = anchorEntry[1];
+  const points = entries.map(([, point]) => point);
   const dx = snap
     ? Math.round((anchor.x + delta.x) / 8) * 8 - anchor.x
     : delta.x;
@@ -281,10 +285,7 @@ export function moveIconGroup(
       Math.max(...points.map((point) => point.y)),
   );
   return Object.fromEntries(
-    selected.map((id) => [
-      id,
-      { x: positions[id].x + x, y: positions[id].y + y },
-    ]),
+    entries.map(([id, point]) => [id, { x: point.x + x, y: point.y + y }]),
   );
 }
 

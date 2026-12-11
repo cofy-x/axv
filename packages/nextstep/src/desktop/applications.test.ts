@@ -174,7 +174,7 @@ describe('unavailable application presentation', () => {
     );
     expect(restored).toContain('Application content');
     expect(restored).toContain('data-window-id="org.example.tool:document-7"');
-    expect(component.mock.calls[0][0]).toMatchObject({
+    expect(component.mock.calls[0]?.[0]).toMatchObject({
       window: savedWindow,
       visible: true,
       interactive: true,

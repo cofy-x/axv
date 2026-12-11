@@ -1,73 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import type { SetStateAction } from 'react';
 import { Button, IconButton, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { startVisiblePoller } from '../../shared/api/useVisiblePoller';
 import { githubReviewAPI, reviewError } from './api';
-import type { ReviewSnapshot, ReviewTarget } from './api';
+import type { ReviewSnapshot } from './api';
 import { ReviewHistory } from './inbox/ReviewHistory';
 import { ReviewAutomationStatus } from './inbox/ReviewAutomationStatus';
 import { ReviewIntake } from './inbox/ReviewIntake';
 import { ReviewSettings } from './settings/ReviewSettings';
-import type { ReviewSettingsDestination } from './settings/ReviewSettings';
 import { configDraft } from './settings/review-settings';
-import type { SettingsDraft, SettingsPatch } from './settings/review-settings';
-import type { DecisionDraft } from './candidates/CandidateDecisions';
-import type { ComparisonDraft } from './candidates/CandidateComparisons';
-import type { CommentDraftEdit } from './candidates/CommentDraft';
+import type { SettingsPatch } from './settings/review-settings';
+import {
+  findRequestedPullRequestMatch,
+  githubReviewReducer,
+  hasUnsavedReviewEdits,
+  initialGitHubReviewState,
+  isDraftUnchanged,
+  parseRequestedPullRequest,
+  parseRequestedReviewTarget,
+} from './github-review-state';
+import type { GitHubReviewState } from './github-review-state';
 import { useGitHubReviewActions } from './useGitHubReviewActions';
 import './github-review.css';
-
-function parseRequestedPullRequest(raw: unknown):
-  | {
-      repository: string;
-      number: number;
-      url: string;
-      headSha?: string;
-      requestId: string;
-    }
-  | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const candidate = raw as Record<string, unknown>;
-  if (
-    typeof candidate.repository !== 'string' ||
-    typeof candidate.number !== 'number' ||
-    typeof candidate.url !== 'string' ||
-    typeof candidate.requestId !== 'string' ||
-    !candidate.requestId
-  )
-    return undefined;
-  return {
-    repository: candidate.repository,
-    number: candidate.number,
-    url: candidate.url,
-    headSha:
-      typeof candidate.headSha === 'string' ? candidate.headSha : undefined,
-    requestId: candidate.requestId,
-  };
-}
-
-function parseRequestedReviewTarget(
-  raw: unknown,
-): (ReviewTarget & { requestId: string }) | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const candidate = raw as Record<string, unknown>;
-  if (
-    typeof candidate.repository !== 'string' ||
-    typeof candidate.number !== 'number' ||
-    typeof candidate.baseSha !== 'string' ||
-    typeof candidate.headSha !== 'string' ||
-    typeof candidate.requestId !== 'string' ||
-    !candidate.requestId
-  )
-    return undefined;
-  return {
-    repository: candidate.repository,
-    number: candidate.number,
-    baseSha: candidate.baseSha,
-    headSha: candidate.headSha,
-    requestId: candidate.requestId,
-  };
-}
 
 function confirmDiscard(desktop: AppWindowProps['desktop']) {
   return desktop.dialog({
@@ -85,32 +40,65 @@ export function GitHubReview({
   desktop,
   interactive = true,
 }: AppWindowProps) {
-  const [snapshot, setSnapshot] = useState<ReviewSnapshot>();
+  const [reviewState, dispatch] = useReducer(
+    githubReviewReducer,
+    initialGitHubReviewState,
+  );
+  const {
+    snapshot,
+    draft,
+    settingsNavigation,
+    busy,
+    readError,
+    actionError,
+    notice,
+    reviewRefresh,
+    assessmentDrafts,
+    comparisonDrafts,
+    commentEdits,
+    intakePrefill,
+    clearSelectionKey,
+  } = reviewState;
+  const {
+    setSnapshot,
+    setDraft,
+    setBusy,
+    setNotice,
+    setActionError,
+    setReviewRefresh,
+    setAssessmentDrafts,
+    setComparisonDrafts,
+    setCommentEdits,
+  } = useMemo(
+    () => ({
+      setSnapshot: (value: SetStateAction<GitHubReviewState['snapshot']>) =>
+        dispatch({ type: 'snapshot', value }),
+      setDraft: (value: SetStateAction<GitHubReviewState['draft']>) =>
+        dispatch({ type: 'draft', value }),
+      setBusy: (value: SetStateAction<GitHubReviewState['busy']>) =>
+        dispatch({ type: 'busy', value }),
+      setNotice: (value: SetStateAction<GitHubReviewState['notice']>) =>
+        dispatch({ type: 'notice', value }),
+      setActionError: (
+        value: SetStateAction<GitHubReviewState['actionError']>,
+      ) => dispatch({ type: 'actionError', value }),
+      setReviewRefresh: (
+        value: SetStateAction<GitHubReviewState['reviewRefresh']>,
+      ) => dispatch({ type: 'reviewRefresh', value }),
+      setAssessmentDrafts: (
+        value: SetStateAction<GitHubReviewState['assessmentDrafts']>,
+      ) => dispatch({ type: 'assessmentDrafts', value }),
+      setComparisonDrafts: (
+        value: SetStateAction<GitHubReviewState['comparisonDrafts']>,
+      ) => dispatch({ type: 'comparisonDrafts', value }),
+      setCommentEdits: (
+        value: SetStateAction<GitHubReviewState['commentEdits']>,
+      ) => dispatch({ type: 'commentEdits', value }),
+    }),
+    [],
+  );
   const snapshotRef = useRef<ReviewSnapshot>(undefined);
   snapshotRef.current = snapshot;
-  const [draft, setDraft] = useState<SettingsDraft>();
-  const [settingsNavigation, setSettingsNavigation] = useState<{
-    section: ReviewSettingsDestination;
-  }>();
-  const [busy, setBusy] = useState('');
-  const [readError, setReadError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [reviewRefresh, setReviewRefresh] = useState(0);
-  const [assessmentDrafts, setAssessmentDrafts] = useState<
-    Record<string, Record<string, DecisionDraft>>
-  >({});
-  const [comparisonDrafts, setComparisonDrafts] = useState<
-    Record<string, ComparisonDraft>
-  >({});
-  const [commentEdits, setCommentEdits] = useState<
-    Record<string, Record<string, CommentDraftEdit>>
-  >({});
-  const [intakePrefill, setIntakePrefill] = useState<{
-    url: string;
-    requestId: string;
-  }>();
-  const [clearSelectionKey, setClearSelectionKey] = useState('');
   const handledPullRequest = useRef('');
   const operation = useRef<AbortController>(null);
   const poller = useRef<{
@@ -126,9 +114,7 @@ export function GitHubReview({
     window.viewState.githubReviewTarget,
   );
   const consumeIntakePrefill = useCallback((requestId: string) => {
-    setIntakePrefill((current) =>
-      current?.requestId === requestId ? undefined : current,
-    );
+    dispatch({ type: 'consumeIntakePrefill', requestId });
   }, []);
   const consumeRequestedTarget = useCallback(
     (requestId: string) => {
@@ -157,22 +143,11 @@ export function GitHubReview({
   useEffect(() => {
     if (!requestedPullRequest) return;
     if (handledPullRequest.current === requestedPullRequest.requestId) return;
-    const findMatch = (jobs: ReviewSnapshot['jobs']) => {
-      const matches = (jobs ?? []).filter(
-        (job) =>
-          job.repository.toLowerCase() ===
-            requestedPullRequest.repository.toLowerCase() &&
-          job.number === requestedPullRequest.number,
-      );
-      return (
-        (requestedPullRequest.headSha
-          ? matches.find((job) => job.headSha === requestedPullRequest.headSha)
-          : undefined) ?? matches[0]
-      );
-    };
-
     const applyResolution = (resolvedSnapshot: ReviewSnapshot) => {
-      const exactMatch = findMatch(resolvedSnapshot.jobs);
+      const exactMatch = findRequestedPullRequestMatch(
+        resolvedSnapshot.jobs,
+        requestedPullRequest,
+      );
       if (exactMatch) {
         desktop.updateWindowState(window.id, (state) => {
           const next: Record<string, unknown> = {
@@ -191,8 +166,8 @@ export function GitHubReview({
         });
         return;
       }
-      setClearSelectionKey(requestedPullRequest.requestId);
-      setIntakePrefill({
+      dispatch({
+        type: 'requestIntakePrefill',
         url: requestedPullRequest.url,
         requestId: requestedPullRequest.requestId,
       });
@@ -211,7 +186,9 @@ export function GitHubReview({
     };
 
     const currentSnapshot = snapshotRef.current;
-    const immediateMatch = currentSnapshot && findMatch(currentSnapshot.jobs);
+    const immediateMatch =
+      currentSnapshot &&
+      findRequestedPullRequestMatch(currentSnapshot.jobs, requestedPullRequest);
     if (immediateMatch && currentSnapshot) {
       handledPullRequest.current = requestedPullRequest.requestId;
       applyResolution(currentSnapshot);
@@ -224,12 +201,14 @@ export function GitHubReview({
         const fresh = await githubReviewAPI.snapshot(controller.signal);
         if (controller.signal.aborted) return;
         handledPullRequest.current = requestedPullRequest.requestId;
-        setSnapshot(fresh);
-        setReadError('');
+        dispatch({ type: 'snapshotLoaded', snapshot: fresh });
         applyResolution(fresh);
       } catch (err) {
         if (controller.signal.aborted) return;
-        setReadError(reviewError(err));
+        dispatch({
+          type: 'readError',
+          value: reviewError(err),
+        });
       }
     })();
     return () => controller.abort();
@@ -244,11 +223,14 @@ export function GitHubReview({
       read: async ({ signal, isCurrent }) => {
         const value = await githubReviewAPI.snapshot(signal);
         if (isCurrent() && !signal.aborted) {
-          setSnapshot(value);
-          setReadError('');
+          dispatch({ type: 'snapshotLoaded', snapshot: value });
         }
       },
-      onError: (error) => setReadError(reviewError(error)),
+      onError: (error) =>
+        dispatch({
+          type: 'readError',
+          value: reviewError(error),
+        }),
     });
     const handle = {
       start: current.start,
@@ -267,23 +249,14 @@ export function GitHubReview({
   useEffect(
     () =>
       desktop.beforeClose(window.id, async () => {
-        const dirtyDecisions = Object.values(assessmentDrafts).some((byId) =>
-          Object.values(byId).some((d) => d.changed),
-        );
-        const recordedComparisons = new Set(
-          snapshot?.jobs.flatMap((job) =>
-            [...(job.candidates ?? []), ...(job.followups ?? [])].flatMap(
-              (candidate) => candidate.comparisons?.map((run) => run.id) ?? [],
-            ),
-          ),
-        );
-        const dirtyComparisons = Object.values(comparisonDrafts).some(
-          (d) => !!d.assertion.trim() && !recordedComparisons.has(d.requestId),
-        );
-        const dirtyComments = Object.values(commentEdits).some((byId) =>
-          Object.values(byId).some((edit) => edit.body !== edit.savedBody),
-        );
-        if (dirtyDecisions || dirtyComparisons || dirtyComments) {
+        if (
+          hasUnsavedReviewEdits({
+            snapshot,
+            assessmentDrafts,
+            comparisonDrafts,
+            commentEdits,
+          })
+        ) {
           const answer = await desktop.dialog({
             title: 'Close GitHub Review?',
             message: 'Closing will discard your unsaved GitHub Review edits.',
@@ -316,25 +289,15 @@ export function GitHubReview({
   function edit(change: SettingsPatch) {
     if (!settings) return;
     const next = { ...settings, ...change };
-    const unchanged =
-      next.revision === saved?.revision &&
-      JSON.stringify(next.repositories) ===
-        JSON.stringify(saved.repositories) &&
-      next.intervalMinutes === saved.intervalMinutes &&
-      next.dailyLimit === saved.dailyLimit &&
-      next.enabled === saved.enabled &&
-      next.watchOnly === saved.watchOnly &&
-      JSON.stringify(next.policies) === JSON.stringify(saved.policies) &&
-      JSON.stringify(next.vmTargets) === JSON.stringify(saved.vmTargets);
-    setDraft(unchanged ? undefined : next);
-    setNotice('');
-    setActionError('');
+    dispatch({
+      type: 'editDraft',
+      draft: isDraftUnchanged(next, saved) ? undefined : next,
+    });
   }
 
   async function reloadSettings() {
     if ((await confirmDiscard(desktop))?.button === 'discard') {
-      setDraft(undefined);
-      setActionError('');
+      dispatch({ type: 'reloadSettingsDiscard' });
       poller.current?.refresh();
     }
   }
@@ -490,7 +453,10 @@ export function GitHubReview({
                     <ReviewAutomationStatus
                       snapshot={snapshot}
                       onOpenSettings={(section) => {
-                        setSettingsNavigation({ section });
+                        dispatch({
+                          type: 'settingsNavigation',
+                          value: { section },
+                        });
                         desktop.updateWindowState(window.id, (state) => ({
                           ...state,
                           githubReviewTab: 'settings',

@@ -1,4 +1,4 @@
-import { SerialPoller } from '../../../shared/api/serial-poller';
+import { startPollingTask } from '../../../shared/api/polling-task';
 import { vmPreviewsAPI } from './vm-preview-api';
 import type { VMPreviewSnapshot } from './vm-preview-api';
 
@@ -10,7 +10,7 @@ export function startPreviewPolling(
   fail: (error: unknown) => void,
 ) {
   let generation: number | null;
-  const poller = new SerialPoller({
+  return startPollingTask({
     intervalMs: 5000,
     timeoutMs: 10000,
     async read({ signal }) {
@@ -24,6 +24,4 @@ export function startPreviewPolling(
       if (generation !== null && generation === idleGeneration()) fail(error);
     },
   });
-  poller.start();
-  return () => poller.stop();
 }

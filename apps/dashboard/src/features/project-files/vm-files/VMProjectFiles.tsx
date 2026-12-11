@@ -1,9 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
-import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectFileProps } from '../VMProjectWindows';
 import {
   sameVMProjectVolume,
@@ -17,13 +16,14 @@ import { VMProjectToolbar } from './VMProjectToolbar';
 import { openVMProjectMoreMenu } from './vm-project-menu';
 import { useVMProjectFileSync } from './useVMProjectFileSync';
 import { useVMProjectFileActions } from './useVMProjectFileActions';
-import type {
-  VMProjectFeedback,
-  VMProjectFileError,
-} from './useVMProjectFileActions';
 import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
+import {
+  createInitialVMProjectFilesState,
+  createVMProjectFilesSetters,
+  vmProjectFilesReducer,
+} from './vm-project-files-state';
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -49,15 +49,6 @@ export function VMProjectFiles({
   filesActive.current = interactive;
   const filesVisible = useRef(section === 'files' && windowVisible !== false);
   filesVisible.current = section === 'files' && windowVisible !== false;
-  const [previewNotice, setPreviewNotice] = useState<
-    '' | 'recovery' | 'error' | 'working'
-  >('');
-  const [backupNotice, setBackupNotice] = useState<
-    '' | 'recovery' | 'error' | 'working'
-  >('');
-  const [githubNotice, setGitHubNotice] = useState<'' | 'error' | 'working'>(
-    '',
-  );
   const [recovery] = useState(() => {
     try {
       return { value: readVMFileDraft(recoveryKey, hostId, id), error: '' };
@@ -65,21 +56,49 @@ export function VMProjectFiles({
       return { value: null, error: message(error) };
     }
   });
-  const [pendingRecovery, setPendingRecovery] = useState(recovery.value);
-  const [blockedRecovery, setBlockedRecovery] = useState(!!recovery.error);
-  const [draftError, setDraftError] = useState(recovery.error);
-  const [reconnect, setReconnect] = useState(0);
-  const [originalBinding, setOriginalBinding] =
-    useState<VMProjectBinding | null>(null);
-  const [editor, setEditor] = useState<VMFileEditorState | null>(null);
-  const [manualFile, setManualFile] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [readRequest, setReadRequest] = useState(0);
-  const [refresh, setRefresh] = useState(0);
-  const [error, setError] = useState<VMProjectFileError | null>(null);
-  const [feedback, setFeedback] = useState<VMProjectFeedback | null>(null);
-  const [composing, setComposing] = useState(false);
+  const [vmState, dispatch] = useReducer(
+    vmProjectFilesReducer,
+    recovery,
+    createInitialVMProjectFilesState,
+  );
+  const {
+    previewNotice,
+    backupNotice,
+    githubNotice,
+    pendingRecovery,
+    blockedRecovery,
+    draftError,
+    reconnect,
+    originalBinding,
+    editor,
+    manualFile,
+    saving,
+    reading,
+    readRequest,
+    refresh,
+    error,
+    feedback,
+    composing,
+  } = vmState;
+  const {
+    setPreviewNotice,
+    setBackupNotice,
+    setGitHubNotice,
+    setPendingRecovery,
+    setBlockedRecovery,
+    setDraftError,
+    setReconnect,
+    setOriginalBinding,
+    setEditor,
+    setManualFile,
+    setSaving,
+    setReading,
+    setReadRequest,
+    setRefresh,
+    setError,
+    setFeedback,
+    setComposing,
+  } = useMemo(() => createVMProjectFilesSetters(dispatch), []);
   const composingRef = useRef(false);
   const invalidObservedBinding = useRef('');
   const folder =
@@ -158,11 +177,14 @@ export function VMProjectFiles({
   const editorInput = useRef<CodeEditorHandle>(null);
   const returnToDirectory = useRef(false);
 
-  const compositionChanged = useCallback((active: boolean) => {
-    composingRef.current = active;
-    inputGeneration.current++;
-    setComposing(active);
-  }, []);
+  const compositionChanged = useCallback(
+    (active: boolean) => {
+      composingRef.current = active;
+      inputGeneration.current++;
+      setComposing(active);
+    },
+    [setComposing],
+  );
 
   const inputPending = useCallback(
     () => composingRef.current || !!editorInput.current?.isComposing(),
@@ -213,7 +235,7 @@ export function VMProjectFiles({
         return false;
       }
     },
-    [recoveryKey],
+    [recoveryKey, setDraftError],
   );
 
   const {
