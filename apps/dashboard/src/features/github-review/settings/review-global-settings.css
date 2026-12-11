@@ -36,7 +36,7 @@
   flex: none;
 }
 .github-review-global-meta {
-  color: #333;
+  color: var(--ns-text-subtle);
   font-size: var(--ns-font-size-secondary);
 }
 .github-review-connection-management {

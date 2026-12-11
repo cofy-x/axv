@@ -37,20 +37,20 @@
   width: 8px;
   height: 8px;
   border: 1px solid var(--ns-shadow);
-  background: #888;
+  background: var(--ns-mid);
 }
 .machines-selection-identity[data-status='running']::before {
-  background: #37804d;
-  border-color: #245734;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-fg);
 }
 .machines-selection-identity[data-status='transitioning']::before,
 .machines-selection-identity[data-status='starting']::before,
 .machines-selection-identity[data-status='stopping']::before {
-  background: #b57600;
+  background: var(--axv-warn-strong);
 }
 .machines-selection-identity[data-status='failed']::before,
 .machines-selection-identity[data-status='unknown']::before {
-  background: #8c241d;
+  background: var(--axv-danger-accent);
 }
 .machines-selection-identity > strong {
   min-width: 0;

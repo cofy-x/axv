@@ -1,3 +1,17 @@
+:root {
+  --axv-success-fg: #245734;
+  --axv-success-strong: #275f39;
+  --axv-success-accent: #37804d;
+  --axv-warn-fg: #7c5914;
+  --axv-warn-muted: #9e6a11;
+  --axv-warn-accent: #b18429;
+  --axv-warn-strong: #b57600;
+  --axv-warn-bg: #fff6d6;
+  --axv-danger-fg: #7a1010;
+  --axv-danger-strong: #822c26;
+  --axv-danger-accent: #8c241d;
+  --axv-danger-muted: #a13c35;
+}
 .app-pad {
   padding: 16px;
 }
@@ -10,11 +24,11 @@
 }
 .app-pad fieldset {
   margin: 14px 0 0;
-  border: 1px solid #888;
+  border: 1px solid var(--ns-mid);
   padding: 12px;
   box-shadow:
-    inset 1px 1px #fff,
-    1px 1px #fff;
+    inset 1px 1px var(--ns-white),
+    1px 1px var(--ns-white);
 }
 .app-pad legend {
   padding: 0 5px;
@@ -23,8 +37,8 @@
 }
 .app-pad hr {
   border: 0;
-  border-top: 1px solid #999;
-  border-bottom: 1px solid #fff;
+  border-top: 1px solid var(--ns-border);
+  border-bottom: 1px solid var(--ns-white);
   margin: 14px 0;
 }
 .deferred-window-error {
@@ -41,9 +55,9 @@
   flex-shrink: 0;
   padding: 7px 9px;
   min-height: 34px;
-  background: #ddd;
-  border-bottom: 1px solid #999;
-  box-shadow: inset 0 1px #fff;
+  background: var(--ns-surface-muted);
+  border-bottom: 1px solid var(--ns-border);
+  box-shadow: inset 0 1px var(--ns-white);
 }
 .app-toolbar .ns-select {
   margin-left: auto;
@@ -60,11 +74,11 @@
   flex: 1;
   min-width: 0;
   font-size: var(--ns-font-size-secondary);
-  color: #444;
+  color: var(--ns-text-secondary);
   overflow-wrap: anywhere;
 }
 .bottom-toolbar {
-  border-top: 1px solid #999;
+  border-top: 1px solid var(--ns-border);
   border-bottom: 0;
   padding-block: 6px;
 }
@@ -99,7 +113,7 @@
 .app-empty-state p {
   max-width: 48ch;
   margin: 4px 0 0;
-  color: #444;
+  color: var(--ns-text-secondary);
   font-size: var(--ns-font-size-secondary);
   line-height: 1.5;
 }
@@ -112,10 +126,10 @@
   white-space: nowrap;
 }
 .app-error {
-  background: #fff6d6;
-  border-bottom: 1px solid #999;
+  background: var(--axv-warn-bg);
+  border-bottom: 1px solid var(--ns-border);
   padding: 9px 12px;
-  color: #7a1010;
+  color: var(--axv-danger-fg);
   font-size: var(--ns-font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -139,7 +153,7 @@
   overflow-wrap: anywhere;
 }
 .fine-print {
-  color: #555;
+  color: var(--ns-shadow);
   font-size: var(--ns-font-size-secondary);
   line-height: 1.5;
 }
@@ -154,7 +168,7 @@ p.fine-print {
 }
 .panel-heading p {
   font-size: var(--ns-font-size-secondary);
-  color: #555;
+  color: var(--ns-shadow);
   margin: 3px 0 0;
 }
 @media (max-width: 599px) {

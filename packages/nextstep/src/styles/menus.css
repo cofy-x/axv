@@ -11,9 +11,9 @@
   overflow-y: hidden;
   scrollbar-width: none;
   touch-action: pan-x;
-  outline: 1px solid #111;
+  outline: 1px solid var(--ns-text);
   outline-offset: -1px;
-  background: #aaa;
+  background: var(--ns-face);
 }
 .has-side-dock .ns-application-menu {
   max-width: calc(100% - var(--ns-dock-size) - 22px);
@@ -26,15 +26,15 @@
 .ns-menu-title {
   min-height: 24px;
   padding: 3px 5px;
-  background: #111;
-  color: #fff;
+  background: var(--ns-text);
+  color: var(--ns-white);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-weight: bold;
   font-size: 12px;
-  box-shadow: inset 0 1px #888;
+  box-shadow: inset 0 1px var(--ns-mid);
 }
 .ns-menu-title > span {
   overflow: hidden;
@@ -48,14 +48,14 @@
   gap: 6px;
   padding: 3px 8px;
   border: 0;
-  border-right: 1px solid #777;
-  background: #aaa;
-  box-shadow: inset 1px 1px #ddd;
+  border-right: 1px solid var(--ns-border-strong);
+  background: var(--ns-face);
+  box-shadow: inset 1px 1px var(--ns-surface-muted);
   white-space: nowrap;
 }
 .ns-application-menu-item:hover,
 .ns-application-menu-item:focus-visible {
-  background: #eee;
+  background: var(--ns-light);
 }
 .ns-dock {
   position: absolute;
@@ -87,7 +87,7 @@
   justify-content: center;
   flex: 0 0 auto;
   padding: 0;
-  border: 1px solid #111;
+  border: 1px solid var(--ns-text);
   background: var(--ns-face);
   box-shadow: var(--ns-raised);
 }
@@ -98,7 +98,7 @@
 .ns-dock-add {
   width: var(--ns-dock-size);
   height: 23px;
-  background: #aaa;
+  background: var(--ns-face);
 }
 .ns-dock-menu:active,
 .ns-dock-add:active {
@@ -119,11 +119,11 @@
   flex-shrink: 0;
   width: var(--ns-dock-size);
   height: var(--ns-dock-size);
-  border: 1px solid #111;
-  background: #aaa;
+  border: 1px solid var(--ns-text);
+  background: var(--ns-face);
   box-shadow:
-    inset 2px 2px #eee,
-    inset -2px -2px #555;
+    inset 2px 2px var(--ns-light),
+    inset -2px -2px var(--ns-shadow);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -137,9 +137,9 @@
 .ns-dock-tile:active,
 .ns-dock-tile.is-active {
   box-shadow:
-    inset 2px 2px #555,
-    inset -2px -2px #eee;
-  background: #999;
+    inset 2px 2px var(--ns-shadow),
+    inset -2px -2px var(--ns-light);
+  background: var(--ns-border);
 }
 .ns-dock-running {
   position: absolute;
@@ -147,7 +147,7 @@
   left: 4px;
   width: 5px;
   height: 5px;
-  background: #222;
+  background: var(--ns-text-dark);
 }
 .ns-dock-count {
   position: absolute;
@@ -166,7 +166,7 @@
 .ns-clock-month {
   display: block;
   width: 100%;
-  background: #333;
+  background: var(--ns-text-subtle);
   color: white;
   font-size: 9px;
   padding: 2px;
@@ -201,8 +201,8 @@
   width: 64px;
   height: 64px;
   padding: 0;
-  background: #aaa;
-  border: 1px solid #111;
+  background: var(--ns-face);
+  border: 1px solid var(--ns-text);
   box-shadow: var(--ns-raised);
   display: flex;
   flex-direction: column;
@@ -213,7 +213,7 @@
 .ns-miniwindow-caption {
   width: 100%;
   padding: 1px 3px;
-  background: #111;
+  background: var(--ns-text);
   color: white;
   white-space: nowrap;
   overflow: hidden;

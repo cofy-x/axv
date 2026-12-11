@@ -65,7 +65,7 @@
 }
 .machines-error,
 .machines-failure {
-  color: var(--ns-danger, #8c241d);
+  color: var(--ns-danger, var(--axv-danger-accent));
   overflow-wrap: anywhere;
 }
 .machines-error {
@@ -112,7 +112,7 @@
 .machines-inventory-table th,
 .machines-inventory-table td {
   padding: 9px 12px;
-  border-bottom: 1px solid #dddddd;
+  border-bottom: 1px solid var(--ns-surface-muted);
 }
 .machines-inventory-table th {
   background: #dadada;
@@ -131,7 +131,7 @@
 }
 .machines-inventory-table small {
   margin-top: 2px;
-  color: #555;
+  color: var(--ns-shadow);
 }
 .machines-inventory-table tr[data-selected='true'] {
   background: #23272b;
@@ -145,7 +145,7 @@
   color: #c8cdd3;
 }
 .machines-muted {
-  color: #666;
+  color: var(--ns-text-disabled);
 }
 .machines-status-dot {
   display: inline-flex;
@@ -158,18 +158,18 @@
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border: 1px solid #666;
+  border: 1px solid var(--ns-text-disabled);
   background: #8c8c8c;
 }
 .machines-status-dot[data-status='running']::before {
-  background: #37804d;
-  border-color: #245734;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-fg);
 }
 .machines-status-dot[data-status='transitioning']::before {
-  background: #b57600;
+  background: var(--axv-warn-strong);
 }
 .machines-status-dot[data-status='failed']::before {
-  background: #8c241d;
+  background: var(--axv-danger-accent);
   border-color: #611510;
 }
 tr[data-selected='true'] .machines-status-dot[data-status='running']::before {

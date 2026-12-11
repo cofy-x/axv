@@ -42,8 +42,8 @@
 .vm-task-list {
   overflow: auto;
   min-width: 0;
-  background: #ddd;
-  border-right: 1px solid #666;
+  background: var(--ns-surface-muted);
+  border-right: 1px solid var(--ns-text-disabled);
 }
 .vm-task-list h2 {
   font-size: var(--ns-font-size-secondary);
@@ -82,7 +82,7 @@
   background: #c0c0c0;
 }
 .vm-task-list button[aria-current] {
-  background: #222;
+  background: var(--ns-text-dark);
   color: white;
 }
 .vm-task-list:focus-visible,
@@ -179,7 +179,7 @@
 }
 .vm-task-origin {
   margin: 6px 0 0;
-  color: #333;
+  color: var(--ns-text-subtle);
   overflow-wrap: anywhere;
 }
 .vm-task-result pre {
@@ -189,11 +189,11 @@
   min-height: 80px;
   height: 0;
   overflow: auto;
-  background: #fff;
+  background: var(--ns-white);
   border: 1px solid var(--ns-mid);
   box-shadow:
-    inset 1px 1px #666,
-    inset -1px -1px #fff;
+    inset 1px 1px var(--ns-text-disabled),
+    inset -1px -1px var(--ns-white);
   margin: 10px 0 6px;
   padding: 8px;
   font: 13px/1.5 var(--ns-mono);

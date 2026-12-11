@@ -77,8 +77,8 @@
   width: 9px;
   height: 9px;
   margin-inline-end: 8px;
-  border: 1px solid #245734;
-  background: #37804d;
+  border: 1px solid var(--axv-success-fg);
+  background: var(--axv-success-accent);
   content: '';
 }
 .machines-host-limits {
@@ -104,7 +104,7 @@
 .machines-host-capacity dt {
   font-size: 11px;
   font-weight: 600;
-  color: #555;
+  color: var(--ns-shadow);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   margin-bottom: 3px;

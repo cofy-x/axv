@@ -144,7 +144,7 @@
   margin-block: 6px 2px;
   padding: 6px 8px;
   overflow-wrap: anywhere;
-  background: #fff;
+  background: var(--ns-white);
   box-shadow: var(--ns-recessed);
 }
 

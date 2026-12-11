@@ -6,32 +6,32 @@
   min-width: 64px;
   min-height: var(--ns-control-height);
   padding: 3px 12px;
-  border: 1px solid #111;
-  background: #aaa;
+  border: 1px solid var(--ns-text);
+  background: var(--ns-face);
   box-shadow:
-    inset 1px 1px #fff,
-    inset -1px -1px #555;
+    inset 1px 1px var(--ns-white),
+    inset -1px -1px var(--ns-shadow);
   border-radius: 0;
-  color: #111;
+  color: var(--ns-text);
 }
 .ns-button:hover:not(:disabled) {
-  background: #bbb;
+  background: var(--ns-border-subtle);
 }
 .ns-button:active:not(:disabled),
 .ns-button[aria-pressed='true'] {
-  background: #999;
+  background: var(--ns-border);
   box-shadow:
-    inset 1px 1px #555,
-    inset -1px -1px #eee;
+    inset 1px 1px var(--ns-shadow),
+    inset -1px -1px var(--ns-light);
   padding: 4px 11px 2px 13px;
 }
 .ns-button.ns-default {
-  border: 2px solid #111;
+  border: 2px solid var(--ns-text);
   padding: 2px 11px;
   box-shadow:
-    inset 1px 1px #fff,
-    inset -1px -1px #555,
-    0 0 0 1px #ddd;
+    inset 1px 1px var(--ns-white),
+    inset -1px -1px var(--ns-shadow),
+    0 0 0 1px var(--ns-surface-muted);
   font-weight: bold;
 }
 .ns-button.ns-default:active:not(:disabled),
@@ -39,8 +39,8 @@
   padding: 3px 10px 1px 12px;
 }
 .ns-button:disabled {
-  color: #666;
-  text-shadow: 1px 1px #ccc;
+  color: var(--ns-text-disabled);
+  text-shadow: 1px 1px var(--ns-surface-raised);
 }
 .ns-button.ns-icon-button {
   flex-shrink: 0;
@@ -136,12 +136,12 @@ details[open] > .ns-disclosure::after {
 }
 .ns-field,
 .ns-textarea {
-  border: 1px solid #555;
-  background: #fff;
+  border: 1px solid var(--ns-shadow);
+  background: var(--ns-white);
   padding: 4px 5px;
   box-shadow:
-    inset 1px 1px #888,
-    1px 1px #eee;
+    inset 1px 1px var(--ns-mid),
+    1px 1px var(--ns-light);
   min-width: 0;
   border-radius: 0;
   user-select: text;
@@ -155,7 +155,7 @@ details[open] > .ns-disclosure::after {
 }
 .ns-field:focus,
 .ns-textarea:focus {
-  outline: 2px solid #205a8a;
+  outline: 2px solid var(--ns-focus-ring);
   outline-offset: 1px;
 }
 .ns-textarea {
@@ -167,14 +167,14 @@ details[open] > .ns-disclosure::after {
   position: relative;
   display: inline-flex;
   min-width: 80px;
-  background: #aaa;
+  background: var(--ns-face);
 }
 .ns-select select {
   appearance: none;
   width: 100%;
   padding: 4px 29px 4px 8px;
-  background: #aaa;
-  border: 1px solid #111;
+  background: var(--ns-face);
+  border: 1px solid var(--ns-text);
   border-radius: 0;
   box-shadow: var(--ns-raised);
   min-height: var(--ns-control-height);
@@ -185,8 +185,8 @@ details[open] > .ns-disclosure::after {
   right: 2px;
   bottom: 2px;
   width: 20px;
-  border-left: 1px solid #777;
-  box-shadow: -1px 0 #ddd;
+  border-left: 1px solid var(--ns-border-strong);
+  box-shadow: -1px 0 var(--ns-surface-muted);
   pointer-events: none;
   display: grid;
   place-items: center;
@@ -211,13 +211,13 @@ details[open] > .ns-disclosure::after {
   width: 15px;
   height: 15px;
   flex: 0 0 15px;
-  border: 1px solid #555;
-  background: #fff;
+  border: 1px solid var(--ns-shadow);
+  background: var(--ns-white);
   box-shadow: var(--ns-recessed);
 }
 .ns-checkbox input:checked::after {
   content: '✓';
-  color: #111;
+  color: var(--ns-text);
   font-size: 15px;
   line-height: 13px;
   font-weight: bold;
@@ -233,15 +233,15 @@ details[open] > .ns-disclosure::after {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #111;
+  background: var(--ns-text);
 }
 .ns-checkbox input:disabled,
 .ns-radio input:disabled {
-  background: #bbb;
+  background: var(--ns-border-subtle);
 }
 .ns-checkbox input:disabled + span,
 .ns-radio input:disabled + span {
-  color: #666;
+  color: var(--ns-text-disabled);
 }
 .ns-tabs {
   display: flex;
@@ -257,7 +257,7 @@ details[open] > .ns-disclosure::after {
 .ns-tab-list button {
   min-height: var(--ns-control-height);
   border: 1px solid var(--ns-shadow);
-  background: #999;
+  background: var(--ns-border);
   box-shadow: inset 1px 1px var(--ns-light);
   padding: 3px 12px;
   margin-bottom: -1px;
@@ -281,30 +281,30 @@ details[open] > .ns-disclosure::after {
   justify-content: space-between;
   align-items: center;
   min-height: 23px;
-  border-top: 1px solid #666;
-  box-shadow: inset 0 1px #eee;
+  border-top: 1px solid var(--ns-text-disabled);
+  box-shadow: inset 0 1px var(--ns-light);
   padding: 3px 8px;
-  background: #aaa;
+  background: var(--ns-face);
   font-size: var(--ns-font-size-secondary);
   flex-shrink: 0;
 }
 .ns-panel {
   padding: 12px;
-  border: 1px solid #555;
-  box-shadow: inset 1px 1px #eee;
-  background: #aaa;
+  border: 1px solid var(--ns-shadow);
+  box-shadow: inset 1px 1px var(--ns-light);
+  background: var(--ns-face);
 }
 .ns-list {
   margin: 0;
   padding: 2px;
   list-style: none;
-  background: #fff;
-  border: 1px solid #555;
+  background: var(--ns-white);
+  border: 1px solid var(--ns-shadow);
   box-shadow: var(--ns-recessed);
 }
 .ns-list [aria-selected='true'] {
-  background: #111;
-  color: #fff;
+  background: var(--ns-text);
+  color: var(--ns-white);
 }
 .is-mobile .ns-desktop-status {
   gap: 6px;
@@ -323,7 +323,7 @@ details[open] > .ns-disclosure::after {
   flex-direction: row;
   padding: 1px 2px 2px;
   background: #3d4247;
-  border-top: 1px solid #222;
+  border-top: 1px solid var(--ns-text-dark);
 }
 .is-mobile .ns-dock-scroll {
   flex-direction: row;

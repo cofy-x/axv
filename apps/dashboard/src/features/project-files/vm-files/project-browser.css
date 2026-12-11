@@ -9,7 +9,7 @@
   padding-inline: 10px;
   font-size: var(--ns-font-size-secondary);
   line-height: 24px;
-  color: #333;
+  color: var(--ns-text-subtle);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -36,7 +36,7 @@
 .project-directory {
   overflow: auto;
   background: #e6e6e6;
-  border-right: 1px solid #999;
+  border-right: 1px solid var(--ns-border);
 }
 .project-directory ul {
   padding: 0;
@@ -65,11 +65,11 @@
   background: #d2d2d2;
 }
 .project-directory li button.is-selected {
-  background: #222;
+  background: var(--ns-text-dark);
   color: white;
 }
 .project-directory li button:disabled {
-  color: #666;
+  color: var(--ns-text-disabled);
 }
 .project-directory li button:focus-visible {
   outline: 2px solid #16577d;
@@ -95,7 +95,7 @@
   justify-content: space-between;
   align-items: start;
   gap: 8px;
-  border-bottom: 1px solid #aaa;
+  border-bottom: 1px solid var(--ns-face);
   padding-bottom: 8px;
 }
 .project-preview-heading code {
@@ -113,7 +113,7 @@
   background: #fdf3d7;
   color: #523600;
   font-size: var(--ns-font-size-secondary);
-  border-left: 3px solid #b57600;
+  border-left: 3px solid var(--axv-warn-strong);
   border-bottom: 1px solid #d5c18a;
 }
 .project-file-observation {
@@ -167,7 +167,7 @@
   margin-left: auto;
 }
 .project-folder-chooser {
-  border-block: 1px solid #888;
+  border-block: 1px solid var(--ns-mid);
   margin-block: 12px;
   padding-block: 12px;
 }
@@ -190,8 +190,8 @@
   align-content: start;
   max-height: 220px;
   overflow: auto;
-  border: 1px solid #777;
-  background: #ddd;
+  border: 1px solid var(--ns-border-strong);
+  background: var(--ns-surface-muted);
   margin-block: 8px;
 }
 .project-host-folders .ns-button {
@@ -227,12 +227,12 @@
 .vm-project-editor {
   padding: 0;
   gap: 0;
-  background: #fff;
+  background: var(--ns-white);
 }
 .vm-project-editor > p {
   margin: 0;
   padding: 14px 16px;
-  color: #555;
+  color: var(--ns-shadow);
   font-size: var(--ns-font-size-secondary);
   line-height: 1.5;
 }

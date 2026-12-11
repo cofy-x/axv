@@ -28,19 +28,19 @@
   width: 9px;
   height: 9px;
   border: 1px solid var(--ns-shadow);
-  background: #888;
+  background: var(--ns-mid);
 }
 .machines-inspector-status[data-status='running']::before {
-  background: #37804d;
+  background: var(--axv-success-accent);
 }
 .machines-inspector-status[data-status='transitioning']::before,
 .machines-inspector-status[data-status='starting']::before,
 .machines-inspector-status[data-status='stopping']::before {
-  background: #b57600;
+  background: var(--axv-warn-strong);
 }
 .machines-inspector-status[data-status='failed']::before,
 .machines-inspector-status[data-status='unknown']::before {
-  background: #8c241d;
+  background: var(--axv-danger-accent);
 }
 .machines-inspector-specs {
   margin: 4px 0 0 !important;
@@ -111,15 +111,15 @@
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border: 1px solid #666;
+  border: 1px solid var(--ns-text-disabled);
   background: #a0a0a0;
 }
 .machines-session[data-running='true'] .machines-session-label::before {
-  background: #37804d;
-  border-color: #245734;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-fg);
 }
 .machines-session-state {
-  color: #555;
+  color: var(--ns-shadow);
 }
 .machines-summary-grid {
   display: grid;
@@ -137,7 +137,7 @@
 .machines-summary-grid dt {
   font-size: 11px;
   font-weight: 600;
-  color: #555;
+  color: var(--ns-shadow);
   margin-bottom: 2px;
 }
 .machines-summary-grid dd {
@@ -180,15 +180,15 @@
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border: 1px solid #666;
-  background: #b57600;
+  border: 1px solid var(--ns-text-disabled);
+  background: var(--axv-warn-strong);
 }
 .machines-operation-item[data-status='succeeded']::before {
-  background: #37804d;
-  border-color: #245734;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-fg);
 }
 .machines-operation-item[data-status='failed']::before {
-  background: #8c241d;
+  background: var(--axv-danger-accent);
   border-color: #611510;
 }
 .machines-tech-list {

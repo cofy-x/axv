@@ -1,10 +1,22 @@
 :root {
   --ns-text: #111;
+  --ns-text-dark: #222;
+  --ns-text-subtle: #333;
+  --ns-text-secondary: #444;
+  --ns-text-disabled: #666;
   --ns-face: #aaa;
   --ns-light: #eee;
+  --ns-surface-muted: #ddd;
+  --ns-surface-raised: #ccc;
+  --ns-border-subtle: #bbb;
+  --ns-border: #999;
   --ns-mid: #888;
+  --ns-border-strong: #777;
   --ns-shadow: #555;
+  --ns-white: #fff;
+  --ns-black: #000;
   --ns-highlight: #111;
+  --ns-focus-ring: #205a8a;
   --ns-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --ns-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   --ns-raised: inset 1px 1px #fff, inset -1px -1px #555;
@@ -56,39 +68,43 @@ button:disabled,
 input:disabled,
 textarea:disabled,
 select:disabled {
-  color: #666;
+  color: var(--ns-text-disabled);
   cursor: default;
 }
 [hidden] {
   display: none !important;
 }
 :focus-visible {
-  outline: 2px solid #205a8a;
+  outline: 2px solid var(--ns-focus-ring);
   outline-offset: 2px;
 }
 ::selection {
-  background: #111;
-  color: #fff;
+  background: var(--ns-text);
+  color: var(--ns-white);
 }
 * {
   scrollbar-width: auto;
-  scrollbar-color: #aaa #dedede;
+  scrollbar-color: var(--ns-face) #dedede;
 }
 ::-webkit-scrollbar {
   width: 18px;
   height: 18px;
-  background: #ccc;
+  background: var(--ns-surface-raised);
 }
 ::-webkit-scrollbar-track {
-  border: 1px solid #777;
-  background: repeating-conic-gradient(#ddd 0 25%, #ccc 0 50%) 0 / 2px 2px;
+  border: 1px solid var(--ns-border-strong);
+  background: repeating-conic-gradient(
+      var(--ns-surface-muted) 0 25%,
+      var(--ns-surface-raised) 0 50%
+    )
+    0 / 2px 2px;
 }
 ::-webkit-scrollbar-thumb {
   min-height: 24px;
-  border: 1px solid #111;
-  background: #aaa;
+  border: 1px solid var(--ns-text);
+  background: var(--ns-face);
   box-shadow: var(--ns-raised);
 }
 ::-webkit-scrollbar-corner {
-  background: #aaa;
+  background: var(--ns-face);
 }

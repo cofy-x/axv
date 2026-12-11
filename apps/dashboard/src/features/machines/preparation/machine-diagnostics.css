@@ -119,7 +119,7 @@
 }
 
 .machine-diagnostics-summary span[data-status='fail'] {
-  color: #8c241d;
+  color: var(--axv-danger-accent);
   border-color: #d99b96;
   background: #fceeed;
 }
@@ -154,7 +154,7 @@
 
 .machine-diagnostics-checks p {
   margin: 2px 0 0;
-  color: #444;
+  color: var(--ns-text-secondary);
   line-height: 1.4;
 }
 
@@ -166,8 +166,8 @@
   font-weight: 700;
   padding: 1px 4px;
   border: 1px solid var(--ns-mid);
-  background: #eee;
-  color: #333;
+  background: var(--ns-light);
+  color: var(--ns-text-subtle);
 }
 
 .machine-diagnostics-badge[data-status='ok'] {
@@ -191,7 +191,7 @@
 .machine-diagnostics-badge[data-status='fail'] {
   background: #fbe9e7;
   border-color: #d99b96;
-  color: #8c241d;
+  color: var(--axv-danger-accent);
 }
 
 .machine-diagnostics-fix {

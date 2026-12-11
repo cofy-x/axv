@@ -59,11 +59,11 @@
   inset: 0;
   z-index: 20;
   background: transparent;
-  border: 2px solid #ddd;
+  border: 2px solid var(--ns-surface-muted);
 }
 .ns-overview-pick:hover {
-  border-color: #fff;
-  outline: 3px solid #fff;
+  border-color: var(--ns-white);
+  outline: 3px solid var(--ns-white);
 }
 .ns-menu-layer {
   position: fixed;
@@ -79,10 +79,10 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 0;
-  border: 1px solid #111;
-  background: #aaa;
-  box-shadow: 1px 1px #333;
-  color: #111;
+  border: 1px solid var(--ns-text);
+  background: var(--ns-face);
+  box-shadow: 1px 1px var(--ns-text-subtle);
+  color: var(--ns-text);
   outline: none;
 }
 .ns-menu.is-wide {
@@ -100,20 +100,20 @@
   align-items: center;
   gap: 6px;
   border: 0;
-  border-bottom: 1px solid #888;
-  box-shadow: inset 1px 1px #ddd;
+  border-bottom: 1px solid var(--ns-mid);
+  box-shadow: inset 1px 1px var(--ns-surface-muted);
   background: transparent;
   text-align: left;
   white-space: nowrap;
   font-size: 12px;
 }
 .ns-menu-item.is-selected {
-  background: #fff;
-  color: #111;
+  background: var(--ns-white);
+  color: var(--ns-text);
 }
 .ns-menu-item[aria-disabled='true'] {
-  color: #666;
-  text-shadow: 1px 1px #ccc;
+  color: var(--ns-text-disabled);
+  text-shadow: 1px 1px var(--ns-surface-raised);
 }
 .ns-menu-mark {
   width: 10px;
@@ -135,7 +135,7 @@
   display: block;
   white-space: pre-wrap;
   margin-top: 2px;
-  color: #333;
+  color: var(--ns-text-subtle);
   font-weight: 400;
 }
 .ns-menu-item[aria-disabled='true'] .ns-menu-description {
@@ -143,7 +143,7 @@
 }
 .ns-menu-shortcut {
   font-size: var(--ns-font-size-secondary);
-  color: #444;
+  color: var(--ns-text-secondary);
   padding-left: 10px;
 }
 .ns-menu-chevron {
@@ -158,15 +158,15 @@
   min-height: 28px;
   flex-shrink: 0;
   padding: 2px 6px;
-  border: 1px solid #000;
-  background: #aaa;
-  color: #111;
+  border: 1px solid var(--ns-black);
+  background: var(--ns-face);
+  color: var(--ns-text);
   box-shadow: var(--ns-raised);
 }
 .ns-menu-separator {
   height: 5px;
-  border-top: 1px solid #666;
-  border-bottom: 1px solid #ddd;
+  border-top: 1px solid var(--ns-text-disabled);
+  border-bottom: 1px solid var(--ns-surface-muted);
 }
 .ns-recovery {
   position: absolute;
@@ -175,7 +175,7 @@
   left: 180px;
   right: 84px;
   padding: 10px;
-  border: 1px solid #111;
+  border: 1px solid var(--ns-text);
   background: #ede3c3;
 }
 .ns-recovery button {
@@ -196,18 +196,18 @@
   max-width: 100%;
   max-height: calc(100% - 12px);
   overflow: auto;
-  background: #aaa;
-  border: 1px solid #111;
+  background: var(--ns-face);
+  border: 1px solid var(--ns-text);
   box-shadow:
-    inset 1px 1px #eee,
-    2px 2px #222;
+    inset 1px 1px var(--ns-light),
+    2px 2px var(--ns-text-dark);
   user-select: text;
 }
 .ns-dialog-header {
   padding: 5px 8px;
-  background: #111;
-  color: #fff;
-  border-bottom: 1px solid #000;
+  background: var(--ns-text);
+  color: var(--ns-white);
+  border-bottom: 1px solid var(--ns-black);
   text-align: center;
   font-size: 12px;
   font-weight: bold;

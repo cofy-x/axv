@@ -118,7 +118,7 @@
 }
 .machines-environment-checks [data-state='blocked'] .machines-check-state,
 .machines-preparation-progress [data-state='failed'] {
-  color: var(--ns-danger, #8c241d);
+  color: var(--ns-danger, var(--axv-danger-accent));
 }
 .machines-preparation-stages {
   display: flex;
