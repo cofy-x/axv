@@ -10,7 +10,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
-func registerTasks(mux *http.ServeMux, s *control.Service) {
+func registerTasks(mux routeRegistrar, s *control.Service) {
 	bound := func(handler http.HandlerFunc, logs bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("X-AXV-Host-ID") != s.Runtime().HostID {

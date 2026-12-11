@@ -1,7 +1,6 @@
 package publish
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -10,13 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -203,19 +201,15 @@ func (m *Manager) confirmBrowserIsolation(w http.ResponseWriter, r *http.Request
 		controlError(w, http.StatusForbidden, "publication_isolation_forbidden", "Confirm browser isolation from this application's exact HTTPS origin.")
 		return
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		controlError(w, http.StatusBadRequest, "publication_isolation_invalid", "Provide one bounded browser isolation confirmation.")
-		return
-	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
-	data = bytes.TrimSpace(data)
 	var input struct {
 		Challenge string `json:"challenge"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err != nil || !jsonunicode.Valid(data) || len(data) == 0 || data[0] != '{' || decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if err := httpx.DecodeJSON(w, r, &input, httpx.DecodeOptions{
+		MaxBytes:           4096,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+	}); err != nil {
 		controlError(w, http.StatusBadRequest, "publication_isolation_invalid", "Provide one bounded browser isolation confirmation.")
 		return
 	}

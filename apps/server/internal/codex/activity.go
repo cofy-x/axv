@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/codex/internal/activityfile"
 	"github.com/cofy-x/axv/apps/server/internal/codex/runner"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
@@ -125,7 +126,7 @@ func (m *Manager) readActivity(session storage.CodexSession) Activity {
 
 func (m *Manager) readActivityReview(runID string) (activityReview, error) {
 	var review activityReview
-	file, err := openActivityReview(m.runDirectory(runID))
+	file, err := activityfile.OpenReviewFile(m.runDirectory(runID))
 	if err != nil {
 		return review, err
 	}

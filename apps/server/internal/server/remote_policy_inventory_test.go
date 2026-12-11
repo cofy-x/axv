@@ -39,8 +39,6 @@ func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 				switch {
 				case strings.Contains(file, "/gateway/") && fn.Name.Name == "ServeHTTP":
 					readGatewayRoutes(t, fn, found)
-				case strings.Contains(file, "/githubreview/") && fn.Name.Name == "serve":
-					readDispatch(t, fn, routeConstant(t, src, "Route"), found)
 				case strings.Contains(file, "/prepare/") && fn.Name.Name == "New":
 					readDispatch(t, fn, routeConstant(t, src, "prefix"), found)
 				}
@@ -137,7 +135,7 @@ func readMuxPatterns(t *testing.T, filename string, file *ast.File, found map[st
 		}
 		for _, pattern := range expandPattern(t, call.Args[0], stack) {
 			if isGitHubReview && (pattern == "/api/github-review" || pattern == "/api/github-review/") {
-				// Subroutes of these two mounts are dispatched in Handler.serve.
+				// Outer mount points wrap the explicit routes registered in buildRoutes.
 				reviewMounts[pattern] = true
 				continue
 			}

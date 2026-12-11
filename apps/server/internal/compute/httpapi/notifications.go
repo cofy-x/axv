@@ -11,7 +11,7 @@ import (
 	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
-func registerNotifications(mux *http.ServeMux, service *control.Service) {
+func registerNotifications(mux routeRegistrar, service *control.Service) {
 	bound := func(handler http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("X-AXV-Host-ID") != service.Runtime().HostID {

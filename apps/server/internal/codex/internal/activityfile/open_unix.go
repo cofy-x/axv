@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package codex
+package activityfile
 
 import (
 	"os"
@@ -9,9 +9,9 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex/runner"
 )
 
-// openActivityReview rejects unsafe replacements before opening and uses a
+// OpenReviewFile rejects unsafe replacements before opening and uses a
 // directory handle and nonblocking, no-follow open to close the check/open gap.
-func openActivityReview(directory string) (*os.File, error) {
+func OpenReviewFile(directory string) (*os.File, error) {
 	private := func(info os.FileInfo) bool {
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		return ok && stat.Uid == uint32(os.Getuid()) && info.Mode().Perm()&0077 == 0

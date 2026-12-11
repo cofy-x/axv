@@ -8,7 +8,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
-func registerProjectInitialization(mux *http.ServeMux, service *control.Service) {
+func registerProjectInitialization(mux routeRegistrar, service *control.Service) {
 	bound := func(handler http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Content-Type-Options", "nosniff")

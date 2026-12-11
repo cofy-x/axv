@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	computehttpapi "github.com/cofy-x/axv/apps/server/internal/compute/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/tailnet/access"
 )
@@ -223,4 +224,34 @@ func TestRemoteRouteInventoryTransports(t *testing.T) {
 	check(t, http.MethodPost, "/api/compute/environment", remoteAccessDenied)
 	check(t, http.MethodDelete, "/api/compute/machines", remoteAccessDenied)
 	check(t, http.MethodGet, "/api/compute/projects/example/files/write", remoteAccessDenied)
+}
+
+func TestComputeRemotePolicyCoversAllRegisteredRoutes(t *testing.T) {
+	param := regexp.MustCompile(`\{[^}]+\}`)
+	registered := make(map[string]bool)
+	for _, raw := range computehttpapi.RegisteredRoutePatterns() {
+		mapped := strings.Replace(raw, "/v1/", "/api/compute/", 1)
+		registered[mapped] = true
+
+		method, path, fixedMethod := strings.Cut(mapped, " ")
+		if !fixedMethod {
+			method = http.MethodGet
+			path = mapped
+		}
+		concrete := param.ReplaceAllString(strings.ReplaceAll(path, "{path...}", "health"), "example")
+		req := httptest.NewRequest(method, concrete, nil)
+		if got := evaluateRemoteAccess(req); got == remoteAccessDenied {
+			t.Errorf("registered compute route %q evaluates to remoteAccessDenied; classify it in computeRemoteRoutes", raw)
+		}
+	}
+	// Gateway-owned endpoints not registered in compute/httpapi.
+	registered["GET /api/compute/environment"] = true
+
+	for pattern := range remoteRouteInventory {
+		if strings.Contains(pattern, "/api/compute/") && !strings.Contains(pattern, "/api/compute/preparation/") {
+			if !registered[pattern] {
+				t.Errorf("remote policy inventory route %q is not registered by compute/httpapi", pattern)
+			}
+		}
+	}
 }

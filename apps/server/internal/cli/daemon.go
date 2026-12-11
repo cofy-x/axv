@@ -66,12 +66,25 @@ func runDesktopSnapshot(ctx context.Context, path, version string, output io.Wri
 
 func newDaemon(version string) *cobra.Command {
 	cmd := &cobra.Command{Use: "daemon", Short: "Manage AXV desktop and VM background services", Args: arguments(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	cmd.AddCommand(
+		newDaemonStartCmd(),
+		newDaemonRestartCmd(),
+		newDaemonStopCmd(),
+		newDaemonStatusCmd(version),
+		newDaemonLogsCmd(),
+		newDaemonEnableCmd(),
+		newDaemonDisableCmd(),
+		newDaemonUpgradeCmd(),
+		newDaemonUninstallCmd(),
+	)
+	return cmd
+}
 
-	// start
+func newDaemonStartCmd() *cobra.Command {
 	var startOpts serveOptions
 	var startOpen, startEnable, startWithVM bool
 	var startOnly string
-	startCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Start or reuse background desktop and/or VM services",
 		Args:  arguments(cobra.NoArgs),
@@ -107,17 +120,19 @@ func newDaemon(version string) *cobra.Command {
 			return nil
 		},
 	}
-	serveFlags(startCmd.Flags(), &startOpts)
-	startCmd.Flags().BoolVar(&startOpen, "open", false, "open the verified desktop in a browser")
-	startCmd.Flags().BoolVar(&startEnable, "enable", false, "also enable boot/login autostart for this profile")
-	startCmd.Flags().BoolVar(&startWithVM, "with-vm", false, "also ensure the local VM host service is started")
-	startCmd.Flags().StringVar(&startOnly, "only", "", "start only desktop or vm")
+	serveFlags(cmd.Flags(), &startOpts)
+	cmd.Flags().BoolVar(&startOpen, "open", false, "open the verified desktop in a browser")
+	cmd.Flags().BoolVar(&startEnable, "enable", false, "also enable boot/login autostart for this profile")
+	cmd.Flags().BoolVar(&startWithVM, "with-vm", false, "also ensure the local VM host service is started")
+	cmd.Flags().StringVar(&startOnly, "only", "", "start only desktop or vm")
+	return cmd
+}
 
-	// restart
+func newDaemonRestartCmd() *cobra.Command {
 	var restartOpts serveOptions
 	var restartOpen, restartAll bool
 	var restartOnly string
-	restartCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "restart",
 		Short: "Restart background desktop and/or VM services (preserving VMs and Codex runs)",
 		Args:  arguments(cobra.NoArgs),
@@ -147,15 +162,17 @@ func newDaemon(version string) *cobra.Command {
 			return daemon.Restart(cmd.Context(), settings, cmd.OutOrStdout(), restartOpen)
 		},
 	}
-	serveFlags(restartCmd.Flags(), &restartOpts)
-	restartCmd.Flags().BoolVar(&restartOpen, "open", false, "open the verified desktop in a browser")
-	restartCmd.Flags().BoolVar(&restartAll, "all", false, "restart both the desktop and the VM host service")
-	restartCmd.Flags().StringVar(&restartOnly, "only", "", "restart only desktop or vm")
+	serveFlags(cmd.Flags(), &restartOpts)
+	cmd.Flags().BoolVar(&restartOpen, "open", false, "open the verified desktop in a browser")
+	cmd.Flags().BoolVar(&restartAll, "all", false, "restart both the desktop and the VM host service")
+	cmd.Flags().StringVar(&restartOnly, "only", "", "restart only desktop or vm")
+	return cmd
+}
 
-	// stop
+func newDaemonStopCmd() *cobra.Command {
 	var stopAll bool
 	var stopOnly string
-	stopCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "stop",
 		Short: "Stop owned services, retaining running VMs, project volumes and Codex sessions",
 		Args:  arguments(cobra.NoArgs),
@@ -185,12 +202,14 @@ func newDaemon(version string) *cobra.Command {
 			return nil
 		},
 	}
-	stopCmd.Flags().BoolVar(&stopAll, "all", false, "also stop the system Linux VM host service (axv-host.service)")
-	stopCmd.Flags().StringVar(&stopOnly, "only", "", "stop only desktop or vm")
+	cmd.Flags().BoolVar(&stopAll, "all", false, "also stop the system Linux VM host service (axv-host.service)")
+	cmd.Flags().StringVar(&stopOnly, "only", "", "stop only desktop or vm")
+	return cmd
+}
 
-	// status
+func newDaemonStatusCmd(version string) *cobra.Command {
 	var statusJSON bool
-	statusCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show verified desktop, autostart, remote and VM host readiness",
 		Args:  arguments(cobra.NoArgs),
@@ -205,12 +224,14 @@ func newDaemon(version string) *cobra.Command {
 			}, cmd.OutOrStdout())
 		},
 	}
-	statusCmd.Flags().BoolVar(&statusJSON, "json", false, "print machine-readable JSON status")
+	cmd.Flags().BoolVar(&statusJSON, "json", false, "print machine-readable JSON status")
+	return cmd
+}
 
-	// logs
+func newDaemonLogsCmd() *cobra.Command {
 	var logFollow, logDesktop, logVM bool
 	var logLines int
-	logsCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "logs",
 		Short: "Print or follow desktop and VM host logs",
 		Args:  arguments(cobra.NoArgs),
@@ -230,13 +251,15 @@ func newDaemon(version string) *cobra.Command {
 			}, cmd.OutOrStdout())
 		},
 	}
-	logsCmd.Flags().BoolVarP(&logFollow, "follow", "f", false, "follow log output")
-	logsCmd.Flags().IntVarP(&logLines, "lines", "n", 0, "limit output to the last N lines (0 prints the full bounded tail)")
-	logsCmd.Flags().BoolVar(&logDesktop, "desktop", false, "show desktop service logs")
-	logsCmd.Flags().BoolVar(&logVM, "vm", false, "show VM host service logs (including systemd journal on Linux)")
+	cmd.Flags().BoolVarP(&logFollow, "follow", "f", false, "follow log output")
+	cmd.Flags().IntVarP(&logLines, "lines", "n", 0, "limit output to the last N lines (0 prints the full bounded tail)")
+	cmd.Flags().BoolVar(&logDesktop, "desktop", false, "show desktop service logs")
+	cmd.Flags().BoolVar(&logVM, "vm", false, "show VM host service logs (including systemd journal on Linux)")
+	return cmd
+}
 
-	// enable / disable
-	enableCmd := &cobra.Command{
+func newDaemonEnableCmd() *cobra.Command {
+	return &cobra.Command{
 		Use:   "enable",
 		Short: "Enable persistent boot/login autostart for the desktop service",
 		Args:  arguments(cobra.NoArgs),
@@ -248,7 +271,10 @@ func newDaemon(version string) *cobra.Command {
 			return daemon.EnableAutostart(cmd.Context(), home, "", cmd.OutOrStdout())
 		},
 	}
-	disableCmd := &cobra.Command{
+}
+
+func newDaemonDisableCmd() *cobra.Command {
+	return &cobra.Command{
 		Use:   "disable",
 		Short: "Disable persistent boot/login autostart for the desktop service",
 		Args:  arguments(cobra.NoArgs),
@@ -260,10 +286,11 @@ func newDaemon(version string) *cobra.Command {
 			return daemon.DisableAutostart(cmd.Context(), home, cmd.OutOrStdout())
 		},
 	}
+}
 
-	// upgrade
+func newDaemonUpgradeCmd() *cobra.Command {
 	var upgradeVMOnly, upgradeDesktopOnly bool
-	upgradeCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Apply this AXV binary to installed services (desktop requires its owner's user session)",
 		Args:  arguments(cobra.NoArgs),
@@ -278,12 +305,14 @@ func newDaemon(version string) *cobra.Command {
 			return daemon.Upgrade(cmd.Context(), settings, upgradeVMOnly, upgradeDesktopOnly, cmd.OutOrStdout())
 		},
 	}
-	upgradeCmd.Flags().BoolVar(&upgradeVMOnly, "vm-only", false, "upgrade only the VM host service")
-	upgradeCmd.Flags().BoolVar(&upgradeDesktopOnly, "desktop-only", false, "restart only the desktop daemon")
+	cmd.Flags().BoolVar(&upgradeVMOnly, "vm-only", false, "upgrade only the VM host service")
+	cmd.Flags().BoolVar(&upgradeDesktopOnly, "desktop-only", false, "restart only the desktop daemon")
+	return cmd
+}
 
-	// uninstall
+func newDaemonUninstallCmd() *cobra.Command {
 	var uninstallAll, uninstallVM, uninstallPurge, uninstallPurgeData bool
-	uninstallCmd := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Stop and unregister AXV background services",
 		Args:  arguments(cobra.NoArgs),
@@ -309,11 +338,9 @@ func newDaemon(version string) *cobra.Command {
 			return nil
 		},
 	}
-	uninstallCmd.Flags().BoolVar(&uninstallAll, "all", false, "also uninstall the Linux axv-host.service")
-	uninstallCmd.Flags().BoolVar(&uninstallVM, "vm", false, "uninstall only the Linux axv-host.service")
-	uninstallCmd.Flags().BoolVar(&uninstallPurge, "purge", false, "with --vm/--all, also remove /etc/axv/host.json and /opt/axv/images")
-	uninstallCmd.Flags().BoolVar(&uninstallPurgeData, "purge-data", false, "with --vm/--all, also delete /var/lib/axv VM storage")
-
-	cmd.AddCommand(startCmd, restartCmd, stopCmd, statusCmd, logsCmd, enableCmd, disableCmd, upgradeCmd, uninstallCmd)
+	cmd.Flags().BoolVar(&uninstallAll, "all", false, "also uninstall the Linux axv-host.service")
+	cmd.Flags().BoolVar(&uninstallVM, "vm", false, "uninstall only the Linux axv-host.service")
+	cmd.Flags().BoolVar(&uninstallPurge, "purge", false, "with --vm/--all, also remove /etc/axv/host.json and /opt/axv/images")
+	cmd.Flags().BoolVar(&uninstallPurgeData, "purge-data", false, "with --vm/--all, also delete /var/lib/axv VM storage")
 	return cmd
 }

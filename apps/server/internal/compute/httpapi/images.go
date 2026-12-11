@@ -12,7 +12,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
-func registerImages(mux *http.ServeMux, service *control.Service) {
+func registerImages(mux routeRegistrar, service *control.Service) {
 	mux.HandleFunc("GET /v1/images", func(w http.ResponseWriter, r *http.Request) {
 		images, err := service.Images(r.Context())
 		reply(w, map[string]any{"images": images}, err)

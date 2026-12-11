@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/internal/projectfs"
-	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
 // The task's process lifetime belongs to the guest supervisor, not a request.
@@ -27,53 +26,7 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 	processExited := false
 	var runErr error
 	defer func() {
-		var cleanupErr error
-		if group != nil {
-			if err := stopTaskGroup(group); err != nil {
-				cleanupErr = fmt.Errorf("clean original task cgroup: %w", err)
-				runErr = errors.Join(runErr, cleanupErr)
-			}
-			group.Close()
-		}
-		if record.Spec.Initialization != nil && runErr == nil {
-			runErr = t.verifyInitializedRoot(record)
-		}
-		if log != nil {
-			runErr = errors.Join(runErr, log.Sync(), log.Close())
-		}
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		status, reason := "succeeded", ""
-		if runErr != nil {
-			status, reason = "failed", runErr.Error()
-			var exit *exec.ExitError
-			if record.Spec.Initialization != nil && record.Spec.Initialization.Repository != "" && errors.As(runErr, &exit) {
-				reason = "Clone failed. Check the repository URL and guest authentication. The created directory was preserved for inspection."
-			}
-		}
-		if record.StopReason != "" {
-			status, reason = "failed", record.StopReason
-			if reason == "cancelled" {
-				status = "cancelled"
-			} else if reason == "executor_stopped" {
-				status = "interrupted"
-			}
-		}
-		if record.StopReason == "" && runtime.timedOut.Load() {
-			status, reason = "failed", "timeout"
-		}
-		if cleanupErr != nil {
-			status, reason = "interrupted", "Task termination could not be confirmed: "+cleanupErr.Error()
-			t.fault = cleanupErr
-		}
-		if processExited && cmd != nil && cmd.ProcessState != nil {
-			code := cmd.ProcessState.ExitCode()
-			record.ExitCode = &code
-		}
-		now := time.Now().UTC()
-		record.Status, record.Reason, record.FinishedAt = status, boundedTaskReason(reason), &now
-		_ = t.persistLocked()
-		delete(t.active, record.AttemptID)
+		t.finalizeRun(record, runtime, group, log, cmd, processExited, runErr)
 	}()
 	root, rootInfo, _, err := t.host.OpenProjectFiles(record.ProjectFileScope, false)
 	if err != nil {
@@ -81,25 +34,10 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 		return
 	}
 	defer root.Close()
-	name, _ := projectfs.Relative(record.Spec.Directory, true)
-	if intent := record.Spec.Initialization; intent != nil {
-		t.mu.Lock()
-		if record.StopReason != "" || t.closed || t.fault != nil {
-			t.mu.Unlock()
-			return
-		}
-		var created *protocol.ProjectFileRoot
-		created, err = t.createInitializationRoot(record, root, rootInfo)
-		if err == nil {
-			record.CreatedRoot = created
-			err = t.persistLocked()
-		}
-		t.mu.Unlock()
-		if err != nil {
-			runErr = err
-			return
-		}
-		name = intent.Directory
+	name, ok, err := t.resolveRunDirectoryName(record, root, rootInfo)
+	if err != nil || !ok {
+		runErr = err
+		return
 	}
 	dir, dirInfo, err := projectfs.Directory(root, name)
 	if err != nil {
@@ -118,7 +56,109 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 		runErr = err
 		return
 	}
-	log, err = t.openLog(record, true)
+	log, err = t.openAndSyncLog(record)
+	if err != nil {
+		runErr = err
+		return
+	}
+	cmd = t.buildRunCommand(record, cwd, log)
+	if err = group.Configure(cmd); err != nil {
+		runErr = err
+		return
+	}
+	if err = t.verifyLaunchDirectory(record, root, rootInfo, name, dirInfo); err != nil {
+		runErr = err
+		return
+	}
+	started, stopWatchdog, err := t.startRunProcess(record, runtime, group, cmd)
+	if stopWatchdog != nil {
+		defer stopWatchdog()
+	}
+	if err != nil {
+		runErr = err
+		if cmd.Process != nil {
+			processExited, runErr = waitFailedReceiptExit(group, started, runErr)
+		}
+		return
+	}
+	finished = started
+	processExited, runErr = t.monitorRunProcess(record, runtime, group, finished)
+}
+
+func (t *Manager) finalizeRun(record *Record, runtime *guestTaskRuntime, group Group, log *os.File, cmd *exec.Cmd, processExited bool, runErr error) {
+	var cleanupErr error
+	if group != nil {
+		if err := stopTaskGroup(group); err != nil {
+			cleanupErr = fmt.Errorf("clean original task cgroup: %w", err)
+			runErr = errors.Join(runErr, cleanupErr)
+		}
+		group.Close()
+	}
+	if record.Spec.Initialization != nil && runErr == nil {
+		runErr = t.verifyInitializedRoot(record)
+	}
+	if log != nil {
+		runErr = errors.Join(runErr, log.Sync(), log.Close())
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	status, reason := "succeeded", ""
+	if runErr != nil {
+		status, reason = "failed", runErr.Error()
+		var exit *exec.ExitError
+		if record.Spec.Initialization != nil && record.Spec.Initialization.Repository != "" && errors.As(runErr, &exit) {
+			reason = "Clone failed. Check the repository URL and guest authentication. The created directory was preserved for inspection."
+		}
+	}
+	if record.StopReason != "" {
+		status, reason = "failed", record.StopReason
+		if reason == "cancelled" {
+			status = "cancelled"
+		} else if reason == "executor_stopped" {
+			status = "interrupted"
+		}
+	}
+	if record.StopReason == "" && runtime.timedOut.Load() {
+		status, reason = "failed", "timeout"
+	}
+	if cleanupErr != nil {
+		status, reason = "interrupted", "Task termination could not be confirmed: "+cleanupErr.Error()
+		t.fault = cleanupErr
+	}
+	if processExited && cmd != nil && cmd.ProcessState != nil {
+		code := cmd.ProcessState.ExitCode()
+		record.ExitCode = &code
+	}
+	now := time.Now().UTC()
+	record.Status, record.Reason, record.FinishedAt = status, boundedTaskReason(reason), &now
+	_ = t.persistLocked()
+	delete(t.active, record.AttemptID)
+}
+
+func (t *Manager) resolveRunDirectoryName(record *Record, root *os.Root, rootInfo os.FileInfo) (string, bool, error) {
+	name, _ := projectfs.Relative(record.Spec.Directory, true)
+	intent := record.Spec.Initialization
+	if intent == nil {
+		return name, true, nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if record.StopReason != "" || t.closed || t.fault != nil {
+		return "", false, nil
+	}
+	created, err := t.createInitializationRoot(record, root, rootInfo)
+	if err == nil {
+		record.CreatedRoot = created
+		err = t.persistLocked()
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return intent.Directory, true, nil
+}
+
+func (t *Manager) openAndSyncLog(record *Record) (*os.File, error) {
+	log, err := t.openLog(record, true)
 	if err == nil {
 		err = log.Sync()
 	}
@@ -126,9 +166,16 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 		err = syncTaskDirectory(t.root)
 	}
 	if err != nil {
-		runErr = err
-		return
+		if log != nil {
+			_ = log.Close()
+		}
+		return nil, err
 	}
+	return log, nil
+}
+
+func (t *Manager) buildRunCommand(record *Record, cwd *os.File, log *os.File) *exec.Cmd {
+	var cmd *exec.Cmd
 	if intent := record.Spec.Initialization; intent != nil {
 		cmd = InitializationCommand(intent)
 		// Git diagnostics can contain credentials returned by a remote server.
@@ -144,85 +191,84 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 	}
 	cmd.Dir = taskCommandDirectory(cwd)
 	cmd.WaitDelay = 2 * time.Second
-	if err = group.Configure(cmd); err != nil {
-		runErr = err
-		return
+	return cmd
+}
+
+func (t *Manager) verifyLaunchDirectory(record *Record, root *os.Root, rootInfo os.FileInfo, name string, dirInfo os.FileInfo) error {
+	if err := t.host.VerifyProjectFiles(record.ProjectFileScope, rootInfo); err != nil {
+		return err
 	}
-	if err = t.host.VerifyProjectFiles(record.ProjectFileScope, rootInfo); err == nil {
-		var selected *os.Root
-		var current os.FileInfo
-		selected, current, err = projectfs.Directory(root, name)
-		if selected != nil {
-			selected.Close()
-		}
-		if err == nil && !os.SameFile(dirInfo, current) {
-			err = projectfs.Problem(409, "project_changed", "The task starting directory changed before launch.")
-		}
+	selected, current, err := projectfs.Directory(root, name)
+	if selected != nil {
+		selected.Close()
 	}
-	if err != nil {
-		runErr = err
-		return
+	if err == nil && !os.SameFile(dirInfo, current) {
+		return projectfs.Problem(409, "project_changed", "The task starting directory changed before launch.")
 	}
+	return err
+}
+
+func (t *Manager) startRunProcess(record *Record, runtime *guestTaskRuntime, group Group, cmd *exec.Cmd) (chan error, func(), error) {
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	if record.StopReason != "" || t.closed || t.fault != nil {
-		if t.fault != nil {
-			runErr = t.fault
-		}
 		if t.closed && record.StopReason == "" {
 			record.StopReason = "executor_stopped"
 		}
-		t.mu.Unlock()
-		return
+		if t.fault != nil {
+			return nil, nil, t.fault
+		}
+		return nil, nil, errors.New(record.StopReason)
 	}
 	record.LogReady, record.LaunchIntent = true, true
-	if err = t.persistLocked(); err == nil {
+	err := t.persistLocked()
+	if err == nil {
 		err = cmd.Start()
 	}
-	if err == nil {
-		now := time.Now().UTC()
-		record.Status, record.StartedAt = "running", &now
-		finished = make(chan error, 1)
-		go func() { finished <- cmd.Wait() }()
-		// This watchdog never waits for the journal mutex. A slow or failed
-		// receipt fsync must not let the command exceed its execution deadline.
-		watchdogDone := make(chan struct{})
-		watchdog := time.AfterFunc(time.Duration(record.Spec.Limits.TimeoutSeconds)*time.Second, func() {
-			defer close(watchdogDone)
-			runtime.timedOut.Store(true)
-			_ = group.Kill()
-			select {
-			case runtime.wake <- struct{}{}:
-			default:
-			}
-		})
-		defer func() {
-			if !watchdog.Stop() {
-				<-watchdogDone
-			}
-		}()
-		err = t.persistLocked()
-	}
-	t.mu.Unlock()
 	if err != nil {
-		runErr = err
-		if cmd.Process != nil {
-			_ = group.Kill()
-			select {
-			case waitErr := <-finished:
-				processExited = true
-				runErr = errors.Join(runErr, waitErr)
-			case <-time.After(3 * time.Second):
-				runErr = errors.Join(runErr, errors.New("task exit could not be confirmed after a failed receipt write"))
-			}
-		}
-		return
+		return nil, nil, err
 	}
+	now := time.Now().UTC()
+	record.Status, record.StartedAt = "running", &now
+	finished := make(chan error, 1)
+	go func() { finished <- cmd.Wait() }()
+	// This watchdog never waits for the journal mutex. A slow or failed
+	// receipt fsync must not let the command exceed its execution deadline.
+	watchdogDone := make(chan struct{})
+	watchdog := time.AfterFunc(time.Duration(record.Spec.Limits.TimeoutSeconds)*time.Second, func() {
+		defer close(watchdogDone)
+		runtime.timedOut.Store(true)
+		_ = group.Kill()
+		select {
+		case runtime.wake <- struct{}{}:
+		default:
+		}
+	})
+	stopWatchdog := func() {
+		if !watchdog.Stop() {
+			<-watchdogDone
+		}
+	}
+	err = t.persistLocked()
+	return finished, stopWatchdog, err
+}
+
+func waitFailedReceiptExit(group Group, finished <-chan error, runErr error) (bool, error) {
+	_ = group.Kill()
+	select {
+	case waitErr := <-finished:
+		return true, errors.Join(runErr, waitErr)
+	case <-time.After(3 * time.Second):
+		return false, errors.Join(runErr, errors.New("task exit could not be confirmed after a failed receipt write"))
+	}
+}
+
+func (t *Manager) monitorRunProcess(record *Record, runtime *guestTaskRuntime, group Group, finished <-chan error) (bool, error) {
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
-		case runErr = <-finished:
-			processExited = true
+		case runErr := <-finished:
 			resourceReason, _, eventErr := group.Events()
 			if resourceReason != "" || eventErr != nil {
 				t.mu.Lock()
@@ -232,7 +278,7 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 				_ = t.requestStopLocked(record, resourceReason)
 				t.mu.Unlock()
 			}
-			return
+			return true, runErr
 		case <-t.host.Context().Done():
 			t.mu.Lock()
 			_ = t.requestStopLocked(record, "executor_stopped")
@@ -254,17 +300,14 @@ func (t *Manager) run(record *Record, runtime *guestTaskRuntime) {
 		t.mu.Unlock()
 		if stop {
 			if err := group.Kill(); err != nil {
-				runErr = err
-				return
+				return false, err
 			}
 			select {
 			case waitErr := <-finished:
-				processExited = true
-				runErr = errors.Join(runErr, waitErr)
+				return true, waitErr
 			case <-time.After(3 * time.Second):
-				runErr = errors.New("the original task did not exit after cgroup cancellation")
+				return false, errors.New("the original task did not exit after cgroup cancellation")
 			}
-			return
 		}
 	}
 }

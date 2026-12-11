@@ -3,9 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
@@ -26,7 +26,7 @@ type EvidenceWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
-func Open(ctx context.Context, filename string, migrations embed.FS) (*Store, error) {
+func Open(ctx context.Context, filename string, migrations fs.FS) (*Store, error) {
 	file, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	switch {
 	case err == nil:
@@ -56,7 +56,7 @@ func Open(ctx context.Context, filename string, migrations embed.FS) (*Store, er
 	return s, nil
 }
 
-func (s *Store) initialize(ctx context.Context, migrations embed.FS) error {
+func (s *Store) initialize(ctx context.Context, migrations fs.FS) error {
 	if err := sqlitemigrate.Apply(ctx, s.db, migrations, DatabaseFormat, nil); err != nil {
 		return err
 	}

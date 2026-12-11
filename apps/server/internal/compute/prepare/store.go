@@ -3,6 +3,7 @@ package prepare
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -11,6 +12,11 @@ import (
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+const databaseApplicationID = 0x41585031 // AXP1
 
 var errNoChange = errors.New("preparation state unchanged")
 

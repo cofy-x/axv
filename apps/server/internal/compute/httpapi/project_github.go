@@ -7,7 +7,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
-func registerProjectGitHub(mux *http.ServeMux, service *control.Service, bound func(http.HandlerFunc) http.HandlerFunc) {
+func registerProjectGitHub(mux routeRegistrar, service *control.Service, bound func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /v1/projects/{id}/github", bound(func(w http.ResponseWriter, r *http.Request) {
 		state, err := service.ProjectGitHubState(r.Context(), r.PathValue("id"), r.Header.Get("X-AXV-Host-ID"))
 		reply(w, state, err)

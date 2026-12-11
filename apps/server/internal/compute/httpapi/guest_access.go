@@ -20,7 +20,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/platform/sshstream"
 )
 
-func registerGuestSSH(mux *http.ServeMux, service *control.Service) {
+func registerGuestSSH(mux routeRegistrar, service *control.Service) {
 	mux.HandleFunc("GET /v1/machines/{id}/ssh", func(w http.ResponseWriter, r *http.Request) {
 		access, ok := accessMachine(service, w, r, true)
 		if !ok {

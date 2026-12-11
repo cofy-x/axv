@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -41,7 +41,7 @@ type Querier interface {
 }
 
 // Open opens or initializes compute.sqlite using migrations and populates HostID.
-func Open(dir string, migrations embed.FS) (*Store, error) {
+func Open(dir string, migrations fs.FS) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func Open(dir string, migrations embed.FS) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) migrate(migrations embed.FS) error {
+func (s *Store) migrate(migrations fs.FS) error {
 	ctx := context.Background()
 	if err := sqlitemigrate.Apply(ctx, s.db, migrations, DatabaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO identity(singleton,id) VALUES(1,?)", compute.NewID("host"))
