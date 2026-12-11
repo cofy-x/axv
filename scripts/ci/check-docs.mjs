@@ -15,7 +15,7 @@ const IGNORED_DIRS = new Set([
   'test-results',
 ]);
 
-const CODE_SCAN_ROOTS = ['.github', 'apps', 'packages', 'scripts'];
+const CODE_SCAN_ROOTS = ['.agents', '.github', 'apps', 'packages', 'scripts'];
 
 const CODE_FILE_EXTS = new Set([
   '.go',
@@ -33,6 +33,9 @@ const LINK_RE = /\[([^\]]*)\]\(([^)]+)\)/g;
 
 const CODE_DOC_REF_RE =
   /(?:^|[\s"'`(,/])(docs\/[A-Za-z0-9._/-]+\.md)(?:#([A-Za-z0-9_-]+))?/g;
+
+const BACKTICK_REPO_PATH_RE =
+  /`((?:apps|packages|scripts|docs|tests|images|recipes|\.github|\.agents)\/[A-Za-z0-9._/{}*<>,-]+(?:#[A-Za-z0-9_-]+|:\d+)?)`/g;
 
 export function slugifyHeading(text) {
   return text
@@ -187,9 +190,52 @@ export function checkOrphanDocs(root, markdownFiles) {
   return errors;
 }
 
+export function checkBacktickRepoPaths(root, markdownFiles, anchorsByFile) {
+  const errors = [];
+
+  for (const file of markdownFiles) {
+    const relFile = relative(root, file).replace(/\\/g, '/');
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    let inFence = false;
+
+    lines.forEach((line, index) => {
+      if (/^```/.test(line.trim())) {
+        inFence = !inFence;
+        return;
+      }
+      if (inFence) return;
+
+      for (const match of line.matchAll(BACKTICK_REPO_PATH_RE)) {
+        const raw = match[1];
+        if (/[*{}<>]|\.\.\./.test(raw)) continue;
+        const hashIndex = raw.indexOf('#');
+        const withoutAnchor = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+        const anchor = hashIndex >= 0 ? raw.slice(hashIndex + 1) : '';
+        const cleanPath = withoutAnchor
+          .replace(/:\d+$/, '')
+          .replace(/\/+$/, '');
+        const resolved = resolve(root, cleanPath);
+
+        if (!existsSync(resolved)) {
+          errors.push(`${relFile}:${index + 1} missing backtick path ${raw}`);
+        } else if (anchor && resolved.endsWith('.md')) {
+          const anchors = anchorsByFile.get(resolved);
+          if (anchors && !anchors.has(anchor)) {
+            errors.push(
+              `${relFile}:${index + 1} broken backtick anchor ${raw}`,
+            );
+          }
+        }
+      }
+    });
+  }
+
+  return errors;
+}
+
 export function checkMarkdownLinks(
   rootDir,
-  { checkCodeRefs = true, checkOrphans = true } = {},
+  { checkCodeRefs = true, checkOrphans = true, checkBacktickPaths = true } = {},
 ) {
   const root = resolve(rootDir);
   const files = listFiles(root, (name) => name.endsWith('.md')).sort();
@@ -242,6 +288,9 @@ export function checkMarkdownLinks(
     });
   }
 
+  if (checkBacktickPaths) {
+    errors.push(...checkBacktickRepoPaths(root, files, anchorsByFile));
+  }
   if (checkCodeRefs) {
     errors.push(...checkCodeDocReferences(root, anchorsByFile));
   }

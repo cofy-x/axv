@@ -65,18 +65,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up JavaScript runtime
+        uses: ./.github/actions/setup-runtime
         with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
-          cache: true
-      - name: Install locked JavaScript dependencies
-        run: pnpm install --frozen-lockfile
+          install-deps: pnpm
       - name: Check formatting and documentation links
         run: make format-check check-docs check-arch PNPM=pnpm
       - name: Check guest shell scripts
@@ -103,33 +95,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up AXV runtime
+        uses: ./.github/actions/setup-runtime
         with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
-          cache: true
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: .go-version
-          cache-dependency-path: |
-            go.work
-            apps/server/go.mod
-            apps/server/go.sum
-      - name: Install host test prerequisites
-        run: |
-          # Retain HTTPS fallback mirrors for DNS/download failures.
-          node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
-          sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install --yes tmux
-      - name: Install locked dependencies
-        run: make deps PNPM=pnpm
+          setup-go: 'true'
+          install-tmux: 'true'
+          install-deps: all
       - name: Check committed dependency files
         run: |
           dependency_status="$(git status --porcelain=v1 --untracked-files=all -- \
@@ -196,9 +167,42 @@ jobs:
             test "$SECURITY_RESULT" = skipped
           fi
 
+  build-e2e:
+    name: Build E2E binary
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up AXV runtime
+        uses: ./.github/actions/setup-runtime
+        with:
+          setup-go: 'true'
+          install-deps: all
+      - name: Build production E2E executable and bundle report
+        env:
+          AXV_BUNDLE_REPORT: ${{ github.workspace }}/dist/dashboard-bundle.json
+        run: |
+          mkdir -p dist
+          make build PNPM=pnpm
+      - name: Upload E2E build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-build
+          path: |
+            dist/axv
+            dist/axv.build.json
+            dist/dashboard-bundle.json
+          retention-days: 1
+          if-no-files-found: error
+
   browsers:
     name: browser (${{ matrix.project }}, shard ${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, build-e2e]
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -210,33 +214,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up AXV runtime
+        uses: ./.github/actions/setup-runtime
         with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+          setup-go: 'true'
+          install-tmux: 'true'
+          install-deps: all
+      - name: Download shared E2E build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          run_install: false
-          cache: true
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: .go-version
-          cache-dependency-path: |
-            go.work
-            apps/server/go.mod
-            apps/server/go.sum
-      - name: Install host test prerequisites
-        run: |
-          # Retain HTTPS fallback mirrors for DNS/download failures.
-          node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
-          sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install --yes tmux
-      - name: Install locked dependencies
-        run: make deps PNPM=pnpm
+          name: e2e-build
+          path: dist
+      - name: Ensure executable permissions on E2E binary
+        run: chmod +x dist/axv && test -f dist/axv.build.json && test -f dist/dashboard-bundle.json
       - name: Install browser and system dependencies
         env:
           PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
@@ -245,6 +235,8 @@ jobs:
         env:
           BROWSER_PROJECT: ${{ matrix.project }}
           BROWSER_SHARD: ${{ matrix.shard }}
+          E2E_SKIP_BUILD: '1'
+          AXV_BUNDLE_REPORT: ${{ github.workspace }}/dist/dashboard-bundle.json
         run: pnpm test:e2e --project="$BROWSER_PROJECT" --shard="$BROWSER_SHARD/4"
       - name: Upload failed browser diagnostics
         if: failure()
@@ -259,7 +251,7 @@ jobs:
 
   e2e:
     name: e2e
-    needs: [changes, browsers]
+    needs: [changes, build-e2e, browsers]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 1
@@ -268,11 +260,14 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           NEED_E2E: ${{ needs.changes.outputs.e2e }}
+          BUILD_RESULT: ${{ needs.build-e2e.result }}
           BROWSER_RESULT: ${{ needs.browsers.result }}
         run: |
           test "$CHANGES_RESULT" = success
           if [ "$NEED_E2E" = "true" ]; then
+            test "$BUILD_RESULT" = success
             test "$BROWSER_RESULT" = success
           else
+            test "$BUILD_RESULT" = skipped
             test "$BROWSER_RESULT" = skipped
           fi

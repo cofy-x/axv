@@ -79,6 +79,7 @@ export function isNonRuntimePath(file) {
 export function isE2EPath(file) {
   if (E2E_EXACT.has(file)) return true;
   if (
+    file.startsWith('.github/actions/') ||
     file.startsWith('apps/dashboard/') ||
     file.startsWith('packages/nextstep/') ||
     file.startsWith('tests/') ||
