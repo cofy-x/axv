@@ -221,9 +221,16 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: e2e-build
-          path: ${{ github.workspace }}
-      - name: Ensure executable permissions on E2E binary
-        run: chmod +x dist/axv && test -f dist/axv.build.json && test -f .data/test/dashboard-bundle.json
+          path: ${{ runner.temp }}/e2e-build
+      - name: Stage shared E2E build and bundle report
+        run: |
+          mkdir -p dist
+          mkdir -m 0700 -p .data .data/test
+          chmod 700 .data .data/test
+          cp "${{ runner.temp }}/e2e-build/dist/axv" dist/axv
+          cp "${{ runner.temp }}/e2e-build/dist/axv.build.json" dist/axv.build.json
+          cp "${{ runner.temp }}/e2e-build/.data/test/dashboard-bundle.json" .data/test/dashboard-bundle.json
+          chmod +x dist/axv
       - name: Install browser and system dependencies
         env:
           PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
