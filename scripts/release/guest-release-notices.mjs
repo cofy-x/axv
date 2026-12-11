@@ -1,15 +1,9 @@
 import { createHash } from 'node:crypto';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { captureCommand, exitAfterCleanup, go, root } from '../lib/lib.mjs';
+import { readRegularFile } from '../lib/regular-file.mjs';
 import { collectGoNotices } from './release-notices.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
 
@@ -52,12 +46,11 @@ export function validateGuestBuild(build, image, digest, expectedGo) {
 }
 
 async function binaryDigest(path) {
-  const state = await lstat(path);
-  if (!state.isFile() || state.size === 0)
-    throw new Error('The guest binary must be a nonempty regular file.');
-  return createHash('sha256')
-    .update(await readFile(path))
-    .digest('hex');
+  const { content } = await readRegularFile(path, {
+    minBytes: 1,
+    notRegularMessage: 'The guest binary must be a nonempty regular file.',
+  });
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export async function writeGuestReleaseNotices({ guest, manifest, output }) {

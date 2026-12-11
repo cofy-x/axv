@@ -31,7 +31,7 @@
   flex: 1;
   min-width: 0;
   padding: 6px 8px;
-  background: #ffffff;
+  background: var(--ns-white);
   color: var(--ns-text);
   border: 1px solid var(--ns-shadow);
   box-shadow: var(--ns-recessed);
@@ -84,7 +84,7 @@
 .quick-switcher-item.is-selected,
 .quick-switcher-item:hover {
   background: #272727;
-  color: #ffffff;
+  color: var(--ns-white);
 }
 .quick-switcher-item-body {
   display: flex;
@@ -100,7 +100,7 @@
 }
 .quick-switcher-item-subtitle {
   font-size: 11px;
-  color: #444;
+  color: var(--ns-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,15 +121,15 @@
 }
 .quick-switcher-item.is-selected .quick-switcher-badge,
 .quick-switcher-item:hover .quick-switcher-badge {
-  border-color: #888;
+  border-color: var(--ns-mid);
   background: #3d3d3d;
-  color: #ffffff;
+  color: var(--ns-white);
 }
 .quick-switcher-empty {
   padding: 16px 12px;
   text-align: center;
   font-size: 12px;
-  color: #444;
+  color: var(--ns-text-secondary);
 }
 .quick-switcher-footer {
   display: flex;
@@ -139,5 +139,5 @@
   border-top: 1px solid var(--ns-shadow);
   background: #d4d4d4;
   font-size: 11px;
-  color: #333;
+  color: var(--ns-text-subtle);
 }

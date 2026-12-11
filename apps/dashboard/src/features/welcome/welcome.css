@@ -13,7 +13,7 @@
   padding: 12px 18px;
   background: #242424;
   color: #f0f0f0;
-  border-bottom: 3px ridge #ddd;
+  border-bottom: 3px ridge var(--ns-surface-muted);
 }
 .welcome-banner strong {
   display: block;
@@ -24,7 +24,7 @@
 .welcome-banner span {
   display: block;
   font-size: var(--ns-font-size-body);
-  color: #ddd;
+  color: var(--ns-surface-muted);
   margin-top: 3px;
 }
 .welcome-copy {
@@ -67,7 +67,7 @@
   font-size: var(--ns-font-size-secondary);
   line-height: 1.4;
   display: block;
-  color: #333;
+  color: var(--ns-text-subtle);
 }
 .welcome-workspace {
   margin-top: 14px;
@@ -111,7 +111,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #444;
+  color: var(--ns-text-secondary);
 }
 .welcome-section-heading {
   display: flex;
@@ -149,7 +149,7 @@
 }
 .welcome-item.is-attention {
   background: #f8eed9;
-  border-color: #9e6a11;
+  border-color: var(--axv-warn-muted);
 }
 .welcome-item-main {
   min-width: 0;
@@ -183,7 +183,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #777;
+  background: var(--ns-border-strong);
   flex-shrink: 0;
 }
 .welcome-status-dot[data-status='running'] {
@@ -204,12 +204,12 @@
   line-height: 15px;
   background: #dcdcdc;
   border: 1px solid var(--ns-shadow);
-  color: #222;
+  color: var(--ns-text-dark);
   flex-shrink: 0;
 }
 .welcome-badge--attention {
   background: #fff3cf;
-  border-color: #9e6a11;
+  border-color: var(--axv-warn-muted);
   color: #4b3204;
 }
 .welcome-badge--review {
@@ -271,12 +271,12 @@
 }
 .welcome-focus-tab.is-active {
   background: #272727;
-  color: #ffffff;
+  color: var(--ns-white);
   box-shadow: var(--ns-recessed);
 }
 .welcome-focus-tab.is-attention:not(.is-active) {
   background: #f8eed9;
-  border-color: #9e6a11;
+  border-color: var(--axv-warn-muted);
 }
 .welcome-focus-count {
   display: inline-flex;
@@ -298,7 +298,7 @@
   background: var(--ns-light);
   border: 1px solid var(--ns-shadow);
   font-size: var(--ns-font-size-secondary);
-  color: #444;
+  color: var(--ns-text-secondary);
 }
 @media (max-width: 599px) {
   .welcome-banner {

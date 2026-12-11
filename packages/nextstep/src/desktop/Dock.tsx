@@ -97,7 +97,8 @@ export function Dock({ props, layout, api, setLayout, compact }: DockProps) {
         label: 'Move Earlier',
         disabled: index <= 0,
         action: () => {
-          if (index > 0) reorder(app.id, apps[index - 1].id);
+          const previous = index > 0 ? apps[index - 1] : undefined;
+          if (previous) reorder(app.id, previous.id);
         },
       },
       {

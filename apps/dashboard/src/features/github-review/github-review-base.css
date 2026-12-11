@@ -122,7 +122,7 @@
   margin: 6px 0 0;
 }
 .github-review-problem {
-  color: #7a1010;
+  color: var(--axv-danger-fg);
 }
 .github-review-app :is(code, pre),
 .github-review-sheet,
@@ -276,7 +276,7 @@
   box-shadow: var(--ns-recessed);
 }
 .github-review-pr-header {
-  border-bottom: 1px solid #bbb;
+  border-bottom: 1px solid var(--ns-border-subtle);
   margin: -15px -15px 8px;
   background: #33423c;
   color: #f1f5f1;
@@ -335,11 +335,11 @@
   padding: 4px 0;
 }
 .github-review-checks .github-review-row > span:last-child {
-  color: #555;
+  color: var(--ns-shadow);
   font-size: var(--ns-font-size-secondary);
 }
 .github-review-checks li + li {
-  border-top: 1px solid #ddd;
+  border-top: 1px solid var(--ns-surface-muted);
 }
 .github-review-check-scope {
   overflow-wrap: anywhere;
@@ -380,7 +380,7 @@
   font: var(--ns-font-size-secondary)/1.5 var(--ns-mono);
 }
 .github-review-previous {
-  border-top: 1px solid #ccc;
+  border-top: 1px solid var(--ns-surface-raised);
 }
 .github-review-comments > header {
   border-bottom: 1px solid var(--ns-mid);

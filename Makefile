@@ -69,6 +69,8 @@ lint: lint-go check-arch
 
 lint-go:
 	cd apps/server && $(GO) vet ./...
+	cd apps/server && $(GO) vet -tags ts_omit_webclient ./...
+	if [ -d apps/server/internal/webui/dist ]; then cd apps/server && $(GO) vet -tags production,ts_omit_webclient ./...; fi
 
 lint-fix:
 	$(PNPM) run lint:fix

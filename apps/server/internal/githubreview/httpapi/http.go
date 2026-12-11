@@ -44,10 +44,13 @@ type Backend interface {
 
 type Handler struct {
 	service Backend
+	routes  *http.ServeMux
 }
 
 func New(service Backend) *Handler {
-	return &Handler{service: service}
+	h := &Handler{service: service}
+	h.routes = h.buildRoutes()
+	return h
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
@@ -98,178 +101,262 @@ func register(mux *http.ServeMux, handler http.HandlerFunc) {
 	mux.HandleFunc(Route+"/", guarded)
 }
 
-func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, Route)
-	if r.Method == http.MethodGet {
-		switch path {
-		case "":
-			if r.URL.RawQuery == "summary=1" {
-				view, err := h.service.ReadSnapshot(r.Context(), true)
-				view.CanConfigure = httpaccess.LocalRequest(r, false)
-				writeReviewRead(w, view, err)
-				return
-			}
-		case "/inbox":
-			h.serveInbox(w, r)
-			return
-		case "/job":
-			h.serveReviewJob(w, r)
-			return
-		case "/vm-readiness":
-			query, err := allowedQuery(r.URL.RawQuery, "repository")
-			repository := query.Get("repository")
-			if err != nil || !reviewmodel.ValidRepository(repository) {
-				writeFailure(w, reviewmodel.ErrInvalid)
-				return
-			}
-			writeResponse(w, http.StatusOK, h.service.ReviewVMReadiness(r.Context(), repository))
-			return
+func (h *Handler) buildRoutes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+Route, h.serveRoot)
+	mux.HandleFunc("GET "+Route+"/inbox", h.serveInbox)
+	mux.HandleFunc("GET "+Route+"/job", h.serveReviewJob)
+	mux.HandleFunc("GET "+Route+"/vm-readiness", h.serveVMReadiness)
+	mux.HandleFunc("GET "+Route+"/candidate-comparison/{id}", noQuery(h.serveComparisonDetail))
+	mux.HandleFunc("PUT "+Route+"/config", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
+		config, err := parseConfig(w, r)
+		if err != nil {
+			return err
 		}
-	}
-	if r.URL.RawQuery != "" {
-		writeFailure(w, reviewmodel.ErrInvalid)
-		return
-	}
-	ctx := r.Context()
-	var err error
-	var selected reviewmodel.SelectedReview
-	switch {
-	case r.Method == http.MethodGet && path == "":
-	case r.Method == http.MethodPut && path == "/config":
-		var config reviewmodel.Config
-		config, err = parseConfig(w, r)
-		if err == nil {
-			err = h.service.Configure(ctx, config)
-		}
-	case r.Method == http.MethodGet && strings.HasPrefix(path, "/candidate-comparison/"):
-		var run reviewmodel.CandidateComparison
-		run, err = h.service.ComparisonDetail(ctx, strings.TrimPrefix(path, "/candidate-comparison/"))
-		if err == nil {
-			writeResponse(w, http.StatusOK, run)
-			return
-		}
-	case r.Method == http.MethodPost && path == "/candidate-comparison":
+		return h.service.Configure(r.Context(), config)
+	}))
+	mux.HandleFunc("POST "+Route+"/candidate-comparison", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var q reviewmodel.ComparisonRequest
-		err = readObject(w, r, 64<<10, map[string]any{"account": &q.Account, "repository": &q.Repository, "number": &q.Number,
+		err := readObject(w, r, 64<<10, map[string]any{
+			"account": &q.Account, "repository": &q.Repository, "number": &q.Number,
 			"baseSha": &q.BaseSHA, "headSha": &q.HeadSHA, "revision": &q.Revision, "candidateId": &q.CandidateID,
-			"requestId": &q.RequestID, "runtimeId": &q.RuntimeID, "assertion": &q.Assertion})
-		if err == nil {
-			err = h.service.RequestComparison(ctx, q)
+			"requestId": &q.RequestID, "runtimeId": &q.RuntimeID, "assertion": &q.Assertion,
+		})
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/approve-comparison-scenario":
+		return h.service.RequestComparison(r.Context(), q)
+	}))
+	mux.HandleFunc("POST "+Route+"/approve-comparison-scenario", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var req reviewmodel.ApproveScenarioRequest
-		err = readObject(w, r, 4<<10, map[string]any{
+		err := readObject(w, r, 4<<10, map[string]any{
 			"account": &req.Account, "repository": &req.Repository, "number": &req.Number, "baseSha": &req.BaseSHA,
 			"headSha": &req.HeadSHA, "revision": &req.Revision, "candidateId": &req.CandidateID,
 			"comparisonId": &req.ComparisonID, "name": &req.Name, "enable": &req.Enable,
 		})
-		if err == nil {
-			err = h.service.ApproveComparisonScenario(ctx, req)
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/candidate-followup":
+		return h.service.ApproveComparisonScenario(r.Context(), req)
+	}))
+	mux.HandleFunc("POST "+Route+"/candidate-followup", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var req reviewmodel.CandidateDecision
-		err = readObject(w, r, 2<<10, map[string]any{"account": &req.Account, "repository": &req.Repository, "number": &req.Number, "baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "previousCandidateId": &req.PreviousID})
-		if err == nil {
-			err = h.service.FollowCandidate(ctx, req)
+		err := readObject(w, r, 2<<10, map[string]any{
+			"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
+			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "previousCandidateId": &req.PreviousID,
+		})
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/candidate-draft":
+		return h.service.FollowCandidate(r.Context(), req)
+	}))
+	mux.HandleFunc("POST "+Route+"/candidate-draft", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var req reviewmodel.CandidateCommentDraftRequest
-		err = readObject(w, r, 64<<10, map[string]any{"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
-			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID, "revision": &req.Revision, "body": &req.Body})
-		if err == nil {
-			err = h.service.SaveCandidateCommentDraft(ctx, req, time.Now())
+		err := readObject(w, r, 64<<10, map[string]any{
+			"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
+			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID,
+			"revision": &req.Revision, "body": &req.Body,
+		})
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/candidate-draft-reviewed":
+		return h.service.SaveCandidateCommentDraft(r.Context(), req, time.Now())
+	}))
+	mux.HandleFunc("POST "+Route+"/candidate-draft-reviewed", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var req reviewmodel.CandidateCommentDraftRequest
 		var reviewed bool
-		err = readObject(w, r, 2<<10, map[string]any{"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
-			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID, "revision": &req.Revision, "reviewed": &reviewed})
-		if err == nil {
-			err = h.service.SetCandidateCommentDraftReviewed(ctx, req, reviewed, time.Now())
+		err := readObject(w, r, 2<<10, map[string]any{
+			"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
+			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID,
+			"revision": &req.Revision, "reviewed": &reviewed,
+		})
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/candidate":
+		return h.service.SetCandidateCommentDraftReviewed(r.Context(), req, reviewed, time.Now())
+	}))
+	mux.HandleFunc("POST "+Route+"/candidate", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var req reviewmodel.CandidateDecision
-		err = readObject(w, r, 32<<10, map[string]any{"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
-			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID, "revision": &req.Revision, "status": &req.Status,
-			"note": &req.Note, "evidenceIds": &req.EvidenceIDs, "previousCandidateId": &req.PreviousID})
-		if err == nil {
-			err = h.service.SaveCandidate(ctx, req)
+		err := readObject(w, r, 32<<10, map[string]any{
+			"account": &req.Account, "repository": &req.Repository, "number": &req.Number,
+			"baseSha": &req.BaseSHA, "headSha": &req.HeadSHA, "candidateId": &req.CandidateID,
+			"revision": &req.Revision, "status": &req.Status, "note": &req.Note,
+			"evidenceIds": &req.EvidenceIDs, "previousCandidateId": &req.PreviousID,
+		})
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && path == "/run":
-		err = h.service.RequestRun(ctx)
-	case r.Method == http.MethodPost && path == "/review-pr":
+		return h.service.SaveCandidate(r.Context(), req)
+	}))
+	mux.HandleFunc("POST "+Route+"/run", h.snapshotAction(func(_ http.ResponseWriter, r *http.Request) error {
+		return h.service.RequestRun(r.Context())
+	}))
+	mux.HandleFunc("POST "+Route+"/review-pr", noQuery(func(w http.ResponseWriter, r *http.Request) {
 		var request reviewmodel.ReviewPRRequest
-		err = readObject(w, r, 2<<10, map[string]any{
+		err := readObject(w, r, 2<<10, map[string]any{
 			"repository": &request.Repository, "number": &request.Number, "revision": &request.Revision,
 		})
-		if err == nil {
-			selected, err = h.service.ReviewSelected(ctx, request, nil)
+		if err != nil {
+			writeFailure(w, err)
+			return
 		}
-	case r.Method == http.MethodPost && path == "/confirm-test-recommendation":
+		selected, err := h.service.ReviewSelected(r.Context(), request, nil)
+		h.finishSnapshot(w, r, err, &selected)
+	}))
+	mux.HandleFunc("POST "+Route+"/confirm-test-recommendation", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var request reviewmodel.RetryRequest
 		var recommendationID string
-		err = readObject(w, r, 2<<10, map[string]any{
+		err := readObject(w, r, 2<<10, map[string]any{
 			"repository": &request.Repository, "number": &request.Number, "baseSha": &request.BaseSHA,
 			"headSha": &request.HeadSHA, "revision": &request.Revision, "recommendationId": &recommendationID,
 		})
-		if err == nil {
-			err = h.service.ConfirmQuickTest(ctx, request, recommendationID)
+		if err != nil {
+			return err
 		}
-	case r.Method == http.MethodPost && (path == "/review-latest" || path == "/retry" || path == "/retry-test" || path == "/refresh-checks"):
+		return h.service.ConfirmQuickTest(r.Context(), request, recommendationID)
+	}))
+	mux.HandleFunc("POST "+Route+"/review-latest", noQuery(func(w http.ResponseWriter, r *http.Request) {
+		request, err := readRetryRequest(w, r)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		selected, err := h.service.ReviewLatest(r.Context(), request)
+		h.finishSnapshot(w, r, err, &selected)
+	}))
+	mux.HandleFunc("POST "+Route+"/retry", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
+		request, err := readRetryRequest(w, r)
+		if err != nil {
+			return err
+		}
+		return h.service.RequestRetry(r.Context(), request)
+	}))
+	mux.HandleFunc("POST "+Route+"/refresh-checks", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
+		request, err := readRetryRequest(w, r)
+		if err != nil {
+			return err
+		}
+		return h.service.RefreshChecks(r.Context(), request)
+	}))
+	mux.HandleFunc("POST "+Route+"/retry-test", h.snapshotAction(func(w http.ResponseWriter, r *http.Request) error {
 		var request reviewmodel.RetryRequest
 		var attempt int
 		var testID string
-		var optional []string
-		fields := map[string]any{
+		err := readObject(w, r, 2<<10, map[string]any{
 			"repository": &request.Repository, "number": &request.Number, "baseSha": &request.BaseSHA,
-			"headSha": &request.HeadSHA, "revision": &request.Revision,
+			"headSha": &request.HeadSHA, "revision": &request.Revision, "attempt": &attempt, "testId": &testID,
+		}, "testId")
+		if err != nil {
+			return err
 		}
-		if path == "/retry-test" {
-			fields["attempt"] = &attempt
-			fields["testId"] = &testID
-			optional = []string{"testId"}
-		}
-		err = readObject(w, r, 2<<10, fields, optional...)
-		if err == nil && path == "/review-latest" {
-			selected, err = h.service.ReviewLatest(ctx, request)
-		} else if err == nil && path == "/retry-test" {
-			err = h.service.RetrySelectedTest(ctx, request, attempt, testID)
-		} else if err == nil && path == "/refresh-checks" {
-			err = h.service.RefreshChecks(ctx, request)
-		} else if err == nil {
-			err = h.service.RequestRetry(ctx, request)
-		}
-	case r.Method == http.MethodPost && (path == "/connect/github" || path == "/connect/codex"):
-		err = h.service.Connect(ctx, strings.TrimPrefix(path, "/connect/"))
-		var login *reviewmodel.ConnectionError
-		if errors.As(err, &login) {
-			writeResponse(w, http.StatusServiceUnavailable, map[string]string{"code": "github_review_connection_failed", "error": login.Error()})
+		return h.service.RetrySelectedTest(r.Context(), request, attempt, testID)
+	}))
+	for _, provider := range []string{"github", "codex"} {
+		mux.HandleFunc("POST "+Route+"/connect/"+provider, noQuery(func(w http.ResponseWriter, r *http.Request) {
+			err := h.service.Connect(r.Context(), provider)
+			var login *reviewmodel.ConnectionError
+			if errors.As(err, &login) {
+				writeResponse(w, http.StatusServiceUnavailable, map[string]string{
+					"code": "github_review_connection_failed", "error": login.Error(),
+				})
+				return
+			}
+			h.finishSnapshot(w, r, err, nil)
+		}))
+		mux.HandleFunc("POST "+Route+"/disconnect/"+provider, h.snapshotAction(func(_ http.ResponseWriter, r *http.Request) error {
+			return h.service.Disconnect(r.Context(), provider)
+		}))
+	}
+	return mux
+}
+
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
+	if _, pattern := h.routes.Handler(r); pattern == "" {
+		if r.URL.RawQuery != "" {
+			writeFailure(w, reviewmodel.ErrInvalid)
 			return
 		}
-	case r.Method == http.MethodPost && (path == "/disconnect/github" || path == "/disconnect/codex"):
-		err = h.service.Disconnect(ctx, strings.TrimPrefix(path, "/disconnect/"))
-	default:
-		writeResponse(w, http.StatusNotFound, map[string]string{"code": "not_found", "error": "Unknown GitHub Review operation."})
+		writeResponse(w, http.StatusNotFound, map[string]string{
+			"code": "not_found", "error": "Unknown GitHub Review operation.",
+		})
 		return
 	}
+	h.routes.ServeHTTP(w, r)
+}
+
+func noQuery(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "" {
+			writeFailure(w, reviewmodel.ErrInvalid)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (h *Handler) snapshotAction(run func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+	return noQuery(func(w http.ResponseWriter, r *http.Request) {
+		h.finishSnapshot(w, r, run(w, r), nil)
+	})
+}
+
+func (h *Handler) finishSnapshot(w http.ResponseWriter, r *http.Request, err error, selected *reviewmodel.SelectedReview) {
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
-	view, err := h.service.Snapshot(ctx)
+	view, err := h.service.Snapshot(r.Context())
 	if err != nil {
 		writeFailure(w, reviewmodel.ErrStore)
 		return
 	}
 	view.CanConfigure = httpaccess.LocalRequest(r, false)
-	if path == "/review-pr" || path == "/review-latest" {
+	if selected != nil {
 		writeResponse(w, http.StatusOK, struct {
 			reviewmodel.Snapshot
 			SelectedReview reviewmodel.SelectedReview `json:"selectedReview"`
-		}{view, selected})
+		}{view, *selected})
 		return
 	}
 	writeResponse(w, http.StatusOK, view)
+}
+
+func (h *Handler) serveRoot(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery == "summary=1" {
+		view, err := h.service.ReadSnapshot(r.Context(), true)
+		view.CanConfigure = httpaccess.LocalRequest(r, false)
+		writeReviewRead(w, view, err)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		writeFailure(w, reviewmodel.ErrInvalid)
+		return
+	}
+	h.finishSnapshot(w, r, nil, nil)
+}
+
+func (h *Handler) serveVMReadiness(w http.ResponseWriter, r *http.Request) {
+	query, err := allowedQuery(r.URL.RawQuery, "repository")
+	repository := query.Get("repository")
+	if err != nil || !reviewmodel.ValidRepository(repository) {
+		writeFailure(w, reviewmodel.ErrInvalid)
+		return
+	}
+	writeResponse(w, http.StatusOK, h.service.ReviewVMReadiness(r.Context(), repository))
+}
+
+func (h *Handler) serveComparisonDetail(w http.ResponseWriter, r *http.Request) {
+	run, err := h.service.ComparisonDetail(r.Context(), r.PathValue("id"))
+	writeReviewRead(w, run, err)
+}
+
+func readRetryRequest(w http.ResponseWriter, r *http.Request) (reviewmodel.RetryRequest, error) {
+	var request reviewmodel.RetryRequest
+	err := readObject(w, r, 2<<10, map[string]any{
+		"repository": &request.Repository, "number": &request.Number,
+		"baseSha": &request.BaseSHA, "headSha": &request.HeadSHA, "revision": &request.Revision,
+	})
+	return request, err
 }
 
 func allowedQuery(raw string, keys ...string) (url.Values, error) {

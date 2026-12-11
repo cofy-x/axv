@@ -11,14 +11,14 @@ This reference owns Codex provider integration, process/run ownership, reconcili
 | HTTP & WebSocket adapter | [`codex/httpapi`](../apps/server/internal/codex/httpapi) |
 | Zero-credential host VM LLM proxy | [`codex/vmproxy`](../apps/server/internal/codex/vmproxy), [`vmproxy_linux.go`](../apps/server/internal/compute/provider/firecracker/vmproxy_linux.go) |
 | Guest-embedded Codex service | [`guest/internal/codex`](../apps/server/internal/guest/internal/codex/codex.go), [`codex_proxy_linux.go`](../apps/server/internal/guest/internal/codex/codex_proxy_linux.go) |
-| Service queries, lifecycle & attachments | [`service.go`](../apps/server/internal/codex/service.go), [`lifecycle.go`](../apps/server/internal/codex/lifecycle.go), [`attachment.go`](../apps/server/internal/codex/attachment.go), [`input.go`](../apps/server/internal/codex/input.go) |
+| Service queries, lifecycle & attachments | [`manager.go`](../apps/server/internal/codex/manager.go), [`lifecycle.go`](../apps/server/internal/codex/lifecycle.go), [`attachment.go`](../apps/server/internal/codex/attachment.go) |
 | Reconciliation, history & coordination | [`runtime.go`](../apps/server/internal/codex/runtime.go), [`history.go`](../apps/server/internal/codex/history.go), [`manager.go`](../apps/server/internal/codex/manager.go) |
 | Independent runner, bridge & activity | [`codex/runner`](../apps/server/internal/codex/runner): `bridge.go`, `protocol.go`, `run_unix.go`, `ownership_unix.go`, `activity.go`, `activity_events_unix.go` |
 | Notification source | [`notification_events.go`](../apps/server/internal/codex/notification_events.go) |
 | Private tmux backend | [`codex/internal/tmux`](../apps/server/internal/codex/internal/tmux) |
 | Persistence | [`codex_runs.go`](../apps/server/internal/storage/codex_runs.go), [`codex_metadata.go`](../apps/server/internal/storage/codex_metadata.go), [`codex.go`](../apps/server/internal/storage/codex.go) |
 
-Start regression work with [`codex_runs_test.go`](../apps/server/internal/storage/codex_runs_test.go), [`bridge_test.go`](../apps/server/internal/codex/runner/bridge_test.go), service tests beside the changed file, and [`codex-history.spec.ts`](../tests/codex-history.spec.ts).
+Start regression work with [`codex_runs_test.go`](../apps/server/internal/storage/codex_runs_test.go), [`bridge_test.go`](../apps/server/internal/codex/runner/bridge_test.go), service tests beside the changed file, and [`codex-history.spec.ts`](../tests/codex/codex-history.spec.ts).
 
 ## Ownership and identity
 

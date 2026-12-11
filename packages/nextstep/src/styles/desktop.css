@@ -25,10 +25,14 @@
   );
 }
 .ns-wallpaper-dither {
-  background: repeating-conic-gradient(#777 0 25%, #888 0 50%) 0 / 2px 2px;
+  background: repeating-conic-gradient(
+      var(--ns-border-strong) 0 25%,
+      var(--ns-mid) 0 50%
+    )
+    0 / 2px 2px;
 }
 .ns-wallpaper-solid {
-  background: #666;
+  background: var(--ns-text-disabled);
 }
 .ns-desktop-status {
   position: absolute;
@@ -40,9 +44,9 @@
   align-items: center;
   gap: 8px;
   padding: 0 9px 0 0;
-  color: #eee;
+  color: var(--ns-light);
   background: #252729;
-  border-bottom: 1px solid #000;
+  border-bottom: 1px solid var(--ns-black);
   z-index: 800;
   font-size: 11px;
 }
@@ -55,11 +59,11 @@
   height: 25px;
   padding: 0;
   border: 0;
-  border-right: 1px solid #000;
-  background: #aaa;
+  border-right: 1px solid var(--ns-black);
+  background: var(--ns-face);
   box-shadow: var(--ns-raised);
   font-size: 12px;
-  color: #111;
+  color: var(--ns-text);
 }
 .ns-desktop-status > button:focus-visible,
 .ns-workspace-switcher > button:focus-visible {
@@ -94,12 +98,12 @@
 .ns-desktop-status > button[aria-pressed='true'],
 .ns-workspace-switcher > button:active:not(:disabled),
 .ns-workspace-switcher > button[aria-pressed='true'] {
-  background: #aaa;
+  background: var(--ns-face);
   box-shadow: var(--ns-recessed);
-  color: #111;
+  color: var(--ns-text);
 }
 .ns-window-overview:disabled {
-  color: #666;
+  color: var(--ns-text-disabled);
 }
 .ns-window-overview .ns-control-icon {
   width: 16px;
@@ -149,14 +153,14 @@
   flex-direction: column;
   gap: 4px;
   background: transparent;
-  color: #fff;
+  color: var(--ns-white);
   touch-action: none;
   text-align: center;
 }
 .ns-desktop-icon > .ns-pixel-icon {
   width: 36px;
   height: 36px;
-  filter: drop-shadow(1px 1px #333);
+  filter: drop-shadow(1px 1px var(--ns-text-subtle));
 }
 .ns-desktop-icon-label {
   max-width: 100%;
@@ -164,16 +168,16 @@
   line-height: 1.2;
   font-size: 11px;
   overflow-wrap: anywhere;
-  text-shadow: 1px 1px #222;
+  text-shadow: 1px 1px var(--ns-text-dark);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
 .ns-desktop-icon.is-selected .ns-desktop-icon-label {
-  background: #111;
-  color: #fff;
-  outline: 1px dotted #fff;
+  background: var(--ns-text);
+  color: var(--ns-white);
+  outline: 1px dotted var(--ns-white);
   text-shadow: none;
 }
 .ns-desktop-icon.has-status {
@@ -192,7 +196,7 @@
 .ns-desktop-icon-status {
   max-width: 100%;
   padding: 1px 4px;
-  color: #eee;
+  color: var(--ns-light);
   background: #343b38;
   font-size: var(--ns-font-size-secondary);
   line-height: 13px;
@@ -214,7 +218,7 @@
 }
 .ns-marquee {
   position: fixed;
-  border: 1px dotted #fff;
+  border: 1px dotted var(--ns-white);
   background: #ffffff15;
   pointer-events: none;
 }

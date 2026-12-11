@@ -13,8 +13,8 @@
   gap: 12px;
   border: 1px solid #262626;
   box-shadow: 2px 2px #262626;
-  background: #fff6d6;
-  color: #7a1010;
+  background: var(--axv-warn-bg);
+  color: var(--axv-danger-fg);
   font: var(--ns-font-size-secondary)/1.5 var(--ns-font);
 }
 
@@ -72,12 +72,12 @@
 .desktop-attention-trigger.is-urgent {
   background: #5b3e0d;
   border-color: #e3b341;
-  color: #ffffff;
+  color: var(--ns-white);
 }
 .desktop-attention-trigger:hover {
   background: #674b14;
   border-color: #ebc25d;
-  color: #ffffff;
+  color: var(--ns-white);
 }
 .desktop-attention-trigger:active {
   background: #3b2b0a;
@@ -114,12 +114,12 @@
 .desktop-quick-switcher-trigger:hover {
   background: #404347;
   border-color: #64696e;
-  color: #ffffff;
+  color: var(--ns-white);
 }
 .desktop-quick-switcher-trigger:active {
   background: #1f2123;
-  border-color: #555;
-  color: #ffffff;
+  border-color: var(--ns-shadow);
+  color: var(--ns-white);
 }
 .desktop-quick-switcher-trigger:focus-visible {
   outline: 2px solid #a8cce9;

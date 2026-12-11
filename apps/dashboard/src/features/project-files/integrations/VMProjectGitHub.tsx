@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { openGitHubReviewPullRequest } from '../../../shared/desktop/app-launchers';
@@ -12,15 +12,11 @@ import {
   verifyGitWorkspaceResult,
   vmGitHubAPI,
 } from './vm-github-api';
-import type {
-  GitDiffScope,
-  GitDiffSnapshot,
-  GitHubAssociationState,
-  GitHubGitState,
-  GitHubRequest,
-  GitHubResult,
-  GitWorkspaceSnapshot,
-} from './vm-github-api';
+import type { GitDiffScope, GitHubRequest } from './vm-github-api';
+import {
+  initialVMProjectGitHubState,
+  vmProjectGitHubReducer,
+} from './vm-project-github-state';
 import {
   VMGitHubAssociationCard,
   VMGitHubObservationCard,
@@ -52,27 +48,26 @@ export function VMProjectGitHub({
   onOpenFile?: (path: string) => void;
   onNoticeChange: (notice: '' | 'error' | 'working') => void;
 }) {
-  const [state, setState] = useState<GitHubAssociationState | null>(null);
-  const [repository, setRepository] = useState('');
-  const [git, setGit] = useState<GitHubGitState | null>(null);
-  const [workspaceResult, setWorkspaceResult] = useState<{
-    bindingKey: string;
-    revision: number;
-    snapshot: GitWorkspaceSnapshot;
-  } | null>(null);
-  const [selectedChange, setSelectedChange] = useState<{
-    path: string;
-    scope: GitDiffScope;
-  } | null>(null);
-  const [diff, setDiff] = useState<GitDiffSnapshot | null>(null);
-  const [diffLoading, setDiffLoading] = useState(false);
-  const [diffError, setDiffError] = useState('');
-  const [review, setReview] = useState<GitHubResult | null>(null);
-  const [snapshot, setSnapshot] = useState<GitHubResult | null>(null);
-  const [stale, setStale] = useState(false);
-  const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const [working, setWorking] = useState('');
+  const [vmGitHub, dispatch] = useReducer(
+    vmProjectGitHubReducer,
+    initialVMProjectGitHubState,
+  );
+  const {
+    state,
+    repository,
+    git,
+    workspaceResult,
+    selectedChange,
+    diff,
+    diffLoading,
+    diffError,
+    review,
+    snapshot,
+    stale,
+    error,
+    feedback,
+    working,
+  } = vmGitHub;
   const mounted = useRef(false);
   const generation = useRef(0);
   const diffGeneration = useRef(0);
@@ -96,16 +91,18 @@ export function VMProjectGitHub({
     diffGeneration.current++;
     diffPending.current?.abort();
     diffPending.current = null;
-    setDiffLoading(false);
+    dispatch({ type: 'cancelDiff' });
   }, []);
 
-  const invalidate = useCallback(() => {
+  const invalidate = useCallback((resetContext = false) => {
     generation.current++;
     pending.current?.abort();
     pending.current = null;
-    setWorking('');
-    cancelDiff();
-  }, [cancelDiff]);
+    diffGeneration.current++;
+    diffPending.current?.abort();
+    diffPending.current = null;
+    dispatch({ type: resetContext ? 'resetContext' : 'invalidate' });
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -117,14 +114,7 @@ export function VMProjectGitHub({
   }, []);
 
   useEffect(() => {
-    invalidate();
-    setReview(null);
-    setGit(null);
-    setWorkspaceResult(null);
-    setSelectedChange(null);
-    setDiff(null);
-    setDiffError('');
-    setStale(true);
+    invalidate(true);
   }, [context, invalidate]);
 
   useEffect(() => {
@@ -132,11 +122,16 @@ export function VMProjectGitHub({
   }, [active, invalidate]);
 
   const loadAssociation = useCallback(async () => {
-    invalidate();
+    generation.current++;
+    pending.current?.abort();
+    pending.current = null;
+    diffGeneration.current++;
+    diffPending.current?.abort();
+    diffPending.current = null;
     const currentGeneration = generation.current;
     const controller = new AbortController();
     pending.current = controller;
-    setWorking('Loading association…');
+    dispatch({ type: 'loadAssociationStart' });
     try {
       const result = await vmGitHubAPI.get(
         projectId,
@@ -151,22 +146,17 @@ export function VMProjectGitHub({
         return;
       if (!Number.isSafeInteger(result.revision) || result.revision < 0)
         throw new Error('GitHub returned an invalid association revision.');
-      if (latest.current.state?.revision !== result.revision) {
-        setReview(null);
-        setStale(true);
-      }
-      setState(result);
-      setError('');
+      dispatch({ type: 'loadAssociationSuccess', result });
     } catch (error) {
       if (mounted.current && generation.current === currentGeneration)
-        setError(describe(error));
+        dispatch({ type: 'loadAssociationError', error: describe(error) });
     } finally {
       if (mounted.current && generation.current === currentGeneration) {
         pending.current = null;
-        setWorking('');
+        dispatch({ type: 'clearWorking' });
       }
     }
-  }, [hostId, projectId, invalidate]);
+  }, [hostId, projectId]);
 
   useEffect(() => {
     // Binding changes cancel in-flight work. Restart saved-settings reads;
@@ -206,21 +196,21 @@ export function VMProjectGitHub({
       latest.current.context === capturedContext &&
       latest.current.active &&
       latest.current.state?.revision === captured.revision;
-    setWorking(
-      action === 'refresh'
-        ? 'Refreshing GitHub…'
-        : action === 'git'
-          ? 'Reading Git metadata…'
-          : action === 'workspace'
-            ? 'Inspecting Git workspace…'
-            : action === 'review'
-              ? 'Reviewing repository…'
-              : 'Saving association…',
-    );
-    setError('');
-    setFeedback('');
-    if (action === 'review') setReview(null);
-    if (action === 'refresh') setStale(true);
+    dispatch({
+      type: 'actionStart',
+      working:
+        action === 'refresh'
+          ? 'Refreshing GitHub…'
+          : action === 'git'
+            ? 'Reading Git metadata…'
+            : action === 'workspace'
+              ? 'Inspecting Git workspace…'
+              : action === 'review'
+                ? 'Reviewing repository…'
+                : 'Saving association…',
+      clearReview: action === 'review',
+      markStale: action === 'refresh',
+    });
     try {
       if (action === 'associate' || action === 'clear') {
         const result = await vmGitHubAPI[action](
@@ -241,19 +231,18 @@ export function VMProjectGitHub({
           throw new Error(
             'The association receipt does not match the reviewed target. Reload the association before continuing.',
           );
-        setState(result);
-        setReview(null);
-        setSnapshot(null);
-        setFeedback(
-          action === 'associate'
-            ? 'Repository associated. Refresh to read PRs and checks.'
-            : 'Repository association cleared.',
-        );
+        dispatch({
+          type: 'associationSaved',
+          result,
+          feedback:
+            action === 'associate'
+              ? 'Repository associated. Refresh to read PRs and checks.'
+              : 'Repository association cleared.',
+        });
       } else if (action === 'workspace') {
-        cancelDiff();
-        setSelectedChange(null);
-        setDiff(null);
-        setDiffError('');
+        diffGeneration.current++;
+        diffPending.current?.abort();
+        diffPending.current = null;
         const result = await vmGitHubAPI.workspace(
           projectId,
           captured,
@@ -261,11 +250,14 @@ export function VMProjectGitHub({
         );
         if (!current()) return;
         verifyGitWorkspaceResult(result, captured);
-        setGit(result.workspace.git);
-        setWorkspaceResult({
-          bindingKey: vmFileBindingKey(result.binding),
-          revision: result.revision,
-          snapshot: result.workspace,
+        dispatch({
+          type: 'workspaceLoaded',
+          git: result.workspace.git,
+          workspaceResult: {
+            bindingKey: vmFileBindingKey(result.binding),
+            revision: result.revision,
+            snapshot: result.workspace,
+          },
         });
       } else {
         const result = await vmGitHubAPI[action](
@@ -275,15 +267,6 @@ export function VMProjectGitHub({
         );
         if (!current()) return;
         verifyGitHubResult(result, captured);
-        setGit(result.observation.git);
-        if (
-          action !== 'refresh' &&
-          snapshot &&
-          (snapshot.observation.git.headSha !==
-            result.observation.git.headSha ||
-            snapshot.observation.git.branch !== result.observation.git.branch)
-        )
-          setStale(true);
         if (action === 'review') {
           if (
             !result.observation.repository.id ||
@@ -296,22 +279,17 @@ export function VMProjectGitHub({
             throw new Error(
               'GitHub did not return a reviewable repository and account.',
             );
-          setReview(result);
         }
-        if (action === 'refresh') {
-          setSnapshot(result);
-          setStale(false);
-        }
+        dispatch({ type: 'observationLoaded', action, result });
       }
     } catch (error) {
       if (current()) {
-        setError(describe(error));
-        setStale(true);
+        dispatch({ type: 'actionError', error: describe(error) });
       }
     } finally {
       if (mounted.current && generation.current === currentGeneration) {
         pending.current = null;
-        setWorking('');
+        dispatch({ type: 'clearWorking' });
       }
     }
   }
@@ -329,10 +307,7 @@ export function VMProjectGitHub({
       path,
       diffScope: scope,
     };
-    setSelectedChange({ path, scope });
-    setDiff(null);
-    setDiffError('');
-    setDiffLoading(true);
+    dispatch({ type: 'diffStart', path, scope });
     try {
       const result = await vmGitHubAPI.diff(
         projectId,
@@ -349,7 +324,7 @@ export function VMProjectGitHub({
       )
         return;
       verifyGitDiffResult(result, captured);
-      setDiff(result.diff);
+      dispatch({ type: 'diffSuccess', diff: result.diff });
     } catch (err) {
       if (
         mounted.current &&
@@ -357,11 +332,11 @@ export function VMProjectGitHub({
         diffGeneration.current === currentGeneration &&
         latest.current.context === capturedContext
       )
-        setDiffError(describe(err));
+        dispatch({ type: 'diffError', error: describe(err) });
     } finally {
       if (mounted.current && diffGeneration.current === currentGeneration) {
         diffPending.current = null;
-        setDiffLoading(false);
+        dispatch({ type: 'diffDone' });
       }
     }
   }
@@ -469,8 +444,7 @@ export function VMProjectGitHub({
           disabled={!interactive || !!working}
           onChange={(event) => {
             invalidate();
-            setRepository(event.target.value);
-            setReview(null);
+            dispatch({ type: 'setRepository', repository: event.target.value });
           }}
         />
         <div className="app-actions vm-github-actions">
@@ -498,8 +472,10 @@ export function VMProjectGitHub({
                     disabled={disabled}
                     onClick={() => {
                       invalidate();
-                      setRepository(remote.repository);
-                      setReview(null);
+                      dispatch({
+                        type: 'setRepository',
+                        repository: remote.repository,
+                      });
                     }}
                   >
                     {remote.name} · {remote.repository}

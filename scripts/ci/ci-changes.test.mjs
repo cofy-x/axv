@@ -69,6 +69,16 @@ describe('classifyChanges', () => {
     ]);
   });
 
+  test('runs Linux verification and Chromium E2E for shared CI action changes', () => {
+    const result = classifyChanges([
+      '.github/actions/setup-runtime/action.yml',
+    ]);
+    expect(result.runtime).toBe(true);
+    expect(result.security).toBe(true);
+    expect(result.e2e).toBe(true);
+    expect(result.browserMatrix.include).toHaveLength(4);
+  });
+
   test('runs Linux verification and Chromium E2E for server API or embedded asset PRs', () => {
     const result = classifyChanges([
       'apps/server/internal/server/routes.go',

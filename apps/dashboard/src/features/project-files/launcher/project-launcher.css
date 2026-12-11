@@ -38,7 +38,7 @@
   background: var(--ns-light);
   border: 1px solid var(--ns-mid);
   font-size: var(--ns-font-size-secondary);
-  color: #444;
+  color: var(--ns-text-secondary);
 }
 .project-volume-badge strong {
   color: var(--ns-text);
@@ -49,7 +49,7 @@
 .project-launcher .project-list-empty,
 .project-launcher-notice {
   margin: 8px 0 0;
-  color: #444;
+  color: var(--ns-text-secondary);
   font-size: var(--ns-font-size-secondary);
   line-height: 1.45;
 }
@@ -142,12 +142,12 @@
   outline-offset: -2px;
 }
 .project-list .ns-button:not(.project-list-remove) small {
-  color: #555;
+  color: var(--ns-shadow);
   font-size: var(--ns-font-size-secondary);
 }
 .project-list-id {
   font-weight: 400;
-  color: #666;
+  color: var(--ns-text-disabled);
   font-family: var(--ns-mono);
   font-size: var(--ns-font-size-secondary);
 }
@@ -168,5 +168,5 @@
   font-size: var(--ns-font-size-secondary);
 }
 .project-list .project-list-remove:hover:not(:disabled) {
-  color: #7a1010;
+  color: var(--axv-danger-fg);
 }

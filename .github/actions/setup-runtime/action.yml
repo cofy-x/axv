@@ -1,0 +1,61 @@
+name: Setup AXV runtime
+description: Install pinned Node.js, pnpm, optional Go, optional tmux, and repository dependencies.
+
+inputs:
+  setup-go:
+    description: Whether to install the pinned Go toolchain
+    required: false
+    default: 'false'
+  install-tmux:
+    description: Whether to configure Ubuntu HTTPS mirrors and install tmux
+    required: false
+    default: 'false'
+  install-deps:
+    description: Dependency install mode (pnpm, all, or none)
+    required: false
+    default: 'pnpm'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        run_install: false
+        cache: true
+
+    - name: Set up Go
+      if: inputs.setup-go == 'true'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: .go-version
+        cache-dependency-path: |
+          go.work
+          apps/server/go.mod
+          apps/server/go.sum
+
+    - name: Install host test prerequisites
+      if: inputs.install-tmux == 'true'
+      shell: bash
+      run: |
+        # Retain HTTPS fallback mirrors for DNS/download failures.
+        node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
+        sudo install -m 0644 "$RUNNER_TEMP/axv-apt-mirrors.txt" /etc/apt/apt-mirrors.txt
+        sudo apt-get update
+        sudo apt-get install --yes tmux
+
+    - name: Install locked JavaScript dependencies
+      if: inputs.install-deps == 'pnpm'
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Install locked dependencies
+      if: inputs.install-deps == 'all'
+      shell: bash
+      run: make deps PNPM=pnpm

@@ -2,8 +2,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
-  useState,
   useSyncExternalStore,
 } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
@@ -11,7 +11,7 @@ import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useSharedDesktopAttention } from '../../shared/desktop/DesktopAttentionContext';
 import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { useDraftNamespace } from '../../shared/drafts/context';
-import { sessionCanContinue, sessionKey } from '../../shared/domains/codex/api';
+import { sessionKey } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import {
   CodexResumeRequests,
@@ -26,7 +26,6 @@ import {
 import { machinesApi } from '../../shared/domains/machines/api';
 import type { Machine } from '../../shared/domains/machines/api';
 import { projectsAPI } from '../../shared/domains/projects/api';
-import type { Project } from '../../shared/domains/projects/api';
 import { vmProjectsAPI } from '../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../shared/domains/projects/vm-api';
 import {
@@ -35,6 +34,11 @@ import {
   WelcomeMachinesSection,
   WelcomeProjectsSection,
 } from './WelcomeWorkspaceSections';
+import {
+  deriveWelcomeOverview,
+  initialWelcomeWorkspaceState,
+  welcomeWorkspaceReducer,
+} from './welcome-state';
 
 export function WelcomeWorkspace({
   desktop,
@@ -57,15 +61,19 @@ export function WelcomeWorkspace({
   } = useSharedDesktopAttention();
   const { databaseId, clientId } = useDraftNamespace();
   const active = visible !== false && desktop.activeWindowId === windowId;
-  const [hostProjects, setHostProjects] = useState<Project[]>([]);
-  const [vmProjects, setVMProjects] = useState<VMProject[]>([]);
-  const [focusTab, setFocusTab] = useState<
-    'all' | 'alerts' | 'codex' | 'vms' | 'projects'
-  >('all');
-  const [refreshing, setRefreshing] = useState(false);
-  const [openingTerminalId, setOpeningTerminalId] = useState('');
-  const [continuingKey, setContinuingKey] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [state, dispatch] = useReducer(
+    welcomeWorkspaceReducer,
+    initialWelcomeWorkspaceState,
+  );
+  const {
+    hostProjects,
+    vmProjects,
+    focusTab,
+    refreshing,
+    openingTerminalId,
+    continuingKey,
+    actionError,
+  } = state;
   const mounted = useRef(true);
   const continuingRef = useRef(false);
   const resumeRequests = useRef(
@@ -85,7 +93,7 @@ export function WelcomeWorkspace({
 
   const loadWorkspace = useCallback(
     async (signal?: AbortSignal) => {
-      setRefreshing(true);
+      dispatch({ type: 'refreshStart' });
       try {
         const [hostResult, vmResult] = await Promise.allSettled([
           projectsAPI.list(),
@@ -94,18 +102,22 @@ export function WelcomeWorkspace({
             : Promise.resolve({ projects: [] as VMProject[] }),
         ]);
         if (!mounted.current || signal?.aborted) return;
-        if (
-          hostResult.status === 'fulfilled' &&
-          Array.isArray(hostResult.value?.projects)
-        )
-          setHostProjects(hostResult.value.projects);
-        if (
-          vmResult.status === 'fulfilled' &&
-          Array.isArray(vmResult.value?.projects)
-        )
-          setVMProjects(vmResult.value.projects);
-      } finally {
-        if (mounted.current && !signal?.aborted) setRefreshing(false);
+        dispatch({
+          type: 'refreshDone',
+          hostProjects:
+            hostResult.status === 'fulfilled' &&
+            Array.isArray(hostResult.value?.projects)
+              ? hostResult.value.projects
+              : undefined,
+          vmProjects:
+            vmResult.status === 'fulfilled' &&
+            Array.isArray(vmResult.value?.projects)
+              ? vmResult.value.projects
+              : undefined,
+        });
+      } catch {
+        if (mounted.current && !signal?.aborted)
+          dispatch({ type: 'refreshDone' });
       }
     },
     [hostId],
@@ -118,42 +130,33 @@ export function WelcomeWorkspace({
     return () => controller.abort();
   }, [active, loadWorkspace]);
 
-  const { activeSessions, recentSessions, codexAttentionCount } =
-    useMemo(() => {
-      const attentionIds = new Set(
-        attentionItems
-          .filter((item) => item.kind === 'codex')
-          .map((item) => `${sessionKey(item.session)}:${item.session.runId}`),
-      );
-      const ordered = [...codexSessions].sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      );
-      const running = ordered.filter(
-        (session) =>
-          !session.archivedAt &&
-          !attentionIds.has(`${sessionKey(session)}:${session.runId}`) &&
-          (session.status === 'running' || session.status === 'starting'),
-      );
-      const recent: CodexSessionRecord[] = [];
-      const seenRecent = new Set<string>();
-      for (const session of ordered) {
-        if (session.archivedAt) continue;
-        if (session.status === 'running' || session.status === 'starting')
-          continue;
-        if (attentionIds.has(`${sessionKey(session)}:${session.runId}`))
-          continue;
-        const key = sessionKey(session);
-        if (seenRecent.has(key) || !sessionCanContinue(session)) continue;
-        seenRecent.add(key);
-        recent.push(session);
-        if (recent.length >= 3) break;
-      }
-      return {
-        activeSessions: running,
-        recentSessions: recent,
-        codexAttentionCount: attentionIds.size,
-      };
-    }, [attentionItems, codexSessions]);
+  const {
+    activeSessions,
+    recentSessions,
+    codexCount,
+    visibleMachines,
+    totalProjects,
+    hasContent,
+    summaryParts,
+  } = useMemo(
+    () =>
+      deriveWelcomeOverview({
+        attentionItems,
+        codexSessions,
+        machines: compute.machines,
+        hostProjects,
+        vmProjects,
+        reviewJobs,
+      }),
+    [
+      attentionItems,
+      codexSessions,
+      compute.machines,
+      hostProjects,
+      vmProjects,
+      reviewJobs,
+    ],
+  );
 
   const pendingContinueKeys = new Set<string>();
   for (const session of recentSessions) {
@@ -161,34 +164,13 @@ export function WelcomeWorkspace({
     if (resumeRequests.current.hasPending(key)) pendingContinueKeys.add(key);
   }
 
-  const sortedMachines = [...compute.machines].sort((a, b) => {
-    const rank = (status: string) =>
-      status === 'running' ? 0 : status === 'starting' ? 1 : 2;
-    return rank(a.status) - rank(b.status);
-  });
-  const visibleMachines = sortedMachines.slice(0, 4);
-  const runningMachinesCount = compute.machines.filter(
-    (machine) => machine.status === 'running',
-  ).length;
-  const totalProjects = vmProjects.length + hostProjects.length;
-  const actionableReviewsCount = reviewJobs.filter(
-    (job) => job.status !== 'stale',
-  ).length;
-  const hasContent =
-    attentionItems.length > 0 ||
-    activeSessions.length > 0 ||
-    recentSessions.length > 0 ||
-    visibleMachines.length > 0 ||
-    totalProjects > 0;
-
   if (!hasContent) return null;
 
   async function openTerminal(machine: Machine) {
     if (openingTerminalId) return;
     const target = currentGuestTerminalTarget(machine);
     if (!target) return;
-    setOpeningTerminalId(machine.id);
-    setActionError('');
+    dispatch({ type: 'openTerminalStart', machineId: machine.id });
     try {
       const { terminals } = await machinesApi.terminals(
         target.id,
@@ -205,11 +187,12 @@ export function WelcomeWorkspace({
       if (current) openGuestTerminal(desktop, current, session);
     } catch (failure) {
       if (mounted.current)
-        setActionError(
-          failure instanceof Error ? failure.message : String(failure),
-        );
+        dispatch({
+          type: 'actionError',
+          error: failure instanceof Error ? failure.message : String(failure),
+        });
     } finally {
-      if (mounted.current) setOpeningTerminalId('');
+      if (mounted.current) dispatch({ type: 'openTerminalDone' });
     }
   }
 
@@ -219,8 +202,7 @@ export function WelcomeWorkspace({
     const key = sessionKey(session);
     const expectedRequestId =
       resumeRequests.current.pendingRequestId(key) ?? null;
-    setContinuingKey(key);
-    setActionError('');
+    dispatch({ type: 'continueStart', key });
     try {
       const result = await continueConversation(
         desktop,
@@ -238,36 +220,19 @@ export function WelcomeWorkspace({
           failure instanceof Error
             ? failure.message
             : 'Could not continue the conversation.';
-        setActionError(
-          resumeRequests.current.hasPending(key)
+        dispatch({
+          type: 'actionError',
+          error: resumeRequests.current.hasPending(key)
             ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
             : reason,
-        );
+        });
       }
     } finally {
       continuingRef.current = false;
-      if (mounted.current) setContinuingKey('');
+      if (mounted.current) dispatch({ type: 'continueDone' });
     }
   }
 
-  const codexCount =
-    codexAttentionCount + activeSessions.length + recentSessions.length;
-  const summaryParts = [
-    runningMachinesCount > 0
-      ? `${runningMachinesCount} VM${runningMachinesCount === 1 ? '' : 's'} running`
-      : visibleMachines.length > 0
-        ? `${compute.machines.length} VM${compute.machines.length === 1 ? '' : 's'}`
-        : '',
-    totalProjects > 0
-      ? `${totalProjects} project${totalProjects === 1 ? '' : 's'}`
-      : '',
-    activeSessions.length + codexAttentionCount > 0
-      ? `${activeSessions.length + codexAttentionCount} active session${activeSessions.length + codexAttentionCount === 1 ? '' : 's'}`
-      : '',
-    actionableReviewsCount > 0
-      ? `${actionableReviewsCount} PR review${actionableReviewsCount === 1 ? '' : 's'}`
-      : '',
-  ].filter(Boolean);
   return (
     <section className="welcome-workspace" aria-label="Workspace overview">
       <div className="welcome-workspace-header">
@@ -325,7 +290,7 @@ export function WelcomeWorkspace({
             className={`welcome-focus-tab${focusTab === tab.id ? ' is-active' : ''}${tab.id === 'alerts' && tab.count > 0 ? ' is-attention' : ''}`}
             aria-pressed={focusTab === tab.id}
             data-focus-tab={tab.id}
-            onClick={() => setFocusTab(tab.id)}
+            onClick={() => dispatch({ type: 'setFocusTab', tab: tab.id })}
           >
             <span>{tab.label}</span>
             {tab.count > 0 && (

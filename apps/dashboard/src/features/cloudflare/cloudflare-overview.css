@@ -87,12 +87,12 @@
   font-weight: bold;
 }
 .cloudflare-heading .cloudflare-state.is-pending {
-  border-color: #b18429;
-  color: #7c5914;
+  border-color: var(--axv-warn-accent);
+  color: var(--axv-warn-fg);
 }
 .cloudflare-heading .cloudflare-state.is-error {
-  border-color: #a13c35;
-  color: #822c26;
+  border-color: var(--axv-danger-muted);
+  color: var(--axv-danger-strong);
 }
 .cloudflare-status-actions {
   display: flex;
@@ -108,15 +108,15 @@
   background: var(--ns-face);
 }
 .cloudflare-status-dot.is-pending {
-  background: #b18429;
-  border-color: #7c5914;
+  background: var(--axv-warn-accent);
+  border-color: var(--axv-warn-fg);
 }
 .cloudflare-status-dot.is-error {
-  background: #a13c35;
-  border-color: #822c26;
+  background: var(--axv-danger-muted);
+  border-color: var(--axv-danger-strong);
 }
 .cloudflare-status-dot.is-unknown {
-  background: #999;
+  background: var(--ns-border);
 }
 .cloudflare-pill {
   display: inline-flex;
@@ -129,19 +129,19 @@
   font-weight: bold;
 }
 .cloudflare-pill.is-healthy {
-  border-color: #37804d;
-  color: #275f39;
-  background: color-mix(in srgb, #37804d 9%, var(--ns-light));
+  border-color: var(--axv-success-accent);
+  color: var(--axv-success-strong);
+  background: color-mix(in srgb, var(--axv-success-accent) 9%, var(--ns-light));
 }
 .cloudflare-pill.is-pending {
-  border-color: #b18429;
-  color: #7c5914;
-  background: color-mix(in srgb, #b18429 9%, var(--ns-light));
+  border-color: var(--axv-warn-accent);
+  color: var(--axv-warn-fg);
+  background: color-mix(in srgb, var(--axv-warn-accent) 9%, var(--ns-light));
 }
 .cloudflare-pill.is-error {
-  border-color: #a13c35;
-  color: #822c26;
-  background: color-mix(in srgb, #a13c35 9%, var(--ns-light));
+  border-color: var(--axv-danger-muted);
+  color: var(--axv-danger-strong);
+  background: color-mix(in srgb, var(--axv-danger-muted) 9%, var(--ns-light));
 }
 .cloudflare-pill.is-unknown,
 .cloudflare-pill.is-off {

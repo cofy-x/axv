@@ -10,6 +10,18 @@ const ALLOWED_SCRIPTS_DIRS = new Set([
   'verify',
 ]);
 
+const ALLOWED_TEST_DIRS = new Set([
+  'helpers',
+  'desktop',
+  'terminal',
+  'codex',
+  'machines',
+  'project-files',
+  'github-review',
+  'remote',
+  'extensions',
+]);
+
 export const MAX_GO_FILE_LINES = 600;
 export const MAX_TS_FILE_LINES = 600;
 export const MAX_CSS_FILE_LINES = 550;
@@ -22,8 +34,6 @@ export const OVERSIZED_GO_PACKAGE_ALLOWLIST = {};
 
 export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
   'apps/dashboard/src/features/project-files/vm-files/vm-file-observer.ts',
-  'apps/dashboard/src/features/project-files/launcher/initialization-polling.ts',
-  'apps/dashboard/src/features/project-files/integrations/preview-polling.ts',
   'apps/dashboard/src/features/machines/preparation/preparation-store.ts',
   'apps/dashboard/src/shared/domains/machines/compute-store.ts',
 ]);
@@ -282,6 +292,25 @@ export function checkArchitecture(
       } else if (entry.name !== 'install.sh') {
         violations.push(
           `scripts/${entry.name}: move scripts under scripts/{lib,build,ci,release,verify}/ (only install.sh belongs at top level)`,
+        );
+      }
+    }
+  }
+
+  // 5b. Keep tests/ top level restricted to domain subdirectories.
+  const testsDir = join(root, 'tests');
+  if (existsSync(testsDir)) {
+    for (const entry of readdirSync(testsDir, { withFileTypes: true })) {
+      if (entry.name === '.DS_Store') continue;
+      if (entry.isDirectory()) {
+        if (!ALLOWED_TEST_DIRS.has(entry.name)) {
+          violations.push(
+            `tests/${entry.name}: unexpected tests subdirectory (allowed: ${[...ALLOWED_TEST_DIRS].join(', ')})`,
+          );
+        }
+      } else {
+        violations.push(
+          `tests/${entry.name}: place test specs and helpers under a tests/<domain>/ subdirectory`,
         );
       }
     }

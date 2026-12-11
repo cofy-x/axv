@@ -54,7 +54,7 @@
 }
 
 .review-automation-status .review-automation-error {
-  color: #7a1010;
+  color: var(--axv-danger-fg);
 }
 
 p.review-automation-error {

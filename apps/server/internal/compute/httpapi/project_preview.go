@@ -10,7 +10,7 @@ import (
 	"net/http/httputil"
 )
 
-func registerProjectPreview(mux *http.ServeMux, service *control.Service) {
+func registerProjectPreview(mux routeRegistrar, service *control.Service) {
 	mux.HandleFunc("/v1/project-preview", func(w http.ResponseWriter, r *http.Request) {
 		var binding compute.ProjectBinding
 		data, err := base64.RawURLEncoding.DecodeString(r.Header.Get(protocol.PreviewBindingHeader))

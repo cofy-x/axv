@@ -7,7 +7,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
-func registerProjectBackups(mux *http.ServeMux, service *control.Service, bound func(http.HandlerFunc) http.HandlerFunc) {
+func registerProjectBackups(mux routeRegistrar, service *control.Service, bound func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /v1/project-backups", bound(func(w http.ResponseWriter, r *http.Request) {
 		backups, err := service.ProjectBackups(r.Context())
 		reply(w, map[string]any{"backups": backups}, err)

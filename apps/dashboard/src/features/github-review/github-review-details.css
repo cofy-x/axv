@@ -11,7 +11,7 @@
   padding: 3px 0;
 }
 .github-review-messages li + li {
-  border-top: 1px solid #ddd;
+  border-top: 1px solid var(--ns-surface-muted);
 }
 .github-review-messages time {
   color: #484848;

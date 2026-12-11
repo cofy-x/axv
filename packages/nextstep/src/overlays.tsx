@@ -168,6 +168,7 @@ export function MenuOverlay({
           onKeyDown={(event) => {
             event.stopPropagation();
             const current = latest.current[levelIndex];
+            if (!current) return;
             if (event.key === 'Escape' || event.key === 'Tab') {
               event.preventDefault();
               dismiss();
@@ -219,7 +220,7 @@ export function MenuOverlay({
               <button
                 type="button"
                 className="ns-menu-back"
-                aria-label={`Back to ${levels[levelIndex - 1].title ?? 'previous'} menu`}
+                aria-label={`Back to ${levels[levelIndex - 1]?.title ?? 'previous'} menu`}
                 tabIndex={-1}
                 onClick={() => setLevels((all) => all.slice(0, levelIndex))}
                 onKeyDown={(event) => {

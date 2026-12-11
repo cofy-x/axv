@@ -90,17 +90,28 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		return err
 	}
 	lifecycle.add("", listener.Close, nil)
-	if err := os.MkdirAll(settings.DataDir, 0700); err != nil {
+	store, extensionManager, terminals, codexSessions, codexAPI, err := openCoreServices(settings, options, computeGateway, &lifecycle, logger)
+	if err != nil {
 		return err
+	}
+	application := registerDesktopApplications(ctx, settings, computeGateway, options, store, extensionManager, codexSessions, &lifecycle, logger)
+	handler := newHandler(application, terminals, codexAPI)
+	wireRemoteTransports(ctx, settings, options, application, handler, computeGateway, &lifecycle, logger)
+	return serveDesktop(ctx, listener, settings, options, handler, terminals, codexSessions, codexAPI)
+}
+
+func openCoreServices(settings config.Config, options Options, computeGateway *computegateway.Gateway, lifecycle *lifecycleStack, logger *diagnostics.Logger) (*storage.Store, *extensions.Manager, *terminal.Manager, *codex.Manager, *codexhttp.Handler, error) {
+	if err := os.MkdirAll(settings.DataDir, 0700); err != nil {
+		return nil, nil, nil, nil, nil, err
 	}
 	store, err := storage.Open(filepath.Join(settings.DataDir, "axv.sqlite"))
 	if err != nil {
-		return err
+		return nil, nil, nil, nil, nil, err
 	}
 	lifecycle.add("", store.Close, nil)
 	extensionStore, err := extensions.OpenShared(store.DB())
 	if err != nil {
-		return err
+		return nil, nil, nil, nil, nil, err
 	}
 	lifecycle.add("", extensionStore.Close, nil)
 	extensionManager := extensions.New(extensionStore)
@@ -118,13 +129,17 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		Logger:           logger.With("component", "codex"),
 	})
 	if err != nil {
-		return err
+		return nil, nil, nil, nil, nil, err
 	}
 	codexAPI := codexhttp.New(codexSessions)
 	lifecycle.addVoid(func() {
 		codexSessions.Close()
 		codexAPI.Close()
 	})
+	return store, extensionManager, terminals, codexSessions, codexAPI, nil
+}
+
+func registerDesktopApplications(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options, store *storage.Store, extensionManager *extensions.Manager, codexSessions *codex.Manager, lifecycle *lifecycleStack, logger *diagnostics.Logger) *http.ServeMux {
 	application := http.NewServeMux()
 	reviewVMTargets, registryErr := githubreview.LoadReviewVMConfig(os.Getenv("AXV_REVIEW_VM_CONFIG"))
 	reviewErr := registryErr
@@ -171,7 +186,10 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	}
 	application.Handle("/api/compute/", computeGateway)
 	application.Handle("/", desktopapi.New(store, webui.Handler()))
-	handler := newHandler(application, terminals, codexAPI)
+	return application
+}
+
+func wireRemoteTransports(ctx context.Context, settings config.Config, options Options, application *http.ServeMux, handler http.Handler, computeGateway *computegateway.Gateway, lifecycle *lifecycleStack, logger *diagnostics.Logger) {
 	remote := newRemoteController(ctx, settings.Home, handler)
 	lifecycle.add("remote.close_failed", remote.Close, func(err error) error {
 		return fmt.Errorf("close remote access: %w", err)
@@ -214,6 +232,9 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	lifecycle.addVoid(cloudflareManagement.Close)
 	cfhttpapi.New(cloudflareManagement).Register(application)
 	application.Handle("GET /api/connection", connectionHandler(remote.Status, cloudflare.Status))
+}
+
+func serveDesktop(ctx context.Context, listener net.Listener, settings config.Config, options Options, handler http.Handler, terminals *terminal.Manager, codexSessions *codex.Manager, codexAPI *codexhttp.Handler) error {
 	server := &http.Server{
 		Addr:              settings.Addr,
 		Handler:           localDesktopHandler(handler),
@@ -247,7 +268,7 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 	fmt.Printf("DESKTOP_READY %s\n", actualURL)
 	log.Printf("axv desktop: %s (data: %s)", actualURL, settings.DataDir)
 	select {
-	case err = <-done:
+	case err := <-done:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}

@@ -23,7 +23,7 @@
     "build": "pnpm --filter ./apps/dashboard build",
     "build:production": "node scripts/build/build.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p packages/nextstep/tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "lint:fix:format": "pnpm run lint:fix && pnpm run format",

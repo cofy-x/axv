@@ -4,7 +4,6 @@ package access
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -98,9 +97,7 @@ func (s *Server) Info(ctx context.Context) protocol.SSHInfo {
 
 func (s *Server) registerClient(w http.ResponseWriter, r *http.Request) {
 	var request protocol.SSHClientRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF {
+	if err := httpx.DecodeJSON(w, r, &request, httpx.DecodeOptions{MaxBytes: 4096}); err != nil {
 		problem(w, 400, "invalid_request", "Expected one SSH client registration.")
 		return
 	}

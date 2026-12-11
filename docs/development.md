@@ -111,17 +111,17 @@ node scripts/ci/test-go.mjs -race \
 ```
 
 - **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs` (pass `VERSION` for custom versions).
-- **Cloudflare browser isolation:** [`tests/cloudflare-isolation.spec.ts`](../tests/cloudflare-isolation.spec.ts) exercises the real Go publication manager with Chromium, Firefox and WebKit (PSL rejection, host-only cookies, storage isolation, service-worker rejection). Preserve the negative control; note that WebKit request interception omits Cookie headers, so full TLS bootstrap requires separate network acceptance.
+- **Cloudflare browser isolation:** [`tests/remote/cloudflare-isolation.spec.ts`](../tests/remote/cloudflare-isolation.spec.ts) exercises the real Go publication manager with Chromium, Firefox and WebKit (PSL rejection, host-only cookies, storage isolation, service-worker rejection). Preserve the negative control; note that WebKit request interception omits Cookie headers, so full TLS bootstrap requires separate network acceptance.
 - **Playwright E2E:** On fresh Linux hosts, first install system libraries via `pnpm exec playwright install-deps chromium firefox webkit`. `make test-e2e` installs browsers, builds production assets and runs against an isolated server/database. For focused iteration (use `E2E_SKIP_BUILD=1` only when `dist/axv` already has your changes):
 
 ```bash
 make test-e2e E2E_ARGS="--project=chromium"
-E2E_SKIP_BUILD=1 make test-e2e E2E_ARGS="--project=chromium tests/desktop.spec.ts"
+E2E_SKIP_BUILD=1 make test-e2e E2E_ARGS="--project=chromium tests/desktop/desktop.spec.ts"
 ```
 
 The `chromium-dpr2` and `chromium-touch` projects set both Chromium's native device scale and Playwright's emulated scale to 2 so sandboxed frames align rendering and pointer input.
 
-Use the [editor helpers](../tests/code-editor-helpers.ts) to set up CodeMirror drafts through select-all and paste. Generic `fill()` can retain an original trailing newline, so check complete text with the editor assertions.
+Use the [editor helpers](../tests/helpers/code-editor-helpers.ts) to set up CodeMirror drafts through select-all and paste. Generic `fill()` can retain an original trailing newline, so check complete text with the editor assertions.
 
 ### Focused VM UI review
 
@@ -144,7 +144,7 @@ Inspect screenshot attachments via `pnpm exec playwright show-report`.
 | Required gate | Coverage |
 | --- | --- |
 | `checks` | `changes` plus `format` for non-runtime PRs or `Linux verification` and `Security` for runtime changes. Guest shell edits trigger syntax, inventory and container recipe checks in either path. |
-| `e2e` | 4 `chromium` shards on PRs affecting browser coverage. All 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 4 shards on `main` pushes, daily schedules and manual dispatch. Manual runs can select Chromium only by clearing `full_browser_matrix`. |
+| `e2e` | Shared `build-e2e` production executable artifact plus 4 `chromium` shards on PRs affecting browser coverage. All 6 projects (`chromium`, `firefox`, `webkit`, `chromium-dpr2`, `chromium-touch`, `webkit-touch`) × 4 shards on `main` pushes, daily schedules and manual dispatch. Manual runs can select Chromium only by clearing `full_browser_matrix`. |
 
 - **Linux verification (Ubuntu 24.04)** runs frozen dependency installation, formatting, Go/Vitest tests, typecheck, lint, production smoke and a temporary production install. It also cross-builds the macOS arm64 application. Ubuntu jobs use [HTTPS APT mirrors](../scripts/ci/ci-ubuntu-mirrors.mjs) with Ubuntu signature checks.
 - **Branch protection:** Require `checks` and `e2e` plus resolved review conversations on `main`; disable force pushes/deletion; allow admin bypass (`enforce_admins: false`) and non-strict updates (`strict: false`), with auto-merge and auto-delete head branches enabled.
@@ -178,7 +178,7 @@ AXV_TEST_TMPDIR=.data/test-focused make test
 - Run desktop/Go suites under the identity being verified and privileged Linux VM/network checks separately as root, each with its own private test root and compiler cache.
 - If a child process is killed unexpectedly, inspect its actual executable, ProxyCommand, working directory and temp paths before retrying; never disable or bypass host security controls.
 - Browser and smoke tests require `tmux` on macOS/Linux and use deterministic Codex and shell fixtures ([`scripts/lib/codex-fixture.mjs`](../scripts/lib/codex-fixture.mjs), [`scripts/lib/shell-fixture.mjs`](../scripts/lib/shell-fixture.mjs)) with a private `HOME` and `/bin/sh` — no Codex CLI, login or user profile hooks required.
-- [`tests/runtime-errors.ts`](../tests/runtime-errors.ts) fails browser tests on uncaught `error` and `unhandledrejection` events across reloads while retaining Playwright `pageerror` diagnostics (handling WebKit's cancelled-request diagnostic separately).
+- [`tests/helpers/runtime-errors.ts`](../tests/helpers/runtime-errors.ts) fails browser tests on uncaught `error` and `unhandledrejection` events across reloads while retaining Playwright `pageerror` diagnostics (handling WebKit's cancelled-request diagnostic separately).
 - On macOS/Linux, launchers own their child process groups and fail if cleanup fails. [`scripts/lib/test-e2e-diagnostics.mjs`](../scripts/lib/test-e2e-diagnostics.mjs) dumps the last 64 KiB of `daemon.log` and Codex pane diagnostics on E2E failures before cleanup. On macOS, a transient `EPERM` while probing an exiting process group is observed until `ESRCH` confirms exit.
 - Keep databases, build outputs, screenshots, traces and browser reports untracked. Prettier formats both source and Markdown.
 

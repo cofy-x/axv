@@ -13,8 +13,35 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 )
 
+type routeRegistrar interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
+type patternRecorder struct {
+	patterns []string
+}
+
+func (p *patternRecorder) HandleFunc(pattern string, _ func(http.ResponseWriter, *http.Request)) {
+	p.patterns = append(p.patterns, pattern)
+}
+
+// RegisteredRoutePatterns returns the /v1 route patterns registered by Handler.
+func RegisteredRoutePatterns() []string {
+	var rec patternRecorder
+	registerAll(&rec, nil)
+	return rec.patterns
+}
+
 func Handler(service *control.Service) http.Handler {
 	mux := http.NewServeMux()
+	registerAll(mux, service)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func registerAll(mux routeRegistrar, service *control.Service) {
 	mux.HandleFunc("GET /v1/runtime", func(w http.ResponseWriter, r *http.Request) {
 		runtime := service.Runtime()
 		status := http.StatusOK
@@ -140,10 +167,6 @@ func Handler(service *control.Service) http.Handler {
 	registerTasks(mux, service)
 	registerNotifications(mux, service)
 	registerProjectInitialization(mux, service)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
-	})
 }
 
 func write(w http.ResponseWriter, status int, value any) {

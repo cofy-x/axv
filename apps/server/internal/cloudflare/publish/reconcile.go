@@ -72,70 +72,19 @@ func (m *Manager) reconcile(id string) {
 	if !m.stillWanted(id) {
 		return
 	}
-	settings, err := m.options.Settings()
-	if err != nil || !sameResources(settings, item.Resources) || validateSettings(settings, item.Input) != nil || m.ValidateDesktopOrigin(settings.DesktopOrigin) != nil {
-		m.fail(id, "error", "configuration", "The original publishing configuration is unavailable or changed. Restore it before retrying, or unpublish this original record.")
+	settings, target, ok := m.resolveVerifiedTarget(id, item)
+	if !ok {
 		return
 	}
-	if err = m.ensureSurface(settings.Listen); err != nil {
-		m.fail(id, "error", "origin", "The isolated publishing origin could not listen. Check its local address and retry.")
+	entry, activated, ok := m.prepareReconcileEntry(id, item, settings, target)
+	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(m.ctx, 25*time.Second)
-	target, err := m.options.Resolve(ctx, item.Route, item.Input.Binding, item.Input.Port)
-	if !m.stillWanted(id) {
-		cancel()
-		if target.Close != nil {
-			target.Close()
-		}
-		return
-	}
-	if err == nil && (target.Handler == nil || target.Validate == nil || target.Close == nil) {
-		err = problem(500, "publication_target_invalid", "The captured forwarding target is incomplete.")
-	}
-	if err == nil {
-		err = target.Validate(ctx)
-	}
-	if !m.stillWanted(id) {
-		cancel()
-		if target.Close != nil {
-			target.Close()
-		}
-		return
-	}
-	if err == nil {
-		probeContext, stop := context.WithTimeout(ctx, 5*time.Second)
-		request, _ := http.NewRequestWithContext(probeContext, http.MethodHead, "http://published-service/", nil)
-		probe := &probeResponse{header: http.Header{}, status: 200}
-		target.Handler.ServeHTTP(probe, request)
-		if probe.status >= 500 || probeContext.Err() != nil {
-			err = problem(503, "publication_service_unavailable", "The original guest service is not responding.")
-		}
-		stop()
-	}
-	cancel()
-	if err != nil {
-		if target.Close != nil {
-			target.Close()
-		}
-		m.fail(id, "unavailable", "verify-target", "The service in its original project, VM, volume, boot or guest environment is unavailable. Retry checks that original binding; it never switches targets.")
-		return
-	}
-	entryContext, entryCancel := context.WithCancel(m.ctx)
-	entry := &runtimeEntry{manager: m, id: id, hostname: item.Publication.Hostname, generation: item.Publication.Generation, ctx: entryContext, cancel: entryCancel, target: target, settings: settings, visibility: item.Input.Visibility, connections: map[net.Conn]int{}}
-	activated := false
 	defer func() {
-		if !activated {
+		if !*activated {
 			entry.close()
 		}
 	}()
-	if item.Input.Visibility == "owner" && m.options.Authorize == nil {
-		entry.verifier, err = access.New(entryContext, access.Options{Issuer: settings.Issuer, Audience: settings.Audience, OwnerSubject: settings.OwnerSubject})
-		if err != nil {
-			m.fail(id, "error", "access", "The publishing Access identity is invalid. Check its explicit issuer, audience and owner locally.")
-			return
-		}
-	}
 	client, err := m.options.Client(settings)
 	if err != nil {
 		m.fail(id, "error", "configuration", "The Cloudflare API client could not be configured.")
@@ -147,17 +96,88 @@ func (m *Manager) reconcile(id string) {
 	}
 	m.cloudOp.Lock()
 	defer m.cloudOp.Unlock()
-	if !m.stillWanted(id) {
+	if !m.stillWanted(id) || !m.reconcileDNS(id, item, client) || !m.stillWanted(id) || !m.reconcileIngress(id, client) {
 		return
 	}
+	m.activatePublication(id, entry, activated)
+}
+
+func (m *Manager) resolveVerifiedTarget(id string, item record) (Settings, Target, bool) {
+	settings, err := m.options.Settings()
+	if err != nil || !sameResources(settings, item.Resources) || validateSettings(settings, item.Input) != nil || m.ValidateDesktopOrigin(settings.DesktopOrigin) != nil {
+		m.fail(id, "error", "configuration", "The original publishing configuration is unavailable or changed. Restore it before retrying, or unpublish this original record.")
+		return Settings{}, Target{}, false
+	}
+	if err = m.ensureSurface(settings.Listen); err != nil {
+		m.fail(id, "error", "origin", "The isolated publishing origin could not listen. Check its local address and retry.")
+		return Settings{}, Target{}, false
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, 25*time.Second)
+	defer cancel()
+	target, err := m.options.Resolve(ctx, item.Route, item.Input.Binding, item.Input.Port)
+	if !m.stillWanted(id) {
+		if target.Close != nil {
+			target.Close()
+		}
+		return Settings{}, Target{}, false
+	}
+	if err == nil && (target.Handler == nil || target.Validate == nil || target.Close == nil) {
+		err = problem(500, "publication_target_invalid", "The captured forwarding target is incomplete.")
+	}
+	if err == nil {
+		err = target.Validate(ctx)
+	}
+	if !m.stillWanted(id) {
+		if target.Close != nil {
+			target.Close()
+		}
+		return Settings{}, Target{}, false
+	}
+	if err == nil {
+		probeContext, stop := context.WithTimeout(ctx, 5*time.Second)
+		request, _ := http.NewRequestWithContext(probeContext, http.MethodHead, "http://published-service/", nil)
+		probe := &probeResponse{header: http.Header{}, status: 200}
+		target.Handler.ServeHTTP(probe, request)
+		if probe.status >= 500 || probeContext.Err() != nil {
+			err = problem(503, "publication_service_unavailable", "The original guest service is not responding.")
+		}
+		stop()
+	}
+	if err != nil {
+		if target.Close != nil {
+			target.Close()
+		}
+		m.fail(id, "unavailable", "verify-target", "The service in its original project, VM, volume, boot or guest environment is unavailable. Retry checks that original binding; it never switches targets.")
+		return Settings{}, Target{}, false
+	}
+	return settings, target, true
+}
+
+func (m *Manager) prepareReconcileEntry(id string, item record, settings Settings, target Target) (*runtimeEntry, *bool, bool) {
+	entryContext, entryCancel := context.WithCancel(m.ctx)
+	entry := &runtimeEntry{manager: m, id: id, hostname: item.Publication.Hostname, generation: item.Publication.Generation, ctx: entryContext, cancel: entryCancel, target: target, settings: settings, visibility: item.Input.Visibility, connections: map[net.Conn]int{}}
+	activated := false
+	if item.Input.Visibility == "owner" && m.options.Authorize == nil {
+		var err error
+		entry.verifier, err = access.New(entryContext, access.Options{Issuer: settings.Issuer, Audience: settings.Audience, OwnerSubject: settings.OwnerSubject})
+		if err != nil {
+			entry.close()
+			m.fail(id, "error", "access", "The publishing Access identity is invalid. Check its explicit issuer, audience and owner locally.")
+			return nil, nil, false
+		}
+	}
+	return entry, &activated, true
+}
+
+func (m *Manager) reconcileDNS(id string, item record, client *cfclient.Client) bool {
 	freshDNS := item.Resources.DNS == nil
-	if err = m.update(id, func(r *record) {
+	if err := m.update(id, func(r *record) {
 		r.Publication.Phase = "dns"
 		if r.Resources.DNS == nil {
 			r.Resources.DNS = &cfclient.CNAMEOwnership{ZoneID: r.Resources.ZoneID, Hostname: r.Publication.Hostname, Target: strings.ToLower(r.Resources.TunnelID) + ".cfargotunnel.com", OwnerID: id}
 		}
 	}); err != nil {
-		return
+		return false
 	}
 	item, _ = m.record(id)
 	previousDNS := item.Resources.DNS
@@ -172,45 +192,43 @@ func (m *Manager) reconcile(id string) {
 			_ = m.update(id, func(r *record) { r.Resources.DNS = nil })
 		}
 		m.fail(id, "error", "dns", "Cloudflare DNS could not be reconciled. Existing foreign records were not adopted; inspect local setup and retry this publication.")
-		return
+		return false
 	}
-	if err = m.update(id, func(r *record) { r.Resources.DNS = &dns; r.Publication.Phase = "ingress" }); err != nil {
-		return
-	}
-	if !m.stillWanted(id) {
-		return
-	}
-	item, _ = m.record(id)
+	return m.update(id, func(r *record) { r.Resources.DNS = &dns; r.Publication.Phase = "ingress" }) == nil
+}
+
+func (m *Manager) reconcileIngress(id string, client *cfclient.Client) bool {
+	item, _ := m.record(id)
 	request := cfclient.IngressRequest{AccountID: item.Resources.AccountID, TunnelID: item.Resources.TunnelID, Hostname: item.Publication.Hostname, Service: "http://" + item.Resources.Listen, Existing: item.Resources.Ingress}
 	freshIngress := item.Resources.Ingress == nil
 	if freshIngress {
-		cloudContext, stop = context.WithTimeout(m.ctx, 30*time.Second)
+		cloudContext, stop := context.WithTimeout(m.ctx, 30*time.Second)
 		configuration, readErr := client.GetTunnelConfig(cloudContext, item.Resources.AccountID, item.Resources.TunnelID)
 		stop()
 		if readErr != nil || configuration.CheckHostnameAvailable(item.Publication.Hostname) != nil {
 			m.fail(id, "error", "ingress", "The tunnel configuration is unavailable or the hostname belongs to another route. No foreign ingress was adopted.")
-			return
+			return false
 		}
 		request.ExpectedFingerprint = configuration.Fingerprint
 		owned, prepareErr := cfclient.PrepareIngress(request)
 		if prepareErr != nil {
 			m.fail(id, "error", "ingress", "The isolated tunnel origin could not be prepared.")
-			return
+			return false
 		}
 		// Commit intent before the provider mutation. If its response is lost,
 		// only this exact prepared rule can be recovered or removed later.
-		if err = m.update(id, func(r *record) {
+		if err := m.update(id, func(r *record) {
 			r.Resources.Ingress = &owned
 			r.Resources.IngressExpected = request.ExpectedFingerprint
 		}); err != nil {
-			return
+			return false
 		}
 		request.Existing = &owned
 	}
 	if !m.stillWanted(id) {
-		return
+		return false
 	}
-	cloudContext, stop = context.WithTimeout(m.ctx, 30*time.Second)
+	cloudContext, stop := context.WithTimeout(m.ctx, 30*time.Second)
 	ingress, err := client.EnsureIngress(cloudContext, request)
 	stop()
 	if err != nil {
@@ -218,15 +236,16 @@ func (m *Manager) reconcile(id string) {
 			_ = m.update(id, func(r *record) { r.Resources.Ingress = nil; r.Resources.IngressExpected = "" })
 		}
 		m.fail(id, "error", "ingress", "Cloudflare ingress could not be reconciled. Existing foreign routes were not adopted; inspect local setup and retry this publication.")
-		return
+		return false
 	}
-	if err = m.update(id, func(r *record) { r.Resources.Ingress = &ingress; r.Resources.IngressExpected = "" }); err != nil {
-		return
-	}
+	return m.update(id, func(r *record) { r.Resources.Ingress = &ingress; r.Resources.IngressExpected = "" }) == nil
+}
+
+func (m *Manager) activatePublication(id string, entry *runtimeEntry, activated *bool) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	current := m.state.Records[id]
 	if !m.workAllowedLocked(id) || current.Remove || m.retiring[id] != nil || m.live[current.Publication.Hostname] != nil {
-		m.mu.Unlock()
 		return
 	}
 	next := m.copyLocked()
@@ -236,13 +255,12 @@ func (m *Manager) reconcile(id string) {
 	current.Publication.CleanupPending = false
 	current.Publication.UpdatedAt = m.now()
 	next.Records[id] = current
-	if err = m.saveLocked(next); err == nil {
+	if err := m.saveLocked(next); err == nil {
 		m.live[current.Publication.Hostname] = entry
-		activated = true
+		*activated = true
 	} else {
 		m.runtimeErrors[id] = "Cloud resources were retained, but final publication state could not be saved. Retry or unpublish the original record."
 	}
-	m.mu.Unlock()
 }
 
 func (m *Manager) cleanup(id string, item record) {

@@ -116,7 +116,11 @@ async function runtimeState() {
 }
 
 async function api(base, path, method = 'GET', body) {
-  const response = await fetch(base + path, {
+  const originUrl = new URL(base);
+  const target = new URL(path, originUrl);
+  assert.equal(target.origin, originUrl.origin);
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname));
+  const response = await fetch(target, {
     method,
     headers: {
       Origin: base,

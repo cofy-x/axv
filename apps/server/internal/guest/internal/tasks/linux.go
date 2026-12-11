@@ -78,12 +78,27 @@ func CheckState(root, machine string, markerUID uint32) error {
 }
 
 func OpenRegular(name string, flags int) (*os.File, error) {
-	// Validate the descriptor before performing I/O. A corrupt FIFO would
-	// otherwise block this open indefinitely before its type could be checked.
-	file, err := os.OpenFile(name, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0600)
+	dir, base := filepath.Dir(name), filepath.Base(name)
+	if base == "." || base == ".." || base == string(filepath.Separator) {
+		return nil, &os.PathError{Op: "openat", Path: name, Err: errors.New("invalid filename")}
+	}
+	parent, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
+	defer parent.Close()
+	dirFile, err := parent.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer dirFile.Close()
+	// Validate the descriptor before performing I/O. A corrupt FIFO would
+	// otherwise block this open indefinitely before its type could be checked.
+	fd, err := unix.Openat(int(dirFile.Fd()), base, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0600)
+	if err != nil {
+		return nil, &os.PathError{Op: "openat", Path: name, Err: err}
+	}
+	file := os.NewFile(uintptr(fd), base)
 	info, err := file.Stat()
 	if err != nil {
 		file.Close()

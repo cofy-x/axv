@@ -56,16 +56,16 @@
   font-weight: bold;
 }
 .tailscale-state.is-ready {
-  border-color: #37804d;
-  color: #275f39;
+  border-color: var(--axv-success-accent);
+  color: var(--axv-success-strong);
 }
 .tailscale-state.is-pending {
-  border-color: #b18429;
-  color: #7c5914;
+  border-color: var(--axv-warn-accent);
+  color: var(--axv-warn-fg);
 }
 .tailscale-state.is-error {
-  border-color: #a13c35;
-  color: #822c26;
+  border-color: var(--axv-danger-muted);
+  color: var(--axv-danger-strong);
 }
 .tailscale-status-dot {
   display: inline-block;
@@ -76,19 +76,19 @@
   background: var(--ns-face);
 }
 .tailscale-status-dot.is-ready {
-  background: #37804d;
-  border-color: #275f39;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-strong);
 }
 .tailscale-status-dot.is-pending {
-  background: #b18429;
-  border-color: #7c5914;
+  background: var(--axv-warn-accent);
+  border-color: var(--axv-warn-fg);
 }
 .tailscale-status-dot.is-error {
-  background: #a13c35;
-  border-color: #822c26;
+  background: var(--axv-danger-muted);
+  border-color: var(--axv-danger-strong);
 }
 .tailscale-status-dot.is-unknown {
-  background: #999;
+  background: var(--ns-border);
 }
 .tailscale-steps {
   display: grid;
@@ -109,9 +109,9 @@
   font-size: 11px;
 }
 .tailscale-step.is-done {
-  border-color: #37804d;
-  color: #275f39;
-  background: color-mix(in srgb, #37804d 9%, var(--ns-light));
+  border-color: var(--axv-success-accent);
+  color: var(--axv-success-strong);
+  background: color-mix(in srgb, var(--axv-success-accent) 9%, var(--ns-light));
 }
 .tailscale-step.is-active {
   border-color: var(--ns-ink);
@@ -129,7 +129,7 @@
   padding: 8px 10px;
   margin: 0 0 10px;
   border: 1px solid var(--ns-mid);
-  border-left: 3px solid #b18429;
+  border-left: 3px solid var(--axv-warn-accent);
   background: var(--ns-light);
 }
 .tailscale-callout p {

@@ -255,11 +255,12 @@ export function sanitizeLayout(
     });
   }
   if (!workspaces.length) workspaces.push(...defaultWorkspaces());
+  const defaultWorkspaceId = workspaces[0]?.id ?? '1';
   const currentWorkspaceId = workspaces.some(
     (w) => w.id === raw.currentWorkspaceId,
   )
     ? String(raw.currentWorkspaceId)
-    : workspaces[0].id;
+    : defaultWorkspaceId;
   const windows: DesktopWindow[] = [];
   for (const item of valid ? (raw.windows as unknown[]).slice(0, 100) : []) {
     const candidate = record(item);
@@ -288,7 +289,7 @@ export function sanitizeLayout(
       viewState: record(candidate.viewState),
       workspaceId: workspaces.some((w) => w.id === candidate.workspaceId)
         ? String(candidate.workspaceId)
-        : workspaces[0].id,
+        : defaultWorkspaceId,
       sticky: candidate.sticky === true,
       minimized: candidate.minimized === true,
       shaded: candidate.shaded === true,

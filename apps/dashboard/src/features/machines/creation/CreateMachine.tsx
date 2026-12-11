@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   Button,
   Checkbox,
@@ -29,29 +29,37 @@ import { RequestDetails } from '../OperationFeedback';
 import { openMachineInspector } from '../../../shared/desktop/app-launchers';
 import { imageTerminalSummary } from '../../../shared/domains/machines/presentation';
 import { volumeAvailableForMachine } from '../../../shared/domains/machines/volume-policy';
+import {
+  createMachineFormReducer,
+  initialCreateMachineFormState,
+} from './create-machine-state';
 
 export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
   const { setTitle } = desktop;
   const data = useCompute(visible);
-  const [name, setName] = useState('');
-  const [binding, setBinding] = useState<ComputeBinding>();
-  const [imageId, setImageId] = useState('');
+  const [state, dispatch] = useReducer(
+    createMachineFormReducer,
+    initialCreateMachineFormState,
+  );
+  const {
+    name,
+    binding,
+    imageId,
+    kind,
+    cpus,
+    memoryMiB,
+    diskGiB,
+    projectGiB,
+    volumeId,
+    retainVolume,
+    ttl,
+    startByDefault,
+    afterCreate,
+    busy,
+    error,
+  } = state;
   const initializedDefaults = useRef('');
   const initializedImage = useRef(false);
-  const [kind, setKind] = useState<'development' | 'task'>('development');
-  const [cpus, setCPUs] = useState('');
-  const [memoryMiB, setMemory] = useState('');
-  const [diskGiB, setDisk] = useState('');
-  const [projectGiB, setProject] = useState('');
-  const [volumeId, setVolume] = useState('');
-  const [retainVolume, setRetain] = useState(true);
-  const [ttl, setTTL] = useState('');
-  const [startByDefault, setStartByDefault] = useState(true);
-  const [afterCreate, setAfterCreate] = useState<
-    'inspector' | 'create' | 'clone'
-  >('inspector');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [requests] = useState(
     () =>
       new OperationRequest(
@@ -72,23 +80,15 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
       return;
     if (!initializedDefaults.current) {
       initializedDefaults.current = data.info.hostId;
-      setBinding({ hostId: data.info.hostId });
-      setName(defaults.spec.name);
-      setKind(defaults.spec.kind);
-      setCPUs(String(defaults.spec.resources.cpus));
-      setMemory(String(defaults.spec.resources.memoryMiB));
-      setDisk(String(defaults.spec.resources.diskGiB));
-      setProject(String(defaults.spec.projectGiB));
-      setRetain(defaults.spec.retainVolume);
-      setTTL(String(defaults.taskTtlSeconds / 60));
-      setStartByDefault(defaults.start);
+      dispatch({ type: 'initDefaults', hostId: data.info.hostId, defaults });
     }
     if (!initializedImage.current && defaults.spec.imageId) {
       initializedImage.current = true;
-      setImageId(defaults.spec.imageId);
-      setDisk((current) =>
-        String(Math.max(Number(current), defaults.spec.resources.diskGiB)),
-      );
+      dispatch({
+        type: 'initImage',
+        imageId: defaults.spec.imageId,
+        minDiskGiB: defaults.spec.resources.diskGiB,
+      });
     }
   }, [data.info, data.error]);
 
@@ -154,8 +154,7 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
     const latest = computeStore.getSnapshot();
     if (latest.error || latest.info?.hostId !== binding.hostId) return;
     if (!retry && (unavailable || validation || !image)) return;
-    setBusy(true);
-    setError('');
+    dispatch({ type: 'submitStart' });
     try {
       const result = retry
         ? await requests.retry()
@@ -202,9 +201,9 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
       }
       await desktop.closeWindow(window.id);
     } catch (failure) {
-      setError(operationError(failure));
+      dispatch({ type: 'submitError', error: operationError(failure) });
     } finally {
-      setBusy(false);
+      dispatch({ type: 'submitDone' });
     }
   }
 
@@ -226,7 +225,9 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                 required
                 maxLength={80}
                 disabled={locked}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) =>
+                  dispatch({ type: 'setName', name: event.target.value })
+                }
               />
               <Select
                 label="VM type"
@@ -235,12 +236,11 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                 onChange={(event) => {
                   const next =
                     event.target.value === 'task' ? 'task' : 'development';
-                  setKind(next);
-                  setRetain(
-                    next === 'development' ||
-                      !!data.info?.defaults?.taskRetainVolume,
-                  );
-                  setVolume('');
+                  dispatch({
+                    type: 'setKind',
+                    kind: next,
+                    taskRetainVolume: !!data.info?.defaults?.taskRetainVolume,
+                  });
                 }}
               >
                 <option value="development">Development</option>
@@ -256,14 +256,11 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                   const next = images.find(
                     (item) => item.id === event.target.value,
                   );
-                  setImageId(event.target.value);
-                  setVolume('');
-                  if (next)
-                    setDisk((current) =>
-                      String(
-                        Math.max(Number(current) || 0, next.minRootGiB || 2),
-                      ),
-                    );
+                  dispatch({
+                    type: 'setImage',
+                    imageId: event.target.value,
+                    image: next,
+                  });
                 }}
               >
                 {!image && (
@@ -288,9 +285,11 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                 value={effectiveAfterCreate}
                 disabled={locked}
                 onChange={(event) =>
-                  setAfterCreate(
-                    event.target.value as 'inspector' | 'create' | 'clone',
-                  )
+                  dispatch({
+                    type: 'setAfterCreate',
+                    afterCreate: event.target.value as
+                      'inspector' | 'create' | 'clone',
+                  })
                 }
               >
                 <option value="inspector">Open VM Inspector</option>
@@ -343,7 +342,13 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                   disabled={locked}
                   required
                   value={ttl}
-                  onChange={(event) => setTTL(event.target.value)}
+                  onChange={(event) =>
+                    dispatch({
+                      type: 'setField',
+                      field: 'ttl',
+                      value: event.target.value,
+                    })
+                  }
                 />
               )}
               <fieldset disabled={locked}>
@@ -356,7 +361,13 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                     max={capacity?.cpus}
                     value={cpus}
                     required
-                    onChange={(event) => setCPUs(event.target.value)}
+                    onChange={(event) =>
+                      dispatch({
+                        type: 'setField',
+                        field: 'cpus',
+                        value: event.target.value,
+                      })
+                    }
                   />
                   <Field
                     label="Memory (MiB)"
@@ -365,7 +376,13 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                     max={capacity?.memoryMiB}
                     value={memoryMiB}
                     required
-                    onChange={(event) => setMemory(event.target.value)}
+                    onChange={(event) =>
+                      dispatch({
+                        type: 'setField',
+                        field: 'memoryMiB',
+                        value: event.target.value,
+                      })
+                    }
                   />
                   <Field
                     label="Root disk (GiB)"
@@ -374,7 +391,13 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                     max={capacity?.diskGiB}
                     value={diskGiB}
                     required
-                    onChange={(event) => setDisk(event.target.value)}
+                    onChange={(event) =>
+                      dispatch({
+                        type: 'setField',
+                        field: 'diskGiB',
+                        value: event.target.value,
+                      })
+                    }
                   />
                 </div>
               </fieldset>
@@ -384,14 +407,14 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                   label="Project volume"
                   value={volumeId}
                   onChange={(event) => {
-                    setVolume(event.target.value);
                     const next = data.volumes.find(
                       (item) => item.id === event.target.value,
                     );
-                    if (next) {
-                      setProject(String(next.sizeGiB));
-                      setRetain(next.retain);
-                    }
+                    dispatch({
+                      type: 'setVolume',
+                      volumeId: event.target.value,
+                      volume: next,
+                    });
                   }}
                 >
                   <option value="">New project volume</option>
@@ -418,21 +441,31 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
                   disabled={!!volumeId}
                   value={projectGiB}
                   required
-                  onChange={(event) => setProject(event.target.value)}
+                  onChange={(event) =>
+                    dispatch({
+                      type: 'setField',
+                      field: 'projectGiB',
+                      value: event.target.value,
+                    })
+                  }
                 />
                 {kind === 'task' && !volumeId && (
                   <Checkbox
                     label="Keep project volume after VM deletion"
                     checked={retainVolume}
-                    onChange={(event) => setRetain(event.target.checked)}
+                    onChange={(event) =>
+                      dispatch({
+                        type: 'setRetainVolume',
+                        retainVolume: event.target.checked,
+                      })
+                    }
                   />
                 )}
                 {selectedVolumeChanged && volume && (
                   <Button
-                    onClick={() => {
-                      setProject(String(volume.sizeGiB));
-                      setRetain(volume.retain);
-                    }}
+                    onClick={() =>
+                      dispatch({ type: 'applyVolumeCurrent', volume })
+                    }
                   >
                     Use Current
                   </Button>

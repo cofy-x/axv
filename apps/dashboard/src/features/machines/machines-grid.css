@@ -51,21 +51,21 @@
   flex-shrink: 0;
   width: 7px;
   height: 7px;
-  border: 1px solid #666;
+  border: 1px solid var(--ns-text-disabled);
   background: #8c8c8c;
 }
 .machines-tile-status[data-status='running']::before {
-  background: #37804d;
-  border-color: #245734;
+  background: var(--axv-success-accent);
+  border-color: var(--axv-success-fg);
 }
 .machines-tile-status[data-status='transitioning']::before,
 .machines-tile-status[data-status='starting']::before,
 .machines-tile-status[data-status='stopping']::before {
-  background: #b57600;
+  background: var(--axv-warn-strong);
 }
 .machines-tile-status[data-status='failed']::before,
 .machines-tile-status[data-status='unknown']::before {
-  background: #8c241d;
+  background: var(--axv-danger-accent);
 }
 .machines-tile-specs {
   font-size: 11px;
@@ -75,8 +75,8 @@
 .machines-tile[aria-pressed='true'] {
   color: var(--ns-light);
   background: #23272b;
-  border-color: #000;
-  box-shadow: inset 1px 1px #444;
+  border-color: var(--ns-black);
+  box-shadow: inset 1px 1px var(--ns-text-secondary);
 }
 .machines-tile[aria-pressed='true'] .machines-tile-specs {
   color: #c8cdd3;
@@ -84,7 +84,7 @@
 .machines-tile[aria-pressed='true']
   .machines-tile-status[data-status='running']::before {
   background: #4cc970;
-  border-color: #245734;
+  border-color: var(--axv-success-fg);
 }
 .machines-tile:focus-visible {
   outline: 2px solid var(--ns-text);

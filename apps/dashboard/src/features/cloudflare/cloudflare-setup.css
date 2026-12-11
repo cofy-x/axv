@@ -39,7 +39,7 @@
   padding: 8px 10px;
   margin: 8px 0;
   border: 1px solid var(--ns-mid);
-  border-left: 3px solid #b18429;
+  border-left: 3px solid var(--axv-warn-accent);
   background: var(--ns-light);
 }
 .cloudflare-notice > p:first-child {
@@ -51,9 +51,9 @@
 .cloudflare-status-banner {
   padding: 8px 10px;
   margin: 0;
-  border: 1px solid #37804d;
-  border-left: 3px solid #37804d;
-  background: color-mix(in srgb, #37804d 8%, var(--ns-light));
+  border: 1px solid var(--axv-success-accent);
+  border-left: 3px solid var(--axv-success-accent);
+  background: color-mix(in srgb, var(--axv-success-accent) 8%, var(--ns-light));
 }
 .cloudflare-status-banner > p:first-child {
   margin-top: 0;
@@ -87,9 +87,9 @@
   text-overflow: ellipsis;
 }
 .cloudflare-wizard-step.is-done {
-  border-color: #37804d;
-  color: #275f39;
-  background: color-mix(in srgb, #37804d 9%, var(--ns-light));
+  border-color: var(--axv-success-accent);
+  color: var(--axv-success-strong);
+  background: color-mix(in srgb, var(--axv-success-accent) 9%, var(--ns-light));
 }
 .cloudflare-wizard-step.is-active {
   border-color: var(--ns-ink);
@@ -132,9 +132,9 @@
   font-weight: bold;
 }
 .cloudflare-visibility-badge.is-public {
-  border-color: #b18429;
-  color: #7c5914;
-  background: color-mix(in srgb, #b18429 10%, var(--ns-light));
+  border-color: var(--axv-warn-accent);
+  color: var(--axv-warn-fg);
+  background: color-mix(in srgb, var(--axv-warn-accent) 10%, var(--ns-light));
 }
 .cloudflare-visibility-badge.is-owner {
   color: var(--ns-shadow);

@@ -26,7 +26,7 @@
 }
 
 .github-review-repository-list > ul > li + li {
-  border-top: 1px solid #bbb;
+  border-top: 1px solid var(--ns-border-subtle);
 }
 
 .github-review-repository-description {
@@ -67,7 +67,7 @@
 }
 
 .github-review-repository-group + .github-review-repository-group {
-  border-top: 1px solid #bbb;
+  border-top: 1px solid var(--ns-border-subtle);
 }
 
 .github-review-repository-group > summary {
@@ -109,7 +109,7 @@
 }
 
 .github-review-repository-scenarios li {
-  border-top: 1px solid #ccc;
+  border-top: 1px solid var(--ns-surface-raised);
   padding-block: 5px;
 }
 
