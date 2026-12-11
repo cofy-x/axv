@@ -1,8 +1,12 @@
-import { creationDefaultsFixture } from './machines-creation-fixture';
-import { refreshMachines } from './machines-helpers';
-import type { Volume } from '../apps/dashboard/src/shared/domains/machines/api';
-import { actionMenu, bounds, expect, menuItem, test } from './helpers';
-import { captureSizes, fixture, host } from './machines-experience-helpers';
+import { creationDefaultsFixture } from '../helpers/machines-creation-fixture';
+import { refreshMachines } from '../helpers/machines-helpers';
+import type { Volume } from '../../apps/dashboard/src/shared/domains/machines/api';
+import { actionMenu, bounds, expect, menuItem, test } from '../helpers/helpers';
+import {
+  captureSizes,
+  fixture,
+  host,
+} from '../helpers/machines-experience-helpers';
 
 test('delayed discovery leads to platform-specific setup without showing premature setup', async ({
   page,

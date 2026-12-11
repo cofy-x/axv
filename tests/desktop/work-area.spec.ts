@@ -11,8 +11,12 @@ import {
   test,
   windowAction,
   windowMenu,
-} from './helpers';
-import { captureWorkArea, expectRect, rect } from './work-area-helpers';
+} from '../helpers/helpers';
+import {
+  captureWorkArea,
+  expectRect,
+  rect,
+} from '../helpers/work-area-helpers';
 
 const fullArea = { x: 4, y: 64, width: 1372, height: 828 };
 const reservedArea = { ...fullArea, height: 752 };

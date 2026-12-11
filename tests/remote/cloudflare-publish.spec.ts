@@ -1,5 +1,5 @@
 import type { Route } from '@playwright/test';
-import { activate, expect, menuItem, test } from './helpers';
+import { activate, expect, menuItem, test } from '../helpers/helpers';
 import {
   choose,
   openCloudflare,
@@ -7,7 +7,7 @@ import {
   registerCloudflareBeforeEach,
   retainedPublication,
   snapshot,
-} from './cloudflare-helpers';
+} from '../helpers/cloudflare-helpers';
 
 registerCloudflareBeforeEach();
 

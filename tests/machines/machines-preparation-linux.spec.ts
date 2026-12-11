@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
-import type { PreparationPlan } from '../apps/dashboard/src/shared/domains/machines/api';
-import { activate, expect, launch, test } from './helpers';
-import { refreshMachines } from './machines-helpers';
+import type { PreparationPlan } from '../../apps/dashboard/src/shared/domains/machines/api';
+import { activate, expect, launch, test } from '../helpers/helpers';
+import { refreshMachines } from '../helpers/machines-helpers';
 import {
   capture,
   fixture,
@@ -10,7 +10,7 @@ import {
   makePlan,
   recordCopiedText,
   reviewMac,
-} from './machines-preparation-helpers';
+} from '../helpers/machines-preparation-helpers';
 
 test(
   'Linux VM setup guides the host owner from the detected unit state back to the connection check',

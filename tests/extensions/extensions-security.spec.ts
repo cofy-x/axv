@@ -3,17 +3,17 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import type {
   ExtensionCatalog,
   ExtensionRecord,
-} from '../apps/dashboard/src/features/extensions/types';
+} from '../../apps/dashboard/src/features/extensions/types';
 import {
   expect,
   menuItem,
   openWorkspaceShortcutMenu,
   persistedLayout,
   test,
-} from './helpers';
+} from '../helpers/helpers';
 
 const sdk = readFileSync(
-  new URL('../examples/extensions/sdk.js', import.meta.url),
+  new URL('../../examples/extensions/sdk.js', import.meta.url),
   'utf8',
 );
 const probeHTML = `<!doctype html><html lang="en"><title>Probe</title><body><pre id="result">Starting</pre><script>${sdk}</script><script>

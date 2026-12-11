@@ -10,7 +10,7 @@ import type {
   ExtensionData,
   ExtensionManifest,
   ExtensionPackage,
-} from '../apps/dashboard/src/features/extensions/types';
+} from '../../apps/dashboard/src/features/extensions/types';
 import {
   actionMenu,
   activate,
@@ -47,18 +47,18 @@ export async function packageFixture(
   const manifest = JSON.parse(
     await readFile(
       new URL(
-        '../examples/extensions/checklist/manifest.json',
+        '../../examples/extensions/checklist/manifest.json',
         import.meta.url,
       ),
       'utf8',
     ),
   ) as ExtensionManifest;
   const sdk = await readFile(
-    new URL('../examples/extensions/sdk.js', import.meta.url),
+    new URL('../../examples/extensions/sdk.js', import.meta.url),
     'utf8',
   );
   const template = await readFile(
-    new URL('../examples/extensions/checklist/index.html', import.meta.url),
+    new URL('../../examples/extensions/checklist/index.html', import.meta.url),
     'utf8',
   );
   return {

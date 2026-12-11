@@ -5,8 +5,8 @@ import {
   menuItem,
   persistedLayout,
   switchWorkspace,
-} from './helpers';
-import { applicationMenu } from './terminal-helpers';
+} from '../helpers/helpers';
+import { applicationMenu } from '../helpers/terminal-helpers';
 import {
   codexOutput,
   codexRowMenu,
@@ -30,7 +30,7 @@ import {
   startCodex,
   startCodexInFolder,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 test('New Session uses the default workspace immediately and exposes tmux details with redacted proxy diagnostics', async ({
   page,

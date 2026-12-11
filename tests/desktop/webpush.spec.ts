@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { expect, menuItem, test } from './helpers';
-import { expectEditorText, replaceEditorText } from './code-editor-helpers';
-import { openVMEditorFixture } from './vm-editor-fixture';
-import type { PushSnapshot } from '../apps/dashboard/src/features/notifications/webpush';
+import { expect, menuItem, test } from '../helpers/helpers';
+import {
+  expectEditorText,
+  replaceEditorText,
+} from '../helpers/code-editor-helpers';
+import { openVMEditorFixture } from '../helpers/vm-editor-fixture';
+import type { PushSnapshot } from '../../apps/dashboard/src/features/notifications/webpush';
 import type {
   NotificationEvent,
   NotificationReference,
   NotificationSnapshot,
-} from '../apps/dashboard/src/features/notifications/types';
+} from '../../apps/dashboard/src/features/notifications/types';
 
 interface BrowserFixture {
   permission: NotificationPermission;

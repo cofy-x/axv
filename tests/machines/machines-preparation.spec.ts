@@ -1,14 +1,14 @@
 import type { Locator } from '@playwright/test';
-import { bounds, expect, launch, menuItem, test } from './helpers';
-import { applicationMenu } from './desktop-application-helpers';
-import { refreshMachines } from './machines-helpers';
+import { bounds, expect, launch, menuItem, test } from '../helpers/helpers';
+import { applicationMenu } from '../helpers/desktop-application-helpers';
+import { refreshMachines } from '../helpers/machines-helpers';
 import {
   capture,
   fixture,
   host,
   recordCopiedText,
   reviewMac,
-} from './machines-preparation-helpers';
+} from '../helpers/machines-preparation-helpers';
 
 test('unconfigured VM menus keep setup visible and unavailable views disabled', async ({
   page,

@@ -1,6 +1,6 @@
 import { expect, test as base } from '@playwright/test';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
-import { monitorRuntimeErrors } from './runtime-errors';
+import { monitorRuntimeErrors } from '../helpers/runtime-errors';
 
 const test = base.extend<{ runtimeGuard: void }>({
   runtimeGuard: [

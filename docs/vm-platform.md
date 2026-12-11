@@ -16,7 +16,7 @@ AXV runs VMs on the deployment machine for one trusted local user (Lima/VZ on ma
 | Host composition & providers | [`compute/host`](../apps/server/internal/compute/host), [`provider/lima`](../apps/server/internal/compute/provider/lima), [`provider/firecracker`](../apps/server/internal/compute/provider/firecracker), [`internal/providerutil`](../apps/server/internal/compute/internal/providerutil), [`platform/owneddir`](../apps/server/internal/platform/owneddir) |
 | Guest service, SSH & image build | [`internal/guest`](../apps/server/internal/guest), [`guest/protocol`](../apps/server/internal/guest/protocol), [`guest/image`](../apps/server/internal/guest/image), [`guest/internal/{access,projectfs,githubread,tasks}`](../apps/server/internal/guest/internal), [`platform/sshstream`](../apps/server/internal/platform/sshstream), [`images/guest`](../images/guest) |
 
-Start regression work with [`recovery_test.go`](../apps/server/internal/compute/control/recovery_test.go), adjacent control/provider tests, [`vm-file-observer.test.ts`](../apps/dashboard/src/features/project-files/vm-files/vm-file-observer.test.ts), [`machines.spec.ts`](../tests/machines.spec.ts) and [`vm-project-files.spec.ts`](../tests/vm-project-files.spec.ts).
+Start regression work with [`recovery_test.go`](../apps/server/internal/compute/control/recovery_test.go), adjacent control/provider tests, [`vm-file-observer.test.ts`](../apps/dashboard/src/features/project-files/vm-files/vm-file-observer.test.ts), [`machines.spec.ts`](../tests/machines/machines.spec.ts) and [`vm-project-files.spec.ts`](../tests/project-files/vm-project-files.spec.ts).
 
 ## Ownership
 

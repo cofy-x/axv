@@ -6,11 +6,11 @@ import {
   menuItem,
   persistedLayout,
   test,
-} from './helpers';
-import { showApplicationOnDesktop } from './desktop-application-helpers';
-import { captureWorkArea } from './work-area-helpers';
-import { preparationCheckFixture } from './machines-preparation-fixture';
-import type { Machine } from '../apps/dashboard/src/shared/domains/machines/api';
+} from '../helpers/helpers';
+import { showApplicationOnDesktop } from '../helpers/desktop-application-helpers';
+import { captureWorkArea } from '../helpers/work-area-helpers';
+import { preparationCheckFixture } from '../helpers/machines-preparation-fixture';
+import type { Machine } from '../../apps/dashboard/src/shared/domains/machines/api';
 
 async function showDesktop(page: Page) {
   await page

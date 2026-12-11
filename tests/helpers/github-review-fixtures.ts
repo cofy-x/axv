@@ -4,8 +4,8 @@ import type {
   Candidate,
   ReviewJob,
   ReviewSnapshot,
-} from '../apps/dashboard/src/features/github-review/api';
-import { reviewStageStates } from '../apps/dashboard/src/features/github-review/inbox/review-evidence';
+} from '../../apps/dashboard/src/features/github-review/api';
+import { reviewStageStates } from '../../apps/dashboard/src/features/github-review/inbox/review-evidence';
 
 type InboxGroup = 'action' | 'active' | 'recent' | 'earlier';
 

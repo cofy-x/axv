@@ -4,7 +4,7 @@ import { expect, menuItem } from './helpers';
 import type {
   VMProject,
   VMProjectBinding,
-} from '../apps/dashboard/src/shared/domains/projects/vm-api';
+} from '../../apps/dashboard/src/shared/domains/projects/vm-api';
 
 export const project: VMProject = {
   id: 'vm-project-one',

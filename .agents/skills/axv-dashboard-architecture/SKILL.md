@@ -16,7 +16,7 @@ app/  ──▶  features/<name>/  ──▶  shared/  ──▶  @cofy-x/axv-ne
 
 - **Zero cross-feature imports**: Never import `.ts`, `.tsx`, or `.css` files from another `features/<other>/` directory.
 - **No reverse imports**: `features/` must never import `app/`, and `shared/` must never import `features/` or `app/`.
-- **Acyclic shared domains**: Modules under `shared/domains/*` must form a strict DAG (`machines -> projects`; `codex` and `projects` have no domain siblings as dependencies).
+- **Acyclic shared domains**: Modules under `shared/domains/*` (`projects`, `machines`, `codex`, `github-review`) must form a strict DAG (`machines -> projects`; `codex`, `projects`, and `github-review` have no domain siblings as dependencies).
 
 ## 2. Where to Place New Code
 
@@ -37,16 +37,14 @@ Large features are organized into second-level subdomains while preserving root 
 - `features/github-review/`: `inbox/`, `candidates/`, `settings/`
 - `features/cloudflare/`: `publishing/`, `setup/`
 
-When moving lazy-loaded entry components (`CodexTerminal.tsx`, `GuestTerminalApp.tsx`, `VMProjectFiles.tsx`, `VMProjectTasks.tsx`, etc.), update hardcoded production module IDs in `tests/feature-loading.spec.ts` and `tests/project-files.spec.ts`, and update any links in `docs/`.
+When moving lazy-loaded entry components (`CodexTerminal.tsx`, `GuestTerminalApp.tsx`, `VMProjectFiles.tsx`, `VMProjectTasks.tsx`, etc.), update hardcoded production module IDs in `tests/desktop/feature-loading.spec.ts` and `tests/project-files/project-files.spec.ts`, and update any links in `docs/`.
 
 ## 4. Size Ceilings, CSS Cascade & Bundle Budget
 
-- **Line ceilings** (non-test files, enforced with `OVERSIZED_FILE_ALLOWLIST = {}`):
-  - TS / TSX: `<= 600` LOC
-  - CSS: `<= 550` LOC
+- **Line ceilings**: Follow `AGENTS.md` and `scripts/ci/check-architecture.mjs` (enforced by `make check-arch` with empty allowlists).
 - **CSS cascade discipline**: Keep `@import` lines at the top of root feature CSS files before any CSS rules, and preserve top-to-bottom rule order when splitting stylesheets.
 - **Node-env Vitest**: `vitest.config.ts` includes `apps/**/*.test.ts` (not `.test.tsx`) in Node environment without DOM; extract pure logic or controllers into `.ts` helpers for unit testing.
-- **Startup bundle budget**: `apps/dashboard/vite.config.ts` validates against `scripts/build/dashboard-bundle-budget.json` (`470000` raw / `140000` gzip). Keep feature components wrapped with `deferWindow` at module scope in `definition.ts` / feature shells.
+- **Startup bundle budget**: `apps/dashboard/vite.config.ts` validates against `scripts/build/dashboard-bundle-budget.json`. Keep feature components wrapped with `deferWindow` at module scope in `definition.ts` / feature shells.
 
 ## 5. Fast Verification Workflow
 
@@ -62,5 +60,5 @@ fnm exec --using="$(cat .node-version)" -- pnpm run build
 
 # 3. Targeted Chromium E2E checks (desktop, visual, lazy chunk loading)
 fnm exec --using="$(cat .node-version)" -- pnpm run test:e2e --project=chromium \
-  tests/desktop.spec.ts tests/visual.spec.ts tests/feature-loading.spec.ts
+  tests/desktop/desktop.spec.ts tests/desktop/visual.spec.ts tests/desktop/feature-loading.spec.ts
 ```

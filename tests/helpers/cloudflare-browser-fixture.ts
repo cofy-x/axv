@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 import type { BrowserContext, Request, Route } from '@playwright/test';
-import type { CloudflarePublication } from '../apps/dashboard/src/features/cloudflare/types';
+import type { CloudflarePublication } from '../../apps/dashboard/src/features/cloudflare/types';
 
 interface RPCReply {
   id: number;
@@ -47,7 +47,7 @@ export interface PublishingBrowserFixture {
   ): Promise<EdgeRequest[]>;
 }
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 
 function representativeEdgeMetadata(
   request: Request,

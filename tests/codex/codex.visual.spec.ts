@@ -12,8 +12,8 @@ import {
   session,
   startCodex,
   test,
-} from './codex-helpers';
-import { terminalAction } from './terminal-helpers';
+} from '../helpers/codex-helpers';
+import { terminalAction } from '../helpers/terminal-helpers';
 
 for (const viewport of [
   { width: 1440, height: 900 },

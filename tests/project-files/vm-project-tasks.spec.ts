@@ -1,11 +1,11 @@
-import { expectEditorText } from './code-editor-helpers';
+import { expectEditorText } from '../helpers/code-editor-helpers';
 import {
   expect,
   menuItem,
   persistedLayout,
   switchWorkspace,
   test,
-} from './helpers';
+} from '../helpers/helpers';
 import {
   binding,
   expectSelectedAttempt,
@@ -16,7 +16,7 @@ import {
   selectTask,
   taskWindowId,
   tasksWindow,
-} from './vm-project-tasks-helpers';
+} from '../helpers/vm-project-tasks-helpers';
 
 test('task workspace comparison shows a realistic build and a new command', async ({
   page,

@@ -9,14 +9,14 @@ import {
   persistedLayout,
   windowAction,
   test,
-} from './helpers';
-import { openCodexManager, test as codexTest } from './codex-helpers';
+} from '../helpers/helpers';
+import { openCodexManager, test as codexTest } from '../helpers/codex-helpers';
 import {
   codeEditor,
   expectEditorText,
   replaceEditorText,
-} from './code-editor-helpers';
-import { openVMEditorFixture } from './vm-editor-fixture';
+} from '../helpers/code-editor-helpers';
+import { openVMEditorFixture } from '../helpers/vm-editor-fixture';
 
 interface BundleChunk {
   fileName: string;

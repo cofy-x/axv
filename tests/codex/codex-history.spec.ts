@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { activate } from './helpers';
+import { activate } from '../helpers/helpers';
 import {
   codexWindow,
   endCodex,
@@ -12,7 +12,7 @@ import {
   sessions,
   startCodexInFolder,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 test('continuing an exited conversation creates a new run and keeps old windows bound to the ended run', async ({
   page,

@@ -7,7 +7,7 @@ import type {
   PreparationJob,
   PreparationPlan,
   PreparationRequest,
-} from '../apps/dashboard/src/shared/domains/machines/api';
+} from '../../apps/dashboard/src/shared/domains/machines/api';
 import { expect, launch } from './helpers';
 import { preparationCheckFixture } from './machines-preparation-fixture';
 

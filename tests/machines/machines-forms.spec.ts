@@ -1,6 +1,6 @@
-import { preparationCheckFixture } from './machines-preparation-fixture';
-import { creationDefaultsFixture } from './machines-creation-fixture';
-import { refreshMachines } from './machines-helpers';
+import { preparationCheckFixture } from '../helpers/machines-preparation-fixture';
+import { creationDefaultsFixture } from '../helpers/machines-creation-fixture';
+import { refreshMachines } from '../helpers/machines-helpers';
 import type { Page, Route } from '@playwright/test';
 import type {
   HostInfo,
@@ -9,8 +9,8 @@ import type {
   MachineSpec,
   Operation,
   Volume,
-} from '../apps/dashboard/src/shared/domains/machines/api';
-import { actionMenu, expect, launch, test } from './helpers';
+} from '../../apps/dashboard/src/shared/domains/machines/api';
+import { actionMenu, expect, launch, test } from '../helpers/helpers';
 
 function fixture() {
   const machine: Machine = {

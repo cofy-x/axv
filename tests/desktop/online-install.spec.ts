@@ -10,9 +10,12 @@ import {
   openDockOptions,
   persistedLayout,
   test,
-} from './helpers';
-import { expectEditorText, replaceEditorText } from './code-editor-helpers';
-import { openVMEditorFixture } from './vm-editor-fixture';
+} from '../helpers/helpers';
+import {
+  expectEditorText,
+  replaceEditorText,
+} from '../helpers/code-editor-helpers';
+import { openVMEditorFixture } from '../helpers/vm-editor-fixture';
 
 async function choose(control: Locator, touch: boolean) {
   if (touch) await control.tap();

@@ -53,7 +53,7 @@ make test-e2e
 - **Node-env Vitest hooks**: `vitest.config.ts` runs in `node` environment without DOM. When testing React hooks or pollers, export and test pure controllers (`startVisiblePoller`, `createPollingResourceController`) with fake timers and event-emitter doubles.
 - **Targeted visual & UI E2E checks**: Run fast Chromium checks after layout/CSS refactors without waiting for all 4 CI shards:
   ```sh
-  pnpm run test:e2e --project=chromium tests/desktop.spec.ts tests/visual.spec.ts
+  pnpm run test:e2e --project=chromium tests/desktop/desktop.spec.ts tests/desktop/visual.spec.ts
   ```
 - **Dashboard startup bundle audit**: Inspect startup chunk sizes and initial modules against `scripts/build/dashboard-bundle-budget.json`:
   ```sh

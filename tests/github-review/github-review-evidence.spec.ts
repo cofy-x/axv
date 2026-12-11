@@ -2,9 +2,9 @@ import type {
   ReviewConfig,
   ReviewRetry,
   ReviewSnapshot,
-} from '../apps/dashboard/src/features/github-review/api';
-import { expect, menuItem, test } from './helpers';
-import { answerReviewRead } from './github-review-fixtures';
+} from '../../apps/dashboard/src/features/github-review/api';
+import { expect, menuItem, test } from '../helpers/helpers';
+import { answerReviewRead } from '../helpers/github-review-fixtures';
 import {
   backToRepositories,
   configureRepository,
@@ -12,7 +12,7 @@ import {
   openRepositorySettings,
   showEvidence,
   showStageDetails,
-} from './github-review-helpers';
+} from '../helpers/github-review-helpers';
 
 test('configures repository policies and inspects evidence across VM retries and a new PR head', async ({
   page,

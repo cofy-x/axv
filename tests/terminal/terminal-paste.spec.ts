@@ -3,20 +3,20 @@ import type {
   Page,
   WebSocket as PlaywrightWebSocket,
 } from '@playwright/test';
-import { activate, expect, menuItem, test } from './helpers';
+import { activate, expect, menuItem, test } from '../helpers/helpers';
 import {
   applicationMenu,
   openTerminal,
   run,
   terminalAction,
-} from './terminal-helpers';
+} from '../helpers/terminal-helpers';
 import {
   choose,
   codexSessionAction,
   session,
   startCodex,
   test as codexTest,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 interface TerminalTraffic {
   socket: PlaywrightWebSocket;

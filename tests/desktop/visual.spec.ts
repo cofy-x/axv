@@ -1,6 +1,11 @@
-import { encoded, openTerminal, output, run } from './terminal-helpers';
+import {
+  encoded,
+  openTerminal,
+  output,
+  run,
+} from '../helpers/terminal-helpers';
 
-import { expect, launch, menuItem, test, windowMenu } from './helpers';
+import { expect, launch, menuItem, test, windowMenu } from '../helpers/helpers';
 
 for (const viewport of [
   { width: 1440, height: 900 },

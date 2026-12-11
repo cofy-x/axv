@@ -1,5 +1,5 @@
-import { preparationCheckFixture } from './machines-preparation-fixture';
-import { creationDefaultsFixture } from './machines-creation-fixture';
+import { preparationCheckFixture } from '../helpers/machines-preparation-fixture';
+import { creationDefaultsFixture } from '../helpers/machines-creation-fixture';
 import type { Locator, Page, TestInfo, WebSocketRoute } from '@playwright/test';
 import type {
   GuestTerminal,
@@ -7,7 +7,7 @@ import type {
   Machine,
   Operation,
   Volume,
-} from '../apps/dashboard/src/shared/domains/machines/api';
+} from '../../apps/dashboard/src/shared/domains/machines/api';
 import {
   activate,
   actionMenu,
@@ -15,9 +15,9 @@ import {
   launch,
   menuItem,
   test,
-} from './helpers';
-import { expectShellToolbar, output } from './terminal-helpers';
-import { applicationMenu } from './desktop-application-helpers';
+} from '../helpers/helpers';
+import { expectShellToolbar, output } from '../helpers/terminal-helpers';
+import { applicationMenu } from '../helpers/desktop-application-helpers';
 
 const legacyGuestSHA256 = 'b'.repeat(64);
 

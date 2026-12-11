@@ -3,14 +3,14 @@ import {
   editVMFile,
   expectEditorText,
   replaceEditorText,
-} from './code-editor-helpers';
+} from '../helpers/code-editor-helpers';
 import {
   actionMenu,
   expect,
   persistedLayout,
   switchWorkspace,
   test,
-} from './helpers';
+} from '../helpers/helpers';
 import {
   blocksTabClose,
   browser,
@@ -19,7 +19,7 @@ import {
   openProject,
   originalBinding,
   project,
-} from './vm-project-files-helpers';
+} from '../helpers/vm-project-files-helpers';
 
 test('a delayed new-file response preserves navigation back to the original file', async ({
   page,

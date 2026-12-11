@@ -1,4 +1,4 @@
-import { windowAction } from './helpers';
+import { windowAction } from '../helpers/helpers';
 import type { Route } from '@playwright/test';
 import {
   choose,
@@ -14,7 +14,7 @@ import {
   session,
   startCodex,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 test('Codex activity keeps successful turns quiet and dismisses only exact failure alerts', async ({
   page,

@@ -13,10 +13,10 @@ import {
   persistedLayout,
   switchWorkspace,
   workspaceButton,
-} from './helpers';
-import { applicationMenu } from './desktop-application-helpers';
-import { expect, openCodexManager, test } from './codex-helpers';
-import { expectRect } from './work-area-helpers';
+} from '../helpers/helpers';
+import { applicationMenu } from '../helpers/desktop-application-helpers';
+import { expect, openCodexManager, test } from '../helpers/codex-helpers';
+import { expectRect } from '../helpers/work-area-helpers';
 
 test('compact windows fit the visible application menu row as window focus changes', async ({
   page,

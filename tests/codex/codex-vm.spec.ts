@@ -1,4 +1,4 @@
-import { expect, launch, test } from './helpers';
+import { expect, launch, test } from '../helpers/helpers';
 
 const hostId = 'host-vm-codex-test';
 const machineId = 'vm-dev-box';

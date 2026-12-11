@@ -1,5 +1,10 @@
-import { activate } from './helpers';
-import { encoded, output, run, terminalAction } from './terminal-helpers';
+import { activate } from '../helpers/helpers';
+import {
+  encoded,
+  output,
+  run,
+  terminalAction,
+} from '../helpers/terminal-helpers';
 import {
   codexSessionAction,
   codexWindow,
@@ -14,7 +19,7 @@ import {
   sessions,
   startCodexInFolder,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 test('renaming and archiving a running Codex session preserve its identity and work through reload', async ({
   page,

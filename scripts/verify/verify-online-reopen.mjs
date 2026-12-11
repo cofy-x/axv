@@ -4,7 +4,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, expect } from '@playwright/test';
-import { openVMEditorFixture } from '../../tests/vm-editor-fixture.ts';
+import { openVMEditorFixture } from '../../tests/helpers/vm-editor-fixture.ts';
 import { exitAfterCleanup, launchServer, scratch, stop } from '../lib/lib.mjs';
 import { createShellEnvironment } from '../lib/shell-fixture.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';

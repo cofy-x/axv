@@ -8,8 +8,8 @@ import {
   persistedLayout,
   pinDockApplication,
   test,
-} from './helpers';
-import { showApplicationOnDesktop } from './desktop-application-helpers';
+} from '../helpers/helpers';
+import { showApplicationOnDesktop } from '../helpers/desktop-application-helpers';
 
 const address = 'https://axv-workstation.example.ts.net';
 // Match the safe summaries returned by server/connection.go.

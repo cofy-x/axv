@@ -3,14 +3,14 @@ import type {
   CandidateCommentDraft,
   ReviewConfig,
   ReviewSnapshot,
-} from '../apps/dashboard/src/features/github-review/api';
-import { expect, menuItem, test } from './helpers';
-import { answerReviewRead } from './github-review-fixtures';
+} from '../../apps/dashboard/src/features/github-review/api';
+import { expect, menuItem, test } from '../helpers/helpers';
+import { answerReviewRead } from '../helpers/github-review-fixtures';
 import {
   backToRepositories,
   openPolicySection,
   openRepositorySettings,
-} from './github-review-helpers';
+} from '../helpers/github-review-helpers';
 
 test('enables automatic candidate verification only for a repository with an approved scenario', async ({
   page,

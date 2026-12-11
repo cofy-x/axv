@@ -4,7 +4,7 @@ import {
   editVMFile,
   expectEditorText,
   replaceEditorText,
-} from './code-editor-helpers';
+} from '../helpers/code-editor-helpers';
 import {
   actionMenu,
   expect,
@@ -12,7 +12,7 @@ import {
   persistedLayout,
   switchWorkspace,
   test,
-} from './helpers';
+} from '../helpers/helpers';
 import {
   blocksTabClose,
   browser,
@@ -23,7 +23,7 @@ import {
   openProject,
   originalBinding,
   project,
-} from './vm-project-files-helpers';
+} from '../helpers/vm-project-files-helpers';
 
 test('code editing keeps undo history and saves exact text against the newest acknowledged hash', async ({
   page,

@@ -1,8 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Route } from '@playwright/test';
-import { bounds, dockEntry, expect, menuItem, test } from './helpers';
-import { showApplicationOnDesktop } from './desktop-application-helpers';
+import { bounds, dockEntry, expect, menuItem, test } from '../helpers/helpers';
+import { showApplicationOnDesktop } from '../helpers/desktop-application-helpers';
 import {
   address,
   choose,
@@ -13,7 +13,7 @@ import {
   registerCloudflareBeforeEach,
   snapshot,
   stateLabel,
-} from './cloudflare-helpers';
+} from '../helpers/cloudflare-helpers';
 
 registerCloudflareBeforeEach();
 

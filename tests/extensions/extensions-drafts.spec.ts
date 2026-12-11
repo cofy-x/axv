@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import type { ExtensionCatalog } from '../apps/dashboard/src/features/extensions/types';
-import { activate, expect, persistedLayout, test } from './helpers';
+import type { ExtensionCatalog } from '../../apps/dashboard/src/features/extensions/types';
+import { activate, expect, persistedLayout, test } from '../helpers/helpers';
 import {
   addItem,
   applicationRow,
@@ -15,7 +15,7 @@ import {
   openManager,
   registerExtensionsBeforeEach,
   savedData,
-} from './extensions-helpers';
+} from '../helpers/extensions-helpers';
 
 registerExtensionsBeforeEach();
 
@@ -584,7 +584,7 @@ test('two real tabs isolate drafts for one retained window and recover a stale d
     clientId: localStorage.getItem('nextstep-browser-id'),
   }));
   const other = await context.newPage();
-  const { monitorRuntimeErrors } = await import('./runtime-errors');
+  const { monitorRuntimeErrors } = await import('../helpers/runtime-errors');
   const otherRuntime = await monitorRuntimeErrors(other);
   try {
     if (clone.supported)

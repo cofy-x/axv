@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import type { CloudflarePublication } from '../apps/dashboard/src/features/cloudflare/types';
+import type { CloudflarePublication } from '../../apps/dashboard/src/features/cloudflare/types';
 import { expect, menuItem, test } from './helpers';
 
 export const address = 'https://workstation.example.com';

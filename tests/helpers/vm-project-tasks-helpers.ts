@@ -9,7 +9,7 @@ import { expect, menuItem } from './helpers';
 import type {
   VMTaskResult,
   VMTaskSubmission,
-} from '../apps/dashboard/src/shared/domains/projects/vm-task-api';
+} from '../../apps/dashboard/src/shared/domains/projects/vm-task-api';
 
 export const project = {
   id: 'task-project',

@@ -1,4 +1,4 @@
-import { bounds, expect, test } from './helpers';
+import { bounds, expect, test } from '../helpers/helpers';
 import {
   address,
   cancelSetupReview,
@@ -8,7 +8,7 @@ import {
   panel,
   registerCloudflareBeforeEach,
   snapshot,
-} from './cloudflare-helpers';
+} from '../helpers/cloudflare-helpers';
 
 registerCloudflareBeforeEach();
 

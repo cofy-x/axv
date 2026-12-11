@@ -7,7 +7,7 @@ import {
   switchWorkspace,
   test,
   windowMenu,
-} from './helpers';
+} from '../helpers/helpers';
 import {
   applicationMenu,
   encoded,
@@ -16,7 +16,7 @@ import {
   openTerminal,
   output,
   run,
-} from './terminal-helpers';
+} from '../helpers/terminal-helpers';
 
 test('Terminal streams ANSI and control bytes, interrupts jobs, and explicitly starts a fresh shell', async ({
   page,

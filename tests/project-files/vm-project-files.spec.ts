@@ -3,9 +3,9 @@ import {
   editVMFile,
   expectEditorText,
   replaceEditorText,
-} from './code-editor-helpers';
+} from '../helpers/code-editor-helpers';
 import type { Locator } from '@playwright/test';
-import { actionMenu, activate, expect, test } from './helpers';
+import { actionMenu, activate, expect, test } from '../helpers/helpers';
 import {
   browser,
   fixture,
@@ -14,7 +14,7 @@ import {
   openProjectFile,
   originalBinding,
   project,
-} from './vm-project-files-helpers';
+} from '../helpers/vm-project-files-helpers';
 
 test('VM code observes agent changes read-only before explicit manual editing', async ({
   page,

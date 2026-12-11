@@ -1,7 +1,7 @@
-import type { ReviewSnapshot } from '../apps/dashboard/src/features/github-review/types';
-import { expect, switchWorkspace, test } from './helpers';
-import { answerReviewRead } from './github-review-fixtures';
-import { openTerminal, output, run } from './terminal-helpers';
+import type { ReviewSnapshot } from '../../apps/dashboard/src/features/github-review/types';
+import { expect, switchWorkspace, test } from '../helpers/helpers';
+import { answerReviewRead } from '../helpers/github-review-fixtures';
+import { openTerminal, output, run } from '../helpers/terminal-helpers';
 
 test('Quick Switcher trigger fits cleanly on one line inside the top bar', async ({
   page,

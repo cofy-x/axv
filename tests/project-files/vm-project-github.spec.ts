@@ -1,10 +1,16 @@
-import { actionMenu, activate, expect, persistedLayout, test } from './helpers';
+import {
+  actionMenu,
+  activate,
+  expect,
+  persistedLayout,
+  test,
+} from '../helpers/helpers';
 import {
   codeEditor,
   editVMFile,
   expectEditorText,
   replaceEditorText,
-} from './code-editor-helpers';
+} from '../helpers/code-editor-helpers';
 import {
   associate,
   browser,
@@ -16,7 +22,7 @@ import {
   project,
   sha,
   windowId,
-} from './vm-project-github-helpers';
+} from '../helpers/vm-project-github-helpers';
 
 test('GitHub requires explicit reviewed association and distinguishes local, PR and merge checks', async ({
   page,

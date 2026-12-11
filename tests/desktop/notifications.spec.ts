@@ -6,13 +6,13 @@ import {
   persistedLayout,
   test,
   windowAction,
-} from './helpers';
+} from '../helpers/helpers';
 import type {
   NotificationConfigWrite,
   NotificationDetail,
   NotificationEvent,
   NotificationSnapshot,
-} from '../apps/dashboard/src/features/notifications/types';
+} from '../../apps/dashboard/src/features/notifications/types';
 
 // Each test enters through either the workspace menu or a notification return link.
 test.use({ startOnWelcome: false });

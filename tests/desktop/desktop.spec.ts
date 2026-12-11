@@ -15,8 +15,8 @@ import {
   test,
   windowMenu,
   workspaceButton,
-} from './helpers';
-import { applicationMenu } from './desktop-application-helpers';
+} from '../helpers/helpers';
+import { applicationMenu } from '../helpers/desktop-application-helpers';
 
 test.describe('fresh desktop defaults', () => {
   test('Welcome starts alone and preserves chosen windows and Dock pins after reload', async ({

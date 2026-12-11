@@ -1,4 +1,4 @@
-import { expect, persistedLayout, test } from './helpers';
+import { expect, persistedLayout, test } from '../helpers/helpers';
 import {
   binding,
   expectSelectedAttempt,
@@ -10,7 +10,7 @@ import {
   selectTask,
   taskWindowId,
   tasksWindow,
-} from './vm-project-tasks-helpers';
+} from '../helpers/vm-project-tasks-helpers';
 
 test('unknown attempts are not retried and finished attempts require explicit confirmation', async ({
   page,

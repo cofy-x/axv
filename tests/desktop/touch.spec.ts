@@ -1,4 +1,4 @@
-import { captureWorkArea, expectRect } from './work-area-helpers';
+import { captureWorkArea, expectRect } from '../helpers/work-area-helpers';
 import {
   encoded,
   expectShellToolbar,
@@ -7,7 +7,7 @@ import {
   output,
   run,
   terminalAction,
-} from './terminal-helpers';
+} from '../helpers/terminal-helpers';
 import type { Point } from '@cofy-x/axv-nextstep';
 
 import {
@@ -21,7 +21,7 @@ import {
   switchWorkspace,
   persistedLayout,
   test,
-} from './helpers';
+} from '../helpers/helpers';
 
 test('overflowing Dock keeps native touch scrolling separate from launch and ordering', async ({
   page,

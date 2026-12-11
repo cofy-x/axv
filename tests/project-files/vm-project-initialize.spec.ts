@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { expect, menuItem, persistedLayout, test } from './helpers';
+import { expect, menuItem, persistedLayout, test } from '../helpers/helpers';
 import type {
   VMProject,
   VMProjectBinding,
-} from '../apps/dashboard/src/shared/domains/projects/vm-api';
-import type { VMProjectInitialization } from '../apps/dashboard/src/features/project-files/launcher/vm-init-api';
-import type { VMTaskResult } from '../apps/dashboard/src/shared/domains/projects/vm-task-api';
+} from '../../apps/dashboard/src/shared/domains/projects/vm-api';
+import type { VMProjectInitialization } from '../../apps/dashboard/src/features/project-files/launcher/vm-init-api';
+import type { VMTaskResult } from '../../apps/dashboard/src/shared/domains/projects/vm-task-api';
 
 const parent: VMProject = {
   id: 'volume-workspace',

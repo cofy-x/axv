@@ -6,8 +6,8 @@ import type {
   GitHubObservation,
   GitHubRepository,
   GitWorkspaceSnapshot,
-} from '../apps/dashboard/src/features/project-files/integrations/vm-github-api';
-import type { VMProjectBinding } from '../apps/dashboard/src/shared/domains/projects/vm-api';
+} from '../../apps/dashboard/src/features/project-files/integrations/vm-github-api';
+import type { VMProjectBinding } from '../../apps/dashboard/src/shared/domains/projects/vm-api';
 
 export const project = {
   id: 'github-project',

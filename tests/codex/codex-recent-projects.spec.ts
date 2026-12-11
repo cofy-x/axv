@@ -1,4 +1,4 @@
-import { windowAction } from './helpers';
+import { windowAction } from '../helpers/helpers';
 import type { Page } from '@playwright/test';
 import {
   choose,
@@ -7,7 +7,7 @@ import {
   projectPath,
   selectCodexProject,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 async function recentProjects(page: Page, paths: string[]) {
   await page.route('**/api/host/codex/projects', (route) =>

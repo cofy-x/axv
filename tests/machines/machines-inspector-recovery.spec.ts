@@ -1,10 +1,20 @@
-import { refreshMachines } from './machines-helpers';
+import { refreshMachines } from '../helpers/machines-helpers';
 import type {
   Machine,
   Operation,
-} from '../apps/dashboard/src/shared/domains/machines/api';
-import { activate, expect, menuItem, persistedLayout, test } from './helpers';
-import { captureSizes, fixture, host } from './machines-experience-helpers';
+} from '../../apps/dashboard/src/shared/domains/machines/api';
+import {
+  activate,
+  expect,
+  menuItem,
+  persistedLayout,
+  test,
+} from '../helpers/helpers';
+import {
+  captureSizes,
+  fixture,
+  host,
+} from '../helpers/machines-experience-helpers';
 
 test('an uncertain start can be resolved from the Inspector after inventory advances', async ({
   page,

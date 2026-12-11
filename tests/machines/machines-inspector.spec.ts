@@ -1,14 +1,14 @@
-import { creationDefaultsFixture } from './machines-creation-fixture';
-import { refreshMachines } from './machines-helpers';
+import { creationDefaultsFixture } from '../helpers/machines-creation-fixture';
+import { refreshMachines } from '../helpers/machines-helpers';
 import type { Locator } from '@playwright/test';
-import type { Operation } from '../apps/dashboard/src/shared/domains/machines/api';
-import { actionMenu, expect, launch, test } from './helpers';
+import type { Operation } from '../../apps/dashboard/src/shared/domains/machines/api';
+import { actionMenu, expect, launch, test } from '../helpers/helpers';
 import {
   captureSizes,
   fixture,
   host,
   mockHost,
-} from './machines-experience-helpers';
+} from '../helpers/machines-experience-helpers';
 
 test(
   'VM Host shows connection and slot usage for a launcher-managed service',

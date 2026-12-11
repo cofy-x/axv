@@ -1,7 +1,7 @@
-import type { ReviewSnapshot } from '../apps/dashboard/src/features/github-review/types';
-import { expect, test } from './helpers';
-import { answerReviewRead } from './github-review-fixtures';
-import { openTerminal, output, run } from './terminal-helpers';
+import type { ReviewSnapshot } from '../../apps/dashboard/src/features/github-review/types';
+import { expect, test } from '../helpers/helpers';
+import { answerReviewRead } from '../helpers/github-review-fixtures';
+import { openTerminal, output, run } from '../helpers/terminal-helpers';
 
 test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects without overflow', async ({
   page,

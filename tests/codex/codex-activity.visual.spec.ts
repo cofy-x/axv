@@ -15,7 +15,7 @@ import {
   sessions,
   startCodex,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 async function prepareScenes(
   page: Page,

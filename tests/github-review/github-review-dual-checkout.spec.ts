@@ -1,7 +1,7 @@
-import type { ReviewSnapshot } from '../apps/dashboard/src/features/github-review/api';
-import { expect, menuItem, test } from './helpers';
-import { answerReviewRead } from './github-review-fixtures';
-import { configureRepository } from './github-review-helpers';
+import type { ReviewSnapshot } from '../../apps/dashboard/src/features/github-review/api';
+import { expect, menuItem, test } from '../helpers/helpers';
+import { answerReviewRead } from '../helpers/github-review-fixtures';
+import { configureRepository } from '../helpers/github-review-helpers';
 
 test('keeps unsaved settings when a newer saved revision is observed', async ({
   page,

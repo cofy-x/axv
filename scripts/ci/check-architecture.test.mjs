@@ -196,7 +196,7 @@ describe('check-architecture', () => {
         'export const z = 1;\n',
       );
       mkdirSync(join(dir, 'scripts/verify'), { recursive: true });
-      mkdirSync(join(dir, 'tests'), { recursive: true });
+      mkdirSync(join(dir, 'tests/desktop'), { recursive: true });
       writeFileSync(
         join(dir, 'scripts/verify/bloated.mjs'),
         `${'export const x = 1;\n'.repeat(701)}`,
@@ -206,7 +206,7 @@ describe('check-architecture', () => {
         `${'export const x = 1;\n'.repeat(701)}`,
       );
       writeFileSync(
-        join(dir, 'tests/bloated.spec.ts'),
+        join(dir, 'tests/desktop/bloated.spec.ts'),
         `${'export const x = 1;\n'.repeat(1001)}`,
       );
 
@@ -365,6 +365,21 @@ describe('check-architecture', () => {
         'apps/server/internal/shrunkpkg: 3 non-test .go files is now <= 12; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST',
         'apps/server/internal/missingpkg: package missing or has 0 non-test .go files; remove it from OVERSIZED_GO_PACKAGE_ALLOWLIST',
         'apps/server/internal/platform/sample/sample.go:6: platform package must not import internal/storage',
+      ]);
+    });
+  });
+
+  it('enforces tests/ domain subdirectories', () => {
+    withTempRepo((dir) => {
+      mkdirSync(join(dir, 'tests/helpers'), { recursive: true });
+      mkdirSync(join(dir, 'tests/desktop'), { recursive: true });
+      mkdirSync(join(dir, 'tests/misc'), { recursive: true });
+      writeFileSync(join(dir, 'tests/stray.spec.ts'), 'export {};\n');
+
+      const violations = checkArchitecture(dir);
+      expect(violations).toEqual([
+        'tests/misc: unexpected tests subdirectory (allowed: helpers, desktop, terminal, codex, machines, project-files, github-review, remote, extensions)',
+        'tests/stray.spec.ts: place test specs and helpers under a tests/<domain>/ subdirectory',
       ]);
     });
   });

@@ -1,7 +1,11 @@
 import { expect, test as base } from '@playwright/test';
 import type { Page, TestInfo } from '@playwright/test';
-import { launch, persistedLayout, test as desktopTest } from './helpers';
-import { monitorRuntimeErrors } from './runtime-errors';
+import {
+  launch,
+  persistedLayout,
+  test as desktopTest,
+} from '../helpers/helpers';
+import { monitorRuntimeErrors } from '../helpers/runtime-errors';
 
 type RuntimeMonitor = Awaited<ReturnType<typeof monitorRuntimeErrors>>;
 

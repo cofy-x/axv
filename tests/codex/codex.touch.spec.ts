@@ -1,5 +1,5 @@
-import { switchWorkspace } from './helpers';
-import { terminalAction } from './terminal-helpers';
+import { switchWorkspace } from '../helpers/helpers';
+import { terminalAction } from '../helpers/terminal-helpers';
 import {
   choose,
   codexOutput,
@@ -16,7 +16,7 @@ import {
   startCodex,
   startCodexInFolder,
   test,
-} from './codex-helpers';
+} from '../helpers/codex-helpers';
 
 test('compact Window Overview distinguishes Codex windows with the same title', async ({
   page,

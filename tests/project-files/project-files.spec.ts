@@ -8,13 +8,13 @@ import {
   expectedDownloadFilename,
   menuItem,
   test,
-} from './helpers';
-import { choose } from './codex-helpers';
+} from '../helpers/helpers';
+import { choose } from '../helpers/codex-helpers';
 import {
   codeEditor,
   copyEditorText,
   expectEditorText,
-} from './code-editor-helpers';
+} from '../helpers/code-editor-helpers';
 
 const hostId = 'launcher-host';
 const volumeId = '11111111-1111-4111-8111-111111111111';

@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import {
   installRuntimeErrorObservers,
   monitorRuntimeErrors,
-} from './runtime-errors';
+} from '../helpers/runtime-errors';
 
 const base = '/__runtime-errors';
 

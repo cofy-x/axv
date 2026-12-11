@@ -1,5 +1,5 @@
-import { bounds, menuItem, switchWorkspace } from './helpers';
-import { applicationMenu } from './desktop-application-helpers';
+import { bounds, menuItem, switchWorkspace } from '../helpers/helpers';
+import { applicationMenu } from '../helpers/desktop-application-helpers';
 import {
   choose,
   codexWindow,
@@ -15,8 +15,8 @@ import {
   session,
   startCodex,
   test,
-} from './codex-helpers';
-import type { CodexSession } from './codex-helpers';
+} from '../helpers/codex-helpers';
+import type { CodexSession } from '../helpers/codex-helpers';
 
 test('host launch keeps its original request after uncertain refusal and database protection', async ({
   page,

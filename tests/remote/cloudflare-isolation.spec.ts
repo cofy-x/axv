@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
-import { isolationTest as test } from './cloudflare-browser-fixture';
-import type { EdgeRequest } from './cloudflare-browser-fixture';
-import type { CloudflarePublication } from '../apps/dashboard/src/features/cloudflare/types';
+import { isolationTest as test } from '../helpers/cloudflare-browser-fixture';
+import type { EdgeRequest } from '../helpers/cloudflare-browser-fixture';
+import type { CloudflarePublication } from '../../apps/dashboard/src/features/cloudflare/types';
 
 // Only the HTTPS provider edge is intercepted. Cookies, SameSite, PSL lookup,
 // secure-context APIs and origin storage are owned by each actual browser.

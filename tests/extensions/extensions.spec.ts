@@ -3,9 +3,15 @@ import type { Locator } from '@playwright/test';
 import type {
   ExtensionCatalog,
   ExtensionData,
-} from '../apps/dashboard/src/features/extensions/types';
-import { activate, expect, menuItem, persistedLayout, test } from './helpers';
-import { showApplicationOnDesktop } from './desktop-application-helpers';
+} from '../../apps/dashboard/src/features/extensions/types';
+import {
+  activate,
+  expect,
+  menuItem,
+  persistedLayout,
+  test,
+} from '../helpers/helpers';
+import { showApplicationOnDesktop } from '../helpers/desktop-application-helpers';
 import {
   addItem,
   applicationAction,
@@ -26,7 +32,7 @@ import {
   reloadChecklist,
   savedData,
   stageExample,
-} from './extensions-helpers';
+} from '../helpers/extensions-helpers';
 
 registerExtensionsBeforeEach();
 
