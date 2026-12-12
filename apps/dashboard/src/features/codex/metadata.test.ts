@@ -1,8 +1,8 @@
+import { hostCodexSessions } from '../../shared/domains/codex/session-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
 import {
-  codexAPI,
   sessionTitle,
   sessionWindowTitle,
 } from '../../shared/domains/codex/api';
@@ -81,10 +81,10 @@ describe('Codex session metadata', () => {
     };
     const updated = { ...current, title: 'My draft', metadataRevision: 3 };
     const update = vi
-      .spyOn(codexAPI, 'update')
+      .spyOn(hostCodexSessions, 'update')
       .mockRejectedValueOnce(new APIError('Conflict', 409, 'metadata_conflict'))
       .mockResolvedValueOnce(updated);
-    vi.spyOn(codexAPI, 'get').mockResolvedValueOnce(current);
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValueOnce(current);
     const dialog = vi
       .fn<DesktopAPI['dialog']>()
       .mockResolvedValueOnce({ button: 'rename', value: 'My draft' })
@@ -103,7 +103,7 @@ describe('Codex session metadata', () => {
 
   it('keeps a failed rename draft visible without automatically retrying the write', async () => {
     const update = vi
-      .spyOn(codexAPI, 'update')
+      .spyOn(hostCodexSessions, 'update')
       .mockRejectedValue(new Error('Storage unavailable'));
     const dialog = vi
       .fn<DesktopAPI['dialog']>()
@@ -123,8 +123,10 @@ describe('Codex session metadata', () => {
       archivedAt: '2026-10-16T02:00:00Z',
       metadataRevision: 2,
     };
-    const update = vi.spyOn(codexAPI, 'update').mockResolvedValueOnce(archived);
-    const end = vi.spyOn(codexAPI, 'end');
+    const update = vi
+      .spyOn(hostCodexSessions, 'update')
+      .mockResolvedValueOnce(archived);
+    const end = vi.spyOn(hostCodexSessions, 'end');
     const listener = vi.fn();
     const unsubscribe = subscribeSessionMetadata(listener);
     try {
@@ -142,11 +144,11 @@ describe('Codex session metadata', () => {
 
   it('refreshes a metadata conflict but never silently retries archive against a newer revision', async () => {
     const update = vi
-      .spyOn(codexAPI, 'update')
+      .spyOn(hostCodexSessions, 'update')
       .mockRejectedValueOnce(
         new APIError('Conflict', 409, 'metadata_conflict'),
       );
-    vi.spyOn(codexAPI, 'get').mockResolvedValueOnce({
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValueOnce({
       ...session,
       metadataRevision: 2,
     });

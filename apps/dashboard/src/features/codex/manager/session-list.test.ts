@@ -1,15 +1,15 @@
+import { hostCodexSessions } from '../../../shared/domains/codex/session-api';
 import { afterEach, expect, it, vi } from 'vitest';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import type { Machine } from '../../../shared/domains/machines/types';
-import { codexAPI } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import {
   loadSessionSources,
   mergeSessionList,
   sessionsByCreationTime,
 } from './session-list';
-import { tagVMSession, vmCodexAPI } from '../../../shared/domains/codex/vm-api';
+import { tagVMSession } from '../../../shared/domains/codex/session-api';
 
 const host: CodexSessionRecord = {
   id: 'conversation',
@@ -75,33 +75,33 @@ it('loads eligible VMs concurrently and keeps source order for tied timestamps',
     createdAt: '2026-11-02T12:00:00Z',
   };
   const hostList = vi
-    .spyOn(codexAPI, 'list')
+    .spyOn(hostCodexSessions, 'list')
     .mockResolvedValue({ sessions: [host] });
   const inventory = vi
     .spyOn(machinesApi, 'machines')
     .mockResolvedValue({ machines });
-  let finishFirst!: (result: { sessions: CodexSessionRecord[] }) => void;
+  let finishFirst!: (result: Response) => void;
   const vmList = vi
-    .spyOn(vmCodexAPI, 'list')
+    .spyOn(globalThis, 'fetch')
     .mockReturnValueOnce(
       new Promise((resolve) => {
         finishFirst = resolve;
       }),
     )
     .mockRejectedValueOnce(new Error('Guest offline'))
-    .mockResolvedValueOnce({ sessions: [secondVM, newest] });
+    .mockResolvedValueOnce(Response.json({ sessions: [host, newest] }));
 
   const signal = new AbortController().signal;
   const pending = loadSessionSources(signal);
   await vi.waitFor(() => expect(vmList).toHaveBeenCalledTimes(3));
   expect(hostList).toHaveBeenCalledWith(signal);
   expect(inventory).toHaveBeenCalledWith(signal);
-  expect(vmList.mock.calls).toEqual([
-    [target, signal],
-    [{ ...target, machineId: 'unreachable' }, signal],
-    [second, signal],
-  ]);
-  finishFirst({ sessions: [firstVM] });
+  expect(vmList.mock.calls.map(([url]) => url)).toEqual(
+    ['first', 'unreachable', 'second'].map(
+      (id) => `/api/compute/machines/${id}/guest/codex/sessions`,
+    ),
+  );
+  finishFirst(Response.json({ sessions: [host] }));
   const loaded = await pending;
   expect(loaded.machines).toBe(machines);
   expect(
@@ -111,13 +111,13 @@ it('loads eligible VMs concurrently and keeps source order for tied timestamps',
 
 it('keeps host sessions when inventory fails and propagates a failed host read', async () => {
   const error = new Error('Host unavailable');
-  vi.spyOn(codexAPI, 'list')
+  vi.spyOn(hostCodexSessions, 'list')
     .mockResolvedValueOnce({ sessions: [host] })
     .mockRejectedValueOnce(error);
   vi.spyOn(machinesApi, 'machines')
     .mockRejectedValueOnce(new Error('Inventory unavailable'))
     .mockResolvedValueOnce({ machines: [machine] });
-  const vmList = vi.spyOn(vmCodexAPI, 'list');
+  const vmList = vi.spyOn(globalThis, 'fetch');
   const signal = new AbortController().signal;
   await expect(loadSessionSources(signal)).resolves.toEqual({
     machines: [],
@@ -129,13 +129,13 @@ it('keeps host sessions when inventory fails and propagates a failed host read',
 });
 
 it('checks the desktop database before requesting guest sessions', async () => {
-  vi.spyOn(codexAPI, 'list').mockResolvedValue({ sessions: [host] });
+  vi.spyOn(hostCodexSessions, 'list').mockResolvedValue({ sessions: [host] });
   vi.spyOn(machinesApi, 'machines').mockResolvedValue({ machines: [machine] });
   const changed = new Error('Database changed');
   vi.spyOn(desktopDatabase, 'assertUnchanged').mockImplementation(() => {
     throw changed;
   });
-  const vmList = vi.spyOn(vmCodexAPI, 'list');
+  const vmList = vi.spyOn(globalThis, 'fetch');
   await expect(loadSessionSources(new AbortController().signal)).rejects.toBe(
     changed,
   );

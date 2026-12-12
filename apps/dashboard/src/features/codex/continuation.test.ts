@@ -1,7 +1,7 @@
+import { hostCodexSessions } from '../../shared/domains/codex/session-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
-import { codexAPI } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { confirmEndSession } from './actions';
 import { CodexResumeRequests, continueConversation } from './continuation';
@@ -40,7 +40,7 @@ describe('explicit Codex conversation continuation', () => {
     const requests = new CodexResumeRequests();
     let repeated: Promise<CodexSessionRecord> | undefined;
     const resume = vi
-      .spyOn(codexAPI, 'resume')
+      .spyOn(hostCodexSessions, 'resume')
       .mockImplementationOnce(() => {
         repeated = requests.resume(previous);
         return Promise.resolve(running);
@@ -53,8 +53,8 @@ describe('explicit Codex conversation continuation', () => {
   });
 
   it('keeps a fresh failed continuation visible as a startup error', async () => {
-    vi.spyOn(codexAPI, 'get').mockResolvedValue(previous);
-    vi.spyOn(codexAPI, 'resume').mockResolvedValue({
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue(previous);
+    vi.spyOn(hostCodexSessions, 'resume').mockResolvedValue({
       ...running,
       status: 'failed',
       reason: 'The provider could not start.',
@@ -69,8 +69,8 @@ describe('explicit Codex conversation continuation', () => {
   });
 
   it('checks the latest run for confirmation but creates nothing when cancelled', async () => {
-    vi.spyOn(codexAPI, 'get').mockResolvedValue(previous);
-    const resume = vi.spyOn(codexAPI, 'resume');
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue(previous);
+    const resume = vi.spyOn(hostCodexSessions, 'resume');
     const dialog = vi.fn<DesktopAPI['dialog']>().mockResolvedValue(null);
     expect(
       await continueConversation(
@@ -84,8 +84,8 @@ describe('explicit Codex conversation continuation', () => {
   });
 
   it('opens an existing active run without confirming or creating another process', async () => {
-    vi.spyOn(codexAPI, 'get').mockResolvedValue(running);
-    const resume = vi.spyOn(codexAPI, 'resume');
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue(running);
+    const resume = vi.spyOn(hostCodexSessions, 'resume');
     const dialog = vi.fn<DesktopAPI['dialog']>();
     expect(
       await continueConversation(
@@ -104,8 +104,10 @@ describe('explicit Codex conversation continuation', () => {
       runId: 'later-ended-run',
       archivedAt: '2026-10-16T01:00:00Z',
     };
-    vi.spyOn(codexAPI, 'get').mockResolvedValue(latest);
-    const resume = vi.spyOn(codexAPI, 'resume').mockResolvedValue(running);
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue(latest);
+    const resume = vi
+      .spyOn(hostCodexSessions, 'resume')
+      .mockResolvedValue(running);
     const dialog = vi
       .fn<DesktopAPI['dialog']>()
       .mockResolvedValue({ button: 'continue', value: '' });
@@ -127,7 +129,7 @@ describe('explicit Codex conversation continuation', () => {
 
   it('retains an unknown request outcome and its expected run across an explicit retry', async () => {
     const resume = vi
-      .spyOn(codexAPI, 'resume')
+      .spyOn(hostCodexSessions, 'resume')
       .mockRejectedValueOnce(new TypeError('Network connection lost'))
       .mockResolvedValueOnce(running);
     const requests = new CodexResumeRequests();
@@ -149,7 +151,7 @@ describe('explicit Codex conversation continuation', () => {
       continuation: { state: 'available' as const },
     };
     const resume = vi
-      .spyOn(codexAPI, 'resume')
+      .spyOn(hostCodexSessions, 'resume')
       .mockRejectedValueOnce(
         new APIError('All slots are in use.', 503, 'codex_limit'),
       )
@@ -166,7 +168,7 @@ describe('explicit Codex conversation continuation', () => {
   });
 
   it('reports unavailable history without silently starting a new conversation', async () => {
-    vi.spyOn(codexAPI, 'get').mockResolvedValue({
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue({
       ...previous,
       conversationId: undefined,
       continuation: {
@@ -174,8 +176,8 @@ describe('explicit Codex conversation continuation', () => {
         reason: 'Saved history was not found.',
       },
     });
-    const resume = vi.spyOn(codexAPI, 'resume');
-    const create = vi.spyOn(codexAPI, 'create');
+    const resume = vi.spyOn(hostCodexSessions, 'resume');
+    const create = vi.spyOn(hostCodexSessions, 'create');
     const dialog = vi.fn<DesktopAPI['dialog']>();
     await expect(
       continueConversation({ dialog }, previous, new CodexResumeRequests()),
@@ -186,8 +188,8 @@ describe('explicit Codex conversation continuation', () => {
   });
 
   it('keeps End Session bound to the old run even after a new run exists', async () => {
-    const end = vi.spyOn(codexAPI, 'end').mockResolvedValue(previous);
-    const get = vi.spyOn(codexAPI, 'get');
+    const end = vi.spyOn(hostCodexSessions, 'end').mockResolvedValue(previous);
+    const get = vi.spyOn(hostCodexSessions, 'get');
     const dialog = vi
       .fn<DesktopAPI['dialog']>()
       .mockResolvedValue({ button: 'end', value: '' });

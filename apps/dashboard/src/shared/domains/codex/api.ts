@@ -92,98 +92,25 @@ export interface CodexMetadataPatch {
   archived?: boolean;
 }
 
-const root = '/host/codex';
+export const hostCodexPath = '/host/codex';
 
-function readSignal(signal?: AbortSignal) {
+export function codexReadSignal(signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(15_000);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 export const codexAPI = {
   info: (signal?: AbortSignal) =>
-    unboundRequest<CodexInfo>(`${root}/info`, { signal }),
+    unboundRequest<CodexInfo>(`${hostCodexPath}/info`, { signal }),
   directories: (path?: string, signal?: AbortSignal) =>
     unboundRequest<HostDirectories>(
       `/host/directories${path ? `?path=${encodeURIComponent(path)}` : ''}`,
-      { signal: readSignal(signal) },
+      { signal: codexReadSignal(signal) },
     ),
-  list: (signal?: AbortSignal) =>
-    request<{ sessions: CodexSessionRecord[] }>(`${root}/sessions`, {
-      signal: readSignal(signal),
-    }),
   projects: (signal?: AbortSignal) =>
-    request<{ projects: CodexProject[] }>(`${root}/projects`, {
-      signal: readSignal(signal),
+    request<{ projects: CodexProject[] }>(`${hostCodexPath}/projects`, {
+      signal: codexReadSignal(signal),
     }),
-  get: async (id: string, signal?: AbortSignal) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}`,
-        { signal },
-      )
-    ).session,
-  getRun: async (id: string, runId: string, signal?: AbortSignal) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`,
-        { signal: readSignal(signal) },
-      )
-    ).session,
-  create: async (
-    requestId: string,
-    projectPath?: string,
-    databaseId?: string,
-  ) =>
-    (
-      await request<{ session: CodexSessionRecord }>(`${root}/sessions`, {
-        method: 'POST',
-        ...(databaseId ? { headers: { 'X-AXV-Database-ID': databaseId } } : {}),
-        body: JSON.stringify({ requestId, projectPath }),
-      })
-    ).session,
-  end: async (id: string, runId: string) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/end`,
-        { method: 'POST' },
-      )
-    ).session,
-  reviewActivity: async (id: string, runId: string, eventId: string) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/activity/review`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ eventId }),
-          signal: readSignal(),
-        },
-      )
-    ).session,
-  resume: async (
-    id: string,
-    requestId: string,
-    expectedRunId: string,
-    databaseId?: string,
-  ) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}/resume`,
-        {
-          method: 'POST',
-          ...(databaseId
-            ? { headers: { 'X-AXV-Database-ID': databaseId } }
-            : {}),
-          body: JSON.stringify({ requestId, expectedRunId }),
-        },
-      )
-    ).session,
-  update: async (id: string, patch: CodexMetadataPatch) =>
-    (
-      await request<{ session: CodexSessionRecord }>(
-        `${root}/sessions/${encodeURIComponent(id)}`,
-        { method: 'PATCH', body: JSON.stringify(patch) },
-      )
-    ).session,
 };
 
 export function sessionIsLive(session: CodexSessionRecord) {
@@ -213,7 +140,13 @@ export function sessionTitle(session: CodexSessionRecord) {
   return session.title || projectName(session.projectPath);
 }
 
-export function isVMSession(session: CodexSessionRecord) {
+export function isVMSession(
+  session: CodexSessionRecord,
+): session is CodexSessionRecord & {
+  target: 'vm';
+  hostId: string;
+  machineId: string;
+} {
   return session.target === 'vm' && !!session.machineId && !!session.hostId;
 }
 

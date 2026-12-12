@@ -1,10 +1,13 @@
+import { hostCodexSessions } from '../../shared/domains/codex/session-api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { DesktopAttentionItem } from '../../shared/desktop/attention';
-import { codexAPI } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
+import {
+  listVMSessions,
+  vmCodexTargets,
+} from '../../shared/domains/codex/vm-api';
 import { fetchReviewInbox } from '../../shared/domains/github-review/inbox';
 import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
 import { computeStore } from '../../shared/domains/machines/compute-store';
@@ -56,35 +59,14 @@ export function QuickSwitcher({
   useEffect(() => {
     inputRef.current?.focus();
     const controller = new AbortController();
-    const codexVMs = compute.machines.filter(
-      (machine) =>
-        machine.status === 'running' &&
-        machine.ready &&
-        machine.guestCapabilities?.includes('codex'),
-    );
-
     void Promise.allSettled([
-      codexAPI.list(controller.signal),
+      hostCodexSessions.list(controller.signal),
       fetchReviewInbox('action', '', controller.signal),
       projectsAPI.list(),
       hostId
         ? vmProjectsAPI.list(hostId, controller.signal)
         : Promise.resolve({ projects: [] as VMProject[] }),
-      Promise.all(
-        codexVMs.map((machine) =>
-          vmCodexAPI
-            .list(
-              {
-                hostId: machine.hostId,
-                machineId: machine.id,
-                machineName: machine.spec.name || machine.id,
-              },
-              controller.signal,
-            )
-            .then((res) => res.sessions)
-            .catch(() => [] as CodexSessionRecord[]),
-        ),
-      ),
+      listVMSessions(vmCodexTargets(compute.machines), controller.signal),
     ]).then(([hostCodex, reviewInbox, hostProj, vmProj, vmCodex]) => {
       if (controller.signal.aborted) return;
       if (hostCodex.status === 'fulfilled' || vmCodex.status === 'fulfilled') {

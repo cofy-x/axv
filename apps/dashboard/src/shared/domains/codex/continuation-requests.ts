@@ -10,7 +10,7 @@ import {
   sessionTitle,
 } from './api';
 import type { CodexSessionRecord } from './api';
-import { codexTargetAPI } from './vm-api';
+import { codexTargetAPI } from './session-api';
 
 // These refusals follow request replay lookup and precede run reservation.
 // Shutdown, transport and reconciliation failures can describe an existing run.

@@ -1,15 +1,14 @@
+import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import {
-  codexAPI,
   otherActiveRun,
   sessionCanContinue,
   sessionKey,
 } from '../../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
 import { projectsAPI } from '../../../shared/domains/projects/api';
@@ -263,17 +262,14 @@ export function useCodexTerminalActions({
     if (!source || !active) return false;
     setFeedback('');
     try {
-      const session = isVM
-        ? await vmCodexAPI.getRun(
-            {
-              hostId: vmHostId,
-              machineId: vmMachineId,
-              machineName: vmMachineName,
-            },
-            source.id,
-            active,
-          )
-        : await codexAPI.getRun(source.id, active);
+      const target = isVM
+        ? {
+            hostId: vmHostId,
+            machineId: vmMachineId,
+            machineName: vmMachineName,
+          }
+        : null;
+      const session = await codexSessions(target).getRun(source.id, active);
       desktopDatabase.assertUnchanged();
       if (!mounted.current) return false;
       openCodexSession(desktop, session);

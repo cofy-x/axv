@@ -1,10 +1,10 @@
+import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import { useVisiblePoller } from '../../../shared/api/useVisiblePoller';
-import { codexAPI, sessionKey } from '../../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
-import type { VMTarget } from '../../../shared/domains/codex/vm-api';
+import { sessionKey } from '../../../shared/domains/codex/api';
+import type { VMTarget } from '../../../shared/domains/codex/session-api';
 import type { CodexConnection } from '../session';
 import { publishSessionMetadata, subscribeSessionMetadata } from '../metadata';
 import { publishSessionActivity, subscribeSessionActivity } from '../activity';
@@ -66,9 +66,7 @@ export function useCodexRunPolling({
             machineName: vmMachineName,
           }
         : null;
-      const received = target
-        ? await vmCodexAPI.getRun(target, id, runId, signal)
-        : await codexAPI.getRun(id, runId, signal);
+      const received = await codexSessions(target).getRun(id, runId, signal);
       if (!isCurrent()) return;
       const session = publishSessionActivity(received);
       connection.current?.updateRunInfo(session);

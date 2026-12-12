@@ -1,38 +1,22 @@
+import {
+  listVMSessions,
+  vmCodexTargets,
+} from '../../../shared/domains/codex/vm-api';
+import { hostCodexSessions } from '../../../shared/domains/codex/session-api';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import { mergeSessionSnapshot } from '../activity';
-import { codexAPI, sessionKey } from '../../../shared/domains/codex/api';
+import { sessionKey } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
 
 export async function loadSessionSources(signal: AbortSignal) {
   const [host, inventory] = await Promise.all([
-    codexAPI.list(signal),
+    hostCodexSessions.list(signal),
     machinesApi.machines(signal).catch(() => ({ machines: [] })),
   ]);
   desktopDatabase.assertUnchanged();
   const machines = Array.isArray(inventory.machines) ? inventory.machines : [];
-  const codexMachines = machines.filter(
-    (machine) =>
-      machine.status === 'running' &&
-      machine.ready &&
-      machine.guestCapabilities?.includes('codex'),
-  );
-  const vmSessions = await Promise.all(
-    codexMachines.map((machine) =>
-      vmCodexAPI
-        .list(
-          {
-            hostId: machine.hostId,
-            machineId: machine.id,
-            machineName: machine.spec.name || machine.id,
-          },
-          signal,
-        )
-        .then((result) => result.sessions)
-        .catch(() => []),
-    ),
-  );
+  const vmSessions = await listVMSessions(vmCodexTargets(machines), signal);
   return { machines, host, vmSessions };
 }
 

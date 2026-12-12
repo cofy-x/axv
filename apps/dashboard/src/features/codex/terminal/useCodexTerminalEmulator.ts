@@ -1,11 +1,11 @@
+import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { createShellTerminal } from '../../../shared/terminal/shell-terminal';
 import { bindTerminalEvents } from '../../../shared/terminal/terminal-events';
-import { codexAPI } from '../../../shared/domains/codex/api';
 import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
-import type { VMTarget } from '../../../shared/domains/codex/vm-api';
+import type { VMTarget } from '../../../shared/domains/codex/session-api';
 import { CodexConnection } from '../session';
 import type { CodexConnectionState } from '../session';
 
@@ -92,10 +92,7 @@ export function useCodexTerminalEmulator({
               rows,
             )
         : undefined,
-      getSession: (signal) =>
-        target
-          ? vmCodexAPI.getRun(target, id, runId, signal)
-          : codexAPI.getRun(id, runId, signal),
+      getSession: (signal) => codexSessions(target).getRun(id, runId, signal),
       createSocket: (url) => new WebSocket(url),
       write: (data, done) => term.write(data, done),
       reset: () => {

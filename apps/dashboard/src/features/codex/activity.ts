@@ -4,7 +4,7 @@ import type {
   CodexActivity,
   CodexSessionRecord,
 } from '../../shared/domains/codex/api';
-import { codexTargetAPI } from '../../shared/domains/codex/vm-api';
+import { codexTargetAPI } from '../../shared/domains/codex/session-api';
 import { mergeSessionMetadata } from './metadata';
 
 export { hasActivityAction };

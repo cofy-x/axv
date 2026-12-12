@@ -1,3 +1,4 @@
+import { hostCodexSessions } from '../../../shared/domains/codex/session-api';
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
@@ -8,11 +9,7 @@ import {
   publishSessionActivity,
   reviewSessionActivity,
 } from '../activity';
-import {
-  codexAPI,
-  sessionIsLive,
-  sessionKey,
-} from '../../../shared/domains/codex/api';
+import { sessionIsLive, sessionKey } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import {
   confirmEndSession,
@@ -106,7 +103,10 @@ export function useCodexManagerActions({
       desktopDatabase.assertUnchanged();
       if (!requestKey.current || requestKey.current.path !== project)
         requestKey.current = { path: project, id: crypto.randomUUID() };
-      const session = await codexAPI.create(requestKey.current.id, project);
+      const session = await hostCodexSessions.create(
+        requestKey.current.id,
+        project,
+      );
       desktopDatabase.assertUnchanged();
       requestKey.current = null;
       if (mounted.current) {
