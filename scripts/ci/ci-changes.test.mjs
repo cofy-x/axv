@@ -1,5 +1,20 @@
+import { globSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { browserProjects } from './browser-projects.ts';
 import { classifyChanges } from './ci-changes.mjs';
+
+test('each explicit browser project test glob selects an existing spec', () => {
+  const specs = globSync('**/*.spec.ts', {
+    cwd: new URL('../../tests/', import.meta.url),
+  });
+  for (const { name, testMatch } of browserProjects)
+    for (const pattern of testMatch ?? [])
+      expect(
+        specs.some((spec) => matchesGlob(spec, pattern)),
+        `${name}: ${pattern}`,
+      ).toBe(true);
+});
 
 describe('classifyChanges', () => {
   test('skips heavy runtime and browser checks for docs-only PRs', () => {

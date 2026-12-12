@@ -32,7 +32,6 @@ const highDensityTests = [
   '**/github-review-automation.spec.ts',
   '**/vm-project-backups.spec.ts',
   '**/vm-project-initialize.spec.ts',
-  '**/vm-project-codex.spec.ts',
   '**/project-files.spec.ts',
   '**/vm-project-tasks.spec.ts',
   '**/vm-project-tasks-logs.spec.ts',
