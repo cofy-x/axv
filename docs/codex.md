@@ -7,7 +7,7 @@ This reference owns Codex provider integration, process/run ownership, reconcili
 | Change | Start here |
 | --- | --- |
 | Dashboard manager and Host/VM session list | [`CodexManager.tsx`](../apps/dashboard/src/features/codex/manager/CodexManager.tsx), [`session-list.ts`](../apps/dashboard/src/features/codex/manager/session-list.ts), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/manager/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/shared/domains/codex/vm-api.ts) |
-| Dashboard windows, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`continuation.tsx`](../apps/dashboard/src/features/codex/continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
+| Dashboard windows, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`codex-continuation.tsx`](../apps/dashboard/src/shared/desktop/codex-continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
 | HTTP & WebSocket adapter | [`codex/httpapi`](../apps/server/internal/codex/httpapi) |
 | Zero-credential host VM LLM proxy | [`codex/vmproxy`](../apps/server/internal/codex/vmproxy), [`vmproxy_linux.go`](../apps/server/internal/compute/provider/firecracker/vmproxy_linux.go) |
 | Guest-embedded Codex service | [`guest/internal/codex`](../apps/server/internal/guest/internal/codex/codex.go), [`codex_proxy_linux.go`](../apps/server/internal/guest/internal/codex/codex_proxy_linux.go) |
@@ -67,7 +67,7 @@ flowchart TB
 
 ### Continuation, reconciliation, and concurrency
 
-- **Continuation:** Only explicit user confirmation verifies original project + exact provider thread in the stored `historyHome` (ignoring a changed service `CODEX_HOME`) and reserves a new run with `expectedRunId`. Reads, reload, reconnect and restart never auto-continue. [`CodexResumeRequests`](../apps/dashboard/src/features/codex/continuation.tsx) isolates per-session in-flight requests from recoverable receipts.
+- **Continuation:** Only explicit user confirmation verifies original project + exact provider thread in the stored `historyHome` (ignoring a changed service `CODEX_HOME`) and reserves a new run with `expectedRunId`. Reads, reload, reconnect and restart never auto-continue. [`CodexResumeRequests`](../apps/dashboard/src/shared/domains/codex/continuation-requests.ts) keeps each view’s in-flight request and original run identity available for an explicit retry after an uncertain response.
 - **Reconciliation:** Reads fresh durable state under the per-run gate. Inspection failure reports uncertainty, never `ended`/`lost`. For closed panes lacking tmux exit status (e.g. older tmux utmp races), a validated `exit.json` after lock release establishes final status. Cleanup must remove the owned tmux session before persisting final status.
 - **Concurrency:** Per-run gate serializes reconciliation/End; input uses a separate gate. Manager mutex covers admission/leases only (never slow host commands). Metadata edits (`title`/`archived`) never probe tmux; recent host projects update transactionally only on a run's first confirmed `starting → running` transition.
 

@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 )
 
 var ErrCloudflareRevision = errors.New("Cloudflare configuration changed; reload it before saving")
@@ -55,15 +53,10 @@ func cloudflareRevision(raw json.RawMessage) string {
 
 func readCloudflareValues(home string) (map[string]json.RawMessage, error) {
 	values := map[string]json.RawMessage{}
-	file, err := os.Open(filepath.Join(home, "config.json"))
+	data, err := readConfigFile(filepath.Join(home, "config.json"))
 	if os.IsNotExist(err) {
 		return values, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +120,7 @@ func SaveCloudflareConfiguration(home, expectedRevision string, next policy.Conf
 	}
 	fields["management"], _ = json.Marshal(management)
 	values["cloudflare"], _ = json.Marshal(fields)
-	if err := jsonfile.Write(filepath.Join(home, "config.json"), values, 0600); err != nil {
+	if err := writeConfig(filepath.Join(home, "config.json"), values); err != nil {
 		return policy.Configuration{}, "", fmt.Errorf("save Cloudflare configuration: %w", err)
 	}
 	return next, cloudflareRevision(values["cloudflare"]), nil
@@ -171,7 +164,7 @@ func SaveCloudflareAPIToken(home, expectedRevision, token string) (policy.Config
 	if err := policy.Validate(settings); err != nil {
 		return policy.Configuration{}, "", err
 	}
-	if err := jsonfile.Write(filepath.Join(home, "config.json"), values, 0600); err != nil {
+	if err := writeConfig(filepath.Join(home, "config.json"), values); err != nil {
 		return policy.Configuration{}, "", err
 	}
 	if settings.Listen == "" {

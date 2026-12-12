@@ -7,39 +7,22 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 	"github.com/cofy-x/axv/apps/server/internal/platform/wspty"
 )
 
 func dimensions(raw string) (int, int, bool) {
 	query, err := url.ParseQuery(raw)
-	cols, rows := 80, 24
 	if err != nil {
 		return 0, 0, false
 	}
-	for key, values := range query {
-		if key == "databaseId" {
-			continue
-		}
-		if (key != "cols" && key != "rows") || len(values) != 1 {
-			return 0, 0, false
-		}
-		n, err := strconv.Atoi(values[0])
-		if err != nil {
-			return 0, 0, false
-		}
-		if key == "cols" {
-			cols = n
-		} else {
-			rows = n
-		}
-	}
-	return cols, rows, wspty.ValidSize(cols, rows)
+	query.Del("databaseId")
+	return termsize.FromQuery(query)
 }
 
 func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {

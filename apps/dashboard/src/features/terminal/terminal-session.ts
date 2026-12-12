@@ -1,3 +1,8 @@
+import {
+  attachmentSize,
+  DEFAULT_TERMINAL_SIZE,
+} from '../../shared/terminal/terminal-size';
+import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 import type { TerminalState } from '../../shared/terminal/terminal-state';
 import {
   TerminalInputQueue,
@@ -10,19 +15,6 @@ export interface TerminalInfo {
   reason?: string;
 }
 
-export type TerminalSocket = Pick<
-  WebSocket,
-  | 'readyState'
-  | 'bufferedAmount'
-  | 'binaryType'
-  | 'send'
-  | 'close'
-  | 'onopen'
-  | 'onmessage'
-  | 'onerror'
-  | 'onclose'
->;
-
 interface SessionOptions {
   baseURL: string;
   projectPath?: string;
@@ -33,13 +25,6 @@ interface SessionOptions {
   onInputRejected: () => void;
 }
 
-function dimension(value: number, min: number, max: number) {
-  return Math.max(
-    min,
-    Math.min(max, Number.isFinite(value) ? Math.floor(value) : min),
-  );
-}
-
 /** One window owns one ephemeral PTY. A failed or ended session never reconnects. */
 export class TerminalSession {
   private state: TerminalState = { phase: 'connecting' };
@@ -48,8 +33,7 @@ export class TerminalSession {
   private started = false;
   private disposed = false;
   private ready = false;
-  private cols = 80;
-  private rows = 24;
+  private size = DEFAULT_TERMINAL_SIZE;
   private resizePending = false;
   private readonly input: TerminalInputQueue;
   private readonly output: TerminalOutputQueue;
@@ -62,7 +46,9 @@ export class TerminalSession {
         !this.disposed && this.ready ? this.socket : undefined,
       resizeReady: () => this.resizePending,
       sendResize: (socket) => {
-        socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
+        socket.send(
+          JSON.stringify({ resize: [this.size.cols, this.size.rows] }),
+        );
         this.resizePending = false;
       },
       onRejected: options.onInputRejected,
@@ -102,8 +88,8 @@ export class TerminalSession {
       this.publish({ phase: 'connecting', shell: info.shell });
       const url = new URL('/api/terminal', this.options.baseURL);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.searchParams.set('cols', String(this.cols));
-      url.searchParams.set('rows', String(this.rows));
+      url.searchParams.set('cols', String(this.size.cols));
+      url.searchParams.set('rows', String(this.size.rows));
       if (this.options.projectPath !== undefined)
         url.searchParams.set('projectPath', this.options.projectPath);
       const socket = this.options.createSocket(url.href);
@@ -138,8 +124,7 @@ export class TerminalSession {
   }
 
   resize(cols: number, rows: number) {
-    this.cols = dimension(cols, 2, 500);
-    this.rows = dimension(rows, 1, 200);
+    this.size = attachmentSize(cols, rows);
     this.resizePending = true;
     this.input.flush();
   }

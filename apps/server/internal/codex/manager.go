@@ -331,5 +331,3 @@ func (m *Manager) Patch(ctx context.Context, id string, patch storage.CodexMetad
 	session.Connections = m.connectionCount(session.RunID)
 	return m.describe(session), err
 }
-
-func validSize(cols, rows int) bool { return cols >= 2 && cols <= 500 && rows >= 1 && rows <= 200 }

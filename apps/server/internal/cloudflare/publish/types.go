@@ -10,6 +10,7 @@ import (
 
 	cfclient "github.com/cofy-x/axv/apps/server/internal/cloudflare/client"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
 	"github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 )
 
@@ -25,11 +26,7 @@ type CapturedRoute struct {
 
 // Target is the exact captured publication runtime. It is independent of local
 // preview registrations and keeps its original project validation and cleanup.
-type Target struct {
-	Handler  http.Handler
-	Validate func(context.Context) error
-	Close    func()
-}
+type Target = computeclient.PreviewTarget
 
 type Options struct {
 	Home     string

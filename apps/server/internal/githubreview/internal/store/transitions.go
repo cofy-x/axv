@@ -11,18 +11,13 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func (s *Store) Enqueue(ctx context.Context, account string, observations, targets []reviewmodel.Target, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := EnqueueJobs(ctx, tx, account, observations, targets, now); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		return EnqueueJobs(ctx, tx, account, observations, targets, now)
+	})
 }
 
 func EnqueueJobs(ctx context.Context, tx *sql.Tx, account string, observations, targets []reviewmodel.Target, now time.Time) error {

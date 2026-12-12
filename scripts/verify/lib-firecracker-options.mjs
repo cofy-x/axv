@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import http from 'node:http';
 import { createConnection, isIPv4 } from 'node:net';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { root, spawnChild, stop } from '../lib/lib.mjs';
 import { readRegularFile } from '../lib/regular-file.mjs';
 
@@ -328,12 +327,6 @@ export function acceptanceOptions(args) {
   return values;
 }
 
-export async function sha256(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
 export async function verifiedBundle(path, arch) {
   const { content } = await readRegularFile(path, {
     encoding: 'utf8',
@@ -365,7 +358,7 @@ export async function verifiedBundle(path, arch) {
     'Rootfs must be a nonempty regular file of at most 8 GiB.',
   );
   assert.equal(
-    await sha256(rootfs),
+    await sha256File(rootfs),
     bundle.rootfs.sha256,
     'Bundle rootfs checksum mismatch.',
   );

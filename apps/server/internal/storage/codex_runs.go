@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type CodexRunInput struct {
@@ -38,7 +40,7 @@ func (s *Store) ReserveCodexRun(ctx context.Context, in CodexRunInput) (CodexSes
 	if in.NamePrefix == "" || in.Mode == "new" && in.HistoryHome == "" {
 		return session, false, problem("invalid_session", "A managed run requires a tmux name prefix and conversation history directory.")
 	}
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		// Acquire SQLite's writer reservation before reading capacity. A deferred
 		// read transaction could otherwise race a second service's reservation.
 		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value=value WHERE key='databaseId'"); err != nil {
@@ -111,7 +113,7 @@ func codexNow() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000
 // UpdateCodexRun cannot revive a terminal run or retarget its conversation.
 func (s *Store) UpdateCodexRun(ctx context.Context, runID, status, reason string) (CodexSession, error) {
 	var session CodexSession
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value=value WHERE key='databaseId'"); err != nil {
 			return err
 		}
@@ -145,7 +147,7 @@ func (s *Store) SetCodexRunSocket(ctx context.Context, runID, socket string) err
 // BindCodexConversation accepts only the exact identity confirmed by this run.
 func (s *Store) BindCodexConversation(ctx context.Context, runID, threadID, home string) (CodexSession, error) {
 	var session CodexSession
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value=value WHERE key='databaseId'"); err != nil {
 			return err
 		}
@@ -176,7 +178,7 @@ func (s *Store) BindCodexConversation(ctx context.Context, runID, threadID, home
 // StartCodexRun commits the first confirmed start and recent project together.
 func (s *Store) StartCodexRun(ctx context.Context, runID string) (CodexSession, error) {
 	var session CodexSession
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value=value WHERE key='databaseId'"); err != nil {
 			return err
 		}

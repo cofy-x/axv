@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useVMTaskPolling } from './useVMTaskPolling';
 import { commandLabel, useVMTaskOperations } from './useVMTaskOperations';
 import { VMTaskStatusBar } from './VMTaskStatusBar';
-import type { VMProjectTaskProps } from '../VMProjectWindows';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type {
   VMProject,
@@ -28,7 +28,7 @@ export function VMProjectTasks({
   desktop,
   interactive,
   recoveryKey,
-}: VMProjectTaskProps) {
+}: AppWindowProps & { recoveryKey: string }) {
   const projectId = window.params.vmTasksProjectId!;
   const hostId = window.params.hostId || '';
   const mounted = useRef(false);

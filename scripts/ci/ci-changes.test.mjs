@@ -1,5 +1,20 @@
+import { globSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { browserProjects } from './browser-projects.ts';
 import { classifyChanges } from './ci-changes.mjs';
+
+test('each explicit browser project test glob selects an existing spec', () => {
+  const specs = globSync('**/*.spec.ts', {
+    cwd: new URL('../../tests/', import.meta.url),
+  });
+  for (const { name, testMatch } of browserProjects)
+    for (const pattern of testMatch ?? [])
+      expect(
+        specs.some((spec) => matchesGlob(spec, pattern)),
+        `${name}: ${pattern}`,
+      ).toBe(true);
+});
 
 describe('classifyChanges', () => {
   test('skips heavy runtime and browser checks for docs-only PRs', () => {
@@ -62,17 +77,18 @@ describe('classifyChanges', () => {
     expect(result.e2e).toBe(true);
     expect(result.fullE2E).toBe(false);
     expect(result.browserMatrix.include).toEqual([
-      { project: 'chromium', browser: 'chromium', shard: 1 },
-      { project: 'chromium', browser: 'chromium', shard: 2 },
-      { project: 'chromium', browser: 'chromium', shard: 3 },
-      { project: 'chromium', browser: 'chromium', shard: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 1, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 2, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 3, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 4, shards: 4 },
     ]);
   });
 
-  test('runs Linux verification and Chromium E2E for shared CI action changes', () => {
-    const result = classifyChanges([
-      '.github/actions/setup-runtime/action.yml',
-    ]);
+  test.each([
+    '.github/actions/setup-runtime/action.yml',
+    'scripts/ci/browser-projects.ts',
+  ])('runs Chromium E2E for changes to %s', (file) => {
+    const result = classifyChanges([file]);
     expect(result.runtime).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
@@ -92,6 +108,8 @@ describe('classifyChanges', () => {
 
   test.each([
     'codex-fixture',
+    'file-sha256',
+    'regular-file',
     'shell-fixture',
     'lib',
     'test-e2e-diagnostics',

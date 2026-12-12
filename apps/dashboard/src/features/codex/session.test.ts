@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APIError } from '../../shared/api/http';
 import { CodexConnection } from './session';
-import type { CodexSocket } from './session';
+import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { publishSessionActivity, subscribeSessionActivity } from './activity';
 
-class FakeSocket implements CodexSocket {
-  readyState: CodexSocket['readyState'] = 0;
+class FakeSocket implements TerminalSocket {
+  readyState: TerminalSocket['readyState'] = 0;
   bufferedAmount = 0;
   binaryType: BinaryType = 'blob';
-  onopen: CodexSocket['onopen'] = null;
-  onmessage: CodexSocket['onmessage'] = null;
-  onerror: CodexSocket['onerror'] = null;
-  onclose: CodexSocket['onclose'] = null;
-  send = vi.fn<CodexSocket['send']>();
+  onopen: TerminalSocket['onopen'] = null;
+  onmessage: TerminalSocket['onmessage'] = null;
+  onerror: TerminalSocket['onerror'] = null;
+  onclose: TerminalSocket['onclose'] = null;
+  send = vi.fn<TerminalSocket['send']>();
   close = vi.fn((_code?: number, _reason?: string) => {
     this.readyState = 3;
   });

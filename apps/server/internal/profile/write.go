@@ -3,12 +3,11 @@ package profile
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 // Initialize publishes defaults only when absent and never creates a workspace.
@@ -39,13 +38,8 @@ func SaveCompute(home string, c Compute) error {
 		return err
 	}
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	b, err := os.ReadFile(path)
-	if err == nil {
-		if err = decode(b, &values); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return err
 	}
 	values["runtime_version"] = json.RawMessage("1")
@@ -53,7 +47,7 @@ func SaveCompute(home string, c Compute) error {
 	if err != nil {
 		return err
 	}
-	return jsonfile.Write(path, values, 0600)
+	return writeConfig(path, values)
 }
 
 // RemotePatch describes an atomic update to mutable remote access fields.
@@ -95,21 +89,8 @@ func SaveRemote(home string, patch RemotePatch) (Remote, error) {
 		return remote, nil
 	}
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	file, err := os.Open(path)
-	if err == nil {
-		data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
-		closeErr := file.Close()
-		if readErr != nil {
-			return Remote{}, readErr
-		}
-		if closeErr != nil {
-			return Remote{}, closeErr
-		}
-		if err := decode(data, &values); err != nil {
-			return Remote{}, err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return Remote{}, err
 	}
 	fields := map[string]json.RawMessage{}
@@ -154,7 +135,7 @@ func SaveRemote(home string, patch RemotePatch) (Remote, error) {
 		values["runtime_version"] = json.RawMessage("1")
 	}
 	values["remote"], _ = json.Marshal(fields)
-	if err := jsonfile.Write(path, values, 0600); err != nil {
+	if err := writeConfig(path, values); err != nil {
 		return Remote{}, err
 	}
 	if remote.Hostname == "" {
@@ -167,21 +148,8 @@ func SaveRemote(home string, patch RemotePatch) (Remote, error) {
 // profile and Cloudflare fields. The caller holds the shared profile Lock.
 func SaveCloudflareEnabled(home string, enabled bool) (policy.Configuration, error) {
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	file, err := os.Open(path)
-	if err == nil {
-		data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
-		closeErr := file.Close()
-		if readErr != nil {
-			return policy.Configuration{}, readErr
-		}
-		if closeErr != nil {
-			return policy.Configuration{}, closeErr
-		}
-		if err := decode(data, &values); err != nil {
-			return policy.Configuration{}, err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return policy.Configuration{}, err
 	}
 	var version int
@@ -216,10 +184,55 @@ func SaveCloudflareEnabled(home string, enabled bool) (policy.Configuration, err
 	}
 	fields["enabled"], _ = json.Marshal(enabled)
 	values["cloudflare"], _ = json.Marshal(fields)
-	if err := jsonfile.Write(path, values, 0600); err != nil {
+	if err := writeConfig(path, values); err != nil {
 		return policy.Configuration{}, err
 	}
 	return settings, nil
+}
+
+func readConfigForUpdate(path string) (map[string]json.RawMessage, error) {
+	values := map[string]json.RawMessage{}
+	data, err := readConfigFile(path)
+	if os.IsNotExist(err) {
+		return values, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := decode(data, &values); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
+func writeConfig(path string, values map[string]json.RawMessage) error {
+	data, err := marshalConfig(values)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(path, data, 0600)
+}
+
+// Preserve human-readable JSON where it fits. Both the content and the optional
+// trailing newline count towards the same limit used when reopening the file.
+func marshalConfig(value any) ([]byte, error) {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxConfigBytes {
+		data, err = json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		if len(data) > maxConfigBytes {
+			return nil, errConfigTooLarge
+		}
+	}
+	if len(data) < maxConfigBytes {
+		data = append(data, '\n')
+	}
+	return data, nil
 }
 
 func createDefault(path string, defaults any) error {
@@ -228,7 +241,7 @@ func createDefault(path string, defaults any) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	data, err := json.MarshalIndent(defaults, "", "  ")
+	data, err := marshalConfig(defaults)
 	if err != nil {
 		return err
 	}
@@ -237,7 +250,7 @@ func createDefault(path string, defaults any) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if _, err := file.Write(append(data, '\n')); err != nil {
+	if _, err := file.Write(data); err != nil {
 		file.Close()
 		return err
 	}

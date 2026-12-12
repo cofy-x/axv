@@ -1,8 +1,8 @@
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha256File } from '../lib/file-sha256.mjs';
 import {
   binary,
   captureCommand,
@@ -11,31 +11,13 @@ import {
   productionTags,
   root,
 } from '../lib/lib.mjs';
+import { releaseVersionError } from './release-version.mjs';
 import { writeReleaseNotices } from './release-notices.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
 
 export async function validateReleaseVersion(version) {
-  if (
-    typeof version !== 'string' ||
-    version.trim() !== version ||
-    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(
-      version ?? '',
-    )
-  )
-    throw new Error(
-      'VERSION must be a release version such as 0.1.0 or 0.1.0-rc.1.',
-    );
-  if (
-    version
-      .split('-')
-      .slice(1)
-      .join('-')
-      .split('.')
-      .some((part) => /^0\d+$/.test(part))
-  )
-    throw new Error(
-      'Numeric prerelease identifiers must not have leading zeroes.',
-    );
+  const error = releaseVersionError(version);
+  if (error) throw new Error(error);
   for (const path of [
     'package.json',
     'apps/dashboard/package.json',
@@ -214,9 +196,7 @@ async function packageRelease(version) {
       );
   } else {
     const receipt = JSON.parse(await readFile(`${binary}.build.json`, 'utf8'));
-    const sha256 = createHash('sha256')
-      .update(await readFile(executable))
-      .digest('hex');
+    const sha256 = await sha256File(executable);
     validateReleaseBuildReceipt(receipt, version, sha256);
   }
   await copyFile(join(root, 'LICENSE'), join(directory, 'LICENSE'));
@@ -268,9 +248,7 @@ async function packageRelease(version) {
   // Notice collection also reads module sources. Refuse publication if it or
   // another writer changed the checkout during assembly.
   validateReleaseSource(buildInfo, await readReleaseSource());
-  const digest = createHash('sha256')
-    .update(await readFile(join(temporary.directory, archive)))
-    .digest('hex');
+  const digest = await sha256File(join(temporary.directory, archive));
   const outputRoot = join(root, 'dist', 'release');
   await mkdir(outputRoot, { recursive: true });
   const output = join(outputRoot, version);

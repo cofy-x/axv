@@ -1,9 +1,10 @@
+import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
+import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useResource } from '../../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
-import type { VMProjectFileProps } from '../VMProjectWindows';
 import {
   sameVMProjectVolume,
   vmProjectVolumeScope,
@@ -15,6 +16,7 @@ import { VMProjectNoticesBar } from './VMProjectNoticesBar';
 import { VMProjectToolbar } from './VMProjectToolbar';
 import { openVMProjectMoreMenu } from './vm-project-menu';
 import { useVMProjectFileSync } from './useVMProjectFileSync';
+import type { RegisterVMFileCloseGuard } from './useVMProjectFileSync';
 import { useVMProjectFileActions } from './useVMProjectFileActions';
 import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
@@ -27,6 +29,11 @@ import {
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+interface VMProjectFileProps extends AppWindowProps {
+  recoveryKey: string;
+  registerFileGuard: RegisterVMFileCloseGuard;
+}
 
 export function VMProjectFiles({
   window,
@@ -139,7 +146,14 @@ export function VMProjectFiles({
     [id, binding, folder, cursor, pendingRecovery],
   );
   const listing = useResource(
-    `${id}:${folder}:${cursor}:${refresh}:${JSON.stringify(binding)}:${!!pendingRecovery}`,
+    JSON.stringify([
+      id,
+      folder,
+      cursor,
+      refresh,
+      binding && projectBindingKey(binding),
+      !!pendingRecovery,
+    ]),
     loadDirectory,
   );
   const dirty = !!editor && editor.text !== editor.saved;

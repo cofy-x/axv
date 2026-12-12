@@ -1,14 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  chmod,
-  copyFile,
-  open,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { chmod, copyFile, open, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { chromium, expect, request } from '@playwright/test';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { createCodexFixture } from '../lib/codex-fixture.mjs';
 import { createShellEnvironment } from '../lib/shell-fixture.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
@@ -21,6 +15,8 @@ const temporary = initializeTestTemp({ isolatedCache: true });
 const harnessSources = await Promise.all(
   [
     ['scripts/build/measure-dashboard.mjs', './measure-dashboard.mjs'],
+    ['scripts/lib/file-sha256.mjs', '../lib/file-sha256.mjs'],
+    ['scripts/lib/regular-file.mjs', '../lib/regular-file.mjs'],
     ['scripts/lib/codex-fixture.mjs', '../lib/codex-fixture.mjs'],
     ['scripts/lib/shell-fixture.mjs', '../lib/shell-fixture.mjs'],
     ['scripts/lib/test-temp.mjs', '../lib/test-temp.mjs'],
@@ -28,9 +24,7 @@ const harnessSources = await Promise.all(
     ['scripts/lib/lib.mjs', '../lib/lib.mjs'],
   ].map(async ([path, relative]) => ({
     path,
-    sha256: createHash('sha256')
-      .update(await readFile(new URL(relative, import.meta.url)))
-      .digest('hex'),
+    sha256: await sha256File(new URL(relative, import.meta.url)),
   })),
 );
 const harnessSHA256 = harnessSources[0].sha256;
@@ -328,9 +322,7 @@ async function setup() {
   await chmod(executable, 0o700);
   binarySnapshot = {
     sourcePath: options.binary,
-    sha256: createHash('sha256')
-      .update(await readFile(executable))
-      .digest('hex'),
+    sha256: await sha256File(executable),
   };
   checkInterrupted();
   fixture = await createCodexFixture(runtimeDirectory);

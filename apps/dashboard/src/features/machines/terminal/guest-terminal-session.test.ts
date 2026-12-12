@@ -80,7 +80,7 @@ afterEach(() => {
 describe('guest terminal attachment identity', () => {
   it('starts once, waits for readiness, and reconnects only to the original terminal', async () => {
     const { session, lookup, create, options } = harness();
-    session.resize(120, 40);
+    session.resize(Number.POSITIVE_INFINITY, 40.8);
     await Promise.all([session.start(), session.start()]);
     expect(lookup).toHaveBeenCalledOnce();
     expect(options.onIdentity).toHaveBeenCalledWith(terminal);
@@ -92,7 +92,7 @@ describe('guest terminal attachment identity', () => {
     expect(session.sendText('before ready')).toBe(false);
     first.ready();
     expect(session.getSnapshot().phase).toBe('connected');
-    expect(first.send).toHaveBeenCalledExactlyOnceWith('{"resize":[120,40]}');
+    expect(first.send).toHaveBeenCalledExactlyOnceWith('{"resize":[500,40]}');
     first.interrupt();
     expect(session.getSnapshot().phase).toBe('connecting');
     await vi.advanceTimersByTimeAsync(1000);

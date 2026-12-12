@@ -1,3 +1,8 @@
+import {
+  attachmentSize,
+  DEFAULT_TERMINAL_SIZE,
+} from '../../shared/terminal/terminal-size';
+import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 import { APIError } from '../../shared/api/http';
 import {
   TerminalInputQueue,
@@ -11,19 +16,6 @@ import {
   mergeSessionSnapshot,
   publishSessionActivity,
 } from './activity';
-
-export type CodexSocket = Pick<
-  WebSocket,
-  | 'readyState'
-  | 'bufferedAmount'
-  | 'binaryType'
-  | 'send'
-  | 'close'
-  | 'onopen'
-  | 'onmessage'
-  | 'onerror'
-  | 'onclose'
->;
 
 export interface CodexConnectionState {
   phase:
@@ -45,7 +37,7 @@ interface Options {
   baseURL: string;
   terminalURL?: (cols: number, rows: number) => string;
   getSession: (signal: AbortSignal) => Promise<CodexSessionRecord>;
-  createSocket: (url: string) => CodexSocket;
+  createSocket: (url: string) => TerminalSocket;
   write: (data: Uint8Array, done: () => void) => void;
   reset: () => void;
   onState: (state: CodexConnectionState) => void;
@@ -54,25 +46,17 @@ interface Options {
 
 const RESIZE_SETTLE_MS = 120;
 
-function dimension(value: number, min: number, max: number) {
-  return Math.max(
-    min,
-    Math.min(max, Number.isFinite(value) ? Math.floor(value) : min),
-  );
-}
-
 /** A connection only attaches to an existing server session; disposal never ends it. */
 export class CodexConnection {
   private state: CodexConnectionState = { phase: 'connecting' };
   private metadata?: CodexSessionRecord;
-  private socket?: CodexSocket;
+  private socket?: TerminalSocket;
   private abort?: AbortController;
   private started = false;
   private disposed = false;
   private generation = 0;
   private attempts = 0;
-  private cols = 80;
-  private rows = 24;
+  private size = DEFAULT_TERMINAL_SIZE;
   private resizePending = true;
   private readonly input: TerminalInputQueue;
   private readonly output: TerminalOutputQueue;
@@ -178,12 +162,13 @@ export class CodexConnection {
   }
 
   resize(cols: number, rows: number) {
-    const nextCols = dimension(cols, 2, 500);
-    const nextRows = dimension(rows, 1, 200);
-    if (this.disposed || (nextCols === this.cols && nextRows === this.rows))
+    const size = attachmentSize(cols, rows);
+    if (
+      this.disposed ||
+      (size.cols === this.size.cols && size.rows === this.size.rows)
+    )
       return;
-    this.cols = nextCols;
-    this.rows = nextRows;
+    this.size = size;
     this.resizePending = true;
     if (this.state.phase !== 'connected') return;
     // A tmux resize redraws the remote screen. Coalesce sizes during a drag.
@@ -333,15 +318,15 @@ export class CodexConnection {
       }
       this.publish({ ...this.state, session });
       const href = this.options.terminalURL
-        ? this.options.terminalURL(this.cols, this.rows)
+        ? this.options.terminalURL(this.size.cols, this.size.rows)
         : (() => {
             const url = new URL(
               `/api/host/codex/sessions/${encodeURIComponent(this.options.sessionId)}/runs/${encodeURIComponent(this.options.runId)}/terminal`,
               this.options.baseURL,
             );
             url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-            url.searchParams.set('cols', String(this.cols));
-            url.searchParams.set('rows', String(this.rows));
+            url.searchParams.set('cols', String(this.size.cols));
+            url.searchParams.set('rows', String(this.size.rows));
             url.searchParams.set('databaseId', this.options.databaseId);
             return url.href;
           })();
@@ -479,9 +464,9 @@ export class CodexConnection {
     }
   }
 
-  private flushResize(socket: Pick<CodexSocket, 'send'>) {
+  private flushResize(socket: Pick<TerminalSocket, 'send'>) {
     if (!this.resizePending) return;
-    socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
+    socket.send(JSON.stringify({ resize: [this.size.cols, this.size.rows] }));
     this.resizePending = false;
     clearTimeout(this.resizeTimer);
     this.resizeTimer = undefined;

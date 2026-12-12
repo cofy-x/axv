@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SerialPoller } from './serial-poller';
+import { createPollingTask } from './polling-task';
+import type { PollingTaskHandle } from './polling-task';
 
 export interface PollingResourceState<T> {
   value?: T;
@@ -39,12 +40,12 @@ export function createPollingResourceController<T>({
   ) => void;
 }): PollingResourceController<T> {
   let generation = 0;
-  let poller: SerialPoller | null = null;
+  let poller: PollingTaskHandle | null = null;
 
   const start = () => {
     poller?.stop();
     const current = ++generation;
-    const next = new SerialPoller({
+    const next = createPollingTask({
       timeoutMs,
       intervalMs: pollMs,
       onStart: () => {

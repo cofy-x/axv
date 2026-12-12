@@ -1,3 +1,4 @@
+import { hostCodexSessions } from '../shared/domains/codex/session-api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVisiblePoller } from '../shared/api/useVisiblePoller';
 import {
@@ -9,9 +10,9 @@ import type {
   AttentionPillSummary,
   DesktopAttentionItem,
 } from '../shared/desktop/attention';
-import { codexAPI, sessionKey } from '../shared/domains/codex/api';
+import { sessionKey } from '../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../shared/domains/codex/api';
-import { vmCodexAPI } from '../shared/domains/codex/vm-api';
+import { listVMSessions, vmCodexTargets } from '../shared/domains/codex/vm-api';
 import { fetchReviewInbox } from '../shared/domains/github-review/inbox';
 import type { ReviewJobSummary } from '../shared/domains/github-review/inbox';
 import type { Machine } from '../shared/domains/machines/types';
@@ -52,20 +53,11 @@ export function useDesktopAttention({
     };
   }, []);
 
-  const codexMachines = useMemo(
-    () =>
-      machines.filter(
-        (machine) =>
-          machine.status === 'running' &&
-          machine.ready &&
-          machine.guestCapabilities?.includes('codex'),
-      ),
-    [machines],
-  );
-  const vmTargetsRef = useRef(codexMachines);
-  vmTargetsRef.current = codexMachines;
-  const vmResetKey = codexMachines
-    .map((machine) => `${machine.hostId}:${machine.id}`)
+  const targets = useMemo(() => vmCodexTargets(machines), [machines]);
+  const vmTargetsRef = useRef(targets);
+  vmTargetsRef.current = targets;
+  const vmResetKey = targets
+    .map((target) => `${target.hostId}:${target.machineId}`)
     .join(',');
 
   useEffect(() => {
@@ -103,23 +95,9 @@ export function useDesktopAttention({
       const [hostCodexResult, vmCodexResult, reviewResult] =
         await Promise.allSettled([
           codexReady
-            ? codexAPI.list(signal)
+            ? hostCodexSessions.list(signal)
             : Promise.resolve({ sessions: [] as CodexSessionRecord[] }),
-          Promise.all(
-            vmTargets.map((machine) =>
-              vmCodexAPI
-                .list(
-                  {
-                    hostId: machine.hostId,
-                    machineId: machine.id,
-                    machineName: machine.spec.name || machine.id,
-                  },
-                  signal,
-                )
-                .then((res) => res.sessions)
-                .catch(() => [] as CodexSessionRecord[]),
-            ),
-          ),
+          listVMSessions(vmTargets, signal),
           fetchReviewInbox('action', '', signal),
         ]);
       if (!mounted.current || !isCurrent() || signal.aborted) return;

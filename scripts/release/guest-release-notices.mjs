@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { captureCommand, exitAfterCleanup, go, root } from '../lib/lib.mjs';
-import { readRegularFile } from '../lib/regular-file.mjs';
 import { collectGoNotices } from './release-notices.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
 
@@ -45,16 +44,12 @@ export function validateGuestBuild(build, image, digest, expectedGo) {
     );
 }
 
-async function binaryDigest(path) {
-  const { content } = await readRegularFile(path, {
-    minBytes: 1,
-    notRegularMessage: 'The guest binary must be a nonempty regular file.',
-  });
-  return createHash('sha256').update(content).digest('hex');
-}
-
 export async function writeGuestReleaseNotices({ guest, manifest, output }) {
-  const digest = await binaryDigest(guest);
+  const fileRequirements = {
+    nonemptyRegularFileError:
+      'The guest binary must be a nonempty regular file.',
+  };
+  const digest = await sha256File(guest, fileRequirements);
   const image = JSON.parse(await readFile(manifest, 'utf8'));
   const build = JSON.parse(
     (await captureCommand(go, ['version', '-m', '-json', guest])).stdout,
@@ -84,7 +79,7 @@ export async function writeGuestReleaseNotices({ guest, manifest, output }) {
       join(output, 'build-info.json'),
       `${JSON.stringify({ repository: 'https://github.com/cofy-x/axv', image, binary: { path: '/usr/local/bin/axv-guest', sha256: digest }, build }, null, 2)}\n`,
     );
-    if ((await binaryDigest(guest)) !== digest)
+    if ((await sha256File(guest, fileRequirements)) !== digest)
       throw new Error('The guest binary changed during notice collection.');
     return inventory;
   } catch (error) {

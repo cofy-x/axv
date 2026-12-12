@@ -1,6 +1,6 @@
 import { machinesApi } from './api';
-import { SerialPoller } from '../../api/serial-poller';
-import type { PollContext } from '../../api/serial-poller';
+import { createPollingTask } from '../../api/polling-task';
+import type { PollContext, PollingTaskHandle } from '../../api/polling-task';
 import type {
   ComputeEnvironment,
   HostInfo,
@@ -79,11 +79,11 @@ export class ComputeStore {
   private desktopSnapshot: DesktopComputeSnapshot = { machines: [] };
   private readonly listeners = new Set<() => void>();
   private readonly desktopListeners = new Set<() => void>();
-  private readonly poller: SerialPoller;
+  private readonly poller: PollingTaskHandle;
   private pendingProbe: symbol | undefined = Symbol();
 
   constructor(private readonly api: ComputeAPI = machinesApi) {
-    this.poller = new SerialPoller({
+    this.poller = createPollingTask({
       timeoutMs: 15000,
       intervalMs: () => this.pollInterval(),
       onStart: () => this.publish({ refreshing: true }),

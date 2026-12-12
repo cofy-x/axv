@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { SerialPoller } from './serial-poller';
-import type { PollContext } from './serial-poller';
+import { createPollingTask } from './polling-task';
+import type { PollContext } from './polling-task';
 
 export interface VisibilitySource {
   readonly visibilityState: DocumentVisibilityState | string;
@@ -24,7 +24,7 @@ export interface VisiblePollControllerOptions {
   focus?: FocusSource;
 }
 
-/** Coordinates SerialPoller with page visibility and window focus events. */
+/** Coordinates polling with page visibility and window focus events. */
 export function startVisiblePoller({
   enabled,
   intervalMs,
@@ -40,7 +40,7 @@ export function startVisiblePoller({
   refresh: () => void;
   stop: () => void;
 } {
-  const poller = new SerialPoller({
+  const poller = createPollingTask({
     intervalMs,
     timeoutMs,
     read: async (context) => {

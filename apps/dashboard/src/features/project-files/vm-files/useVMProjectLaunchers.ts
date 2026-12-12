@@ -1,3 +1,4 @@
+import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
@@ -53,8 +54,7 @@ export function useVMProjectLaunchers({
         });
         return;
       }
-      const session = await vmCodexAPI.create(
-        target,
+      const session = await codexSessions(target).create(
         crypto.randomUUID(),
         relativePath ? `/projects/${relativePath}` : undefined,
       );

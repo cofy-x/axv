@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_SIZE } from '../../../shared/terminal/terminal-size';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
@@ -66,7 +67,7 @@ export function CodexTerminal({
   const [state, setState] = useState<CodexConnectionState>({
     phase: 'connecting',
   });
-  const [size, setSize] = useState({ cols: 80, rows: 24 });
+  const [size, setSize] = useState(DEFAULT_TERMINAL_SIZE);
   const [hasSelection, setHasSelection] = useState(false);
   const [scrollingState, setScrollingState] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -230,7 +231,6 @@ export function CodexTerminal({
     vmHostId,
     vmMachineId,
     vmMachineName,
-    namespaceKey: JSON.stringify(namespace),
     databaseId: namespace.databaseId,
     state,
     infoReady: info?.ready === true,
@@ -330,7 +330,6 @@ export function CodexTerminal({
         activeRun={actions.activeRun}
         metadataError={metadataError}
         feedback={feedback}
-        resumeRecoveryError={actions.resumeRecoveryError}
         reviewing={actions.reviewing}
         switcher={switcher}
         onInterrupt={() => void actions.interrupt()}

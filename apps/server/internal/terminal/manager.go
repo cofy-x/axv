@@ -5,12 +5,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sync"
 
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 	"github.com/cofy-x/axv/apps/server/internal/platform/wspty"
 )
 
@@ -83,8 +83,10 @@ func (m *Manager) Connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, queryErr := url.ParseQuery(r.URL.RawQuery)
-	cols, rows, ok := dimensions(query)
-	if queryErr != nil || !ok {
+	projectPaths := query["projectPath"]
+	query.Del("projectPath")
+	cols, rows, ok := termsize.FromQuery(query)
+	if queryErr != nil || len(projectPaths) > 1 || !ok {
 		jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "Use cols 2–500 and rows 1–200, with at most one optional projectPath parameter.", "code": "invalid_terminal_size"})
 		return
 	}
@@ -118,8 +120,8 @@ func (m *Manager) Connect(w http.ResponseWriter, r *http.Request) {
 		closeSocket(conn, websocket.StatusInternalError, "Shell unavailable")
 		return
 	}
-	if project, provided := query["projectPath"]; provided {
-		config.dir, err = m.directory(project[0])
+	if len(projectPaths) == 1 {
+		config.dir, err = m.directory(projectPaths[0])
 		if err != nil {
 			_ = wspty.WriteControl(ctx, conn, writeTimeout, map[string]string{"error": err.Error(), "code": "terminal_project_unavailable"})
 			closeSocket(conn, websocket.StatusPolicyViolation, "Project directory unavailable")
@@ -141,28 +143,4 @@ func jsonResponse(w http.ResponseWriter, status int, value any) {
 
 func localRequest(r *http.Request, requireOrigin bool) bool {
 	return httpaccess.AllowRequest(r, requireOrigin)
-}
-
-func validSize(cols, rows int) bool { return wspty.ValidSize(cols, rows) }
-
-func dimensions(query url.Values) (int, int, bool) {
-	cols, rows := 80, 24
-	for key, values := range query {
-		if (key != "cols" && key != "rows" && key != "projectPath") || len(values) != 1 {
-			return 0, 0, false
-		}
-		if key == "projectPath" {
-			continue
-		}
-		n, err := strconv.Atoi(values[0])
-		if err != nil {
-			return 0, 0, false
-		}
-		if key == "cols" {
-			cols = n
-		} else {
-			rows = n
-		}
-	}
-	return cols, rows, validSize(cols, rows)
 }

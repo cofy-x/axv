@@ -24,6 +24,20 @@ func baselineMigrationFiles(t *testing.T) fstest.MapFS {
 	}
 }
 
+func TestMigrationOfCatalogWithoutExtensions(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	files := fstest.MapFS{"migrations/0001_initial.sql": {Data: []byte(fmt.Sprintf("PRAGMA application_id=%d; CREATE TABLE example(value TEXT);", databaseApplicationID))}}
+	s := &Store{db: db}
+	if err := s.migrateFrom(ctx, files); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMigrationFailureRollsBackEarlierFiles(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {

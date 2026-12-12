@@ -18,11 +18,6 @@ import { openTerminalWindow } from '../../../shared/desktop/app-launchers';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
 
-export interface SessionContinuationRecovery {
-  requestId?: string;
-  error?: string;
-}
-
 export interface CodexSessionRowProps {
   desktop: DesktopAPI;
   session: CodexSessionRecord;
@@ -31,7 +26,7 @@ export interface CodexSessionRowProps {
   filter: 'unarchived' | 'archived' | 'attention';
   sessionError: string;
   canStart: boolean;
-  recovery?: SessionContinuationRecovery;
+  pendingRequestId?: string;
   continuing: string | null;
   reviewing: string | null;
   changingMetadata: string | null;
@@ -55,7 +50,7 @@ export function CodexSessionRow({
   filter,
   sessionError,
   canStart,
-  recovery,
+  pendingRequestId,
   continuing,
   reviewing,
   changingMetadata,
@@ -72,11 +67,10 @@ export function CodexSessionRow({
   const ended = session.status === 'ended';
   const showActivity =
     !ended || (session.activity && session.activity.state !== 'unknown');
-  const shouldContinue = !!recovery?.requestId || sessionCanContinue(session);
+  const shouldContinue = !!pendingRequestId || sessionCanContinue(session);
   const canContinue =
-    !recovery?.error &&
-    (!!recovery?.requestId ||
-      (sessionCanContinue(session) && (vmSession || canStart)));
+    !!pendingRequestId ||
+    (sessionCanContinue(session) && (vmSession || canStart));
 
   return (
     <li
@@ -129,7 +123,6 @@ export function CodexSessionRow({
           <span>{session.activity.reason}</span>
         )}
         {!ended && session.reason && <span>{session.reason}</span>}
-        {recovery?.error && <span role="alert">{recovery.error}</span>}
         {!sessionCanEnd(session) &&
           session.continuation.state === 'unavailable' && (
             <span>
@@ -148,7 +141,7 @@ export function CodexSessionRow({
           onClick={() => {
             onClearNotice();
             if (shouldContinue && !hasActivityAction(session.activity))
-              onContinue(session, recovery?.requestId || null);
+              onContinue(session, pendingRequestId || null);
             else openCodexSession(desktop, session);
           }}
         >
@@ -156,7 +149,7 @@ export function CodexSessionRow({
             ? 'Open'
             : continuing === key
               ? 'Continuing…'
-              : recovery?.requestId
+              : pendingRequestId
                 ? 'Resolve Continue'
                 : sessionIsLive(session)
                   ? 'Open'
@@ -197,10 +190,9 @@ export function CodexSessionRow({
                   : []),
                 { separator: true },
                 {
-                  label: recovery?.requestId ? 'Resolve Continue' : 'Continue',
+                  label: pendingRequestId ? 'Resolve Continue' : 'Continue',
                   disabled: !canContinue || continuing !== null,
-                  action: () =>
-                    onContinue(session, recovery?.requestId || null),
+                  action: () => onContinue(session, pendingRequestId || null),
                 },
                 { separator: true },
                 {

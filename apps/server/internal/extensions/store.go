@@ -3,7 +3,6 @@ package extensions
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"embed"
@@ -12,8 +11,8 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"regexp"
 
+	"github.com/cofy-x/axv/apps/server/internal/extensions/storeidentity"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
@@ -71,14 +70,7 @@ func Open(filename string) (*Store, error) {
 				return fmt.Errorf("incompatible or uninitialized extension database; no automatic reset is provided")
 			}
 		}
-		if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
-			id, err := randomUUID()
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, "INSERT INTO extension_identity(singleton,store_id) VALUES(1,?)", id)
-			return err
-		}); err != nil {
+		if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, storeidentity.Seed); err != nil {
 			return err
 		}
 		if err := s.validate(ctx, false); err != nil {
@@ -91,16 +83,6 @@ func Open(filename string) (*Store, error) {
 		return nil, fmt.Errorf("open extension database: %w", err)
 	}
 	return s, nil
-}
-
-func randomUUID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
 func (s *Store) Close() error {
@@ -174,12 +156,11 @@ func (s *Store) validate(ctx context.Context, shared bool) error {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
 		return fmt.Errorf("invalid extension database integrity: %s: %w", check, err)
 	}
-	if err := s.db.QueryRowContext(ctx, "SELECT store_id FROM extension_identity WHERE singleton=1").Scan(&s.id); err != nil {
+	id, err := storeidentity.Read(ctx, s.db)
+	if err != nil {
 		return err
 	}
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(s.id) {
-		return fmt.Errorf("invalid extension store identity")
-	}
+	s.id = id
 	if err := s.validateSchema(ctx, shared); err != nil {
 		return err
 	}
@@ -233,18 +214,6 @@ OR EXISTS(SELECT 1 FROM extension_apps WHERE id IS NULL OR typeof(generation) !=
 	}
 	_, err = s.List(ctx)
 	return err
-}
-
-func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // Metadata and grant checks must not materialize app HTML in Go. SQLite still
@@ -310,7 +279,7 @@ func (s *Store) Install(ctx context.Context, p Package, expected *int64) (app Re
 	if err != nil {
 		return app, false, err
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		current, err := readApp(ctx, tx, p.Manifest.ID)
 		if err != nil && !isCode(err, "extension_not_found") {
 			return err
@@ -347,7 +316,7 @@ ON CONFLICT(id) DO UPDATE SET digest=excluded.digest,generation=excluded.generat
 }
 
 func (s *Store) Change(ctx context.Context, id string, expected int64, enabled, installed bool) (app Record, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		current, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err
@@ -382,7 +351,7 @@ func readDocument(ctx context.Context, tx *sql.Tx, id string) (Document, error) 
 }
 
 func (s *Store) Data(ctx context.Context, id string) (doc Document, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := readApp(ctx, tx, id); err != nil {
 			return err
 		}
@@ -393,7 +362,7 @@ func (s *Store) Data(ctx context.Context, id string) (doc Document, err error) {
 }
 
 func (s *Store) Purge(ctx context.Context, id string, expected int64) (doc Document, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err
@@ -429,7 +398,7 @@ func writeDocument(ctx context.Context, tx *sql.Tx, id string, value json.RawMes
 }
 
 func (s *Store) scope(ctx context.Context, id, digest string, generation int64) (app Record, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error { app, err = checkScope(ctx, tx, id, digest, generation); return err })
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error { app, err = checkScope(ctx, tx, id, digest, generation); return err })
 	return app, err
 }
 
@@ -448,7 +417,7 @@ func (s *Store) sessionData(ctx context.Context, session session, value json.Raw
 	if session.storeID != s.ID() {
 		return doc, storeChanged()
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := checkScope(ctx, tx, session.app, session.digest, session.generation)
 		if err != nil {
 			return err
@@ -467,7 +436,7 @@ func (s *Store) sessionData(ctx context.Context, session session, value json.Raw
 }
 
 func (s *Store) Content(ctx context.Context, id, digest string) (html string, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err

@@ -1,4 +1,5 @@
-// Package sqlitemigrate applies feature-owned SQLite migrations atomically.
+// Package sqlitemigrate opens single-writer SQLite stores and runs feature-owned
+// migrations and transactions.
 package sqlitemigrate
 
 import (
@@ -68,15 +69,9 @@ func Apply(ctx context.Context, db *sql.DB, files fs.FS, applicationID int, init
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = apply(ctx, tx, migrations, applicationID, initialize); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return WithTransaction(ctx, db, func(tx *sql.Tx) error {
+		return apply(ctx, tx, migrations, applicationID, initialize)
+	})
 }
 
 func apply(ctx context.Context, tx *sql.Tx, migrations []migration, expectedApplicationID int, initialize func(context.Context, *sql.Tx) error) error {

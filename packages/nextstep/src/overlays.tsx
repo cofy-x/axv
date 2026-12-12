@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Button, Field, PixelIcon } from './controls';
+import { desktopLayoutMode } from './geometry';
 import { MenuLabel } from './MenuLabel';
 import { useViewport } from './desktop/useViewport';
 import type {
@@ -39,7 +40,7 @@ export function MenuOverlay({
   close: (action?: () => void) => void;
 }) {
   const viewport = useViewport();
-  const compact = viewport.width < 600;
+  const compact = desktopLayoutMode(viewport).mobile;
   const menuId = useId();
   const [levels, setLevels] = useState<MenuLevel[]>([
     {

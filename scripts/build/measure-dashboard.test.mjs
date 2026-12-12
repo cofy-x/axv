@@ -158,24 +158,20 @@ exec "$AXV_MEASURE_REAL_TMUX" "$@"
         );
         expect(report.successful).toBe(false);
         expect(report.harnessSHA256).toBe(report.harnessSources[0].sha256);
-        expect(report.harnessSources).toEqual(
-          expect.arrayContaining([
-            {
-              path: 'scripts/lib/lib.mjs',
-              sha256: createHash('sha256')
-                .update(await readFile(join(root, 'scripts/lib/lib.mjs')))
-                .digest('hex'),
-            },
-            {
-              path: 'scripts/lib/test-output.mjs',
-              sha256: createHash('sha256')
-                .update(
-                  await readFile(join(root, 'scripts/lib/test-output.mjs')),
-                )
-                .digest('hex'),
-            },
-          ]),
-        );
+        for (const name of [
+          'lib',
+          'file-sha256',
+          'regular-file',
+          'test-output',
+        ]) {
+          const path = `scripts/lib/${name}.mjs`;
+          expect(report.harnessSources).toContainEqual({
+            path,
+            sha256: createHash('sha256')
+              .update(await readFile(join(root, path)))
+              .digest('hex'),
+          });
+        }
         expect(report.harnessSourcesSHA256).toBe(
           createHash('sha256')
             .update(JSON.stringify(report.harnessSources))

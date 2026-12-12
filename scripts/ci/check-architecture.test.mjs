@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +24,134 @@ describe('check-architecture', () => {
   it('passes against the current repository', () => {
     const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     expect(checkArchitecture(repoRoot)).toEqual([]);
+  });
+
+  it('rejects literal application IDs in the shell while allowing generic icon names', () => {
+    withTempRepo((dir) => {
+      const shell = join(dir, 'packages/nextstep/src');
+      mkdirSync(shell, { recursive: true });
+      const hardcoded = [
+        "const machineCreation = 'machine-create';",
+        "const remoteAccess = 'remote-access';",
+        "const app = { appId: 'guest-terminal' };",
+        "if (window.appId === 'guest-terminal') close();",
+        "window.appId = 'future-tool';",
+        "desktop.openApp('future-tool');",
+        "desktop.launchApp('future-tool');",
+        "desktop.isApplicationOnDesktop('future-tool');",
+        "desktop.showDesktopApplication('future-tool');",
+        "const launch = <Launcher appId={'future-tool'} />;",
+      ];
+      writeFileSync(
+        join(shell, 'menu.tsx'),
+        [
+          ...hardcoded,
+          "const icons = ['terminal', 'guest-terminal', 'applications'];",
+          "// Example: desktop.openApp('example');",
+          'const help = "desktop.openApp(\'example\')";',
+        ].join('\n'),
+      );
+      expect(checkArchitecture(dir)).toEqual(
+        hardcoded.map((_, i) =>
+          expect.stringContaining(`packages/nextstep/src/menu.tsx:${i + 1}:`),
+        ),
+      );
+    });
+  });
+
+  it('follows aliases, re-exports and literal lazy imports without treating comments or type references as runtime edges', () => {
+    withTempRepo((dir) => {
+      const write = (file, source) => {
+        const path = join(dir, file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, source);
+      };
+      write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            moduleResolution: 'bundler',
+            paths: { '@feature/*': ['./apps/dashboard/src/features/*'] },
+          },
+        }),
+      );
+      const alpha = 'apps/dashboard/src/features/alpha';
+      write(
+        alpha + '/one.ts',
+        [
+          "export { two } from './two.js';",
+          "export type { Data } from './types';",
+          'const example = "import \'@feature/beta/model\'";',
+          "// import '@feature/beta/model';",
+        ].join('\n'),
+      );
+      write(
+        alpha + '/two.ts',
+        'export const two = () => import(/* chunk */ `/src/features/alpha/one`);',
+      );
+      write(alpha + '/types.ts', "import './one'; export interface Data {}");
+      write(
+        'apps/dashboard/src/features/beta/model.ts',
+        'export type Item = string;',
+      );
+      write(
+        alpha + '/alias.ts',
+        "export type T = import('@feature/beta/model').Item;",
+      );
+      write(
+        'packages/nextstep/src/x.ts',
+        "export type { Item } from '@feature/beta/model';",
+      );
+      write(
+        alpha + '/private.ts',
+        "import '../../../../../packages/nextstep/src/x';",
+      );
+      write('apps/dashboard/src/features/beta/style.css', '.beta {}');
+      write(alpha + '/style.css', "@import '/src/features/beta/style.css';");
+      expect(checkArchitecture(dir).sort()).toEqual(
+        [
+          `${alpha}/style.css: cross-feature import '/src/features/beta/style.css' (alpha -> beta) is disallowed; promote shared contracts to shared/`,
+          `Browser module dependency cycle: ${alpha}/one.ts -> ${alpha}/two.ts -> ${alpha}/one.ts`,
+          `${alpha}/alias.ts: cross-feature import '@feature/beta/model' (alpha -> beta) is disallowed; promote shared contracts to shared/`,
+          `${alpha}/private.ts: import Nextstep through its package exports ('../../../../../packages/nextstep/src/x')`,
+          'packages/nextstep/src/x.ts: packages/nextstep must not import apps/dashboard',
+        ].sort(),
+      );
+    });
+  });
+
+  it('follows local and package stylesheet imports', () => {
+    withTempRepo((dir) => {
+      const shell = join(dir, 'packages/nextstep');
+      const dashboard = join(dir, 'apps/dashboard/src');
+      mkdirSync(join(shell, 'src'), { recursive: true });
+      mkdirSync(dashboard, { recursive: true });
+      const modules = join(dir, 'node_modules/@cofy-x');
+      mkdirSync(modules, { recursive: true });
+      symlinkSync(shell, join(modules, 'axv-nextstep'), 'dir');
+      writeFileSync(
+        join(shell, 'package.json'),
+        JSON.stringify({
+          name: '@cofy-x/axv-nextstep',
+          exports: { './styles.css': './src/styles.css' },
+        }),
+      );
+      writeFileSync(
+        join(dashboard, 'main.css'),
+        "@import '@cofy-x/axv-nextstep/styles.css';",
+      );
+      writeFileSync(
+        join(shell, 'src/styles.css'),
+        '@import url(../../../apps/dashboard/src/main.css);',
+      );
+      const violations = checkArchitecture(dir);
+      expect(violations).toContain(
+        'packages/nextstep/src/styles.css: packages/nextstep must not import apps/dashboard',
+      );
+      expect(violations).toContain(
+        'Browser module dependency cycle: apps/dashboard/src/main.css -> packages/nextstep/src/styles.css -> apps/dashboard/src/main.css',
+      );
+    });
   });
 
   it('flags host/guest coupling, nextstep boundary breaks, raw json encoders, wildcard packs, and stray top-level scripts', () => {
@@ -167,27 +301,6 @@ describe('check-architecture', () => {
         `${'.a { color: red; }\n'.repeat(551)}`,
       );
       writeFileSync(
-        join(dir, 'apps/dashboard/src/features/alpha/DirectPoll.ts'),
-        'export const poller = new SerialPoller({});\n',
-      );
-      mkdirSync(join(dir, 'apps/dashboard/src/shared/api'), {
-        recursive: true,
-      });
-      writeFileSync(
-        join(dir, 'apps/dashboard/src/shared/api/polling-task.ts'),
-        'export const shared = new SerialPoller({});\n',
-      );
-      mkdirSync(join(dir, 'apps/dashboard/src/shared/domains/machines'), {
-        recursive: true,
-      });
-      writeFileSync(
-        join(
-          dir,
-          'apps/dashboard/src/shared/domains/machines/compute-store.ts',
-        ),
-        'export const store = new SerialPoller({});\n',
-      );
-      writeFileSync(
         join(dir, 'apps/dashboard/src/features/alpha/GrowingAllowlist.ts'),
         `${'export const y = 1;\n'.repeat(651)}`,
       );
@@ -197,14 +310,14 @@ describe('check-architecture', () => {
       );
       mkdirSync(join(dir, 'scripts/verify'), { recursive: true });
       mkdirSync(join(dir, 'tests/desktop'), { recursive: true });
-      writeFileSync(
-        join(dir, 'scripts/verify/bloated.mjs'),
-        `${'export const x = 1;\n'.repeat(701)}`,
-      );
-      writeFileSync(
-        join(dir, 'scripts/verify/bloated.test.mjs'),
-        `${'export const x = 1;\n'.repeat(701)}`,
-      );
+      for (const extension of ['mjs', 'ts']) {
+        for (const stem of ['bloated', 'bloated.test']) {
+          writeFileSync(
+            join(dir, `scripts/verify/${stem}.${extension}`),
+            'export {};\n'.repeat(701),
+          );
+        }
+      }
       writeFileSync(
         join(dir, 'tests/desktop/bloated.spec.ts'),
         `${'export const x = 1;\n'.repeat(1001)}`,
@@ -265,15 +378,7 @@ describe('check-architecture', () => {
           v.includes('bloated.css: 551 lines exceeds ceiling of 550'),
         ),
       ).toBe(true);
-      expect(
-        violations.some((v) =>
-          v.includes('DirectPoll.ts:1: use shared/api/useVisiblePoller'),
-        ),
-      ).toBe(true);
-      expect(violations.some((v) => v.includes('polling-task.ts'))).toBe(false);
-      expect(violations.some((v) => v.includes('compute-store.ts'))).toBe(
-        false,
-      );
+
       expect(
         violations.some((v) =>
           v.includes(
@@ -288,14 +393,16 @@ describe('check-architecture', () => {
           ),
         ),
       ).toBe(true);
-      expect(
-        violations.some((v) =>
-          v.includes('bloated.mjs: 701 lines exceeds ceiling of 700'),
-        ),
-      ).toBe(true);
-      expect(violations.some((v) => v.includes('bloated.test.mjs'))).toBe(
-        false,
-      );
+      for (const extension of ['mjs', 'ts']) {
+        expect(violations).toContainEqual(
+          expect.stringContaining(
+            `scripts/verify/bloated.${extension}: 701 lines exceeds ceiling of 700`,
+          ),
+        );
+        expect(
+          violations.some((v) => v.includes(`bloated.test.${extension}`)),
+        ).toBe(false);
+      }
       expect(
         violations.some((v) =>
           v.includes('bloated.spec.ts: 1001 lines exceeds ceiling of 1000'),
@@ -384,7 +491,7 @@ describe('check-architecture', () => {
     });
   });
 
-  it('enforces toolchain pins, GH Action SHA pinning, CI shard alignment, SQLite/HTTP helpers, Nextstep isolation, lightweight launchers, and CSS @import order', () => {
+  it('enforces toolchain pins, GH Action SHA pinning, SQLite/HTTP helpers, Nextstep isolation, lightweight launchers, and CSS @import order', () => {
     withTempRepo((dir) => {
       mkdirSync(join(dir, '.github/workflows'), { recursive: true });
       mkdirSync(join(dir, 'scripts/ci'), { recursive: true });
@@ -421,10 +528,6 @@ describe('check-architecture', () => {
         'Install Go 1.27.0, Node 24.0.0, and pnpm 12.0.0.\n',
       );
       writeFileSync(
-        join(dir, 'scripts/ci/ci-changes.mjs'),
-        'const SHARDS = [1, 2, 3, 4];\n',
-      );
-      writeFileSync(
         join(dir, '.github/workflows/ci.yml'),
         [
           'jobs:',
@@ -432,7 +535,6 @@ describe('check-architecture', () => {
           '    steps:',
           '      - uses: actions/checkout@v7',
           '      - uses: ./.github/actions/setup-runtime',
-          '      - run: pnpm test:e2e --shard="$BROWSER_SHARD/3"',
         ].join('\n'),
       );
       writeFileSync(
@@ -475,9 +577,6 @@ describe('check-architecture', () => {
       expect(violations.some((v) => v.includes('README.md Node'))).toBe(true);
       expect(violations.some((v) => v.includes('README.md pnpm'))).toBe(true);
       expect(violations.some((v) => v.includes('actions/checkout@v7'))).toBe(
-        true,
-      );
-      expect(violations.some((v) => v.includes('E2E shard total /3'))).toBe(
         true,
       );
       expect(

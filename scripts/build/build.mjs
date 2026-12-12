@@ -1,16 +1,8 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { sha256File } from '../lib/file-sha256.mjs';
 import {
   binary,
   command,
@@ -100,9 +92,7 @@ try {
       ],
       { ownProcessGroup: true, env: { ...process.env, CGO_ENABLED: '0' } },
     );
-    const sha256 = createHash('sha256')
-      .update(await readFile(executable))
-      .digest('hex');
+    const sha256 = await sha256File(executable);
     await writeFile(receipt, JSON.stringify({ version, sha256 }));
     await rename(executable, binary);
     await rename(receipt, `${binary}.build.json`);

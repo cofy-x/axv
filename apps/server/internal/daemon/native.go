@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/daemon/userservice"
 	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
@@ -40,17 +41,6 @@ type native struct {
 	run         func(context.Context, string, ...string) (string, error)
 }
 
-func systemdUserUnitDir() (string, error) {
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" && filepath.IsAbs(xdg) {
-		return filepath.Join(xdg, "systemd", "user"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".config", "systemd", "user"), nil
-}
-
 func nativeSupervisor() (supervisor, error) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return nil, fmt.Errorf("background services currently require macOS launchd or Linux systemd; use axv serve")
@@ -58,7 +48,7 @@ func nativeSupervisor() (supervisor, error) {
 	unitDir := ""
 	if runtime.GOOS == "linux" {
 		var err error
-		unitDir, err = systemdUserUnitDir()
+		unitDir, err = userservice.SystemdUserUnitDir()
 		if err != nil {
 			return nil, err
 		}

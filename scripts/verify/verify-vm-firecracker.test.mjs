@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,6 @@ import {
   machineJSONArguments,
   ownedProtectedProjectVolumes,
   runAcceptanceCommand,
-  sha256,
   verifiedBundle,
 } from './verify-vm-firecracker.mjs';
 
@@ -222,7 +222,12 @@ async function fixture(change = {}) {
         'project-initialization',
       ],
     },
-    rootfs: { file: 'root.ext4', sha256: await sha256(rootfs) },
+    rootfs: {
+      file: 'root.ext4',
+      sha256: createHash('sha256')
+        .update(await readFile(rootfs))
+        .digest('hex'),
+    },
     ...change,
   };
   const path = join(directory, 'manifest.json');
@@ -285,7 +290,11 @@ describe('native acceptance artifact integrity', () => {
     const before = await readFile(input.path, 'utf8');
     const bundle = await verifiedBundle(input.path, 'amd64');
     expect(bundle.rootfsPath).toBe(input.rootfs);
-    expect(await sha256(input.rootfs)).toBe(input.manifest.rootfs.sha256);
+    expect(
+      createHash('sha256')
+        .update(await readFile(input.rootfs))
+        .digest('hex'),
+    ).toBe(input.manifest.rootfs.sha256);
     expect(await readFile(input.path, 'utf8')).toBe(before);
     await writeFile(input.rootfs, 'Damaged image');
     await expect(verifiedBundle(input.path, 'amd64')).rejects.toThrow(

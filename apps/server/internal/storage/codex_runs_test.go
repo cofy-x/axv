@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func reserveRun(t *testing.T, s *Store, request string) CodexSession {
@@ -262,7 +264,7 @@ func TestCodexReservationRejectsInvalidIntentWithoutPartialRecords(t *testing.T)
 
 func TestCodexSchemaEnforcesRuntimeReferencesAndUniqueness(t *testing.T) {
 	s := testStore(t)
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO codex_sessions(id,project_path,created_at,history_home,latest_run_id) VALUES('orphan','/project','created','/history','missing-run')")
 		if err != nil {
 			t.Fatalf("latest-run reference was not deferred: %v", err)

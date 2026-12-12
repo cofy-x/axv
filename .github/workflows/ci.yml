@@ -198,7 +198,7 @@ jobs:
           if-no-files-found: error
 
   browsers:
-    name: browser (${{ matrix.project }}, shard ${{ matrix.shard }}/4)
+    name: browser (${{ matrix.project }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [changes, build-e2e]
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
@@ -238,10 +238,10 @@ jobs:
       - name: Check browser project
         env:
           BROWSER_PROJECT: ${{ matrix.project }}
-          BROWSER_SHARD: ${{ matrix.shard }}
+          BROWSER_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           E2E_SKIP_BUILD: '1'
           AXV_BUNDLE_REPORT: ${{ github.workspace }}/.data/test/dashboard-bundle.json
-        run: pnpm test:e2e --project="$BROWSER_PROJECT" --shard="$BROWSER_SHARD/4"
+        run: pnpm test:e2e --project="$BROWSER_PROJECT" --shard="$BROWSER_SHARD"
       - name: Upload failed browser diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

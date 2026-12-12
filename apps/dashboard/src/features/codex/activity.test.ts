@@ -1,5 +1,5 @@
+import { hostCodexSessions } from '../../shared/domains/codex/session-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codexAPI } from '../../shared/domains/codex/api';
 import type {
   CodexActivity,
   CodexSessionRecord,
@@ -304,7 +304,7 @@ describe('Codex activity and attention', () => {
     const source = observed(failed, 1);
     const result = observed({ ...failed, needsAttention: false }, 2);
     const review = vi
-      .spyOn(codexAPI, 'reviewActivity')
+      .spyOn(hostCodexSessions, 'reviewActivity')
       .mockResolvedValue(result);
     const listener = vi.fn();
     const unsubscribe = subscribeSessionActivity(listener);
@@ -330,7 +330,7 @@ describe('Codex activity and attention', () => {
 
   it('preserves attention after an unconfirmed review and never publishes success', async () => {
     const source = observed(failed, 1);
-    vi.spyOn(codexAPI, 'reviewActivity').mockRejectedValue(
+    vi.spyOn(hostCodexSessions, 'reviewActivity').mockRejectedValue(
       new Error('Connection lost'),
     );
     const listener = vi.fn();

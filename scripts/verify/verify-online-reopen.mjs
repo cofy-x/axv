@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, expect } from '@playwright/test';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { openVMEditorFixture } from '../../tests/helpers/vm-editor-fixture.ts';
 import { exitAfterCleanup, launchServer, scratch, stop } from '../lib/lib.mjs';
 import { createShellEnvironment } from '../lib/shell-fixture.mjs';
@@ -67,9 +67,7 @@ async function describeBuild(executable, bundleReport, label) {
     source,
     sourceReport: resolve(bundleReport),
     executable: copy,
-    sha256: createHash('sha256')
-      .update(await readFile(copy))
-      .digest('hex'),
+    sha256: await sha256File(copy),
     terminal: `/${terminal[0].fileName}`,
   };
 }

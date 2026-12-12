@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../shared/api/compute';
 import { request } from '../../shared/api/http';
 import type {
   CloudflareConnection,
@@ -111,7 +112,7 @@ export const cloudflareAPI = {
   publish: (value: CloudflarePublishRequest, signal?: AbortSignal) =>
     request<CloudflarePublication>('/cloudflare-publications', {
       method: 'POST',
-      headers: { 'X-AXV-Host-ID': value.binding.hostId },
+      headers: computeHostHeaders(value.binding.hostId),
       body: JSON.stringify(value),
       signal,
     }),
@@ -120,7 +121,7 @@ export const cloudflareAPI = {
       `/cloudflare-publications/${encodeURIComponent(record.id)}/unpublish`,
       {
         method: 'POST',
-        headers: { 'X-AXV-Host-ID': record.binding.hostId },
+        headers: computeHostHeaders(record.binding.hostId),
         body: '{}',
         signal,
       },
@@ -130,7 +131,7 @@ export const cloudflareAPI = {
       `/cloudflare-publications/${encodeURIComponent(record.id)}/retry`,
       {
         method: 'POST',
-        headers: { 'X-AXV-Host-ID': record.binding.hostId },
+        headers: computeHostHeaders(record.binding.hostId),
         body: '{}',
         signal,
       },

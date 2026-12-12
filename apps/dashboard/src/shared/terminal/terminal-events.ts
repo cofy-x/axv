@@ -1,3 +1,4 @@
+import type { TerminalSize } from './terminal-size';
 import type { Terminal } from '@xterm/xterm';
 import { applyCtrlModifier } from './MobileTerminalKeybar';
 import { isDesktopTerminalKey } from './terminal-keys';
@@ -14,7 +15,7 @@ interface TerminalEventOptions {
   beforeInput?: () => void;
   setCtrlActive: (active: boolean) => void;
   recordPasteInput: (accepted: boolean) => void;
-  setSize: (size: { cols: number; rows: number }) => void;
+  setSize: (size: TerminalSize) => void;
   setHasSelection: (selected: boolean) => void;
   setFeedback: (message: string) => void;
 }

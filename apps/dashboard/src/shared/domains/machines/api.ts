@@ -1,3 +1,5 @@
+import { DEFAULT_TERMINAL_SIZE } from '../../terminal/terminal-size';
+import { computeHostHeaders } from '../../api/compute';
 import { request } from '../../api/http';
 import type {
   ComputeBinding,
@@ -24,17 +26,15 @@ export type * from './types';
 const base = '/compute';
 
 function bindingHeaders(binding?: ComputeBinding): Record<string, string> {
-  return {
-    ...(binding?.hostId ? { 'X-AXV-Host-ID': binding.hostId } : {}),
-    ...(binding?.generation !== undefined
-      ? { 'X-AXV-Compute-Generation': String(binding.generation) }
-      : {}),
-  };
+  return computeHostHeaders(binding?.hostId || undefined, binding?.generation);
 }
 
 export const machinesApi = {
   environment: (signal?: AbortSignal) =>
-    request<ComputeEnvironment>(`${base}/environment`, { signal }),
+    request<ComputeEnvironment>(`${base}/environment`, {
+      signal,
+      cache: 'no-store',
+    }),
   doctor: (signal?: AbortSignal) =>
     request<DoctorReport>('/doctor', { signal }),
   preparationCheck: (signal?: AbortSignal) =>
@@ -280,18 +280,17 @@ export const machinesApi = {
         method: 'POST',
         body: JSON.stringify({
           requestId,
-          cols: 80,
-          rows: 24,
+          ...DEFAULT_TERMINAL_SIZE,
           ...(directory ? { directory } : {}),
         }),
-        headers: { 'X-AXV-Host-ID': hostId },
+        headers: computeHostHeaders(hostId),
         signal: AbortSignal.timeout(15000),
       },
     ),
   terminals: (id: string, hostId: string, signal?: AbortSignal) =>
     request<{ terminals: GuestTerminal[] }>(
       `${base}/machines/${encodeURIComponent(id)}/guest/terminals`,
-      { signal, headers: { 'X-AXV-Host-ID': hostId } },
+      { signal, headers: computeHostHeaders(hostId) },
     ),
   terminal: (
     machineId: string,
@@ -301,7 +300,7 @@ export const machinesApi = {
   ) =>
     request<GuestTerminal>(
       `${base}/machines/${encodeURIComponent(machineId)}/guest/terminals/${encodeURIComponent(terminalId)}`,
-      { signal, headers: { 'X-AXV-Host-ID': hostId } },
+      { signal, headers: computeHostHeaders(hostId) },
     ),
   endTerminal: (machineId: string, terminalId: string, hostId: string) =>
     request<GuestTerminal>(
@@ -309,7 +308,7 @@ export const machinesApi = {
       {
         method: 'DELETE',
         signal: AbortSignal.timeout(15000),
-        headers: { 'X-AXV-Host-ID': hostId },
+        headers: computeHostHeaders(hostId),
       },
     ),
 };

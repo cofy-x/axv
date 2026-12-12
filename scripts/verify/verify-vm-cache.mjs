@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { captureCommand, dispose, go, root, scratch } from '../lib/lib.mjs';
 
 if (
@@ -45,12 +44,6 @@ async function json(profile, args) {
 
 async function inspect(profile) {
   return json(profile, ['vm', 'inspect', profile.machineId]);
-}
-
-async function imageDigest(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
 }
 
 async function packageSources(profile) {
@@ -300,7 +293,7 @@ try {
   );
   for (const profile of profiles) {
     assert.equal(
-      await imageDigest(profile.host.images[0].rootfs),
+      await sha256File(profile.host.images[0].rootfs),
       profile.host.images[0].rootfsSHA256,
       'VM source maintenance must preserve immutable profile images.',
     );

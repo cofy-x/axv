@@ -1,15 +1,58 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import ts from 'typescript';
 
 const ALLOWED_MEMORY_SQLITE_FILES = new Set([
   'apps/server/internal/extensions/store.go',
 ]);
 
 const AXV_APP_ID_RE =
-  /['"](?:codex|codex-environment|project-files|github-review|cloudflare|tailscale|machine-inspector|notifications|notification-work|create-machine)['"]/;
+  /^(?:codex|codex-environment|project-files|github-review|cloudflare|remote-access|machine-inspector|notifications|notification-work|machine-create)$/;
 
-const GUEST_TERMINAL_APP_ID_RE =
-  /(?:appId\s*[:=]==?\s*|openApp\(\s*)['"]guest-terminal['"]/;
+const APP_ID_METHODS = new Set([
+  'openApp',
+  'launchApp',
+  'isApplicationOnDesktop',
+  'showDesktopApplication',
+]);
+
+function expressionName(node) {
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  )
+    return node.argumentExpression.text;
+}
+
+function isShellAppId(node) {
+  if (!ts.isStringLiteralLike(node) || !node.text) return false;
+  if (AXV_APP_ID_RE.test(node.text)) return true;
+  const value = ts.isJsxExpression(node.parent) ? node.parent : node;
+  const parent = value.parent;
+  if (ts.isCallExpression(parent))
+    return (
+      parent.arguments[0] === value &&
+      APP_ID_METHODS.has(expressionName(parent.expression))
+    );
+  if (
+    ts.isPropertyAssignment(parent) ||
+    ts.isVariableDeclaration(parent) ||
+    ts.isPropertyDeclaration(parent) ||
+    ts.isJsxAttribute(parent)
+  )
+    return parent.initializer === value && parent.name.text === 'appId';
+  if (ts.isBinaryExpression(parent))
+    return (
+      ['=', '==', '===', '!=', '!=='].includes(
+        parent.operatorToken.getText(),
+      ) &&
+      expressionName(parent.left === value ? parent.right : parent.left) ===
+        'appId'
+    );
+  return false;
+}
 
 const SQL_OPEN_SQLITE_RE = /\bsql\.Open\(\s*"sqlite"/;
 const RAW_BODY_DECODER_RE =
@@ -126,7 +169,7 @@ function checkToolchainPins(root, violations) {
   }
 }
 
-function checkGitHubWorkflowPinsAndShards(root, walkFiles, violations) {
+function checkGitHubWorkflowPins(root, walkFiles, violations) {
   for (const dir of ['.github/workflows', '.github/actions']) {
     for (const file of walkFiles(
       join(root, dir),
@@ -143,29 +186,6 @@ function checkGitHubWorkflowPinsAndShards(root, walkFiles, violations) {
           violations.push(
             `${rel}:${index + 1}: GitHub Action '${ref}' must be pinned to a full 40-char commit SHA`,
           );
-        }
-      });
-    }
-  }
-
-  const ciChangesPath = join(root, 'scripts/ci/ci-changes.mjs');
-  const ciWorkflowPath = join(root, '.github/workflows/ci.yml');
-  if (existsSync(ciChangesPath) && existsSync(ciWorkflowPath)) {
-    const ciChanges = readFileSync(ciChangesPath, 'utf8');
-    const shardsMatch = /const\s+SHARDS\s*=\s*\[([^\]]+)\]/.exec(ciChanges);
-    if (shardsMatch) {
-      const expectedShards = shardsMatch[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean).length;
-      const ciYaml = readFileSync(ciWorkflowPath, 'utf8');
-      ciYaml.split(/\r?\n/).forEach((line, index) => {
-        for (const m of line.matchAll(/shard[^/\n]*\/(\d+)/g)) {
-          if (Number(m[1]) !== expectedShards) {
-            violations.push(
-              `.github/workflows/ci.yml:${index + 1}: E2E shard total /${m[1]} does not match scripts/ci/ci-changes.mjs SHARDS length (${expectedShards})`,
-            );
-          }
         }
       });
     }
@@ -225,39 +245,24 @@ function checkDashboardAndNextstepInvariants(
       !isTSTest(name) && (name.endsWith('.ts') || name.endsWith('.tsx')),
   )) {
     const rel = relative(root, file).replace(/\\/g, '/');
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
-    lines.forEach((line, index) => {
-      if (AXV_APP_ID_RE.test(line) || GUEST_TERMINAL_APP_ID_RE.test(line)) {
-        violations.push(
-          `${rel}:${index + 1}: packages/nextstep must stay generic without hard-coded AXV app IDs`,
-        );
-      }
-    });
-  }
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(file, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
 
-  for (const relFile of [
-    'apps/dashboard/src/shared/desktop/app-launchers.ts',
-    'apps/dashboard/src/shared/desktop/attention.ts',
-  ]) {
-    const abs = join(root, relFile);
-    if (!existsSync(abs)) continue;
-    const content = readFileSync(abs, 'utf8');
-    for (const m of content.matchAll(
-      /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g,
-    )) {
-      const spec = m[1];
-      if (
-        spec === 'react' ||
-        spec.startsWith('react/') ||
-        spec.startsWith('react-dom') ||
-        spec.endsWith('.tsx') ||
-        spec.includes('/features/')
-      ) {
+    function visit(node) {
+      if (isShellAppId(node)) {
+        const { line } = source.getLineAndCharacterOfPosition(node.getStart());
         violations.push(
-          `${relFile}: cross-feature desktop helper must stay lightweight (disallowed import '${spec}')`,
+          `${rel}:${line + 1}: packages/nextstep must stay generic without hard-coded AXV app IDs`,
         );
       }
+      ts.forEachChild(node, visit);
     }
+
+    visit(source);
   }
 
   for (const dir of ['apps/dashboard/src', 'packages/nextstep/src']) {
@@ -293,7 +298,7 @@ export function checkExtendedArchitecture(
   violations,
 ) {
   checkToolchainPins(root, violations);
-  checkGitHubWorkflowPinsAndShards(root, walkFiles, violations);
+  checkGitHubWorkflowPins(root, walkFiles, violations);
   checkGoPersistenceAndHttpDecoders(root, walkFiles, isGoTest, violations);
   checkDashboardAndNextstepInvariants(root, walkFiles, isTSTest, violations);
 }

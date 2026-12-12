@@ -1,4 +1,4 @@
-import { constants, createReadStream } from 'node:fs';
+import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
   copyFile,
@@ -13,6 +13,7 @@ import {
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { captureCommand, exitAfterCleanup, go, root } from '../lib/lib.mjs';
 import { readRegularFile } from '../lib/regular-file.mjs';
 import { validateGuestBuild } from './guest-release-notices.mjs';
@@ -22,12 +23,6 @@ import {
   validateReleaseVersion,
 } from './package-release.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
-
-async function digest(path) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest('hex');
-}
 
 function safePath(path) {
   return (
@@ -119,7 +114,7 @@ export async function verifyGuestBundle(directory) {
   for (const [path, expected] of sums)
     if (
       path !== image.rootfs.file &&
-      (await digest(join(directory, path))) !== expected
+      (await sha256File(join(directory, path))) !== expected
     )
       throw new Error(`Bundle checksum mismatch: ${path}`);
   // Import, builder and release validation share the Go image contract. This
@@ -212,7 +207,7 @@ export async function snapshotGuestBundle(bundle, destination, verified) {
     );
     if (path === verified.image.rootfs.file)
       await verifyGuestReleaseAsset(target);
-    if ((await digest(target)) !== verified.sums.get(path))
+    if ((await sha256File(target)) !== verified.sums.get(path))
       throw new Error(`Bundle changed during assembly: ${path}`);
   }
 }
@@ -245,7 +240,7 @@ export async function packageGuestRelease({ bundle, version, local = false }) {
     await verifyGuestReleaseAsset(join(output, archive));
     if (!local)
       validateReleaseSource(verified.build, await readReleaseSource());
-    const checksum = await digest(join(output, archive));
+    const checksum = await sha256File(join(output, archive));
     const disk = `${name}${image.provider === 'lima' ? '.qcow2' : '.ext4'}`;
     await copyFile(
       join(snapshot, image.rootfs.file),
@@ -253,7 +248,7 @@ export async function packageGuestRelease({ bundle, version, local = false }) {
       constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
     );
     await verifyGuestReleaseAsset(join(output, disk));
-    if ((await digest(join(output, disk))) !== image.rootfs.sha256)
+    if ((await sha256File(join(output, disk))) !== image.rootfs.sha256)
       throw new Error(
         'Copied release disk does not match the reviewed bundle.',
       );
@@ -281,7 +276,7 @@ export async function packageGuestRelease({ bundle, version, local = false }) {
     await verifyGuestReleaseAsset(join(output, 'candidate.json'));
     await writeFile(
       join(output, 'SHA256SUMS'),
-      `${checksum}  ${archive}\n${image.rootfs.sha256}  ${disk}\n${await digest(join(output, 'candidate.json'))}  candidate.json\n`,
+      `${checksum}  ${archive}\n${image.rootfs.sha256}  ${disk}\n${await sha256File(join(output, 'candidate.json'))}  candidate.json\n`,
       { flag: 'wx' },
     );
     for (const file of [archive, disk, 'candidate.json', 'SHA256SUMS'])

@@ -1,9 +1,8 @@
+import { codexSessions } from '../../shared/domains/codex/session-api';
 import { useCallback } from 'react';
 import { Button, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { codexAPI } from '../../shared/domains/codex/api';
 import { openCodexSession } from '../../shared/desktop/app-launchers';
-import { vmCodexAPI } from '../../shared/domains/codex/vm-api';
 import {
   readVMTaskLog,
   vmTasksAPI,
@@ -37,19 +36,19 @@ export function NotificationWork({
       )
         throw new Error('Original work identity changed.');
       if (target.kind === 'codex' && target.sessionId && target.runId) {
-        const session =
+        const vm =
           target.machineId && target.hostId
-            ? await vmCodexAPI.getRun(
-                {
-                  hostId: target.hostId,
-                  machineId: target.machineId,
-                  machineName: target.machineName || target.machineId,
-                },
-                target.sessionId,
-                target.runId,
-                signal,
-              )
-            : await codexAPI.getRun(target.sessionId, target.runId, signal);
+            ? {
+                hostId: target.hostId,
+                machineId: target.machineId,
+                machineName: target.machineName || target.machineId,
+              }
+            : null;
+        const session = await codexSessions(vm).getRun(
+          target.sessionId,
+          target.runId,
+          signal,
+        );
         if (session.id !== target.sessionId || session.runId !== target.runId)
           throw new Error('Original run identity changed.');
         return { detail, session };

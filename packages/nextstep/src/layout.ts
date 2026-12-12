@@ -104,7 +104,6 @@ export function desktopApplicationIcons(
   layout: Pick<DesktopLayout, 'desktopApplications'>,
   apps: AppDefinition[],
   icons: DesktopIcon[],
-  launchApp: (appId: string) => void,
 ): DesktopIcon[] {
   const hostApplications = new Set(
     icons.filter(isApplicationLauncher).map((icon) => icon.appId),
@@ -116,7 +115,6 @@ export function desktopApplicationIcons(
     return [
       {
         ...icon,
-        onOpen: icon.onOpen ?? (() => launchApp(icon.appId)),
         ...(!app || app.unavailable !== undefined || app.launchable === false
           ? { status: { label: 'Unavailable', tone: 'warning' as const } }
           : {}),
@@ -140,7 +138,6 @@ export function desktopApplicationIcons(
       applicationLauncher: true,
       label: app?.title ?? appId,
       icon: app?.icon ?? 'document',
-      onOpen: () => launchApp(appId),
       ...(!app || app.unavailable !== undefined || app.launchable === false
         ? { status: { label: 'Unavailable', tone: 'warning' as const } }
         : {}),
@@ -197,6 +194,45 @@ function bounds(value: unknown): Bounds | undefined {
         height: Math.min(10000, Number(candidate.height)),
       }
     : undefined;
+}
+
+function workspaceMembers(windows: DesktopWindow[], workspaceId: string) {
+  return new Map(
+    windows
+      .filter((win) => inWorkspace(win, workspaceId))
+      .map((win) => [win.id, win]),
+  );
+}
+
+/** A saved null explicitly selects the desktop. An absent or stale ID selects the frontmost visible member. */
+function workspaceFocus(
+  members: ReadonlyMap<string, DesktopWindow>,
+  order: string[],
+  requested: unknown,
+): string | null {
+  if (requested === null) return null;
+  const canFocus = (id: string) => members.get(id)?.minimized === false;
+  if (typeof requested === 'string' && canFocus(requested)) return requested;
+  return [...order].reverse().find(canFocus) ?? null;
+}
+
+function reconcileWorkspace(
+  workspace: Workspace,
+  windows: DesktopWindow[],
+  requested: unknown,
+): Workspace {
+  const members = workspaceMembers(windows, workspace.id);
+  const order = [
+    ...new Set([
+      ...workspace.order.filter((id) => members.has(id)),
+      ...members.keys(),
+    ]),
+  ];
+  return {
+    ...workspace,
+    order,
+    activeWindowId: workspaceFocus(members, order, requested),
+  };
 }
 
 export function unsupportedLayout(value: unknown): boolean {
@@ -297,29 +333,15 @@ export function sanitizeLayout(
       restoreBounds: bounds(candidate.restoreBounds),
     });
   }
-  for (const workspace of workspaces) {
-    const members = windows.filter((win) => inWorkspace(win, workspace.id));
-    workspace.order = [
-      ...new Set([
-        ...workspace.order.filter((id) => members.some((win) => win.id === id)),
-        ...members.map((win) => win.id),
-      ]),
-    ];
-    const requested =
+  const restoredWorkspaces = workspaces.map((workspace) =>
+    reconcileWorkspace(
+      workspace,
+      windows,
       workspace.id === currentWorkspaceId
         ? raw.activeWindowId
-        : workspace.activeWindowId;
-    workspace.activeWindowId =
-      requested === null
-        ? null
-        : members.some((win) => win.id === requested && !win.minimized)
-          ? String(requested)
-          : ([...workspace.order]
-              .reverse()
-              .find((id) =>
-                members.some((win) => win.id === id && !win.minimized),
-              ) ?? null);
-  }
+        : workspace.activeWindowId,
+    ),
+  );
   const dock: DesktopLayout['dock'] = [];
   for (const item of raw.version === 2 && Array.isArray(raw.dock)
     ? raw.dock
@@ -354,10 +376,10 @@ export function sanitizeLayout(
     icons: iconPositions(raw.icons),
     compactIcons: iconPositions(raw.compactIcons),
     ...(raw.desktopApplications === undefined ? {} : { desktopApplications }),
-    workspaces,
+    workspaces: restoredWorkspaces,
     currentWorkspaceId,
     dock,
-    activeWindowId: workspaces.find((w) => w.id === currentWorkspaceId)!
+    activeWindowId: restoredWorkspaces.find((w) => w.id === currentWorkspaceId)!
       .activeWindowId,
   };
 }
@@ -369,22 +391,11 @@ export function switchWorkspaceLayout(
 ): DesktopLayout {
   const workspace = layout.workspaces.find((w) => w.id === id);
   if (!workspace || id === layout.currentWorkspaceId) return layout;
-  const activeWindowId =
-    workspace.activeWindowId &&
-    layout.windows.some(
-      (win) =>
-        win.id === workspace.activeWindowId &&
-        !win.minimized &&
-        inWorkspace(win, id),
-    )
-      ? workspace.activeWindowId
-      : ([...workspace.order]
-          .reverse()
-          .find((key) =>
-            layout.windows.some(
-              (win) => win.id === key && !win.minimized && inWorkspace(win, id),
-            ),
-          ) ?? null);
+  const activeWindowId = workspaceFocus(
+    workspaceMembers(layout.windows, workspace.id),
+    workspace.order,
+    workspace.activeWindowId ?? undefined,
+  );
   return { ...layout, currentWorkspaceId: id, activeWindowId };
 }
 
@@ -422,27 +433,13 @@ export function activateLayoutWindow(
 export function reconcileWorkspaceWindows(
   layout: DesktopLayout,
 ): DesktopLayout {
-  const workspaces = layout.workspaces.map((workspace) => {
-    const members = layout.windows.filter((win) =>
-      inWorkspace(win, workspace.id),
-    );
-    const order = [
-      ...new Set([
-        ...workspace.order.filter((id) => members.some((win) => win.id === id)),
-        ...members.map((win) => win.id),
-      ]),
-    ];
-    const activeWindowId = members.some(
-      (win) => win.id === workspace.activeWindowId && !win.minimized,
-    )
-      ? workspace.activeWindowId
-      : ([...order]
-          .reverse()
-          .find((id) =>
-            members.some((win) => win.id === id && !win.minimized),
-          ) ?? null);
-    return { ...workspace, order, activeWindowId };
-  });
+  const workspaces = layout.workspaces.map((workspace) =>
+    reconcileWorkspace(
+      workspace,
+      layout.windows,
+      workspace.activeWindowId ?? undefined,
+    ),
+  );
   return {
     ...layout,
     workspaces,

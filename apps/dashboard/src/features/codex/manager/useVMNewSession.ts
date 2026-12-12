@@ -1,3 +1,4 @@
+import { codexSessions } from '../../../shared/domains/codex/session-api';
 import {
   useCallback,
   useEffect,
@@ -14,20 +15,12 @@ import { openGuestTerminal } from '../../../shared/domains/machines/open-termina
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
+import { vmCodexAPI, vmTargetFor } from '../../../shared/domains/codex/vm-api';
 import type {
   GuestCodexInfo,
   GuestCodexInstallStatus,
-  VMTarget,
 } from '../../../shared/domains/codex/vm-api';
-
-function vmTargetFor(machine: Machine): VMTarget {
-  return {
-    hostId: machine.hostId,
-    machineId: machine.id,
-    machineName: machine.spec.name || machine.id,
-  };
-}
+import type { VMTarget } from '../../../shared/domains/codex/session-api';
 
 function vmSelectionKey(machine: Machine | null): string {
   if (!machine) return '';
@@ -369,8 +362,7 @@ export function useVMNewSession({
           ? projectPath
           : `/projects/${projectPath}`
         : undefined;
-      const session = await vmCodexAPI.create(
-        target,
+      const session = await codexSessions(target).create(
         crypto.randomUUID(),
         resolvedPath,
       );

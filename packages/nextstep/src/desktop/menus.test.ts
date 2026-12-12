@@ -266,11 +266,12 @@ describe('host-independent desktop commands', () => {
       onDesktopMenu: custom,
     };
     const mixed = createDesktopContextMenu(props, api, [
-      'system:example',
       'resource',
+      'system:example',
     ]);
     mixed[0]!.action?.();
     expect(onOpen).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledBefore(vi.mocked(api.openApp));
     expect(api.openApp).toHaveBeenCalledExactlyOnceWith('example', {
       resourceId: 'original',
     });

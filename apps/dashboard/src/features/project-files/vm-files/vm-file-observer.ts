@@ -1,4 +1,8 @@
-import { SerialPoller } from '../../../shared/api/serial-poller';
+import {
+  projectBindingKey,
+  sameProjectBinding,
+} from '../../../shared/domains/projects/vm-project-binding';
+import { createPollingTask } from '../../../shared/api/polling-task';
 import type {
   VMProjectBinding,
   VMProjectContent,
@@ -16,25 +20,12 @@ export interface VMFileObservation {
   acceptBlocked: boolean;
 }
 
-export function vmFileBindingKey(binding: VMProjectBinding) {
-  return JSON.stringify([
-    binding.hostId,
-    binding.projectId,
-    binding.projectRevision,
-    binding.volumeId,
-    binding.volumeRevision,
-    binding.machineId,
-    binding.bootId,
-    binding.instanceId,
-  ]);
-}
-
 export function vmFileTargetKey(
   projectId: string,
   binding: VMProjectBinding,
   path: string,
 ) {
-  return JSON.stringify([projectId, vmFileBindingKey(binding), path]);
+  return JSON.stringify([projectId, projectBindingKey(binding), path]);
 }
 
 export function sameVMFileObservation(
@@ -43,8 +34,9 @@ export function sameVMFileObservation(
 ) {
   return (
     !!current &&
-    vmFileTargetKey(captured.projectId, captured.binding, captured.path) ===
-      vmFileTargetKey(current.projectId, current.binding, current.path) &&
+    captured.projectId === current.projectId &&
+    captured.path === current.path &&
+    sameProjectBinding(captured.binding, current.binding) &&
     captured.navigation === current.navigation &&
     captured.input === current.input &&
     captured.save === current.save &&
@@ -61,7 +53,7 @@ export function vmFileObservationDecision(
   if (
     value.path !== captured.path ||
     value.project.id !== captured.projectId ||
-    vmFileBindingKey(value.binding) !== vmFileBindingKey(captured.binding)
+    !sameProjectBinding(value.binding, captured.binding)
   )
     throw new Error('The file check returned another file or VM environment.');
   if (value.sha256 === current!.sha256) return 'same';
@@ -90,7 +82,7 @@ export function createVMFileObserver(options: ObserverOptions) {
   let started = false;
   let inFlight: VMFileObservation | null = null;
   let sample: VMFileObservation | null = null;
-  const poller = new SerialPoller({
+  const poller = createPollingTask({
     intervalMs: 2000,
     timeoutMs: 30000,
     async read({ signal, isCurrent }) {

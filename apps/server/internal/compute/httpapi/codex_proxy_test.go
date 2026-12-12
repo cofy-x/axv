@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
 
@@ -73,7 +73,7 @@ func TestComputeProxiesGuestCodexRoutesWhenCapabilityDeclared(t *testing.T) {
 	// Old guests and already-installed packages are handled before a download.
 	t.Setenv("AXV_VM_CODEX_BINARY", "")
 	arch := service.MachineArch(t.Context(), created.Machine.Spec.ImageID, created.Machine.Spec.Provider)
-	pkg, err := artifacts.CodexPackage(arch)
+	pkg, err := runtimepkg.LinuxArchive(arch)
 	if err != nil {
 		t.Fatal(err)
 	}

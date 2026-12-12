@@ -1,9 +1,18 @@
 import { PixelIcon } from '../controls';
-import { validAppId } from '../model';
-import type { AppDefinition, DesktopAPI } from '../types';
+import { isApplicationLauncher, validAppId } from '../model';
+import type { AppDefinition, DesktopAPI, DesktopIcon } from '../types';
 
 export const missingApplicationMessage =
   'This application is not installed or is currently disabled.';
+
+export function openDesktopIcon(
+  icon: DesktopIcon,
+  desktop: Pick<DesktopAPI, 'launchApp' | 'openApp'>,
+) {
+  if (icon.onOpen) icon.onOpen();
+  else if (isApplicationLauncher(icon)) desktop.launchApp(icon.appId);
+  else if (icon.appId) desktop.openApp(icon.appId, icon.params);
+}
 
 /** A launcher restores existing windows before considering whether a new one is available. */
 export function launchApplication(

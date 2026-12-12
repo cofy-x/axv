@@ -2,14 +2,17 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	desktoplaunch "github.com/cofy-x/axv/apps/server/internal/app/launch"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
+	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 
 func TestGCPrunesOnlyUnreferencedStaleArtifacts(t *testing.T) {
@@ -97,5 +100,81 @@ func TestSystemdUnitEscapesEnvironmentAndArguments(t *testing.T) {
 		if !strings.Contains(unit, want) {
 			t.Fatalf("systemd unit missing %q:\n%s", want, unit)
 		}
+	}
+}
+
+func TestAutostartLifecycleUnderSymlinkedParent(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("desktop autostart requires Linux or macOS")
+	}
+	root := t.TempDir()
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(link, "profile")
+	xdg := filepath.Join(root, "xdg")
+	t.Setenv("HOME", root)
+	t.Setenv("USER", "axv-test")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("PATH", root)
+	commands := filepath.Join(root, "commands")
+	t.Setenv("COMMANDS", commands)
+	for name, script := range map[string]string{
+		"systemctl": "printf '%s\n' \"$*\" >> \"$COMMANDS\"",
+		"launchctl": "printf '%s\n' \"$*\" >> \"$COMMANDS\"",
+		"loginctl":  "echo yes",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := AutostartStatus(t.Context(), home)
+	if !before.Supported || before.Enabled || before.UnitPath == "" {
+		t.Fatalf("status before enable = %+v", before)
+	}
+	if runtime.GOOS == "linux" && (!before.LingerChecked || !before.LingerEnabled) {
+		t.Fatalf("expected linger probe without unit: %+v", before)
+	}
+	if _, err := os.Stat(filepath.Dir(before.UnitPath)); !os.IsNotExist(err) {
+		t.Fatalf("status should leave unit directory absent: %v", err)
+	}
+	var out strings.Builder
+	if err := EnableAutostart(t.Context(), home, "/bin/axv", &out); err != nil {
+		t.Fatal(err)
+	}
+	// The new profile now resolves through the symlink to its canonical identity.
+	status := AutostartStatus(t.Context(), home)
+	if !status.Enabled || status.UnitPath == before.UnitPath {
+		t.Fatalf("status after enable = %+v (initial path %s)", status, before.UnitPath)
+	}
+	id := profile.Identity(home)
+	name := "axv-desktop-" + id + ".service"
+	wantPath := filepath.Join(xdg, "systemd", "user", name)
+	wantCommands := "--user daemon-reload\n--user enable " + name + "\n--user disable --now " + name + "\n--user daemon-reload\n"
+	if runtime.GOOS == "darwin" {
+		label := "com.axv." + id + ".desktop.autostart"
+		wantPath = filepath.Join(root, "Library", "LaunchAgents", label+".plist")
+		wantCommands = fmt.Sprintf("bootout gui/%d/%s\n", os.Getuid(), label)
+		plist, err := os.ReadFile(wantPath)
+		if err != nil || !strings.Contains(string(plist), "<key>Label</key><string>"+label+"</string>") {
+			t.Fatalf("unexpected launchd label in %s: %v", wantPath, err)
+		}
+	}
+	if status.UnitPath != wantPath {
+		t.Fatalf("enabled unit = %s, want %s", status.UnitPath, wantPath)
+	}
+	if err := DisableAutostart(t.Context(), home, &out); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(wantPath)); err != nil || len(entries) != 0 {
+		t.Fatalf("units after disable: %v, %v", entries, err)
+	}
+	got, err := os.ReadFile(commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != wantCommands {
+		t.Fatalf("service manager commands = %q, want %q", got, wantCommands)
 	}
 }

@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_SIZE } from './terminal-size';
 import {
   useCallback,
   useEffect,
@@ -59,7 +60,7 @@ export function useShellTerminalSession<
   const interactiveRef = useRef(interactive && active);
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState<TerminalState>({ phase: 'connecting' });
-  const [size, setSize] = useState({ cols: 80, rows: 24 });
+  const [size, setSize] = useState(DEFAULT_TERMINAL_SIZE);
   const [hasSelection, setHasSelection] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [ctrlActive, setCtrlActive] = useState(false);

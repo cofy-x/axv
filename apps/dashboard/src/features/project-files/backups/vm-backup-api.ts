@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../../shared/api/compute';
 import { request } from '../../../shared/api/http';
 import type {
   MachineSpec,
@@ -227,7 +228,7 @@ export function submitBackupAction(action: BackupAction) {
     operation?: Operation;
   }>(`/compute/${actionPath(action)}`, {
     method: 'POST',
-    headers: { 'X-AXV-Host-ID': action.hostId },
+    headers: computeHostHeaders(action.hostId),
     body: JSON.stringify(action.values),
     signal: AbortSignal.timeout(30000),
   });
@@ -239,7 +240,7 @@ export function backupOperation(
   signal: AbortSignal,
 ) {
   return request<Operation>(`/compute/operations/${encodeURIComponent(id)}`, {
-    headers: { 'X-AXV-Host-ID': hostId },
+    headers: computeHostHeaders(hostId),
     signal,
   });
 }
@@ -263,6 +264,6 @@ export function restoredMachineSpec(
 
 export function projectBackups(hostId: string) {
   return request<{ backups: ProjectBackup[] }>('/compute/project-backups', {
-    headers: { 'X-AXV-Host-ID': hostId },
+    headers: computeHostHeaders(hostId),
   });
 }

@@ -82,15 +82,7 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Transaction runs fn inside a read-write SQLite transaction.
 func (s *Store) Transaction(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sqlitemigrate.WithTransaction(ctx, s.db, fn)
 }
 
 // DecodeRow scans a single JSON payload row into T, translating sql.ErrNoRows to not_found.

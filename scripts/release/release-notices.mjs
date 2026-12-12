@@ -6,9 +6,9 @@ import {
   readdir,
   writeFile,
 } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { dirname, join, relative } from 'node:path';
 import { createRequire } from 'node:module';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { captureCommand, go, root } from '../lib/lib.mjs';
 
 // Include the dashboard's production workspace dependencies, including Nextstep.
@@ -116,12 +116,11 @@ export async function collectSupplementalNotices(
     const files = [];
     for (const file of entry.files) {
       const path = await catalogFile(directory, file.path);
-      const bytes = await readFile(path);
-      if (
-        !bytes.length ||
-        createHash('sha256').update(bytes).digest('hex') !== file.sha256
-      )
-        throw new Error(`Supplemental notice checksum mismatch: ${file.path}.`);
+      const mismatch = `Supplemental notice checksum mismatch: ${file.path}.`;
+      const digest = await sha256File(path, {
+        nonemptyRegularFileError: mismatch,
+      });
+      if (digest !== file.sha256) throw new Error(mismatch);
       files.push(path);
     }
     approved.push({ entry, files });

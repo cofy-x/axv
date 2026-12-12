@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { captureCommand, exitAfterCleanup } from '../lib/lib.mjs';
+import { releaseVersionError } from './release-version.mjs';
 
 const repository = 'cofy-x/axv';
 // Keep the immutable repository identity as well as its human-readable name.
@@ -40,19 +41,7 @@ export function releaseProvenancePolicy({
   allTargets = false,
 }) {
   if (!['app', 'guest'].includes(kind)) throw new Error(usage);
-  if (
-    typeof version !== 'string' ||
-    version.trim() !== version ||
-    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(
-      version,
-    ) ||
-    version
-      .split('-')
-      .slice(1)
-      .join('-')
-      .split('.')
-      .some((part) => /^0\d+$/.test(part))
-  )
+  if (releaseVersionError(version))
     throw new Error('Select a release version such as 0.1.0 or 0.1.0-rc.1.');
   if (
     typeof source !== 'string' ||

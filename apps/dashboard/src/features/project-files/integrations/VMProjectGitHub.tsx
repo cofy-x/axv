@@ -3,7 +3,10 @@ import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { openGitHubReviewPullRequest } from '../../../shared/desktop/app-launchers';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
-import { vmFileBindingKey } from '../vm-files/vm-file-observer';
+import {
+  projectBindingKey,
+  sameProjectBinding,
+} from '../../../shared/domains/projects/vm-project-binding';
 import {
   githubLink,
   githubRepositoryAllowed,
@@ -76,7 +79,7 @@ export function VMProjectGitHub({
   const context = JSON.stringify([
     hostId,
     projectId,
-    binding ? vmFileBindingKey(binding) : '',
+    binding ? projectBindingKey(binding) : '',
   ]);
   const latest = useRef({ context, active, interactive, state });
   latest.current = { context, active, interactive, state };
@@ -254,7 +257,7 @@ export function VMProjectGitHub({
           type: 'workspaceLoaded',
           git: result.workspace.git,
           workspaceResult: {
-            bindingKey: vmFileBindingKey(result.binding),
+            bindingKey: projectBindingKey(result.binding),
             revision: result.revision,
             snapshot: result.workspace,
           },
@@ -348,15 +351,14 @@ export function VMProjectGitHub({
     !!workspaceResult &&
     (!binding ||
       workspaceResult.revision !== state?.revision ||
-      workspaceResult.bindingKey !== vmFileBindingKey(binding));
+      workspaceResult.bindingKey !== projectBindingKey(binding));
   const differentMachine =
     !!association && association.machineId !== binding?.machineId;
   const observedStale =
     stale ||
     snapshot?.revision !== state?.revision ||
     (!!snapshot &&
-      (!binding ||
-        vmFileBindingKey(snapshot.binding) !== vmFileBindingKey(binding)));
+      (!binding || !sameProjectBinding(snapshot.binding, binding)));
 
   return (
     <div className="vm-project-github">

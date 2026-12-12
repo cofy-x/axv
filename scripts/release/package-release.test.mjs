@@ -19,9 +19,10 @@ const { version } = JSON.parse(
 
 test('release versions allow stable and prerelease builds of the manifest version', async () => {
   await expect(validateReleaseVersion(version)).resolves.toBe(version);
-  await expect(validateReleaseVersion(`${version}-rc.1`)).resolves.toBe(
-    `${version}-rc.1`,
-  );
+  for (const suffix of ['-rc.1', '-rc-01.0', '-001alpha.12'])
+    await expect(validateReleaseVersion(version + suffix)).resolves.toBe(
+      version + suffix,
+    );
 });
 
 test('release versions reject unsafe names, invalid semantic versions and a different source version', async () => {
@@ -35,11 +36,19 @@ test('release versions reject unsafe names, invalid semantic versions and a diff
     `${version}\n`,
     `${version}-rc.1\n`,
     `${version};echo injected`,
-    `${version}-rc.01`,
+    `${version}-rc..1`,
+    `${version}+metadata`,
     '01.0.0',
-    '999999.0.0',
   ])
-    await expect(validateReleaseVersion(value)).rejects.toThrow();
+    await expect(validateReleaseVersion(value)).rejects.toThrow(
+      'VERSION must be a release version such as 0.1.0 or 0.1.0-rc.1.',
+    );
+  await expect(validateReleaseVersion(`${version}-rc.01`)).rejects.toThrow(
+    'Numeric prerelease identifiers must not have leading zeroes.',
+  );
+  await expect(validateReleaseVersion('999999.0.0')).rejects.toThrow(
+    'VERSION must have the same base version as package.json.',
+  );
 });
 
 const pinnedGo = `go${(await readFile(new URL('../../.go-version', import.meta.url), 'utf8')).trim()}`;

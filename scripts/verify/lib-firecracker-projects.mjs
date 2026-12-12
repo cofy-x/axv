@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { go, root } from '../lib/lib.mjs';
-import { hostJSON, quote, sha256 } from './lib-firecracker-options.mjs';
+import { hostJSON, quote } from './lib-firecracker-options.mjs';
 import { verifyForwarding } from './lib-firecracker-network.mjs';
 import { verifyFirecrackerTasks } from './lib-firecracker-tasks.mjs';
 import { verifyProjectWorkflow } from './lib-vm-project-workflow.mjs';
@@ -558,12 +559,12 @@ export async function verifyFirecrackerProjects(
     'Real TTL deleted its exact VM and disposable project volume while preserving retained storage.',
   );
   assert.equal(
-    await sha256(bundle.rootfsPath),
+    await sha256File(bundle.rootfsPath),
     bundle.rootfs.sha256,
     'Immutable source rootfs changed.',
   );
   assert.equal(
-    await sha256(options.kernel),
+    await sha256File(options.kernel),
     options['kernel-sha256'],
     'Immutable source kernel changed.',
   );

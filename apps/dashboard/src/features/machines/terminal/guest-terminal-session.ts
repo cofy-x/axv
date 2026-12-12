@@ -1,3 +1,7 @@
+import {
+  clampTerminalSize,
+  DEFAULT_TERMINAL_SIZE,
+} from '../../../shared/terminal/terminal-size';
 import { APIError } from '../../../shared/api/http';
 import {
   GUEST_TERMINAL_INPUT_LIMIT,
@@ -29,8 +33,7 @@ export class GuestTerminalSession {
   private disposed = false;
   private attempt = 0;
   private generation = 0;
-  private cols = 80;
-  private rows = 24;
+  private size = DEFAULT_TERMINAL_SIZE;
   private outputBytes = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
@@ -176,7 +179,7 @@ export class GuestTerminalSession {
               ? 'Earlier output was dropped. Replaying the retained output tail.'
               : undefined,
           });
-          this.resize(this.cols, this.rows);
+          this.resize(this.size.cols, this.size.rows);
           return;
         }
         if (control.ended) {
@@ -211,14 +214,15 @@ export class GuestTerminalSession {
   }
 
   resize(cols: number, rows: number) {
-    this.cols = Math.max(2, Math.min(500, Math.floor(cols)));
-    this.rows = Math.max(1, Math.min(200, Math.floor(rows)));
+    this.size = clampTerminalSize(Math.floor(cols), Math.floor(rows));
     if (
       this.state.phase === 'connected' &&
       this.socket?.readyState === WebSocket.OPEN
     ) {
       try {
-        this.socket.send(JSON.stringify({ resize: [this.cols, this.rows] }));
+        this.socket.send(
+          JSON.stringify({ resize: [this.size.cols, this.size.rows] }),
+        );
       } catch {
         this.retry('Terminal resize could not be sent.');
       }

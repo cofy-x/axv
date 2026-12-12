@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEFAULT_TERMINAL_SIZE } from '../../../shared/terminal/terminal-size';
+import { continueConversation } from '../../../shared/desktop/codex-continuation';
+import { codexSessions } from '../../../shared/domains/codex/session-api';
+import { useCallback, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import {
-  codexAPI,
   otherActiveRun,
   sessionCanContinue,
   sessionKey,
 } from '../../../shared/domains/codex/api';
-import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
 import { projectsAPI } from '../../../shared/domains/projects/api';
@@ -23,7 +24,7 @@ import {
   renameSession,
   setSessionArchived,
 } from '../actions';
-import { CodexResumeRequests, continueConversation } from '../continuation';
+import { CodexResumeRequests } from '../../../shared/domains/codex/continuation-requests';
 import { showSessionDetails } from '../details';
 import { publishSessionMetadata } from '../metadata';
 import type { CodexConnection, CodexConnectionState } from '../session';
@@ -35,7 +36,6 @@ export interface UseCodexTerminalActionsOptions {
   vmHostId: string;
   vmMachineId: string;
   vmMachineName: string;
-  namespaceKey: string;
   databaseId: string;
   state: CodexConnectionState;
   infoReady: boolean;
@@ -60,7 +60,6 @@ export function useCodexTerminalActions({
   vmHostId,
   vmMachineId,
   vmMachineName,
-  namespaceKey,
   databaseId,
   state,
   infoReady,
@@ -82,29 +81,14 @@ export function useCodexTerminalActions({
   const changingMetadataRef = useRef(false);
   const continuingRef = useRef(false);
   const reviewingRef = useRef(false);
-  const resumeRequests = useRef(
-    new CodexResumeRequests(namespaceKey, databaseId),
-  );
+  const [resumeRequests] = useState(() => new CodexResumeRequests(databaseId));
   const [ending, setEnding] = useState(false);
   const [changingMetadata, setChangingMetadata] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [continuing, setContinuing] = useState(false);
-  const [resumePending, setResumePending] = useState<string>();
-  const [resumeRecoveryError, setResumeRecoveryError] = useState('');
-
-  useEffect(() => {
-    if (!state.session) return;
-    try {
-      setResumePending(
-        resumeRequests.current.restore(state.session)?.requestId,
-      );
-      setResumeRecoveryError('');
-    } catch (error) {
-      setResumeRecoveryError(
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }, [state.session]);
+  const resumePending =
+    state.session &&
+    resumeRequests.pending(sessionKey(state.session))?.requestId;
 
   const review = async (button: HTMLButtonElement) => {
     const session = connection.current?.getSnapshot().session;
@@ -207,7 +191,6 @@ export function useCodexTerminalActions({
     (!!resumePending ||
       (sessionCanContinue(state.session) &&
         (isVM || (infoReady && !loadingEnvironment && !environmentError)))) &&
-    !resumeRecoveryError &&
     !continuing;
   const activeRun = state.session ? otherActiveRun(state.session) : undefined;
 
@@ -221,7 +204,7 @@ export function useCodexTerminalActions({
       const result = await continueConversation(
         desktop,
         source,
-        resumeRequests.current,
+        resumeRequests,
         resumePending || null,
       );
       if (!result || !mounted.current) return false;
@@ -240,7 +223,7 @@ export function useCodexTerminalActions({
             ? error.message
             : 'Could not continue the conversation.';
         setFeedback(
-          resumeRequests.current.hasPending(sessionKey(source))
+          resumeRequests.pending(sessionKey(source))
             ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
             : reason,
         );
@@ -248,14 +231,16 @@ export function useCodexTerminalActions({
       return false;
     } finally {
       continuingRef.current = false;
-      if (mounted.current) {
-        setContinuing(false);
-        setResumePending(
-          resumeRequests.current.pendingRequestId(sessionKey(source)),
-        );
-      }
+      if (mounted.current) setContinuing(false);
     }
-  }, [connection, desktop, mounted, resumePending, setFeedback]);
+  }, [
+    connection,
+    desktop,
+    mounted,
+    resumePending,
+    resumeRequests,
+    setFeedback,
+  ]);
 
   const openRunning = useCallback(async () => {
     const source = connection.current?.getSnapshot().session;
@@ -263,17 +248,14 @@ export function useCodexTerminalActions({
     if (!source || !active) return false;
     setFeedback('');
     try {
-      const session = isVM
-        ? await vmCodexAPI.getRun(
-            {
-              hostId: vmHostId,
-              machineId: vmMachineId,
-              machineName: vmMachineName,
-            },
-            source.id,
-            active,
-          )
-        : await codexAPI.getRun(source.id, active);
+      const target = isVM
+        ? {
+            hostId: vmHostId,
+            machineId: vmMachineId,
+            machineName: vmMachineName,
+          }
+        : null;
+      const session = await codexSessions(target).getRun(source.id, active);
       desktopDatabase.assertUnchanged();
       if (!mounted.current) return false;
       openCodexSession(desktop, session);
@@ -304,8 +286,8 @@ export function useCodexTerminalActions({
     if (!session) return false;
     await showSessionDetails(desktop, session, {
       connection: terminalConnectionLabel(snapshot.phase),
-      cols: terminal.current?.cols ?? 80,
-      rows: terminal.current?.rows ?? 24,
+      cols: terminal.current?.cols ?? DEFAULT_TERMINAL_SIZE.cols,
+      rows: terminal.current?.rows ?? DEFAULT_TERMINAL_SIZE.rows,
     });
     return true;
   }, [connection, desktop, terminal]);
@@ -479,7 +461,6 @@ export function useCodexTerminalActions({
     reviewing,
     continuing,
     resumePending,
-    resumeRecoveryError,
     canReconnect,
     canContinue,
     activeRun,

@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type ProjectRef struct {
@@ -58,7 +60,7 @@ func (s *Store) RegisterProject(ctx context.Context, name, root, identity string
 		return ProjectRef{}, problem("invalid_project", "Choose a verified project directory.")
 	}
 	var p ProjectRef
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
 		p, err = projectScan(tx.QueryRowContext(ctx, "SELECT id,kind,name,root_path,root_identity,created_at FROM projects WHERE root_path=? AND root_identity=?", root, identity))
 		if err == nil {

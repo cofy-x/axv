@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
   access,
@@ -24,6 +24,7 @@ import {
   resolve,
 } from 'node:path';
 import { promisify } from 'node:util';
+import { sha256File } from '../lib/file-sha256.mjs';
 
 const execute = promisify(execFile);
 const commandPath = 'github.com/cofy-x/axv/apps/server/cmd/server';
@@ -123,22 +124,6 @@ function sameFile(first, second) {
   );
 }
 
-async function digestFile(path, signal) {
-  const file = await open(path, 'r');
-  try {
-    const digest = createHash('sha256');
-    const buffer = Buffer.alloc(1 << 20);
-    for (;;) {
-      signal?.throwIfAborted();
-      const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
-      if (bytesRead === 0) return digest.digest('hex');
-      digest.update(buffer.subarray(0, bytesRead));
-    }
-  } finally {
-    await file.close();
-  }
-}
-
 /** Publish only after the complete staged executable has passed validation. */
 export async function publishExecutable({
   source,
@@ -160,7 +145,7 @@ export async function publishExecutable({
       `Refusing to replace a directory, symlink, or special file at ${destination}.`,
     );
   }
-  const digest = await digestFile(source, signal);
+  const digest = await sha256File(source, { signal });
   const directory = dirname(destination);
   await mkdir(directory, { recursive: true });
   // Use a non-hidden name so native executable validation works on macOS.
@@ -174,7 +159,7 @@ export async function publishExecutable({
     await copyFile(source, temporary, constants.COPYFILE_EXCL);
     ownsTemporary = true;
     await chmod(temporary, 0o755);
-    if ((await digestFile(temporary, signal)) !== digest)
+    if ((await sha256File(temporary, { signal })) !== digest)
       throw new Error(
         'The build changed while it was being copied. The installed executable was preserved.',
       );
@@ -186,7 +171,7 @@ export async function publishExecutable({
       await staged.close();
     }
     const version = await verify(temporary);
-    if ((await digestFile(temporary, signal)) !== digest)
+    if ((await sha256File(temporary, { signal })) !== digest)
       throw new Error(
         'The staged executable changed during verification. The installed executable was preserved.',
       );

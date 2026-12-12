@@ -20,7 +20,23 @@ export function enqueueChunkedBytes(
   for (const chunk of chunkedBytes(data, chunkSize)) queue.push(chunk);
 }
 
-type SendSocket = Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send'>;
+export type TerminalSocket = Pick<
+  WebSocket,
+  | 'readyState'
+  | 'bufferedAmount'
+  | 'binaryType'
+  | 'send'
+  | 'close'
+  | 'onopen'
+  | 'onmessage'
+  | 'onerror'
+  | 'onclose'
+>;
+
+type SendSocket = Pick<
+  TerminalSocket,
+  'readyState' | 'bufferedAmount' | 'send'
+>;
 
 interface InputOptions {
   connectedSocket: () => SendSocket | undefined;

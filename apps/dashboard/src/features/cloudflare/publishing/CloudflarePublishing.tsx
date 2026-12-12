@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { request } from '../../../shared/api/http';
-import type {
-  VMProject,
-  VMProjectBinding,
-} from '../../../shared/domains/projects/vm-api';
+import { machinesApi } from '../../../shared/domains/machines/api';
+import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import { cloudflareAPI } from '../api';
 import { CloudflarePublicationCard } from './CloudflarePublicationCard';
 import {
@@ -34,22 +31,16 @@ const readPublications = (signal: AbortSignal) =>
   cloudflareAPI.publications(signal);
 
 async function readProjects(signal: AbortSignal) {
-  const environment = await request<{
-    runtime?: { state: string; hostId?: string; generation: number };
-  }>('/compute/environment', { signal, cache: 'no-store' });
-  const runtime = environment.runtime;
-  if (!runtime?.hostId || runtime.state !== 'ready')
+  const { runtime } = await machinesApi.environment(signal);
+  if (
+    !runtime?.hostId ||
+    runtime.state !== 'ready' ||
+    !Number.isSafeInteger(runtime.generation)
+  )
     throw new Error(
       'Start the compute host to choose a VM project, or open Publishing from its project preview.',
     );
-  return request<{ projects: VMProject[] }>('/compute/projects', {
-    signal,
-    cache: 'no-store',
-    headers: {
-      'X-AXV-Host-ID': runtime.hostId,
-      'X-AXV-Compute-Generation': String(runtime.generation),
-    },
-  });
+  return vmProjectsAPI.list(runtime.hostId, signal, runtime.generation);
 }
 
 export function publicationPhase(record: CloudflarePublication) {
@@ -173,19 +164,13 @@ export function CloudflarePublishing({
     operation.current = controller;
     setBusy(true);
     setError('');
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(30000),
-    ]);
     try {
-      const result = await request<{
-        project: VMProject;
-        binding: VMProjectBinding;
-      }>(`/compute/projects/${encodeURIComponent(project.id)}/binding`, {
-        signal,
-        headers: { 'X-AXV-Host-ID': project.hostId },
-      });
-      signal.throwIfAborted();
+      const result = await vmProjectsAPI.binding(
+        project.id,
+        project.hostId,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
       if (
         result.binding.hostId !== project.hostId ||
         result.binding.projectId !== project.id
