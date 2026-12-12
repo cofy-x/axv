@@ -11,13 +11,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 )
 
 const (
-	MinCols   = 2
-	MaxCols   = 500
-	MinRows   = 1
-	MaxRows   = 200
 	MinScroll = -200
 	MaxScroll = 200
 
@@ -38,11 +35,6 @@ type ControlFrame struct {
 	Cols   int
 	Rows   int
 	Scroll *int
-}
-
-// ValidSize reports whether cols and rows fall within supported terminal bounds.
-func ValidSize(cols, rows int) bool {
-	return cols >= MinCols && cols <= MaxCols && rows >= MinRows && rows <= MaxRows
 }
 
 // DecodeControl parses and validates a single JSON terminal control message.
@@ -69,7 +61,7 @@ func DecodeControl(data []byte, allowScroll bool) (ControlFrame, error) {
 		}
 		return ControlFrame{Scroll: raw.Scroll}, nil
 	}
-	if len(raw.Resize) != 2 || !ValidSize(raw.Resize[0], raw.Resize[1]) {
+	if len(raw.Resize) != 2 || !termsize.Valid(raw.Resize[0], raw.Resize[1]) {
 		return ControlFrame{}, ErrInvalidResize
 	}
 	return ControlFrame{Cols: raw.Resize[0], Rows: raw.Resize[1]}, nil

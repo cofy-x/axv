@@ -12,6 +12,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex/internal/tmux"
 	"github.com/cofy-x/axv/apps/server/internal/codex/runner"
 	"github.com/cofy-x/axv/apps/server/internal/hostdir"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
@@ -43,14 +44,14 @@ func (m *Manager) checkDatabase(expected string) error {
 }
 
 func launchInput(requestID string, cols, rows *int) (storage.CodexRunInput, error) {
-	in := storage.CodexRunInput{RequestID: requestID, Cols: 80, Rows: 24}
+	in := storage.CodexRunInput{RequestID: requestID, Cols: termsize.DefaultCols, Rows: termsize.DefaultRows}
 	if cols != nil {
 		in.Cols = *cols
 	}
 	if rows != nil {
 		in.Rows = *rows
 	}
-	if len(requestID) < 1 || len(requestID) > 128 || strings.TrimSpace(requestID) != requestID || !utf8.ValidString(requestID) || strings.ContainsAny(requestID, "\x00\n\r") || !validSize(in.Cols, in.Rows) {
+	if len(requestID) < 1 || len(requestID) > 128 || strings.TrimSpace(requestID) != requestID || !utf8.ValidString(requestID) || strings.ContainsAny(requestID, "\x00\n\r") || !termsize.Valid(in.Cols, in.Rows) {
 		return in, failure(Invalid, "invalid_session", "Provide a request identifier (1–128 bytes), columns 2–500 and rows 1–200.")
 	}
 	return in, nil

@@ -15,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 	"github.com/cofy-x/axv/apps/server/internal/platform/wspty"
 )
 
@@ -117,12 +118,12 @@ func (m *Manager) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Cols == 0 {
-		req.Cols = 80
+		req.Cols = termsize.DefaultCols
 	}
 	if req.Rows == 0 {
-		req.Rows = 24
+		req.Rows = termsize.DefaultRows
 	}
-	if req.Cols < 2 || req.Cols > 500 || req.Rows < 1 || req.Rows > 200 {
+	if !termsize.Valid(int(req.Cols), int(req.Rows)) {
 		fail(w, 400, "invalid_request", fmt.Errorf("invalid terminal size"))
 		return
 	}

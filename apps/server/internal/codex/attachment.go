@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/cofy-x/axv/apps/server/internal/codex/internal/tmux"
+	"github.com/cofy-x/axv/apps/server/internal/platform/termsize"
 )
 
 type process = tmux.Process
@@ -44,7 +45,7 @@ func (m *Manager) PrepareAttachment(parent context.Context, id, runID string, co
 		return nil, err
 	}
 	defer done()
-	if !validSize(cols, rows) {
+	if !termsize.Valid(cols, rows) {
 		return nil, failure(Invalid, "invalid_terminal_size", "Use cols 2–500 and rows 1–200; no other query parameters are accepted.")
 	}
 	session, err := m.store.CodexRun(ctx, id, runID)
@@ -198,7 +199,7 @@ func (a *Attachment) Write(ctx context.Context, data []byte) error {
 	return a.apply(ctx, inputFrame{data: data})
 }
 func (a *Attachment) Resize(ctx context.Context, cols, rows int) error {
-	if !validSize(cols, rows) {
+	if !termsize.Valid(cols, rows) {
 		return failure(Invalid, "invalid_terminal_size", "Use columns 2–500 and rows 1–200.")
 	}
 	return a.apply(ctx, inputFrame{cols: cols, rows: rows})

@@ -7,17 +7,6 @@ import (
 	"time"
 )
 
-func TestValidSize(t *testing.T) {
-	if !ValidSize(2, 1) || !ValidSize(500, 200) || !ValidSize(80, 24) {
-		t.Fatal("expected boundary sizes to be valid")
-	}
-	for _, tc := range [][2]int{{1, 24}, {501, 24}, {80, 0}, {80, 201}} {
-		if ValidSize(tc[0], tc[1]) {
-			t.Fatalf("expected %v to be invalid", tc)
-		}
-	}
-}
-
 func TestDecodeControl(t *testing.T) {
 	frame, err := DecodeControl([]byte(`{"resize":[120,40]}`), false)
 	if err != nil || frame.Cols != 120 || frame.Rows != 40 || frame.Scroll != nil {
