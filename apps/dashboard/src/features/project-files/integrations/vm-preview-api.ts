@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../../shared/api/compute';
 import { request } from '../../../shared/api/http';
 import {
   sameProjectBinding,
@@ -76,13 +77,13 @@ const path = (projectId: string) =>
 export const vmPreviewsAPI = {
   list: (projectId: string, hostId: string, signal: AbortSignal) =>
     request<VMPreviewSnapshot>(path(projectId), {
-      headers: { 'X-AXV-Host-ID': hostId },
+      headers: computeHostHeaders(hostId),
       signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     }),
   register: (registration: VMPreviewRegistration) =>
     request<VMProjectPreview>(path(registration.binding.projectId), {
       method: 'POST',
-      headers: { 'X-AXV-Host-ID': registration.binding.hostId },
+      headers: computeHostHeaders(registration.binding.hostId),
       body: JSON.stringify(registration),
       signal: AbortSignal.timeout(30000),
     }),
@@ -91,7 +92,7 @@ export const vmPreviewsAPI = {
       `${path(preview.projectId)}/${encodeURIComponent(preview.id)}/stop`,
       {
         method: 'POST',
-        headers: { 'X-AXV-Host-ID': preview.binding.hostId },
+        headers: computeHostHeaders(preview.binding.hostId),
         body: '{}',
         signal: AbortSignal.timeout(10000),
       },

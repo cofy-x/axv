@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../../shared/api/compute';
 import { request } from '../../../shared/api/http';
 import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import {
@@ -194,7 +195,7 @@ export const vmInitializationAPI = {
       instanceId: string;
       ready: boolean;
     }>(`/compute/machines/${encodeURIComponent(machineId)}/guest/health`, {
-      headers: { 'X-AXV-Host-ID': hostId },
+      headers: computeHostHeaders(hostId),
       signal: AbortSignal.timeout(15000),
     }),
   submit: (values: VMProjectInitialization) =>
@@ -202,7 +203,7 @@ export const vmInitializationAPI = {
       `/compute/projects/${encodeURIComponent(values.binding.projectId)}/initialize`,
       {
         method: 'POST',
-        headers: { 'X-AXV-Host-ID': values.binding.hostId },
+        headers: computeHostHeaders(values.binding.hostId),
         body: JSON.stringify(values),
         signal: AbortSignal.timeout(30000),
       },
@@ -212,7 +213,7 @@ export const vmInitializationAPI = {
       `/compute/projects/${encodeURIComponent(values.binding.projectId)}/initializations/${encodeURIComponent(values.requestId)}/finish`,
       {
         method: 'POST',
-        headers: { 'X-AXV-Host-ID': values.binding.hostId },
+        headers: computeHostHeaders(values.binding.hostId),
         body: JSON.stringify({ binding: values.binding }),
         signal: AbortSignal.timeout(30000),
       },

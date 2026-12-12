@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../../shared/api/compute';
 import { request } from '../../../shared/api/http';
 import { sameProjectBinding } from '../../../shared/domains/projects/vm-project-binding';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-project-binding';
@@ -246,7 +247,7 @@ function operation<T>(
 ) {
   return request<T>(`${path(projectId)}/${action}`, {
     method: 'POST',
-    headers: { 'X-AXV-Host-ID': values.binding.hostId },
+    headers: computeHostHeaders(values.binding.hostId),
     body: JSON.stringify(values),
     signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
   });
@@ -288,7 +289,7 @@ export function verifyGitDiffResult(
 export const vmGitHubAPI = {
   get: (projectId: string, hostId: string, signal: AbortSignal) =>
     request<GitHubAssociationState>(path(projectId), {
-      headers: { 'X-AXV-Host-ID': hostId },
+      headers: computeHostHeaders(hostId),
       signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     }),
   git: (id: string, values: GitHubRequest, signal: AbortSignal) =>

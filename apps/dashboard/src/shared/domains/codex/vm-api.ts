@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../api/compute';
 import { request } from '../../api/http';
 import { codexAPI, isVMSession } from './api';
 import type { CodexInfo, CodexMetadataPatch, CodexSessionRecord } from './api';
@@ -37,10 +38,6 @@ function basePath(machineId: string) {
   return `/compute/machines/${encodeURIComponent(machineId)}/guest/codex`;
 }
 
-function hostHeaders(hostId: string) {
-  return { 'X-AXV-Host-ID': hostId };
-}
-
 export function tagVMSession(
   session: CodexSessionRecord,
   target: VMTarget,
@@ -67,28 +64,31 @@ export function sessionVMTarget(session: CodexSessionRecord): VMTarget | null {
 export const vmCodexAPI = {
   info: (target: VMTarget, signal?: AbortSignal) =>
     request<GuestCodexInfo>(`${basePath(target.machineId)}/info`, {
-      headers: hostHeaders(target.hostId),
+      headers: computeHostHeaders(target.hostId),
       signal: readSignal(signal),
     }),
   install: (target: VMTarget) =>
     request<GuestCodexInstallStatus>(`${basePath(target.machineId)}/install`, {
       method: 'POST',
-      headers: hostHeaders(target.hostId),
+      headers: computeHostHeaders(target.hostId),
     }),
   sync: (target: VMTarget) =>
     request<GuestCodexInstallStatus>(`${basePath(target.machineId)}/sync`, {
       method: 'POST',
-      headers: hostHeaders(target.hostId),
+      headers: computeHostHeaders(target.hostId),
     }),
   installStatus: (target: VMTarget, signal?: AbortSignal) =>
     request<GuestCodexInstallStatus>(`${basePath(target.machineId)}/install`, {
-      headers: hostHeaders(target.hostId),
+      headers: computeHostHeaders(target.hostId),
       signal: readSignal(signal),
     }),
   list: async (target: VMTarget, signal?: AbortSignal) => {
     const result = await request<{ sessions: CodexSessionRecord[] }>(
       `${basePath(target.machineId)}/sessions`,
-      { headers: hostHeaders(target.hostId), signal: readSignal(signal) },
+      {
+        headers: computeHostHeaders(target.hostId),
+        signal: readSignal(signal),
+      },
     );
     const list = Array.isArray(result.sessions) ? result.sessions : [];
     return {
@@ -98,7 +98,10 @@ export const vmCodexAPI = {
   get: async (target: VMTarget, id: string, signal?: AbortSignal) => {
     const result = await request<{ session: CodexSessionRecord }>(
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}`,
-      { headers: hostHeaders(target.hostId), signal: readSignal(signal) },
+      {
+        headers: computeHostHeaders(target.hostId),
+        signal: readSignal(signal),
+      },
     );
     return tagVMSession(result.session, target);
   },
@@ -110,7 +113,10 @@ export const vmCodexAPI = {
   ) => {
     const result = await request<{ session: CodexSessionRecord }>(
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}`,
-      { headers: hostHeaders(target.hostId), signal: readSignal(signal) },
+      {
+        headers: computeHostHeaders(target.hostId),
+        signal: readSignal(signal),
+      },
     );
     return tagVMSession(result.session, target);
   },
@@ -119,7 +125,7 @@ export const vmCodexAPI = {
       `${basePath(target.machineId)}/sessions`,
       {
         method: 'POST',
-        headers: hostHeaders(target.hostId),
+        headers: computeHostHeaders(target.hostId),
         body: JSON.stringify({ requestId, projectPath }),
       },
     );
@@ -128,7 +134,7 @@ export const vmCodexAPI = {
   end: async (target: VMTarget, id: string, runId: string) => {
     const result = await request<{ session: CodexSessionRecord }>(
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/end`,
-      { method: 'POST', headers: hostHeaders(target.hostId) },
+      { method: 'POST', headers: computeHostHeaders(target.hostId) },
     );
     return tagVMSession(result.session, target);
   },
@@ -142,7 +148,7 @@ export const vmCodexAPI = {
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/activity/review`,
       {
         method: 'POST',
-        headers: hostHeaders(target.hostId),
+        headers: computeHostHeaders(target.hostId),
         body: JSON.stringify({ eventId }),
         signal: readSignal(),
       },
@@ -159,7 +165,7 @@ export const vmCodexAPI = {
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}/resume`,
       {
         method: 'POST',
-        headers: hostHeaders(target.hostId),
+        headers: computeHostHeaders(target.hostId),
         body: JSON.stringify({ requestId, expectedRunId }),
       },
     );
@@ -170,7 +176,7 @@ export const vmCodexAPI = {
       `${basePath(target.machineId)}/sessions/${encodeURIComponent(id)}`,
       {
         method: 'PATCH',
-        headers: hostHeaders(target.hostId),
+        headers: computeHostHeaders(target.hostId),
         body: JSON.stringify(patch),
       },
     );

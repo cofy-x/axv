@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../api/compute';
 import { request } from '../../api/http';
 import { validBoundProjectRequest } from './vm-project-binding';
 import type { VMProjectBinding } from './vm-project-binding';
@@ -121,7 +122,7 @@ function call<T>(
   signal?: AbortSignal,
 ) {
   return request<T>(`${path(projectId)}${suffix}`, {
-    headers: { 'X-AXV-Host-ID': hostId },
+    headers: computeHostHeaders(hostId),
     ...(values ? { method: 'POST', body: JSON.stringify(values) } : {}),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
@@ -139,7 +140,7 @@ export const vmTasksAPI = {
     request<VMTaskResult>(
       `/compute/projects/${encodeURIComponent(projectId)}/task-requests/${encodeURIComponent(requestId)}`,
       {
-        headers: { 'X-AXV-Host-ID': hostId },
+        headers: computeHostHeaders(hostId),
         signal: signal
           ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
           : AbortSignal.timeout(30000),

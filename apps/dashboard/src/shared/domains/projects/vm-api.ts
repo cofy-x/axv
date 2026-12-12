@@ -1,3 +1,4 @@
+import { computeHostHeaders } from '../../api/compute';
 import { request } from '../../api/http';
 import type { ProjectFile } from './api';
 import type { VMProjectBinding } from './vm-project-binding';
@@ -27,7 +28,6 @@ export interface VMProjectContent {
 }
 
 const base = '/compute/projects';
-const headers = (hostId: string) => ({ 'X-AXV-Host-ID': hostId });
 const projectPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 function operation<T>(
@@ -39,7 +39,7 @@ function operation<T>(
 ) {
   return request<T>(`${projectPath(id)}/files/${action}`, {
     method: 'POST',
-    headers: headers(binding.hostId),
+    headers: computeHostHeaders(binding.hostId),
     body: JSON.stringify({ binding, ...values }),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
@@ -48,9 +48,10 @@ function operation<T>(
 }
 
 export const vmProjectsAPI = {
-  list: (hostId: string, signal?: AbortSignal) =>
+  list: (hostId: string, signal?: AbortSignal, generation?: number) =>
     request<{ projects: VMProject[] }>(base, {
-      headers: headers(hostId),
+      headers: computeHostHeaders(hostId, generation),
+      cache: 'no-store',
       signal,
     }),
   register: (
@@ -66,20 +67,23 @@ export const vmProjectsAPI = {
   ) =>
     request<{ project: VMProject }>(base, {
       method: 'POST',
-      headers: headers(hostId),
+      headers: computeHostHeaders(hostId),
       body: JSON.stringify(values),
       signal: AbortSignal.timeout(30000),
     }),
-  binding: (id: string, hostId: string, signal?: AbortSignal) =>
-    request<{ project: VMProject; binding: VMProjectBinding }>(
-      `${projectPath(id)}/binding`,
-      {
-        headers: headers(hostId),
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
-          : AbortSignal.timeout(30000),
-      },
-    ),
+  binding: async (id: string, hostId: string, signal?: AbortSignal) => {
+    const deadline = AbortSignal.timeout(30000);
+    const read = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const result = await request<{
+      project: VMProject;
+      binding: VMProjectBinding;
+    }>(`${projectPath(id)}/binding`, {
+      headers: computeHostHeaders(hostId),
+      signal: read,
+    });
+    read.throwIfAborted();
+    return result;
+  },
   files: (id: string, binding: VMProjectBinding, path: string, cursor = '') =>
     operation<{
       project: VMProject;
@@ -113,7 +117,7 @@ export const vmProjectsAPI = {
       `${projectPath(id)}/delete`,
       {
         method: 'POST',
-        headers: headers(hostId),
+        headers: computeHostHeaders(hostId),
         body: JSON.stringify({ requestId, revision }),
         signal: AbortSignal.timeout(30000),
       },
