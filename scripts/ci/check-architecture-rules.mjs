@@ -212,31 +212,6 @@ function checkDashboardAndNextstepInvariants(
     });
   }
 
-  for (const relFile of [
-    'apps/dashboard/src/shared/desktop/app-launchers.ts',
-    'apps/dashboard/src/shared/desktop/attention.ts',
-  ]) {
-    const abs = join(root, relFile);
-    if (!existsSync(abs)) continue;
-    const content = readFileSync(abs, 'utf8');
-    for (const m of content.matchAll(
-      /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g,
-    )) {
-      const spec = m[1];
-      if (
-        spec === 'react' ||
-        spec.startsWith('react/') ||
-        spec.startsWith('react-dom') ||
-        spec.endsWith('.tsx') ||
-        spec.includes('/features/')
-      ) {
-        violations.push(
-          `${relFile}: cross-feature desktop helper must stay lightweight (disallowed import '${spec}')`,
-        );
-      }
-    }
-  }
-
   for (const dir of ['apps/dashboard/src', 'packages/nextstep/src']) {
     for (const file of walkFiles(join(root, dir), (name) =>
       name.endsWith('.css'),

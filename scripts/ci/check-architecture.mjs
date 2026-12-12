@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, normalize, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkBrowserDependencies } from './browser-dependencies.mjs';
 import { checkExtendedArchitecture } from './check-architecture-rules.mjs';
 
 const ALLOWED_SCRIPTS_DIRS = new Set([
@@ -35,15 +36,10 @@ export const OVERSIZED_GO_PACKAGE_ALLOWLIST = {};
 
 const GUEST_RUNTIME_IMPORT =
   /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest(?:\/internal\/[^"']*)?["']/;
-const NEXTSTEP_DASHBOARD_IMPORT =
-  /(?:from\s+['"]|import\s*\(\s*['"]|import\s+['"])[^'"]*apps\/dashboard/;
 const DIRECT_JSON_ENCODER_RE = /\bjson\.NewEncoder\(\s*w\s*\)\.Encode\(/;
 const TMUX_KILL_SERVER_RE = /["`]kill-server["`]/;
 const TMUX_GLOBAL_MUTATION_RE =
   /(?:["`](?:set-option|set-environment)["`].*["`]-g["`]|["`]-g["`].*["`](?:set-option|set-environment)["`]|(?:set-option|set-environment)\s+-g\b)/;
-const IMPORT_SPECIFIER_RE =
-  /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
-const CSS_IMPORT_RE = /@import\s+['"]([^'"]+)['"]/g;
 
 function walkFiles(dir, predicate, out = []) {
   if (!existsSync(dir)) return out;
@@ -106,56 +102,6 @@ function countLines(content) {
   return content.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n').length;
 }
 
-function extractRelativeSpecifiers(file, content) {
-  const re = file.endsWith('.css') ? CSS_IMPORT_RE : IMPORT_SPECIFIER_RE;
-  const specs = [];
-  for (const match of content.matchAll(re)) {
-    if (match[1].startsWith('.')) specs.push(match[1]);
-  }
-  return specs;
-}
-
-function resolveDashboardParts(dashboardSrcRoot, importingFile, specifier) {
-  const resolved = normalize(join(dirname(importingFile), specifier));
-  const rel = relative(dashboardSrcRoot, resolved).replace(/\\/g, '/');
-  if (!rel || rel.startsWith('..')) return null;
-  return rel.split('/');
-}
-
-function findDomainCycles(edges) {
-  const state = new Map();
-  const stack = [];
-  const reported = new Set();
-  const cycles = [];
-
-  function visit(node) {
-    state.set(node, 1);
-    stack.push(node);
-    const targets = [...(edges.get(node) ?? [])].sort();
-    for (const next of targets) {
-      const nextState = state.get(next) ?? 0;
-      if (nextState === 1) {
-        const start = stack.indexOf(next);
-        const cycle = [...stack.slice(start), next];
-        const key = cycle.join(' -> ');
-        if (!reported.has(key)) {
-          reported.add(key);
-          cycles.push(key);
-        }
-      } else if (nextState === 0) {
-        visit(next);
-      }
-    }
-    stack.pop();
-    state.set(node, 2);
-  }
-
-  for (const node of [...edges.keys()].sort()) {
-    if ((state.get(node) ?? 0) === 0) visit(node);
-  }
-  return cycles;
-}
-
 function checkFileLineCeiling(relPath, lines, limit, allowlist, violations) {
   const allowlistedMax = Object.prototype.hasOwnProperty.call(
     allowlist,
@@ -209,19 +155,6 @@ export function checkArchitecture(
           `${relative(root, file)}: host package must not import internal/guest`,
         );
       }
-    }
-  }
-
-  // 2. Preserve generic NEXTSTEP boundary (no dashboard imports).
-  for (const file of walkFiles(
-    join(root, 'packages/nextstep/src'),
-    (name) => !isTSTest(name),
-  )) {
-    const content = readFileSync(file, 'utf8');
-    if (NEXTSTEP_DASHBOARD_IMPORT.test(content)) {
-      violations.push(
-        `${relative(root, file)}: packages/nextstep must not import apps/dashboard`,
-      );
     }
   }
 
@@ -332,64 +265,10 @@ export function checkArchitecture(
     }
   }
 
-  // 7. Enforce strict unidirectional dashboard layering (app -> features -> shared) and acyclic shared/domains.
-  const dashboardSrcRoot = join(root, 'apps/dashboard/src');
-  const featuresRoot = join(dashboardSrcRoot, 'features');
-  for (const file of walkFiles(featuresRoot, isDashboardSource)) {
-    const sourceRel = relative(featuresRoot, file).replace(/\\/g, '/');
-    const sourceFeature = sourceRel.split('/')[0];
-    const content = readFileSync(file, 'utf8');
-    for (const spec of extractRelativeSpecifiers(file, content)) {
-      const parts = resolveDashboardParts(dashboardSrcRoot, file, spec);
-      if (!parts) continue;
-      if (parts[0] === 'features' && parts[1] && parts[1] !== sourceFeature) {
-        violations.push(
-          `${relative(root, file)}: cross-feature import '${spec}' (${sourceFeature} -> ${parts[1]}) is disallowed; promote shared contracts to shared/`,
-        );
-      } else if (parts[0] === 'app') {
-        violations.push(
-          `${relative(root, file)}: feature must not import composition layer app/ ('${spec}')`,
-        );
-      }
-    }
-  }
-
-  const sharedRoot = join(dashboardSrcRoot, 'shared');
-  const domainsRoot = join(sharedRoot, 'domains');
-  const domainEdges = new Map();
-  for (const file of walkFiles(sharedRoot, isDashboardSource)) {
-    const content = readFileSync(file, 'utf8');
-    const relToDomains = relative(domainsRoot, file).replace(/\\/g, '/');
-    const sourceDomain =
-      relToDomains && !relToDomains.startsWith('..')
-        ? relToDomains.split('/')[0]
-        : null;
-    for (const spec of extractRelativeSpecifiers(file, content)) {
-      const parts = resolveDashboardParts(dashboardSrcRoot, file, spec);
-      if (!parts) continue;
-      if (parts[0] === 'features' || parts[0] === 'app') {
-        violations.push(
-          `${relative(root, file)}: shared/ must not import ${parts[0]}/ ('${spec}')`,
-        );
-      } else if (
-        sourceDomain &&
-        parts[0] === 'shared' &&
-        parts[1] === 'domains' &&
-        parts[2] &&
-        parts[2] !== sourceDomain
-      ) {
-        if (!domainEdges.has(sourceDomain)) {
-          domainEdges.set(sourceDomain, new Set());
-        }
-        domainEdges.get(sourceDomain).add(parts[2]);
-      }
-    }
-  }
-  for (const cycle of findDomainCycles(domainEdges)) {
-    violations.push(
-      `apps/dashboard/src/shared/domains: circular dependency detected across shared domains: ${cycle}`,
-    );
-  }
+  const browserFiles = ['apps/dashboard/src', 'packages/nextstep/src'].flatMap(
+    (dir) => walkFiles(join(root, dir), isDashboardSource),
+  );
+  checkBrowserDependencies(root, browserFiles, violations);
 
   // 8. Enforce non-test file line-count ceilings with a shrinking allowlist.
   for (const file of walkFiles(

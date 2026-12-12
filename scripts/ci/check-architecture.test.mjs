@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +24,98 @@ describe('check-architecture', () => {
   it('passes against the current repository', () => {
     const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     expect(checkArchitecture(repoRoot)).toEqual([]);
+  });
+
+  it('follows aliases, re-exports and literal lazy imports without treating comments or type references as runtime edges', () => {
+    withTempRepo((dir) => {
+      const write = (file, source) => {
+        const path = join(dir, file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, source);
+      };
+      write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            moduleResolution: 'bundler',
+            paths: { '@feature/*': ['./apps/dashboard/src/features/*'] },
+          },
+        }),
+      );
+      const alpha = 'apps/dashboard/src/features/alpha';
+      write(
+        alpha + '/one.ts',
+        [
+          "export { two } from './two.js';",
+          "export type { Data } from './types';",
+          'const example = "import \'@feature/beta/model\'";',
+          "// import '@feature/beta/model';",
+        ].join('\n'),
+      );
+      write(
+        alpha + '/two.ts',
+        'export const two = () => import(/* chunk */ \`./one\`);',
+      );
+      write(alpha + '/types.ts', "import './one'; export interface Data {}");
+      write(
+        'apps/dashboard/src/features/beta/model.ts',
+        'export type Item = string;',
+      );
+      write(
+        alpha + '/alias.ts',
+        "export type T = import('@feature/beta/model').Item;",
+      );
+      write(
+        'packages/nextstep/src/x.ts',
+        "export type { Item } from '@feature/beta/model';",
+      );
+      write(
+        alpha + '/private.ts',
+        "import '../../../../../packages/nextstep/src/x';",
+      );
+      expect(checkArchitecture(dir).sort()).toEqual(
+        [
+          `Browser module dependency cycle: ${alpha}/one.ts -> ${alpha}/two.ts -> ${alpha}/one.ts`,
+          `${alpha}/alias.ts: cross-feature import '@feature/beta/model' (alpha -> beta) is disallowed; promote shared contracts to shared/`,
+          `${alpha}/private.ts: import Nextstep through its package exports ('../../../../../packages/nextstep/src/x')`,
+          'packages/nextstep/src/x.ts: packages/nextstep must not import apps/dashboard',
+        ].sort(),
+      );
+    });
+  });
+
+  it('follows local and package stylesheet imports', () => {
+    withTempRepo((dir) => {
+      const shell = join(dir, 'packages/nextstep');
+      const dashboard = join(dir, 'apps/dashboard/src');
+      mkdirSync(join(shell, 'src'), { recursive: true });
+      mkdirSync(dashboard, { recursive: true });
+      const modules = join(dir, 'node_modules/@cofy-x');
+      mkdirSync(modules, { recursive: true });
+      symlinkSync(shell, join(modules, 'axv-nextstep'), 'dir');
+      writeFileSync(
+        join(shell, 'package.json'),
+        JSON.stringify({
+          name: '@cofy-x/axv-nextstep',
+          exports: { './styles.css': './src/styles.css' },
+        }),
+      );
+      writeFileSync(
+        join(dashboard, 'main.css'),
+        "@import '@cofy-x/axv-nextstep/styles.css';",
+      );
+      writeFileSync(
+        join(shell, 'src/styles.css'),
+        '@import url(../../../apps/dashboard/src/main.css);',
+      );
+      const violations = checkArchitecture(dir);
+      expect(violations).toContain(
+        'packages/nextstep/src/styles.css: packages/nextstep must not import apps/dashboard',
+      );
+      expect(violations).toContain(
+        'Browser module dependency cycle: apps/dashboard/src/main.css -> packages/nextstep/src/styles.css -> apps/dashboard/src/main.css',
+      );
+    });
   });
 
   it('flags host/guest coupling, nextstep boundary breaks, raw json encoders, wildcard packs, and stray top-level scripts', () => {
