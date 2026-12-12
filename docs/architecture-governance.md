@@ -77,3 +77,27 @@ The remaining repository inputs have separate consumers. The sample service unit
 | Retry policy | Web Push accepts a date or a delay in seconds. Pocket Alert interprets positive seconds and applies its provider-specific fallback. Their adapters retain the response policies. Unknown Codex launch outcomes use a request ID for reconciliation. See [notifications](api/notifications.md) and [Codex](codex.md). |
 | Historical autostart files | An earlier enable attempt for a new profile below a symlink could leave a service file under the lexical path hash. Future enables use the canonical profile hash. Automatic discovery and deletion of existing orphan files would need a separate recovery policy. |
 | Product decisions | Additional VM providers, automatic supervision, recovery after VM replacement and cross-device reconnection need product decisions. Their scope and ownership are recorded in the [product backlog](product.md#decisions-still-open). |
+
+## Integration verification
+
+The branch was verified on Linux against the pinned Node and Go toolchains. The four [repository checks](../AGENTS.md#verify-and-finish) passed. The change from `84820f20` removes a net 283 lines from implementation and check scripts when test files, E2E fixtures and documentation are counted separately.
+
+| Gate | Result |
+| --- | --- |
+| Static checks | Formatting, documentation links, both TypeScript configurations, ESLint and Go vet passed. The architecture checker reported zero violations. |
+| Vitest | 1,066 passed across 142 files. Two macOS-only cases and the opt-in production install case were skipped on the default run. The separate production install run passed all 13 cases in its file. |
+| Go | The complete repository test runner passed, including both standalone VM probe suites. Focused Linux race runs passed for profile, extension and desktop storage, transactions, user services, daemon and Doctor. |
+| Production | The dashboard build, embedded Linux build, production smoke and isolated production install passed. The production application cross-compiled for macOS arm64. Native macOS, live provider accounts and hardware-backed VM acceptance were outside this run. |
+| Browser coverage | Playwright discovered 2,166 cases in 57 files before and after migration. The final production build passed all 24 CI shards. Discovery includes project-specific skips for device, browser and test fixture capability. |
+
+| Playwright project    | Passed | Skipped | Failed |
+| --------------------- | -----: | ------: | -----: |
+| Chromium              |    396 |       5 |      0 |
+| Firefox               |    393 |       8 |      0 |
+| WebKit                |    387 |      14 |      0 |
+| Chromium high density |    317 |       0 |      0 |
+| Chromium touch        |    314 |       9 |      0 |
+| WebKit touch          |    313 |      10 |      0 |
+| Total                 |  2,120 |      46 |      0 |
+
+The identified migrations are complete. The queue above retains the compatibility contracts and product decisions that govern future work.
