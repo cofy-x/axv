@@ -167,6 +167,14 @@ exec "$AXV_MEASURE_REAL_TMUX" "$@"
                 .digest('hex'),
             },
             {
+              path: 'scripts/lib/file-sha256.mjs',
+              sha256: createHash('sha256')
+                .update(
+                  await readFile(join(root, 'scripts/lib/file-sha256.mjs')),
+                )
+                .digest('hex'),
+            },
+            {
               path: 'scripts/lib/test-output.mjs',
               sha256: createHash('sha256')
                 .update(

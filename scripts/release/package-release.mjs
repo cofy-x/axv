@@ -1,8 +1,8 @@
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha256File } from '../lib/file-sha256.mjs';
 import {
   binary,
   captureCommand,
@@ -214,9 +214,7 @@ async function packageRelease(version) {
       );
   } else {
     const receipt = JSON.parse(await readFile(`${binary}.build.json`, 'utf8'));
-    const sha256 = createHash('sha256')
-      .update(await readFile(executable))
-      .digest('hex');
+    const sha256 = await sha256File(executable);
     validateReleaseBuildReceipt(receipt, version, sha256);
   }
   await copyFile(join(root, 'LICENSE'), join(directory, 'LICENSE'));
@@ -268,9 +266,7 @@ async function packageRelease(version) {
   // Notice collection also reads module sources. Refuse publication if it or
   // another writer changed the checkout during assembly.
   validateReleaseSource(buildInfo, await readReleaseSource());
-  const digest = createHash('sha256')
-    .update(await readFile(join(temporary.directory, archive)))
-    .digest('hex');
+  const digest = await sha256File(join(temporary.directory, archive));
   const outputRoot = join(root, 'dist', 'release');
   await mkdir(outputRoot, { recursive: true });
   const output = join(outputRoot, version);

@@ -93,6 +93,7 @@ describe('classifyChanges', () => {
 
   test.each([
     'codex-fixture',
+    'file-sha256',
     'shell-fixture',
     'lib',
     'test-e2e-diagnostics',

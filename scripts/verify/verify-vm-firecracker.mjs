@@ -10,11 +10,11 @@ import {
 } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha256File } from '../lib/file-sha256.mjs';
 import { go, root } from '../lib/lib.mjs';
 import {
   acceptanceOptions,
   quote,
-  sha256,
   usage,
   verifiedBundle,
 } from './lib-firecracker-options.mjs';
@@ -29,7 +29,6 @@ export {
   machineJSONArguments,
   ownedProtectedProjectVolumes,
   runAcceptanceCommand,
-  sha256,
   verifiedBundle,
 } from './lib-firecracker-options.mjs';
 
@@ -48,7 +47,7 @@ async function acceptance(options) {
   assert.ok(arch, 'Only native amd64 and arm64 are supported.');
   const bundle = await verifiedBundle(options['image-bundle'], arch);
   assert.equal(
-    await sha256(options.kernel),
+    await sha256File(options.kernel),
     options['kernel-sha256'],
     'Kernel checksum mismatch.',
   );
@@ -137,8 +136,8 @@ async function acceptance(options) {
     await copyFile(options.jailer, pinnedJailer);
     await chmod(pinnedJailer, 0o700);
     assert.equal(
-      await sha256(pinnedFirecracker),
-      await sha256(options.firecracker),
+      await sha256File(pinnedFirecracker),
+      await sha256File(options.firecracker),
     );
     await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', {
       mode: 0o600,
