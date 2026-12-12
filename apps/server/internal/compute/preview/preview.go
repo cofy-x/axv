@@ -6,22 +6,18 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"net/http"
 	"sync"
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
 )
 
 const maxActivePreviews = 64
 const maxRegistrationReceipts = 4096
 const retainedPreviewHistory = 64
 
-type Target struct {
-	Handler  http.Handler
-	Validate func(context.Context) error
-	Close    func()
-}
+type Target = computeclient.PreviewTarget
 type Resolver func(context.Context, compute.ProjectBinding, int) (Target, error)
 
 type View struct {
