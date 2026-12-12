@@ -87,7 +87,7 @@ describe('check-architecture', () => {
       );
       write(
         alpha + '/two.ts',
-        'export const two = () => import(/* chunk */ `./one`);',
+        'export const two = () => import(/* chunk */ `/src/features/alpha/one`);',
       );
       write(alpha + '/types.ts', "import './one'; export interface Data {}");
       write(
@@ -106,8 +106,11 @@ describe('check-architecture', () => {
         alpha + '/private.ts',
         "import '../../../../../packages/nextstep/src/x';",
       );
+      write('apps/dashboard/src/features/beta/style.css', '.beta {}');
+      write(alpha + '/style.css', "@import '/src/features/beta/style.css';");
       expect(checkArchitecture(dir).sort()).toEqual(
         [
+          `${alpha}/style.css: cross-feature import '/src/features/beta/style.css' (alpha -> beta) is disallowed; promote shared contracts to shared/`,
           `Browser module dependency cycle: ${alpha}/one.ts -> ${alpha}/two.ts -> ${alpha}/one.ts`,
           `${alpha}/alias.ts: cross-feature import '@feature/beta/model' (alpha -> beta) is disallowed; promote shared contracts to shared/`,
           `${alpha}/private.ts: import Nextstep through its package exports ('../../../../../packages/nextstep/src/x')`,
@@ -307,14 +310,14 @@ describe('check-architecture', () => {
       );
       mkdirSync(join(dir, 'scripts/verify'), { recursive: true });
       mkdirSync(join(dir, 'tests/desktop'), { recursive: true });
-      writeFileSync(
-        join(dir, 'scripts/verify/bloated.mjs'),
-        `${'export const x = 1;\n'.repeat(701)}`,
-      );
-      writeFileSync(
-        join(dir, 'scripts/verify/bloated.test.mjs'),
-        `${'export const x = 1;\n'.repeat(701)}`,
-      );
+      for (const extension of ['mjs', 'ts']) {
+        for (const stem of ['bloated', 'bloated.test']) {
+          writeFileSync(
+            join(dir, `scripts/verify/${stem}.${extension}`),
+            'export {};\n'.repeat(701),
+          );
+        }
+      }
       writeFileSync(
         join(dir, 'tests/desktop/bloated.spec.ts'),
         `${'export const x = 1;\n'.repeat(1001)}`,
@@ -327,7 +330,7 @@ describe('check-architecture', () => {
         },
       });
 
-      expect(violations).toHaveLength(15);
+      expect(violations).toHaveLength(16);
       expect(violations.some((v) => v.includes('kill-server'))).toBe(true);
       expect(violations.some((v) => v.includes('global tmux'))).toBe(true);
       expect(
@@ -390,14 +393,16 @@ describe('check-architecture', () => {
           ),
         ),
       ).toBe(true);
-      expect(
-        violations.some((v) =>
-          v.includes('bloated.mjs: 701 lines exceeds ceiling of 700'),
-        ),
-      ).toBe(true);
-      expect(violations.some((v) => v.includes('bloated.test.mjs'))).toBe(
-        false,
-      );
+      for (const extension of ['mjs', 'ts']) {
+        expect(violations).toContainEqual(
+          expect.stringContaining(
+            `scripts/verify/bloated.${extension}: 701 lines exceeds ceiling of 700`,
+          ),
+        );
+        expect(
+          violations.some((v) => v.includes(`bloated.test.${extension}`)),
+        ).toBe(false);
+      }
       expect(
         violations.some((v) =>
           v.includes('bloated.spec.ts: 1001 lines exceeds ceiling of 1000'),

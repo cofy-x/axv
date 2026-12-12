@@ -102,9 +102,18 @@ export function checkBrowserDependencies(root, files, violations) {
     const from = local(file);
     const [layer, feature, domain] = from.slice(dashboard.length).split('/');
     for (const { spec, runtime } of imports(file)) {
-      const resolved = ts.resolveModuleName(spec, file, options, ts.sys, cache)
-        .resolvedModule?.resolvedFileName;
-      let target = resolved;
+      // Vite serves /src imports from the dashboard project root.
+      const vitePath = spec.startsWith('/src/')
+        ? join(root, 'apps/dashboard', spec.slice(1))
+        : undefined;
+      const resolved = ts.resolveModuleName(
+        vitePath ?? spec,
+        file,
+        options,
+        ts.sys,
+        cache,
+      ).resolvedModule?.resolvedFileName;
+      let target = resolved ?? vitePath;
       if (!target && spec.startsWith('.'))
         target = resolve(dirname(file), spec);
       if (!target && spec.endsWith('.css')) {

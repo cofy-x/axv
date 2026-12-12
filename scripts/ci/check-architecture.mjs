@@ -78,8 +78,8 @@ function isDashboardSource(name) {
 
 function isScriptSource(name) {
   return (
-    (name.endsWith('.mjs') || name.endsWith('.js') || name.endsWith('.sh')) &&
-    !/\.test\.[cm]?js$/.test(name)
+    /\.(?:[cm]?[jt]s|sh)$/.test(name) &&
+    !/\.(?:test|spec)\.[cm]?[jt]s$/.test(name)
   );
 }
 
