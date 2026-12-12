@@ -1,3 +1,4 @@
+import { sameProjectBinding } from '../../../shared/domains/projects/vm-project-binding';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
@@ -215,14 +216,11 @@ export function VMProjectInitialize({
         if (
           bound.id !== container.id ||
           bound.rootIdentity !== container.rootIdentity ||
-          binding.hostId !== operation.hostId ||
-          binding.projectId !== container.id ||
-          binding.projectRevision !== container.revision ||
-          binding.volumeId !== operation.volumeId ||
-          binding.volumeRevision !== operation.volumeRevision ||
-          binding.machineId !== operation.machineId ||
-          binding.bootId !== operation.bootId ||
-          binding.instanceId !== operation.instanceId
+          !sameProjectBinding(binding, {
+            ...operation,
+            projectId: container.id,
+            projectRevision: container.revision,
+          })
         )
           throw new Error(
             'The selected volume environment changed. The initialization was not redirected.',

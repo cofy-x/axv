@@ -1,3 +1,4 @@
+import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
 import { useEffect, useState } from 'react';
 import type {
   Dispatch,
@@ -11,11 +12,7 @@ import { canTransferWindowFocus } from '../../../shared/desktop/focus-transfer';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import type { VMFileEditorState } from './vm-file-draft';
-import {
-  vmFileBindingError,
-  vmFileBindingKey,
-  vmFileTargetKey,
-} from './vm-file-observer';
+import { vmFileBindingError, vmFileTargetKey } from './vm-file-observer';
 import { useVMFileObserver, vmFileSurfaceVisible } from './useVMFileObserver';
 import { createVMFileError } from './useVMProjectFileActions';
 import type {
@@ -165,7 +162,7 @@ export function useVMProjectFileSync({
       section === 'files' &&
       windowVisible !== false &&
       (!binding ||
-        invalidObservedBinding.current !== vmFileBindingKey(binding)),
+        invalidObservedBinding.current !== projectBindingKey(binding)),
     targetKey: observedTarget,
     activityKey: `${saving}:${composing}:${!!pendingRecovery}:${blockedRecovery}:${readRequest}:${reconnect}`,
     surface: preview,
@@ -182,7 +179,7 @@ export function useVMProjectFileSync({
         editorInput.current?.isComposing() ||
         current.pendingRecovery ||
         current.blockedRecovery ||
-        invalidObservedBinding.current === vmFileBindingKey(current.binding)
+        invalidObservedBinding.current === projectBindingKey(current.binding)
       )
         return null;
       return {
@@ -230,7 +227,7 @@ export function useVMProjectFileSync({
       const reconnectRequired =
         failure instanceof APIError && vmFileBindingError(failure.code);
       if (reconnectRequired)
-        invalidObservedBinding.current = vmFileBindingKey(captured.binding);
+        invalidObservedBinding.current = projectBindingKey(captured.binding);
       setObservationNotice({
         target: vmFileTargetKey(id, captured.binding, captured.path),
         kind: reconnectRequired ? 'binding' : 'error',

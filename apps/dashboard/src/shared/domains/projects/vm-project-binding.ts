@@ -31,17 +31,21 @@ export function validBoundProjectRequest(
   );
 }
 
+const identityFields = [
+  'hostId',
+  'projectId',
+  'projectRevision',
+  'volumeId',
+  'volumeRevision',
+  'machineId',
+  'bootId',
+  'instanceId',
+] as const satisfies readonly (keyof VMProjectBinding)[];
+
+export function projectBindingKey(binding: VMProjectBinding) {
+  return JSON.stringify(identityFields.map((field) => binding[field]));
+}
+
 export function sameProjectBinding(a: VMProjectBinding, b: VMProjectBinding) {
-  return (
-    [
-      'hostId',
-      'projectId',
-      'projectRevision',
-      'volumeId',
-      'volumeRevision',
-      'machineId',
-      'bootId',
-      'instanceId',
-    ] as const
-  ).every((key) => a?.[key] === b?.[key]);
+  return identityFields.every((field) => a?.[field] === b?.[field]);
 }

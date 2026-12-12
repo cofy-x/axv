@@ -1,3 +1,4 @@
+import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
@@ -145,7 +146,14 @@ export function VMProjectFiles({
     [id, binding, folder, cursor, pendingRecovery],
   );
   const listing = useResource(
-    `${id}:${folder}:${cursor}:${refresh}:${JSON.stringify(binding)}:${!!pendingRecovery}`,
+    JSON.stringify([
+      id,
+      folder,
+      cursor,
+      refresh,
+      binding && projectBindingKey(binding),
+      !!pendingRecovery,
+    ]),
     loadDirectory,
   );
   const dirty = !!editor && editor.text !== editor.saved;

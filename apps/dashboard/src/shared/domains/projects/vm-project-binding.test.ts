@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  projectBindingKey,
   sameProjectBinding,
   validBoundProjectRequest,
 } from './vm-project-binding';
@@ -51,10 +52,25 @@ describe('vm-project-binding', () => {
     ).toBe(false);
   });
 
-  it('compares full binding identity across all fields', () => {
-    expect(sameProjectBinding(binding, { ...binding })).toBe(true);
-    expect(sameProjectBinding(binding, { ...binding, bootId: 'boot-2' })).toBe(
-      false,
-    );
+  it.each(Object.keys(binding) as (keyof VMProjectBinding)[])(
+    'distinguishes a change to %s in keys and receipt comparisons',
+    (field) => {
+      const value = binding[field];
+      const changed = {
+        ...binding,
+        [field]: typeof value === 'number' ? value + 1 : value + ':changed',
+      };
+      expect(sameProjectBinding(binding, changed)).toBe(false);
+      expect(projectBindingKey(binding)).not.toBe(projectBindingKey(changed));
+    },
+  );
+
+  it('ignores property order and transport metadata when identifying a bound project', () => {
+    const reordered = Object.fromEntries(
+      Object.entries(binding).reverse(),
+    ) as unknown as VMProjectBinding;
+    const received = { ...reordered, diagnostic: 'unrelated' };
+    expect(sameProjectBinding(binding, received)).toBe(true);
+    expect(projectBindingKey(binding)).toBe(projectBindingKey(received));
   });
 });
