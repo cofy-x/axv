@@ -126,7 +126,7 @@ function checkToolchainPins(root, violations) {
   }
 }
 
-function checkGitHubWorkflowPinsAndShards(root, walkFiles, violations) {
+function checkGitHubWorkflowPins(root, walkFiles, violations) {
   for (const dir of ['.github/workflows', '.github/actions']) {
     for (const file of walkFiles(
       join(root, dir),
@@ -143,29 +143,6 @@ function checkGitHubWorkflowPinsAndShards(root, walkFiles, violations) {
           violations.push(
             `${rel}:${index + 1}: GitHub Action '${ref}' must be pinned to a full 40-char commit SHA`,
           );
-        }
-      });
-    }
-  }
-
-  const ciChangesPath = join(root, 'scripts/ci/ci-changes.mjs');
-  const ciWorkflowPath = join(root, '.github/workflows/ci.yml');
-  if (existsSync(ciChangesPath) && existsSync(ciWorkflowPath)) {
-    const ciChanges = readFileSync(ciChangesPath, 'utf8');
-    const shardsMatch = /const\s+SHARDS\s*=\s*\[([^\]]+)\]/.exec(ciChanges);
-    if (shardsMatch) {
-      const expectedShards = shardsMatch[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean).length;
-      const ciYaml = readFileSync(ciWorkflowPath, 'utf8');
-      ciYaml.split(/\r?\n/).forEach((line, index) => {
-        for (const m of line.matchAll(/shard[^/\n]*\/(\d+)/g)) {
-          if (Number(m[1]) !== expectedShards) {
-            violations.push(
-              `.github/workflows/ci.yml:${index + 1}: E2E shard total /${m[1]} does not match scripts/ci/ci-changes.mjs SHARDS length (${expectedShards})`,
-            );
-          }
         }
       });
     }
@@ -293,7 +270,7 @@ export function checkExtendedArchitecture(
   violations,
 ) {
   checkToolchainPins(root, violations);
-  checkGitHubWorkflowPinsAndShards(root, walkFiles, violations);
+  checkGitHubWorkflowPins(root, walkFiles, violations);
   checkGoPersistenceAndHttpDecoders(root, walkFiles, isGoTest, violations);
   checkDashboardAndNextstepInvariants(root, walkFiles, isTSTest, violations);
 }

@@ -384,7 +384,7 @@ describe('check-architecture', () => {
     });
   });
 
-  it('enforces toolchain pins, GH Action SHA pinning, CI shard alignment, SQLite/HTTP helpers, Nextstep isolation, lightweight launchers, and CSS @import order', () => {
+  it('enforces toolchain pins, GH Action SHA pinning, SQLite/HTTP helpers, Nextstep isolation, lightweight launchers, and CSS @import order', () => {
     withTempRepo((dir) => {
       mkdirSync(join(dir, '.github/workflows'), { recursive: true });
       mkdirSync(join(dir, 'scripts/ci'), { recursive: true });
@@ -421,10 +421,6 @@ describe('check-architecture', () => {
         'Install Go 1.27.0, Node 24.0.0, and pnpm 12.0.0.\n',
       );
       writeFileSync(
-        join(dir, 'scripts/ci/ci-changes.mjs'),
-        'const SHARDS = [1, 2, 3, 4];\n',
-      );
-      writeFileSync(
         join(dir, '.github/workflows/ci.yml'),
         [
           'jobs:',
@@ -432,7 +428,6 @@ describe('check-architecture', () => {
           '    steps:',
           '      - uses: actions/checkout@v7',
           '      - uses: ./.github/actions/setup-runtime',
-          '      - run: pnpm test:e2e --shard="$BROWSER_SHARD/3"',
         ].join('\n'),
       );
       writeFileSync(
@@ -475,9 +470,6 @@ describe('check-architecture', () => {
       expect(violations.some((v) => v.includes('README.md Node'))).toBe(true);
       expect(violations.some((v) => v.includes('README.md pnpm'))).toBe(true);
       expect(violations.some((v) => v.includes('actions/checkout@v7'))).toBe(
-        true,
-      );
-      expect(violations.some((v) => v.includes('E2E shard total /3'))).toBe(
         true,
       );
       expect(

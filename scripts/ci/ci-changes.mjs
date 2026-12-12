@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { browserProjects } from './browser-projects.ts';
 
 const ROOT_DOC_FILES = new Set([
   'AGENTS.md',
@@ -34,6 +35,7 @@ const E2E_EXACT = new Set([
   'pnpm-workspace.yaml',
   'scripts/build/build.mjs',
   'scripts/ci/ci-changes.mjs',
+  'scripts/ci/browser-projects.ts',
   'scripts/build/dashboard-bundle-budget.json',
   'scripts/build/dashboard-bundle.mjs',
   'scripts/lib/codex-fixture.mjs',
@@ -51,18 +53,7 @@ const NON_BROWSER_SERVER_PREFIXES = [
   'apps/server/internal/daemon/',
 ];
 
-const PR_BROWSER_PROJECTS = [{ project: 'chromium', browser: 'chromium' }];
-
-const FULL_BROWSER_PROJECTS = [
-  { project: 'chromium', browser: 'chromium' },
-  { project: 'firefox', browser: 'firefox' },
-  { project: 'webkit', browser: 'webkit' },
-  { project: 'chromium-dpr2', browser: 'chromium' },
-  { project: 'chromium-touch', browser: 'chromium' },
-  { project: 'webkit-touch', browser: 'webkit' },
-];
-
-const SHARDS = [1, 2, 3, 4];
+const BROWSER_SHARDS = 4;
 
 export function isNonRuntimePath(file) {
   if (ROOT_DOC_FILES.has(file) || NON_RUNTIME_EXACT.has(file)) return true;
@@ -97,11 +88,16 @@ export function isE2EPath(file) {
 
 export function buildBrowserMatrix(enabled, full) {
   if (!enabled) return { include: [] };
-  const projects = full ? FULL_BROWSER_PROJECTS : PR_BROWSER_PROJECTS;
   const include = [];
-  for (const entry of projects) {
-    for (const shard of SHARDS) {
-      include.push({ ...entry, shard });
+  for (const { name, use } of browserProjects) {
+    if (!full && name !== 'chromium') continue;
+    for (let shard = 1; shard <= BROWSER_SHARDS; shard++) {
+      include.push({
+        project: name,
+        browser: use.browserName,
+        shard,
+        shards: BROWSER_SHARDS,
+      });
     }
   }
   return { include };

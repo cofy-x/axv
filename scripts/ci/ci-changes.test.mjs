@@ -62,17 +62,18 @@ describe('classifyChanges', () => {
     expect(result.e2e).toBe(true);
     expect(result.fullE2E).toBe(false);
     expect(result.browserMatrix.include).toEqual([
-      { project: 'chromium', browser: 'chromium', shard: 1 },
-      { project: 'chromium', browser: 'chromium', shard: 2 },
-      { project: 'chromium', browser: 'chromium', shard: 3 },
-      { project: 'chromium', browser: 'chromium', shard: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 1, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 2, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 3, shards: 4 },
+      { project: 'chromium', browser: 'chromium', shard: 4, shards: 4 },
     ]);
   });
 
-  test('runs Linux verification and Chromium E2E for shared CI action changes', () => {
-    const result = classifyChanges([
-      '.github/actions/setup-runtime/action.yml',
-    ]);
+  test.each([
+    '.github/actions/setup-runtime/action.yml',
+    'scripts/ci/browser-projects.ts',
+  ])('runs Chromium E2E for changes to %s', (file) => {
+    const result = classifyChanges([file]);
     expect(result.runtime).toBe(true);
     expect(result.security).toBe(true);
     expect(result.e2e).toBe(true);
