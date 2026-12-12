@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_SIZE } from '../../terminal/terminal-size';
 import { computeHostHeaders } from '../../api/compute';
 import { request } from '../../api/http';
 import type {
@@ -279,8 +280,7 @@ export const machinesApi = {
         method: 'POST',
         body: JSON.stringify({
           requestId,
-          cols: 80,
-          rows: 24,
+          ...DEFAULT_TERMINAL_SIZE,
           ...(directory ? { directory } : {}),
         }),
         headers: computeHostHeaders(hostId),

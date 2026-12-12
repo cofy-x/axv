@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TerminalSession } from './terminal-session';
-import type { TerminalInfo, TerminalSocket } from './terminal-session';
+import type { TerminalInfo } from './terminal-session';
+import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 
 class FakeSocket implements TerminalSocket {
   readyState: TerminalSocket['readyState'] = 0;
@@ -70,7 +71,7 @@ afterEach(() => {
 describe('host terminal sessions', () => {
   it('waits for server readiness and starts only once with the latest clamped dimensions', async () => {
     const { session, socket, options } = harness();
-    session.resize(800, -4);
+    session.resize(800, Number.POSITIVE_INFINITY);
     await Promise.all([session.start(), session.start()]);
     expect(options.createSocket).toHaveBeenCalledOnce();
     expect(options.createSocket).toHaveBeenCalledWith(

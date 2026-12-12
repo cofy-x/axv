@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
+import { clampTerminalSize } from './terminal-size';
 import { canTransferWindowFocus } from '../desktop/focus-transfer';
 
 interface ShellConnection {
@@ -70,11 +71,13 @@ export function createShellTerminal(
           term.textarea?.setAttribute('aria-label', inputLabel);
         }
         const dimensions = fit.proposeDimensions();
-        if (dimensions)
-          term.resize(
-            Math.max(2, Math.min(500, dimensions.cols)),
-            Math.max(1, Math.min(200, dimensions.rows)),
+        if (dimensions) {
+          const { cols, rows } = clampTerminalSize(
+            dimensions.cols,
+            dimensions.rows,
           );
+          term.resize(cols, rows);
+        }
         connection.resize(term.cols, term.rows);
         void connection.start();
         if (firstOpen && mayFocus() && canTransferWindowFocus(host))

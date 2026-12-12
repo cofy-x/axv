@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_SIZE } from '../../../shared/terminal/terminal-size';
 import { continueConversation } from '../../../shared/desktop/codex-continuation';
 import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useCallback, useRef, useState } from 'react';
@@ -285,8 +286,8 @@ export function useCodexTerminalActions({
     if (!session) return false;
     await showSessionDetails(desktop, session, {
       connection: terminalConnectionLabel(snapshot.phase),
-      cols: terminal.current?.cols ?? 80,
-      rows: terminal.current?.rows ?? 24,
+      cols: terminal.current?.cols ?? DEFAULT_TERMINAL_SIZE.cols,
+      rows: terminal.current?.rows ?? DEFAULT_TERMINAL_SIZE.rows,
     });
     return true;
   }, [connection, desktop, terminal]);

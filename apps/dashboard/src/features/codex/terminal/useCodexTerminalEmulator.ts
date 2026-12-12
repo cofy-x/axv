@@ -1,3 +1,4 @@
+import type { TerminalSize } from '../../../shared/terminal/terminal-size';
 import { codexSessions } from '../../../shared/domains/codex/session-api';
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
@@ -30,7 +31,7 @@ interface UseCodexTerminalEmulatorOptions {
   invalidatePaste: () => void;
   recordPasteInput: (sent: boolean) => void;
   setState: Dispatch<SetStateAction<CodexConnectionState>>;
-  setSize: Dispatch<SetStateAction<{ cols: number; rows: number }>>;
+  setSize: Dispatch<SetStateAction<TerminalSize>>;
   setHasSelection: Dispatch<SetStateAction<boolean>>;
   setScrolling: Dispatch<SetStateAction<boolean>>;
   setFeedback: Dispatch<SetStateAction<string>>;
