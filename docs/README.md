@@ -43,6 +43,7 @@ Each fact has one owner. Other pages link to the owner rather than copying.
 | [This map](README.md) | Task index and content ownership |
 | [Product direction](product.md) | Identity, established direction, boundaries and open decisions |
 | [Architecture overview](architecture.md) | Component dependencies, identity boundaries, cross-service lifetimes and shared infrastructure |
+| [Architecture governance](architecture-governance.md) | Branch audit inventory, refactoring decisions, verification and optimization queue |
 | [Desktop architecture](desktop.md) | Application registration, lazy loading, mounted windows, menus, layout persistence and Host Terminal |
 | [Desktop storage](storage.md) | Desktop/extension database baselines, migration runner, browser recovery identity and host project roots |
 | [Host Codex architecture](codex.md) | Provider integration, process/run ownership, VM work context, reconciliation and activity journals |
