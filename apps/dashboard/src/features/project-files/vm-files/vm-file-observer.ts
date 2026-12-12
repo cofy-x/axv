@@ -1,4 +1,4 @@
-import { SerialPoller } from '../../../shared/api/serial-poller';
+import { createPollingTask } from '../../../shared/api/polling-task';
 import type {
   VMProjectBinding,
   VMProjectContent,
@@ -90,7 +90,7 @@ export function createVMFileObserver(options: ObserverOptions) {
   let started = false;
   let inFlight: VMFileObservation | null = null;
   let sample: VMFileObservation | null = null;
-  const poller = new SerialPoller({
+  const poller = createPollingTask({
     intervalMs: 2000,
     timeoutMs: 30000,
     async read({ signal, isCurrent }) {

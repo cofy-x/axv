@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { useVisiblePoller } from '../../../shared/api/useVisiblePoller';
-import type { PollContext } from '../../../shared/api/serial-poller';
+import type { PollContext } from '../../../shared/api/polling-task';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import { codexAPI } from '../../../shared/domains/codex/api';
 import type {

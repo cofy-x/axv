@@ -10,8 +10,11 @@ import {
   OperationRequest,
   operationError,
 } from '../../../shared/domains/machines/operation-requests';
-import { SerialPoller } from '../../../shared/api/serial-poller';
-import type { PollContext } from '../../../shared/api/serial-poller';
+import { createPollingTask } from '../../../shared/api/polling-task';
+import type {
+  PollContext,
+  PollingTaskHandle,
+} from '../../../shared/api/polling-task';
 
 type PreparationAPI = Pick<
   typeof machinesApi,
@@ -50,7 +53,7 @@ export function preparationRunning(job?: PreparationJob) {
 export class PreparationStore {
   private snapshot: PreparationSnapshot = { loading: true, refreshing: false };
   private readonly listeners = new Set<() => void>();
-  private readonly poller: SerialPoller;
+  private readonly poller: PollingTaskHandle;
   private checkNeeded = true;
   private dismissedLatestJob = '';
   private mutationFlight?: Promise<void>;
@@ -63,7 +66,7 @@ export class PreparationStore {
     private readonly api: PreparationAPI = machinesApi,
     private readonly onChanged: () => void = () => {},
   ) {
-    this.poller = new SerialPoller({
+    this.poller = createPollingTask({
       timeoutMs: 15000,
       intervalMs: () =>
         preparationRunning(this.snapshot.job) && !this.snapshot.connectionError

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SerialPoller } from './serial-poller';
-import type { PollContext } from './serial-poller';
+import { createPollingTask } from './polling-task';
+import type { PollContext, PollingTaskHandle } from './polling-task';
 
 function deferred() {
   let resolve!: () => void;
@@ -12,10 +12,10 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const pollers: SerialPoller[] = [];
+const pollers: PollingTaskHandle[] = [];
 
 function harness(
-  overrides: Partial<ConstructorParameters<typeof SerialPoller>[0]> = {},
+  overrides: Partial<Parameters<typeof createPollingTask>[0]> = {},
 ) {
   const options = {
     read: vi.fn(async (_context: PollContext) => {}),
@@ -26,7 +26,7 @@ function harness(
     intervalMs: 5000,
     ...overrides,
   };
-  const poller = new SerialPoller(options);
+  const poller = createPollingTask(options);
   pollers.push(poller);
   return { poller, options };
 }

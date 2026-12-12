@@ -1,4 +1,5 @@
-import { SerialPoller } from './serial-poller';
+import { createPollingTask } from './polling-task';
+import type { PollingTaskHandle } from './polling-task';
 
 export interface PollingSnapshot {
   loading: boolean;
@@ -21,13 +22,13 @@ export interface PollingStoreOptions<
 export class PollingStore<TSnapshot extends PollingSnapshot, TResult> {
   private snapshot: TSnapshot;
   private readonly listeners = new Set<() => void>();
-  private readonly poller: SerialPoller;
+  private readonly poller: PollingTaskHandle;
 
   constructor(
     private readonly options: PollingStoreOptions<TSnapshot, TResult>,
   ) {
     this.snapshot = options.initial;
-    this.poller = new SerialPoller({
+    this.poller = createPollingTask({
       timeoutMs: options.timeoutMs ?? 8000,
       intervalMs: options.intervalMs ?? 5000,
       onStart: () =>

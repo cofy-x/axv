@@ -33,14 +33,6 @@ export const MAX_GO_PACKAGE_PROD_FILES = 12;
 export const OVERSIZED_FILE_ALLOWLIST = {};
 export const OVERSIZED_GO_PACKAGE_ALLOWLIST = {};
 
-export const ALLOWED_DIRECT_SERIAL_POLLER = new Set([
-  'apps/dashboard/src/features/project-files/vm-files/vm-file-observer.ts',
-  'apps/dashboard/src/features/machines/preparation/preparation-store.ts',
-  'apps/dashboard/src/shared/domains/machines/compute-store.ts',
-]);
-
-const DIRECT_SERIAL_POLLER_RE = /\bnew\s+SerialPoller\s*\(/;
-
 const GUEST_RUNTIME_IMPORT =
   /["']github\.com\/cofy-x\/axv\/apps\/server\/internal\/guest(?:\/internal\/[^"']*)?["']/;
 const NEXTSTEP_DASHBOARD_IMPORT =
@@ -463,30 +455,7 @@ export function checkArchitecture(
     );
   }
 
-  // 9. Keep feature-level polling converged on shared/api primitives.
-  for (const file of walkFiles(
-    join(root, 'apps/dashboard/src'),
-    (name) => !isTSTest(name),
-  )) {
-    const relPath = relative(root, file).replace(/\\/g, '/');
-    if (
-      relPath.startsWith('apps/dashboard/src/shared/api/') ||
-      ALLOWED_DIRECT_SERIAL_POLLER.has(relPath)
-    ) {
-      continue;
-    }
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
-    lines.forEach((rawLine, index) => {
-      const line = rawLine.trimStart().startsWith('//') ? '' : rawLine;
-      if (DIRECT_SERIAL_POLLER_RE.test(line)) {
-        violations.push(
-          `${relPath}:${index + 1}: use shared/api/useVisiblePoller or shared/api/polling-task instead of direct new SerialPoller`,
-        );
-      }
-    });
-  }
-
-  // 10. Enforce non-test Go file-count ceilings per package.
+  // 9. Enforce non-test Go file-count ceilings per package.
   const serverDir = join(root, 'apps/server');
   if (existsSync(serverDir)) {
     const serverGoFiles = walkFiles(
@@ -535,7 +504,7 @@ export function checkArchitecture(
     }
   }
 
-  // 11. Keep internal/platform/* leaf packages independent from sibling internal/* packages.
+  // 10. Keep internal/platform/* leaf packages independent from sibling internal/* packages.
   const platformDir = join(root, 'apps/server/internal/platform');
   if (existsSync(platformDir)) {
     const platformFiles = walkFiles(
