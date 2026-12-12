@@ -18,11 +18,13 @@ function imports(file) {
     );
   }
   const result = [];
+
   function record(literal, runtime) {
     if (literal && ts.isStringLiteralLike(literal)) {
       result.push({ spec: literal.text, runtime });
     }
   }
+
   function visit(node) {
     if (ts.isImportDeclaration(node)) {
       record(node.moduleSpecifier, !node.importClause?.isTypeOnly);
@@ -41,6 +43,7 @@ function imports(file) {
     }
     ts.forEachChild(node, visit);
   }
+
   visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest));
   return result;
 }
@@ -55,6 +58,7 @@ function cycles(edges) {
   const active = new Set();
   const path = [];
   const found = [];
+
   function visit(node) {
     if (active.has(node)) {
       found.push([...path.slice(path.indexOf(node)), node].join(' -> '));
@@ -68,6 +72,7 @@ function cycles(edges) {
     path.pop();
     active.delete(node);
   }
+
   for (const node of [...edges.keys()].sort()) visit(node);
   return found;
 }

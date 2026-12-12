@@ -54,7 +54,7 @@ describe('check-architecture', () => {
       );
       write(
         alpha + '/two.ts',
-        'export const two = () => import(/* chunk */ \`./one\`);',
+        'export const two = () => import(/* chunk */ `./one`);',
       );
       write(alpha + '/types.ts', "import './one'; export interface Data {}");
       write(
