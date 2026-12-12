@@ -159,3 +159,51 @@ func TestReadJSONBody(t *testing.T) {
 		t.Fatalf("ReadJSONBody(nil body) = %v, want ErrInvalidJSON", err)
 	}
 }
+
+func TestDecodeJSONAllowEmptyObjectCases(t *testing.T) {
+	type payload struct {
+		Include bool `json:"include"`
+	}
+	opts := DecodeOptions{
+		MaxBytes:           64,
+		RequireContentType: true,
+		RequireUnicode:     true,
+		RequireObject:      true,
+		AllowEmptyObject:   true,
+	}
+
+	// 1. Nil body with omitted Content-Type yields zero-value object.
+	nilReq := httptest.NewRequest(http.MethodPost, "/", nil)
+	nilReq.Body = nil
+	var dst payload
+	if err := DecodeJSON(httptest.NewRecorder(), nilReq, &dst, opts); err != nil || dst.Include {
+		t.Fatalf("nil body failed: %v %+v", err, dst)
+	}
+
+	// 2. Empty body with explicit wrong Content-Type MUST still fail with ErrContentType.
+	wrongEmpty := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
+	wrongEmpty.Header.Set("Content-Type", "text/plain")
+	if err := DecodeJSON(httptest.NewRecorder(), wrongEmpty, &dst, opts); !errors.Is(err, ErrContentType) {
+		t.Fatalf("empty body with text/plain = %v, want ErrContentType", err)
+	}
+
+	// 3. Non-empty body without Content-Type MUST fail with ErrContentType.
+	missingCT := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"include":true}`))
+	if err := DecodeJSON(httptest.NewRecorder(), missingCT, &dst, opts); !errors.Is(err, ErrContentType) {
+		t.Fatalf("non-empty body without Content-Type = %v, want ErrContentType", err)
+	}
+
+	// 4. Whitespace-only body is not treated as empty and fails with ErrInvalidJSON.
+	wsReq := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("   "))
+	wsReq.Header.Set("Content-Type", "application/json")
+	if err := DecodeJSON(httptest.NewRecorder(), wsReq, &dst, opts); !errors.Is(err, ErrInvalidJSON) {
+		t.Fatalf("whitespace body = %v, want ErrInvalidJSON", err)
+	}
+
+	// 5. Valid JSON object decodes normally.
+	okReq := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"include":true}`))
+	okReq.Header.Set("Content-Type", "application/json")
+	if err := DecodeJSON(httptest.NewRecorder(), okReq, &dst, opts); err != nil || !dst.Include {
+		t.Fatalf("valid JSON failed: %v %+v", err, dst)
+	}
+}
