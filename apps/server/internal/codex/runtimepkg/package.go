@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
-	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 )
 
 func Cached(ctx context.Context, a artifactcache.Artifact) (string, error) {
@@ -26,7 +25,7 @@ func Cached(ctx context.Context, a artifactcache.Artifact) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	a, err = artifacts.MirrorArtifact(a, os.Getenv("AXV_ARTIFACT_MIRRORS"))
+	a, err = a.WithMirror(os.Getenv("AXV_ARTIFACT_MIRRORS"))
 	if err != nil {
 		return "", err
 	}
@@ -233,7 +232,7 @@ func Receive(ctx context.Context, home, arch, digest string, body io.Reader) err
 }
 
 func InstallCached(ctx context.Context, home, arch string) error {
-	a, err := artifacts.CodexPackage(arch)
+	a, err := LinuxArchive(arch)
 	if err != nil {
 		return err
 	}

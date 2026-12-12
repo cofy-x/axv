@@ -9,12 +9,21 @@ import (
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
+	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
 	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/cofy-x/axv/apps/server/internal/profile/logs"
 	"github.com/spf13/cobra"
 )
+
+func cacheArtifact(id string) (artifactcache.Artifact, bool) {
+	if id == "codex-arm64" || id == "codex-amd64" {
+		a, err := runtimepkg.LinuxArchive(strings.TrimPrefix(id, "codex-"))
+		return a, err == nil
+	}
+	return artifacts.Lookup(id)
+}
 
 func cacheForCommand() (*artifactcache.Cache, error) {
 	home, err := artifactcache.Home()
@@ -91,11 +100,11 @@ func newCache() *cobra.Command {
 		}
 		var output string
 		command := &cobra.Command{Use: name + usage, Short: short, Args: arguments(cobra.ExactArgs(argc)), RunE: func(cmd *cobra.Command, args []string) error {
-			a, ok := artifacts.Lookup(args[0])
+			a, ok := cacheArtifact(args[0])
 			if !ok {
 				return usageError(fmt.Errorf("select a reviewed official artifact ID"))
 			}
-			a, err := artifacts.MirrorArtifact(a, os.Getenv("AXV_ARTIFACT_MIRRORS"))
+			a, err := a.WithMirror(os.Getenv("AXV_ARTIFACT_MIRRORS"))
 			if err != nil {
 				return err
 			}

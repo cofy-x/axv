@@ -54,7 +54,7 @@ func (s *Service) CreateImage(ctx context.Context, req compute.ImageRequest, upl
 		if err := release.Validate("lima", runtime.GOARCH); err != nil {
 			return result, compute.Problem("invalid_request", "Guest release metadata is invalid: %s", err.Error())
 		}
-		disk, mirrorErr := artifacts.MirrorArtifact(release.Artifact, os.Getenv("AXV_ARTIFACT_MIRRORS"))
+		disk, mirrorErr := release.Artifact.WithMirror(os.Getenv("AXV_ARTIFACT_MIRRORS"))
 		if mirrorErr != nil {
 			return result, compute.Problem("invalid_request", "%s", mirrorErr.Error())
 		}

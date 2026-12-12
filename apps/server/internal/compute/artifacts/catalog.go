@@ -67,10 +67,6 @@ func Official() Catalog {
 	}
 }
 func Lookup(id string) (artifactcache.Artifact, bool) {
-	if id == "codex-arm64" || id == "codex-amd64" {
-		a, err := CodexPackage(id[len("codex-"):])
-		return a, err == nil
-	}
 	c := Official()
 	for arch, a := range c.Lima {
 		if id == "lima-"+arch {

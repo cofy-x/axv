@@ -81,7 +81,7 @@ func (e *Engine) planOfficialGuest(ctx context.Context, plan *Plan, spec *specif
 		return
 	}
 	if release.Artifact.OriginURL == "" {
-		release.Artifact, err = artifacts.MirrorArtifact(release.Artifact, e.mirrors)
+		release.Artifact, err = release.Artifact.WithMirror(e.mirrors)
 		if err != nil {
 			plan.Checks = append(plan.Checks, blocked("release_invalid", "Official AXV image", err.Error()))
 			return

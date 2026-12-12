@@ -14,7 +14,6 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/codex/runtimepkg"
 	"github.com/cofy-x/axv/apps/server/internal/codex/toolcache"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	"github.com/cofy-x/axv/apps/server/internal/compute/artifacts"
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 )
 
@@ -73,7 +72,7 @@ func handleGuestCodexInfo(service *control.Service, access control.GuestAccess, 
 
 	arch := service.MachineArch(r.Context(), access.Machine.Spec.ImageID, access.Machine.Spec.Provider)
 	if os.Getenv("AXV_VM_CODEX_BINARY") == "" {
-		a, err := artifacts.CodexPackage(arch)
+		a, err := runtimepkg.LinuxArchive(arch)
 		if err != nil {
 			failure(w, err)
 			return
@@ -83,7 +82,7 @@ func handleGuestCodexInfo(service *control.Service, access control.GuestAccess, 
 		if !supportsPackage && payload["ready"] != true {
 			payload["reason"] = "Update the Guest image to install a complete Codex runtime."
 		}
-		payload["hostCodexVersion"] = artifacts.CodexVersion
+		payload["hostCodexVersion"] = runtimepkg.Version
 		installed, _ := payload["installed"].(bool)
 		payload["updateAvailable"] = installed && supportsPackage && payload["packageSha256"] != a.SHA256
 		write(w, http.StatusOK, payload)
@@ -121,7 +120,7 @@ func pushCodexToGuest(ctx context.Context, service *control.Service, access cont
 			return 0, nil, err
 		}
 	} else {
-		pkg, err := artifacts.CodexPackage(arch)
+		pkg, err := runtimepkg.LinuxArchive(arch)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -142,14 +141,14 @@ func pushCodexToGuest(ctx context.Context, service *control.Service, access cont
 			return 0, nil, fmt.Errorf("Guest package availability check returned HTTP %d", response.StatusCode)
 		}
 		if response.Header.Get("X-AXV-Codex-SHA256") == pkg.SHA256 {
-			body, err := json.Marshal(map[string]string{"state": "succeeded", "version": artifacts.CodexVersion, "source": "host_package"})
+			body, err := json.Marshal(map[string]string{"state": "succeeded", "version": runtimepkg.Version, "source": "host_package"})
 			return http.StatusOK, body, err
 		}
 		path, err := runtimepkg.Cached(ctx, pkg)
 		if err != nil {
 			return 0, nil, err
 		}
-		art = toolcache.Artifact{Path: path, Size: pkg.Bytes, SHA256: pkg.SHA256, Version: artifacts.CodexVersion, Source: "host_package"}
+		art = toolcache.Artifact{Path: path, Size: pkg.Bytes, SHA256: pkg.SHA256, Version: runtimepkg.Version, Source: "host_package"}
 		endpoint = "package"
 	}
 	file, err := os.Open(art.Path)

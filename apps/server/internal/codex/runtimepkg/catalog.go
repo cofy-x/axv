@@ -1,4 +1,4 @@
-package artifacts
+package runtimepkg
 
 import (
 	"fmt"
@@ -6,9 +6,10 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/artifactcache"
 )
 
-const CodexVersion = "0.172.0"
+const Version = "0.172.0"
 
-func CodexPackage(arch string) (artifactcache.Artifact, error) {
+// LinuxArchive returns the pinned npm package for a guest architecture.
+func LinuxArchive(arch string) (artifactcache.Artifact, error) {
 	var sum, target string
 	var size int64
 	switch arch {
@@ -19,6 +20,6 @@ func CodexPackage(arch string) (artifactcache.Artifact, error) {
 	default:
 		return artifactcache.Artifact{}, fmt.Errorf("unsupported Linux Codex architecture %q", arch)
 	}
-	name := "codex-" + CodexVersion + "-linux-" + target + ".tgz"
+	name := "codex-" + Version + "-linux-" + target + ".tgz"
 	return artifactcache.Artifact{ID: "codex-" + arch, Name: name, URL: "https://registry.npmjs.org/@openai/codex/-/" + name, SHA256: sum, Bytes: size, MaxBytes: size}, nil
 }
