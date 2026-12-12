@@ -14,6 +14,8 @@ import (
 
 const maxConfigBytes = 1 << 20
 
+var errConfigTooLarge = errors.New("configuration exceeds 1 MiB")
+
 type readMode uint8
 
 const (
@@ -55,6 +57,26 @@ func ReadDesktop(home string) (Profile, error) {
 // Compute errors remain separate so a launch-time socket override can replace them.
 func ReadCompute(home string) (Profile, error) {
 	return readProfile(home, readCompute)
+}
+
+// ReadComputeSection reads the original compute JSON for preparation receipts.
+// Unknown fields participate in the receipt, including fields absent from Compute.
+func ReadComputeSection(home string) (json.RawMessage, error) {
+	data, err := readConfigFile(filepath.Join(home, "config.json"))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]json.RawMessage
+	if err := decode(data, &values); err != nil {
+		if errors.Is(err, errConfigTooLarge) {
+			return nil, fmt.Errorf("profile %w", err)
+		}
+		return nil, errors.New("profile configuration must contain a JSON object")
+	}
+	return values["compute"], nil
 }
 
 // ReadRemote resolves mutable remote settings independently of desktop and VM
@@ -174,7 +196,7 @@ func readConfigFile(path string) ([]byte, error) {
 
 func decode(b []byte, value any) error {
 	if len(b) > maxConfigBytes {
-		return fmt.Errorf("configuration exceeds 1 MiB")
+		return errConfigTooLarge
 	}
 	if len(bytes.TrimSpace(b)) == 0 || bytes.TrimSpace(b)[0] != '{' {
 		return fmt.Errorf("expected a JSON object")

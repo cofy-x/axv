@@ -482,6 +482,30 @@ func TestDisconnectAndStartCannotRaceAcrossProfileChange(t *testing.T) {
 	}
 }
 
+func TestPreparationFingerprintRetainsRawComputeSection(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "config.json")
+	const unknown = `{"mode": "disabled", "future": [1,2]}`
+	for _, tc := range []struct {
+		config, wantRaw, wantCanonical string
+	}{
+		{"", "", "null"},
+		{`{"desktop":42}`, "", "null"},
+		{`{"compute":null}`, "null", "null"},
+		{`{"compute":` + unknown + `,"future":"unrelated"}`, unknown, `{"future":[1,2],"mode":"disabled"}`},
+	} {
+		if tc.config != "" {
+			if err := os.WriteFile(path, []byte(tc.config), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		raw, fingerprint, err := readCompute(home)
+		if err != nil || string(raw) != tc.wantRaw || fingerprint != digestJSON(json.RawMessage(tc.wantCanonical)) {
+			t.Fatalf("config %q: raw %s, fingerprint %s, error %v", tc.config, raw, fingerprint, err)
+		}
+	}
+}
+
 func TestCommitCASPreservesConcurrentUnknownSettings(t *testing.T) {
 	e, home := testEngine(t, nil)
 	_, fingerprint, err := readCompute(home)

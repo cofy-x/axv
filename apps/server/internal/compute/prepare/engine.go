@@ -456,21 +456,10 @@ func blocked(id, label, detail string) Requirement {
 }
 
 func readCompute(home string) (json.RawMessage, string, error) {
-	b, err := os.ReadFile(filepath.Join(home, "config.json"))
-	if os.IsNotExist(err) {
-		return nil, digestJSON(nil), nil
-	}
+	raw, err := profile.ReadComputeSection(home)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(b) > 1<<20 {
-		return nil, "", fmt.Errorf("profile configuration exceeds 1 MiB")
-	}
-	var values map[string]json.RawMessage
-	if err = json.Unmarshal(b, &values); err != nil || values == nil {
-		return nil, "", fmt.Errorf("profile configuration must contain a JSON object")
-	}
-	raw := values["compute"]
 	var value any
 	if len(raw) != 0 {
 		if err = json.Unmarshal(raw, &value); err != nil {

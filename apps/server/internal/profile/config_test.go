@@ -3,8 +3,10 @@ package profile
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -129,6 +131,7 @@ func TestProfileConfigurationSizeLimit(t *testing.T) {
 		want string
 	}{
 		{"read", func() error { _, err := Read(home); return err }, "AXV configuration: configuration exceeds 1 MiB"},
+		{"preparation", func() error { _, err := ReadComputeSection(home); return err }, "profile configuration exceeds 1 MiB"},
 		{"compute", func() error { return SaveCompute(home, Compute{Mode: "disabled"}) }, "AXV configuration: configuration exceeds 1 MiB"},
 		{"remote", func() error { _, err := SaveRemoteEnabled(home, true); return err }, "AXV configuration: configuration exceeds 1 MiB"},
 		{"cloudflare-switch", func() error { _, err := SaveCloudflareEnabled(home, false); return err }, "configuration exceeds 1 MiB"},
@@ -151,6 +154,90 @@ func TestProfileConfigurationSizeLimit(t *testing.T) {
 			got, err := os.ReadFile(path)
 			if err != nil || !bytes.Equal(got, oversized) {
 				t.Fatalf("oversized profile changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestConfigUpdatesStayWithinReadLimit(t *testing.T) {
+	// The account fields permit enabling Cloudflare. Every update below adds
+	// fields to this document, while the unknown value must survive the update.
+	const prefix = `{"cloudflare":{"origin":"https://axv.example.com","issuer":"https://my-team.cloudflareaccess.com","audience":"aud","owner_subject":"owner"},"future":"`
+	const suffix = `"}`
+	updates := map[string]func(string, string) error{
+		"compute": func(home, _ string) error {
+			return SaveCompute(home, Compute{Mode: "disabled"})
+		},
+		"remote": func(home, _ string) error {
+			_, err := SaveRemoteEnabled(home, true)
+			return err
+		},
+		"ingress": func(home, _ string) error {
+			_, err := SaveCloudflareEnabled(home, true)
+			return err
+		},
+		"management": func(home, revision string) error {
+			settings := completeCloudflare()
+			settings.Enabled = false
+			_, _, err := SaveCloudflareConfiguration(home, revision, settings)
+			return err
+		},
+		"token": func(home, revision string) error {
+			_, _, err := SaveCloudflareAPIToken(home, revision, "token")
+			return err
+		},
+	}
+	for name, update := range updates {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, "config.json")
+			save := func(future string) error {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(prefix+future+suffix), 0600); err != nil {
+					t.Fatal(err)
+				}
+				_, revision, err := ReadCloudflareConfiguration(home)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return update(home, revision)
+			}
+			read := func() []byte {
+				t.Helper()
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return data
+			}
+
+			if err := save(""); err != nil {
+				t.Fatal(err)
+			}
+			pretty := read()
+			if !bytes.HasSuffix(pretty, []byte("\n")) || !bytes.Contains(pretty, []byte("\n  ")) {
+				t.Fatal("small profile lost its usual indented representation")
+			}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, pretty); err != nil {
+				t.Fatal(err)
+			}
+			future := strings.Repeat("x", maxConfigBytes-compact.Len())
+			if err := save(future); err != nil {
+				t.Fatalf("update at the limit: %v", err)
+			}
+			saved := read()
+			if len(saved) != maxConfigBytes || !bytes.Contains(saved, []byte(`"future":"`+future+`"`)) {
+				t.Fatalf("size = %d or unknown field changed", len(saved))
+			}
+			if _, err := Read(home); err != nil {
+				t.Fatalf("saved profile is unreadable: %v", err)
+			}
+			if err := save(future + "x"); !errors.Is(err, errConfigTooLarge) {
+				t.Fatalf("update above the limit: %v", err)
+			}
+			if string(read()) != prefix+future+"x"+suffix {
+				t.Fatal("rejected update replaced the previous configuration")
 			}
 		})
 	}
