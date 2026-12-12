@@ -26,6 +26,39 @@ describe('check-architecture', () => {
     expect(checkArchitecture(repoRoot)).toEqual([]);
   });
 
+  it('rejects literal application IDs in the shell while allowing generic icon names', () => {
+    withTempRepo((dir) => {
+      const shell = join(dir, 'packages/nextstep/src');
+      mkdirSync(shell, { recursive: true });
+      const hardcoded = [
+        "const machineCreation = 'machine-create';",
+        "const remoteAccess = 'remote-access';",
+        "const app = { appId: 'guest-terminal' };",
+        "if (window.appId === 'guest-terminal') close();",
+        "window.appId = 'future-tool';",
+        "desktop.openApp('future-tool');",
+        "desktop.launchApp('future-tool');",
+        "desktop.isApplicationOnDesktop('future-tool');",
+        "desktop.showDesktopApplication('future-tool');",
+        "const launch = <Launcher appId={'future-tool'} />;",
+      ];
+      writeFileSync(
+        join(shell, 'menu.tsx'),
+        [
+          ...hardcoded,
+          "const icons = ['terminal', 'guest-terminal', 'applications'];",
+          "// Example: desktop.openApp('example');",
+          'const help = "desktop.openApp(\'example\')";',
+        ].join('\n'),
+      );
+      expect(checkArchitecture(dir)).toEqual(
+        hardcoded.map((_, i) =>
+          expect.stringContaining(`packages/nextstep/src/menu.tsx:${i + 1}:`),
+        ),
+      );
+    });
+  });
+
   it('follows aliases, re-exports and literal lazy imports without treating comments or type references as runtime edges', () => {
     withTempRepo((dir) => {
       const write = (file, source) => {
