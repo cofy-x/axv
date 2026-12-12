@@ -15,6 +15,29 @@ The starting revision is `84820f20`. The [component graph and state ownership ma
 | Directory and utility boundaries | Go internal packages and leaf platform packages support service composition. Browser features import shared domains and infrastructure. | Type checking and architecture fixtures cover dependency direction, peer feature imports, shared-domain cycles and the generic shell. See [architecture checks](../scripts/ci/check-architecture.test.mjs). |
 | Verification and release | Make and package scripts invoke the build, isolated Go/Vitest/Playwright runners, smoke and release checks. CI selects jobs and shards. | Preserve executable receipts, test isolation, coverage by browser/device and dependency-free CI change classification. See [development](development.md) and [releasing](releasing.md). |
 
+## Dependencies inside the workstation
+
+```mermaid
+flowchart LR
+    Composition[Dashboard app] --> Features[Feature views and commands]
+    Features --> Shell[Nextstep public package]
+    Features --> Domains[Browser domain clients and stores]
+    Domains --> HTTP[Browser HTTP and polling primitives]
+    CLI[Cache CLI] --> VMArtifacts[VM artifact catalog]
+    CLI --> AgentArtifacts[Codex Linux archive]
+    VMArtifacts --> Cache[Artifact cache and mirror policy]
+    AgentArtifacts --> Cache
+    Local[Local preview manager] --> Client[Verified compute host client]
+    Published[Publication manager] --> Client
+    HostTerm[Host terminal and Codex] --> Size[Terminal dimensions]
+    GuestTerm[Guest terminal] --> Size
+    Wire[WebSocket PTY frames] --> Size
+```
+
+The [service graph](architecture.md#ownership-and-dependencies) covers processes, sockets, storage and providers. The [state map](architecture.md#state-ownership) covers durable and ephemeral state. Go's compiled package graph distinguishes the host executable from the guest executable. Both can depend on guest protocol and image contracts. The terminal size policy and the cache mirror policy are available to their callers without a service dependency.
+
+The remaining repository inputs have separate consumers. The sample service units and host configuration feed startup. The example extension and SDK feed the sandbox catalog. Guest image recipes feed image validation and release packaging. Project recipes run inside their own project environments. The release notice manifest records bundled third-party material. See [startup](startup.md), [extensions](api/extensions.md), [image recipes](../images/guest/README.md), [project recipes](usage.md#credentials-for-project-tasks) and [releasing](releasing.md).
+
 ## Decisions and verification
 
 | Batch | Decision and alternative | Evidence |
@@ -22,14 +45,22 @@ The starting revision is `84820f20`. The [component graph and state ownership ma
 | Browser matrix | Both the dependency-free CI classifier and Playwright consume one typed project list. The matrix supplies both parts of each shard coordinate. This removes the CI project copy, the second copy of common high-density test matches and the regex that compared source text with workflow denominators. | All 2,166 listed tests in 57 files matched the baseline byte for byte. The isolated classifier produced four Chromium jobs for PR coverage and 24 for the full matrix. Classifier and architecture fixtures passed. |
 | Workspace focus | Restore and live transitions share workspace membership, order repair and visible-focus selection in the layout model. The existing v2 format represents an explicit desktop selection with null. Switching and live reconciliation can recover focus independently. | Model fixtures cover explicit and missing focus, sticky and minimized windows and mounted window identity. Independent differential review compared 4,000 persisted layouts and 12,001 switches with the baseline. |
 | Compute browser binding | Domain clients construct requests from captured host identity. A single encoder supplies host and optional generation headers, including generation zero. Cloudflare publishing uses the environment, project list and binding clients. Intercepting all fetches would obscure which operations require identity. | Wire-level tests exercise current inventories, omitted generation, generation zero, path escaping and deadline expiry. All 662 dashboard tests passed. |
+| Polling (`01e753d`) | The imperative task directly owns its state machine. Store subscriptions and visibility hooks supply their distinct policies. The deleted class and forwarding methods had identical operations and options. | All three constructor exceptions migrated. Lifecycle tests exercise coalescing, reentrancy, aborts, timers and late completions. The module exposes a single construction path. |
+| Icon activation (`e6ffdcd`) | The icon model projects data. Pointer, keyboard and menu events use one dispatcher with host callbacks, application launching and resource parameters. | Package tests cover unavailable applications, callback precedence, resource identity and multiple selection. |
+| Preview forwarding (`0da7f0a`) | The compute client owns captured-socket connections, the private preview request, binding revalidation and shutdown. Each surface owns admission, response policy and its unavailable response. | Real-socket regressions cover the original host after gateway rebinding, replacement guests, escaped paths, cookies and unavailable services. |
+| Terminal dimensions (`fe78e57`) | Host and guest managers and WebSocket framing share the dimension policy. The host terminal reads its optional project path and Codex reads its database identity at their respective HTTP adapters. | Size, malformed-query, guest, terminal, Codex and framing tests passed. The published desktop SQL baseline retains its CHECK constraints. |
+| Codex session transport (`eef7b36`) | One target-bound client owns eight operations. Host database checks and guest host headers, tagging and read deadlines are selected at construction. VM inventory consumers share selection and independent per-guest failure handling. | Wire tests check encoded paths, exact run IDs, methods, bodies, aborted/stale selections and data shapes. |
+| Deferred views (`bbc8988`) | Menu factories belong with feature commands, and both project launchers reuse the existing deferred view owner. Views can now load without importing their own registration. | A full source walk located four value cycles through deferred views. After migration the affected views retained their dynamic importers and the production build retained two startup chunks. |
+| Binding identity (`458f102`) | Eight fields define exact VM project binding equality and the observation key. A file path, read generation and draft validation each add their own semantics. | Tests change each identity field and vary property order. Legacy draft recovery still accepts the data shapes covered by its tests. |
+| Codex archives (`783b334`) | Runtime package metadata belongs to the agent installer. The cache CLI dispatches reviewed public IDs to the VM and Codex catalogs. Both catalogs apply the artifact cache mirror policy. | The Go dependency graph shows the Linux agent installer no longer pulls in the compute or guest packages. Catalog and CLI tests cover digests, architecture aliases and accepted cache IDs. |
+| Import constraints (`67bfc1f`) | The architecture checker reads TypeScript syntax and resolves aliases, re-exports and literal lazy imports. It checks type dependencies at layer boundaries and checks value dependencies for file-level cycles. | Fixtures cover aliases, a lazy cycle, package CSS exports, comments, string literals and type-only references. |
 
 ## Optimization queue
 
 | Candidate | Evidence and disposition |
 | --- | --- |
-| Compute preview forwarding | The local preview and Cloudflare publishing proxies each form the private host request. Review both normal and upgrade requests, local credentials and per-adapter response policy before consolidating. |
-| Host and VM Codex sessions | The domain clients spell the same session/run operation paths. Compare tagging, timeouts, exact-run lookups and host/guest capabilities before choosing the interface. |
-| Shell activation | Mouse, keyboard and menu paths dispatch desktop icons. Trace app shortcuts, resources, unavailable apps and host callbacks. Compare the shell's viewport decision with its geometry owner. |
-| Extension schema | Desktop and standalone stores both create extension tables and a private identity. Reconcile DDL ownership only with an independent check against each historical catalog and seed behavior. |
-| Transactions | Repeated single-writer transaction callbacks exist across stores. Inspect locking order, read-only transactions, error precedence and rollback before deciding whether to share the executor. |
+| Extension schema | AXV7 and AXE2 are independently published migration histories. Both initial catalogs define the extension tables. On shared open, the extension store compares the SQLite catalog with a pristine standalone catalog. Keep the frozen migrations and this compatibility check. See [extension storage](storage.md#installed-application-storage). |
+| Transactions | Four stores repeated the default begin, rollback, callback and commit sequence. Review read-only snapshots and early returns separately. |
+| Continuation requests | Check the former persistence namespace and redundant pending/attempt state against current per-view retries. |
+| Build and release digests | Build receipts and VM/release verification use multiple whole-file hashing implementations. The installer adds cancellation and guest metadata has separate bounded file requirements. |
 | Product decisions | Future VM providers, supervision, cross-device recovery and installed-browser acceptance remain with their [product owner](product.md#decisions-still-open). |
