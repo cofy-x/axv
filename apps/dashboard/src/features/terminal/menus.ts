@@ -1,7 +1,7 @@
 import type { MenuItem } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import {
+  bindWindowCommandMenu,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 
 export function terminalSessionMenu(
@@ -9,13 +9,7 @@ export function terminalSessionMenu(
   windowId: string,
   { compact = false } = {},
 ): MenuItem[] {
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    label,
-    disabled: !commands.canExecute(windowId, id),
-    action: () => {
-      void commands.execute(windowId, id);
-    },
-  });
+  const command = bindWindowCommandMenu(commands, windowId);
   const items = [
     command('Clear', 'terminal:clear'),
     command('Details', 'terminal:details'),

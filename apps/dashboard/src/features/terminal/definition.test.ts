@@ -56,6 +56,7 @@ describe('terminal application integration', () => {
     commands.register(owner.id, 'terminal:clear', first);
     commands.register('terminal:second', 'terminal:clear', second);
     const original = app.menu!(owner, desktop);
+    expect(menu(original, 'Clear')).not.toHaveProperty('id');
     menu(original, 'Clear').action!();
     expect(first).toHaveBeenCalledOnce();
     expect(second).not.toHaveBeenCalled();

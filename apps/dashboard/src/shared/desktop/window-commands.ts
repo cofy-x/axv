@@ -1,3 +1,5 @@
+import type { MenuItem } from '@cofy-x/axv-nextstep';
+
 export type WindowCommand =
   | 'terminal:new-session'
   | 'terminal:copy'
@@ -85,3 +87,23 @@ export function createWindowCommands() {
 }
 
 export type WindowCommands = ReturnType<typeof createWindowCommands>;
+
+export function bindWindowCommandMenu(
+  commands: WindowCommands,
+  windowId: string,
+  { includeId = false } = {},
+) {
+  return (
+    label: string,
+    id: WindowCommand,
+    onError?: (error: unknown) => void | Promise<void>,
+  ): MenuItem => ({
+    ...(includeId ? { id } : {}),
+    label,
+    disabled: !commands.canExecute(windowId, id),
+    action: () => {
+      const result = commands.execute(windowId, id);
+      if (onError) void result.catch(onError);
+    },
+  });
+}

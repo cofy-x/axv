@@ -1,20 +1,15 @@
 import type { MenuItem } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import {
+  bindWindowCommandMenu,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 
 export function codexEditMenu(
   commands: WindowCommands,
   windowId: string,
 ): MenuItem[] {
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    id,
-    label,
-    disabled: !commands.canExecute(windowId, id),
-    action: () => {
-      void commands.execute(windowId, id);
-    },
+  const command = bindWindowCommandMenu(commands, windowId, {
+    includeId: true,
   });
   return [
     command('Copy', 'codex:copy'),
@@ -29,13 +24,8 @@ export function codexSessionMenu(
   windowId: string,
 ): MenuItem[] {
   const archived = commands.canExecute(windowId, 'codex:unarchive');
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    id,
-    label,
-    disabled: !commands.canExecute(windowId, id),
-    action: () => {
-      void commands.execute(windowId, id);
-    },
+  const command = bindWindowCommandMenu(commands, windowId, {
+    includeId: true,
   });
   return [
     ...(commands.canExecute(windowId, 'codex:open-running')

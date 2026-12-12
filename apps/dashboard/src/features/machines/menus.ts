@@ -4,9 +4,10 @@ import type {
   MenuGroup,
   MenuItem,
 } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import {
+  bindWindowCommandMenu,
+  type WindowCommand,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import type { VMAction } from '../../shared/domains/machines/lifecycle';
 
@@ -28,13 +29,8 @@ export function createMachinesMenu(
 ): MenuGroup[] {
   const hostId = String(window.viewState.machineHostId || '');
   const machineId = String(window.viewState.machineId || '');
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    id,
-    label,
-    disabled: !commands.canExecute(window.id, id),
-    action: () => {
-      void commands.execute(window.id, id);
-    },
+  const command = bindWindowCommandMenu(commands, window.id, {
+    includeId: true,
   });
   const selected = (label: string, action: MachineMenuAction) =>
     command(label, machineMenuCommand(action, hostId, machineId));
@@ -100,13 +96,7 @@ export function guestTerminalSessionMenu(
   windowId: string,
   { compact = false }: { compact?: boolean } = {},
 ): MenuItem[] {
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    label,
-    disabled: !commands.canExecute(windowId, id),
-    action: () => {
-      void commands.execute(windowId, id);
-    },
-  });
+  const command = bindWindowCommandMenu(commands, windowId);
   return [
     command('Clear', 'terminal:clear'),
     command('Details', 'terminal:details'),

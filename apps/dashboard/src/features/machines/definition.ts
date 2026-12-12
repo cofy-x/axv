@@ -1,7 +1,7 @@
-import type { AppDefinition, MenuItem } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import type { AppDefinition } from '@cofy-x/axv-nextstep';
+import {
+  bindWindowCommandMenu,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { deferWindow } from '../../shared/desktop/defer-window';
 import { createMachinesMenu, guestTerminalSessionMenu } from './menus';
@@ -78,13 +78,7 @@ export function createGuestTerminalApp(
     defaultSize: { width: 740, height: 470 },
     minSize: { width: 320, height: 300 },
     menu: (window, desktop) => {
-      const command = (label: string, id: WindowCommand): MenuItem => ({
-        label,
-        disabled: !commands.canExecute(window.id, id),
-        action: () => {
-          void commands.execute(window.id, id);
-        },
-      });
+      const command = bindWindowCommandMenu(commands, window.id);
       return [
         {
           id: 'file',

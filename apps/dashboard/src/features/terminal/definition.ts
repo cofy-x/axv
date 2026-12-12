@@ -1,7 +1,7 @@
-import type { AppDefinition, MenuItem } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import type { AppDefinition } from '@cofy-x/axv-nextstep';
+import {
+  bindWindowCommandMenu,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { openTerminalWindow } from '../../shared/desktop/app-launchers';
 import { terminalSessionMenu } from './menus';
@@ -20,13 +20,7 @@ export function createTerminalApp(commands: WindowCommands): AppDefinition {
     defaultSize: { width: 700, height: 460 },
     minSize: { width: 360, height: 280 },
     menu: (window, desktop) => {
-      const command = (label: string, id: WindowCommand): MenuItem => ({
-        label,
-        disabled: !commands.canExecute(window.id, id),
-        action: () => {
-          void commands.execute(window.id, id);
-        },
-      });
+      const command = bindWindowCommandMenu(commands, window.id);
       return [
         {
           id: 'file',

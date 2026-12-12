@@ -36,4 +36,32 @@ describe('Codex application menus', () => {
     expect(original).toHaveBeenCalledOnce();
     expect(other).not.toHaveBeenCalled();
   });
+
+  it('reports a failed Project command through the owning desktop', async () => {
+    const commands = createWindowCommands();
+    const dialog = vi.fn();
+    const owner = {
+      id: 'codex:session:run',
+      params: { sessionId: 'session', runId: 'run' },
+    } as unknown as DesktopWindow;
+    commands.register(owner.id, 'codex:project-files', async () => {
+      throw new Error('Project is unavailable');
+    });
+    const groups = createCodexApp(commands).menu!(owner, {
+      dialog,
+    } as unknown as DesktopAPI);
+    const item = groups
+      .find((group) => group.id === 'project')!
+      .items.find((item) => item.id === 'codex:project-files')!;
+    expect(item.disabled).toBe(false);
+    item.action!();
+    await vi.waitFor(() =>
+      expect(dialog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Action failed',
+          message: 'Project is unavailable',
+        }),
+      ),
+    );
+  });
 });

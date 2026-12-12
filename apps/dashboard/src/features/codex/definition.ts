@@ -1,13 +1,13 @@
-import type { AppDefinition, MenuItem } from '@cofy-x/axv-nextstep';
-import type {
-  WindowCommand,
-  WindowCommands,
+import type { AppDefinition } from '@cofy-x/axv-nextstep';
+import {
+  bindWindowCommandMenu,
+  type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { openCodexEnvironment } from '../../shared/desktop/app-launchers';
 import { CodexApp } from './CodexApp';
 import { codexEditMenu, codexSessionMenu } from './menus';
 import { deferWindow } from '../../shared/desktop/defer-window';
-import { runCommand } from '../../shared/desktop/dialogs';
+import { reportError } from '../../shared/desktop/dialogs';
 
 const CodexEnvironment = deferWindow(() =>
   import('./CodexEnvironment').then((module) => module.CodexEnvironment),
@@ -48,13 +48,8 @@ export function createCodexApp(commands: WindowCommands): AppDefinition {
     minSize: { width: 360, height: 320 },
     menu: (window, desktop) => {
       const isRun = !!(window.params.sessionId && window.params.runId);
-      const command = (label: string, id: WindowCommand): MenuItem => ({
-        id,
-        label,
-        disabled: !commands.canExecute(window.id, id),
-        action: () => {
-          void commands.execute(window.id, id);
-        },
+      const command = bindWindowCommandMenu(commands, window.id, {
+        includeId: true,
       });
       return [
         {
@@ -104,16 +99,9 @@ export function createCodexApp(commands: WindowCommands): AppDefinition {
                     ['Project Files', 'codex:project-files'],
                     ['Host Terminal', 'codex:terminal'],
                   ] as const
-                ).map(([label, id]) => ({
-                  id,
-                  label,
-                  disabled: !commands.canExecute(window.id, id),
-                  action: () => {
-                    void runCommand(desktop, async () => {
-                      await commands.execute(window.id, id);
-                    });
-                  },
-                })),
+                ).map(([label, id]) =>
+                  command(label, id, (error) => reportError(desktop, error)),
+                ),
               },
             ]
           : []),
