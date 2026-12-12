@@ -1,6 +1,12 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 
+// Open without waiting for a FIFO writer so fstat can reject special files.
+export const regularFileReadFlags =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
+
 /**
  * Read a bounded regular file via one non-following file descriptor to avoid
  * lstat-to-open TOCTOU races.
@@ -9,10 +15,7 @@ export async function readRegularFile(
   path,
   { encoding, minBytes, maxBytes, checkStat, notRegularMessage } = {},
 ) {
-  const handle = await open(
-    path,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-  );
+  const handle = await open(path, regularFileReadFlags);
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) {

@@ -16,6 +16,7 @@ const harnessSources = await Promise.all(
   [
     ['scripts/build/measure-dashboard.mjs', './measure-dashboard.mjs'],
     ['scripts/lib/file-sha256.mjs', '../lib/file-sha256.mjs'],
+    ['scripts/lib/regular-file.mjs', '../lib/regular-file.mjs'],
     ['scripts/lib/codex-fixture.mjs', '../lib/codex-fixture.mjs'],
     ['scripts/lib/shell-fixture.mjs', '../lib/shell-fixture.mjs'],
     ['scripts/lib/test-temp.mjs', '../lib/test-temp.mjs'],

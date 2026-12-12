@@ -40,6 +40,7 @@ const E2E_EXACT = new Set([
   'scripts/build/dashboard-bundle.mjs',
   'scripts/lib/codex-fixture.mjs',
   'scripts/lib/file-sha256.mjs',
+  'scripts/lib/regular-file.mjs',
   'scripts/lib/lib.mjs',
   'scripts/lib/shell-fixture.mjs',
   'scripts/lib/test-output.mjs',

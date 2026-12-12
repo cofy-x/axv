@@ -1,15 +1,13 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { regularFileReadFlags } from './regular-file.mjs';
 
 /** Hash the bytes from a single open descriptor, checking cancellation between reads. */
 export async function sha256File(
   path,
   { signal, nonemptyRegularFileError } = {},
 ) {
-  const flags = nonemptyRegularFileError
-    ? constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
-    : 'r';
+  const flags = nonemptyRegularFileError ? regularFileReadFlags : 'r';
   const file = await open(path, flags);
   try {
     if (nonemptyRegularFileError) {

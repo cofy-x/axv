@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,5 +46,30 @@ it.skipIf(process.platform === 'win32')(
     await symlink(path, link);
     expect(await sha256File(link)).toBe(await sha256File(path, options));
     await expect(sha256File(link, options)).rejects.toThrow();
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a FIFO release input without waiting for a writer',
+  () => {
+    execFileSync('mkfifo', [path]);
+    // A child lets the timeout terminate a blocked open if either reader regresses.
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import assert from 'node:assert/strict';
+      import { sha256File } from './scripts/lib/file-sha256.mjs';
+      import { readRegularFile } from './scripts/lib/regular-file.mjs';
+      const path = process.argv[1];
+      await assert.rejects(sha256File(path, { nonemptyRegularFileError: 'regular file required' }), /regular file required/);
+      await assert.rejects(readRegularFile(path), /Expected regular file/);
+    `,
+        path,
+      ],
+      { cwd: new URL('../../', import.meta.url), timeout: 3000 },
+    );
   },
 );
