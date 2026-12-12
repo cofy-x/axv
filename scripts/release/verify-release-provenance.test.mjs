@@ -90,6 +90,18 @@ test.each([
   },
 );
 
+test('reports malformed release versions as a provenance selection error', () => {
+  for (const invalid of ['v8.3.2', '8.3.2-rc.01'])
+    expect(() =>
+      releaseProvenancePolicy({
+        kind: 'app',
+        version: invalid,
+        source,
+        directory: tmpdir(),
+      }),
+    ).toThrow('Select a release version such as 0.1.0 or 0.1.0-rc.1.');
+});
+
 test.each([
   { kind: 'other' },
   { version: undefined },

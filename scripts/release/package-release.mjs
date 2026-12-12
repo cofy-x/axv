@@ -11,31 +11,13 @@ import {
   productionTags,
   root,
 } from '../lib/lib.mjs';
+import { releaseVersionError } from './release-version.mjs';
 import { writeReleaseNotices } from './release-notices.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
 
 export async function validateReleaseVersion(version) {
-  if (
-    typeof version !== 'string' ||
-    version.trim() !== version ||
-    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(
-      version ?? '',
-    )
-  )
-    throw new Error(
-      'VERSION must be a release version such as 0.1.0 or 0.1.0-rc.1.',
-    );
-  if (
-    version
-      .split('-')
-      .slice(1)
-      .join('-')
-      .split('.')
-      .some((part) => /^0\d+$/.test(part))
-  )
-    throw new Error(
-      'Numeric prerelease identifiers must not have leading zeroes.',
-    );
+  const error = releaseVersionError(version);
+  if (error) throw new Error(error);
   for (const path of [
     'package.json',
     'apps/dashboard/package.json',
