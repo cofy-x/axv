@@ -4,6 +4,7 @@ import {
   adjacentWindowBounds,
   arrangeDesktopIconPositions,
   desktopApplicationIcons,
+  desktopLayoutMode,
   iconWorkArea,
   inWorkspace,
   isApplicationOnDesktop as applicationOnDesktop,
@@ -142,7 +143,7 @@ export function useDesktopController(props: DesktopProps) {
               !win.minimized &&
               inWorkspace(win, current.currentWorkspaceId),
           );
-          if (source && viewport.width >= 600) {
+          if (source && !desktopLayoutMode(viewport).mobile) {
             const area = windowWorkArea(
               viewport,
               minimizedWindows(current.windows, current.currentWorkspaceId)
@@ -365,7 +366,9 @@ export function useDesktopController(props: DesktopProps) {
           minimizedWindows(current.windows, current.currentWorkspaceId).length >
             0,
         );
-        const key = viewport.width < 600 ? 'compactIcons' : 'icons';
+        const key = desktopLayoutMode(viewport).mobile
+          ? 'compactIcons'
+          : 'icons';
         return {
           ...current,
           [key]: arrangeDesktopIconPositions(
