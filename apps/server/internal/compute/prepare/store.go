@@ -67,18 +67,6 @@ func openStore(dir string) (*taskStore, error) {
 	return s, nil
 }
 
-func (s *taskStore) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func readRecord(row *sql.Row) (record, error) {
 	var r record
 	var data []byte
@@ -108,7 +96,7 @@ func writeRecord(ctx context.Context, tx *sql.Tx, r record) error {
 
 func (s *taskStore) mutate(ctx context.Context, id string, revision bool, fn func(*record) error) (record, error) {
 	var r record
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
 		r, err = readRecord(tx.QueryRowContext(ctx, "SELECT data FROM jobs WHERE id=?", id))
 		if err != nil {
@@ -170,7 +158,7 @@ func existingRequest(ctx context.Context, tx *sql.Tx, id, kind, fingerprint stri
 
 func (s *taskStore) request(ctx context.Context, id, kind, fingerprint string) (*record, error) {
 	var found *record
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
 		found, err = existingRequest(ctx, tx, id, kind, fingerprint)
 		return err
@@ -180,7 +168,7 @@ func (s *taskStore) request(ctx context.Context, id, kind, fingerprint string) (
 
 func (s *taskStore) create(ctx context.Context, r record, fingerprint string) (record, bool, error) {
 	created := false
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		found, err := existingRequest(ctx, tx, r.Job.RequestID, "start", fingerprint)
 		if err != nil {
 			return err
@@ -220,7 +208,7 @@ func (s *taskStore) action(ctx context.Context, id, kind string, request ActionR
 		ID      string
 		Request ActionRequest
 	}{id, request})
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		found, err := existingRequest(ctx, tx, request.RequestID, kind, fingerprint)
 		if err != nil {
 			return err

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type CodexMetadataPatch struct {
@@ -31,7 +33,7 @@ func (s *Store) PatchCodexMetadata(ctx context.Context, sessionID string, patch 
 		}
 	}
 	var session CodexSession
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value=value WHERE key='databaseId'"); err != nil {
 			return err
 		}

@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func (s *Store) Bootstrap(ctx context.Context, clientID string) (Bootstrap, error) {
 	b := Bootstrap{Layout: json.RawMessage("null")}
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
 		if err = tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='databaseId'").Scan(&b.DatabaseID); err != nil {
 			return err

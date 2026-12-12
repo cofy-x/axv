@@ -235,18 +235,6 @@ OR EXISTS(SELECT 1 FROM extension_apps WHERE id IS NULL OR typeof(generation) !=
 	return err
 }
 
-func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // Metadata and grant checks must not materialize app HTML in Go. SQLite still
 // reads the package JSON, but projects only the manifest across the SQL boundary.
 // Complete immutable packages are validated on startup and content reads retain
@@ -310,7 +298,7 @@ func (s *Store) Install(ctx context.Context, p Package, expected *int64) (app Re
 	if err != nil {
 		return app, false, err
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		current, err := readApp(ctx, tx, p.Manifest.ID)
 		if err != nil && !isCode(err, "extension_not_found") {
 			return err
@@ -347,7 +335,7 @@ ON CONFLICT(id) DO UPDATE SET digest=excluded.digest,generation=excluded.generat
 }
 
 func (s *Store) Change(ctx context.Context, id string, expected int64, enabled, installed bool) (app Record, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		current, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err
@@ -382,7 +370,7 @@ func readDocument(ctx context.Context, tx *sql.Tx, id string) (Document, error) 
 }
 
 func (s *Store) Data(ctx context.Context, id string) (doc Document, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := readApp(ctx, tx, id); err != nil {
 			return err
 		}
@@ -393,7 +381,7 @@ func (s *Store) Data(ctx context.Context, id string) (doc Document, err error) {
 }
 
 func (s *Store) Purge(ctx context.Context, id string, expected int64) (doc Document, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err
@@ -429,7 +417,7 @@ func writeDocument(ctx context.Context, tx *sql.Tx, id string, value json.RawMes
 }
 
 func (s *Store) scope(ctx context.Context, id, digest string, generation int64) (app Record, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error { app, err = checkScope(ctx, tx, id, digest, generation); return err })
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error { app, err = checkScope(ctx, tx, id, digest, generation); return err })
 	return app, err
 }
 
@@ -448,7 +436,7 @@ func (s *Store) sessionData(ctx context.Context, session session, value json.Raw
 	if session.storeID != s.ID() {
 		return doc, storeChanged()
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := checkScope(ctx, tx, session.app, session.digest, session.generation)
 		if err != nil {
 			return err
@@ -467,7 +455,7 @@ func (s *Store) sessionData(ctx context.Context, session session, value json.Raw
 }
 
 func (s *Store) Content(ctx context.Context, id, digest string) (html string, err error) {
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	err = sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
 		app, err := readApp(ctx, tx, id)
 		if err != nil {
 			return err
