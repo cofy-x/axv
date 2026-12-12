@@ -181,12 +181,14 @@ Precedence (highest first): `--addr` → `ADDR` → `127.0.0.1:PORT` → `deskto
 
 | Path under `AXV_HOME` | Contents |
 | --- | --- |
-| `config.json`, `host.json` | Profile config (unknown keys kept; malformed JSON never reset) and generated macOS host config |
+| `config.json`, `host.json` | Profile config (1 MiB limit, unknown keys preserved) and generated macOS host config |
 | `data/` | `axv.sqlite`, `github-review/reviews.sqlite`, Codex run manifests ([baseline policy](storage.md#desktop-database-baseline)) |
 | `notifications/`, `cloudflare/` | Notification credentials (`state.json`) and published-service journal (`publications.json`) |
 | `workspace/`, `ssh/`, `tailscale/` | Default host projects, private SSH key/known-hosts, Tailscale credentials |
 | `images/`, `compute/`, `lima/`, `tools/lima/`, `preparation/` | VM images, `compute.sqlite`, private Lima runtime/state, `preparation.sqlite` |
 | `host/control.sock`, `run/`, `bin/`, `logs/`, `dev/<id>/` | Host socket, locks/daemon format **4**/pinned binaries, `daemon.log` (`10 MiB × 5`), isolated dev profiles |
+
+AXV writes indented profile JSON by default and uses compact JSON when the update would otherwise exceed 1 MiB. If the compact update also exceeds the limit, the save returns an error and preserves the original file. AXV also preserves malformed profile files for manual repair.
 
 ## Shared download cache
 
