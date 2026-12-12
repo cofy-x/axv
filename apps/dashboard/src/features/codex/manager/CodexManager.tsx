@@ -142,7 +142,7 @@ export function CodexManager({
     reviewing,
     changingMetadata,
     continuing,
-    continuationRecovery,
+    pendingRequestId,
     creating,
     ending,
     actionError,
@@ -156,10 +156,8 @@ export function CodexManager({
     review,
   } = useCodexManagerActions({
     desktop,
-    namespaceKey: JSON.stringify(namespace),
     databaseId: namespace.databaseId,
     canStart,
-    sessions,
     setSessions,
     mounted,
     launchIntent,
@@ -516,7 +514,7 @@ export function CodexManager({
           visibleSessions={visibleSessions}
           sessionNameCounts={sessionNameCounts}
           canStart={canStart}
-          continuationRecovery={continuationRecovery}
+          pendingRequestId={pendingRequestId}
           continuing={continuing}
           reviewing={reviewing}
           changingMetadata={changingMetadata}

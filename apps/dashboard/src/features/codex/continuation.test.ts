@@ -1,10 +1,11 @@
+import { continueConversation } from '../../shared/desktop/codex-continuation';
 import { hostCodexSessions } from '../../shared/domains/codex/session-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { confirmEndSession } from './actions';
-import { CodexResumeRequests, continueConversation } from './continuation';
+import { CodexResumeRequests } from '../../shared/domains/codex/continuation-requests';
 
 const previous: CodexSessionRecord = {
   id: 'session',
@@ -98,6 +99,20 @@ describe('explicit Codex conversation continuation', () => {
     expect(resume).not.toHaveBeenCalled();
   });
 
+  it('rejects a read for a different conversation before confirming a new run', async () => {
+    vi.spyOn(hostCodexSessions, 'get').mockResolvedValue({
+      ...previous,
+      id: 'other-session',
+    });
+    const resume = vi.spyOn(hostCodexSessions, 'resume');
+    const dialog = vi.fn<DesktopAPI['dialog']>();
+    await expect(
+      continueConversation({ dialog }, previous, new CodexResumeRequests()),
+    ).rejects.toThrow('different conversation');
+    expect(dialog).not.toHaveBeenCalled();
+    expect(resume).not.toHaveBeenCalled();
+  });
+
   it('uses the explicitly checked latest ended run and preserves the old window record', async () => {
     const latest = {
       ...previous,
@@ -136,12 +151,48 @@ describe('explicit Codex conversation continuation', () => {
     await expect(requests.resume(previous)).rejects.toThrow(
       'Network connection lost',
     );
-    expect(requests.hasPending(previous.id)).toBe(true);
+    expect(requests.pending(previous.id)).toBeDefined();
     expect(
       await requests.resume({ ...previous, runId: 'a-newer-observation' }),
     ).toBe(running);
     expect(resume.mock.calls[1]).toEqual(resume.mock.calls[0]);
-    expect(requests.hasPending(previous.id)).toBe(false);
+    expect(requests.pending(previous.id)).toBeUndefined();
+  });
+
+  it('retains an unconfirmed VM request independently of the same conversation ID on the desktop', async () => {
+    const requests = new CodexResumeRequests('captured-database');
+    const vm: CodexSessionRecord = {
+      ...previous,
+      target: 'vm',
+      hostId: 'vm-host',
+      machineId: 'machine',
+    };
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ session: previous }))
+      .mockResolvedValueOnce(Response.json({ session: running }));
+    await expect(requests.resume(vm)).rejects.toThrow(
+      'did not confirm a new run',
+    );
+    const host = vi
+      .spyOn(hostCodexSessions, 'resume')
+      .mockResolvedValue(running);
+    await requests.resume(previous);
+    expect(host).toHaveBeenCalledExactlyOnceWith(
+      'session',
+      expect.any(String),
+      'old-run',
+      'captured-database',
+    );
+    await expect(
+      requests.resume({ ...vm, runId: 'newly-observed-run' }),
+    ).resolves.toMatchObject({ runId: running.runId });
+    expect(fetch.mock.calls[1][1]?.body).toBe(fetch.mock.calls[0][1]?.body);
+    for (const [, init] of fetch.mock.calls) {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('X-AXV-Host-ID')).toBe(vm.hostId);
+      expect(headers.has('X-AXV-Database-ID')).toBe(false);
+    }
   });
 
   it('allows a new explicit attempt after a definite pre-launch refusal or failed run', async () => {
@@ -159,9 +210,9 @@ describe('explicit Codex conversation continuation', () => {
       .mockResolvedValueOnce({ ...running, runId: 'retry-run' });
     const requests = new CodexResumeRequests();
     await expect(requests.resume(previous)).rejects.toThrow('All slots');
-    expect(requests.hasPending(previous.id)).toBe(false);
+    expect(requests.pending(previous.id)).toBeUndefined();
     expect(await requests.resume(previous)).toBe(failed);
-    expect(requests.hasPending(previous.id)).toBe(false);
+    expect(requests.pending(previous.id)).toBeUndefined();
     await requests.resume(failed);
     expect(new Set(resume.mock.calls.map((call) => call[1])).size).toBe(3);
     expect(resume.mock.calls[2][2]).toBe(failed.runId);

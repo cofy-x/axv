@@ -1,5 +1,6 @@
+import { continueConversation } from '../../../shared/desktop/codex-continuation';
 import { codexSessions } from '../../../shared/domains/codex/session-api';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
@@ -22,7 +23,7 @@ import {
   renameSession,
   setSessionArchived,
 } from '../actions';
-import { CodexResumeRequests, continueConversation } from '../continuation';
+import { CodexResumeRequests } from '../../../shared/domains/codex/continuation-requests';
 import { showSessionDetails } from '../details';
 import { publishSessionMetadata } from '../metadata';
 import type { CodexConnection, CodexConnectionState } from '../session';
@@ -34,7 +35,6 @@ export interface UseCodexTerminalActionsOptions {
   vmHostId: string;
   vmMachineId: string;
   vmMachineName: string;
-  namespaceKey: string;
   databaseId: string;
   state: CodexConnectionState;
   infoReady: boolean;
@@ -59,7 +59,6 @@ export function useCodexTerminalActions({
   vmHostId,
   vmMachineId,
   vmMachineName,
-  namespaceKey,
   databaseId,
   state,
   infoReady,
@@ -81,29 +80,14 @@ export function useCodexTerminalActions({
   const changingMetadataRef = useRef(false);
   const continuingRef = useRef(false);
   const reviewingRef = useRef(false);
-  const resumeRequests = useRef(
-    new CodexResumeRequests(namespaceKey, databaseId),
-  );
+  const [resumeRequests] = useState(() => new CodexResumeRequests(databaseId));
   const [ending, setEnding] = useState(false);
   const [changingMetadata, setChangingMetadata] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [continuing, setContinuing] = useState(false);
-  const [resumePending, setResumePending] = useState<string>();
-  const [resumeRecoveryError, setResumeRecoveryError] = useState('');
-
-  useEffect(() => {
-    if (!state.session) return;
-    try {
-      setResumePending(
-        resumeRequests.current.restore(state.session)?.requestId,
-      );
-      setResumeRecoveryError('');
-    } catch (error) {
-      setResumeRecoveryError(
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }, [state.session]);
+  const resumePending =
+    state.session &&
+    resumeRequests.pending(sessionKey(state.session))?.requestId;
 
   const review = async (button: HTMLButtonElement) => {
     const session = connection.current?.getSnapshot().session;
@@ -206,7 +190,6 @@ export function useCodexTerminalActions({
     (!!resumePending ||
       (sessionCanContinue(state.session) &&
         (isVM || (infoReady && !loadingEnvironment && !environmentError)))) &&
-    !resumeRecoveryError &&
     !continuing;
   const activeRun = state.session ? otherActiveRun(state.session) : undefined;
 
@@ -220,7 +203,7 @@ export function useCodexTerminalActions({
       const result = await continueConversation(
         desktop,
         source,
-        resumeRequests.current,
+        resumeRequests,
         resumePending || null,
       );
       if (!result || !mounted.current) return false;
@@ -239,7 +222,7 @@ export function useCodexTerminalActions({
             ? error.message
             : 'Could not continue the conversation.';
         setFeedback(
-          resumeRequests.current.hasPending(sessionKey(source))
+          resumeRequests.pending(sessionKey(source))
             ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
             : reason,
         );
@@ -247,14 +230,16 @@ export function useCodexTerminalActions({
       return false;
     } finally {
       continuingRef.current = false;
-      if (mounted.current) {
-        setContinuing(false);
-        setResumePending(
-          resumeRequests.current.pendingRequestId(sessionKey(source)),
-        );
-      }
+      if (mounted.current) setContinuing(false);
     }
-  }, [connection, desktop, mounted, resumePending, setFeedback]);
+  }, [
+    connection,
+    desktop,
+    mounted,
+    resumePending,
+    resumeRequests,
+    setFeedback,
+  ]);
 
   const openRunning = useCallback(async () => {
     const source = connection.current?.getSnapshot().session;
@@ -475,7 +460,6 @@ export function useCodexTerminalActions({
     reviewing,
     continuing,
     resumePending,
-    resumeRecoveryError,
     canReconnect,
     canContinue,
     activeRun,

@@ -1,9 +1,11 @@
+import { continueConversation } from '../../shared/desktop/codex-continuation';
 import {
   useCallback,
   useEffect,
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
@@ -13,10 +15,7 @@ import { openCodexSession } from '../../shared/desktop/app-launchers';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { sessionKey } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import {
-  CodexResumeRequests,
-  continueConversation,
-} from '../../shared/domains/codex/continuation-requests';
+import { CodexResumeRequests } from '../../shared/domains/codex/continuation-requests';
 import { computeStore } from '../../shared/domains/machines/compute-store';
 import {
   currentGuestTerminalTarget,
@@ -59,7 +58,7 @@ export function WelcomeWorkspace({
     reviewJobs,
     refresh: refreshAttention,
   } = useSharedDesktopAttention();
-  const { databaseId, clientId } = useDraftNamespace();
+  const { databaseId } = useDraftNamespace();
   const active = visible !== false && desktop.activeWindowId === windowId;
   const [state, dispatch] = useReducer(
     welcomeWorkspaceReducer,
@@ -76,12 +75,7 @@ export function WelcomeWorkspace({
   } = state;
   const mounted = useRef(true);
   const continuingRef = useRef(false);
-  const resumeRequests = useRef(
-    new CodexResumeRequests(
-      JSON.stringify({ databaseId, clientId }),
-      databaseId,
-    ),
-  );
+  const [resumeRequests] = useState(() => new CodexResumeRequests(databaseId));
   const hostId = compute.info?.configured ? compute.info.hostId || '' : '';
 
   useEffect(() => {
@@ -161,7 +155,7 @@ export function WelcomeWorkspace({
   const pendingContinueKeys = new Set<string>();
   for (const session of recentSessions) {
     const key = sessionKey(session);
-    if (resumeRequests.current.hasPending(key)) pendingContinueKeys.add(key);
+    if (resumeRequests.pending(key)) pendingContinueKeys.add(key);
   }
 
   if (!hasContent) return null;
@@ -200,14 +194,13 @@ export function WelcomeWorkspace({
     if (continuingRef.current) return;
     continuingRef.current = true;
     const key = sessionKey(session);
-    const expectedRequestId =
-      resumeRequests.current.pendingRequestId(key) ?? null;
+    const expectedRequestId = resumeRequests.pending(key)?.requestId ?? null;
     dispatch({ type: 'continueStart', key });
     try {
       const result = await continueConversation(
         desktop,
         session,
-        resumeRequests.current,
+        resumeRequests,
         expectedRequestId,
       );
       if (result && mounted.current) {
@@ -222,7 +215,7 @@ export function WelcomeWorkspace({
             : 'Could not continue the conversation.';
         dispatch({
           type: 'actionError',
-          error: resumeRequests.current.hasPending(key)
+          error: resumeRequests.pending(key)
             ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
             : reason,
         });

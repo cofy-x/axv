@@ -1,5 +1,6 @@
+import { continueConversation } from '../../../shared/desktop/codex-continuation';
 import { hostCodexSessions } from '../../../shared/domains/codex/session-api';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { desktopDatabase } from '../../../shared/api/desktop';
@@ -19,18 +20,14 @@ import {
 import { mergeSessionMetadata } from '../metadata';
 import {
   CodexResumeRequests,
-  continueConversation,
   launchRejectedBeforeStart,
-} from '../continuation';
-import type { SessionContinuationRecovery } from './CodexSessionRow';
+} from '../../../shared/domains/codex/continuation-requests';
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
 
 interface UseCodexManagerActionsOptions {
   desktop: DesktopAPI;
-  namespaceKey: string;
   databaseId: string;
   canStart: boolean;
-  sessions: CodexSessionRecord[];
   setSessions: Dispatch<SetStateAction<CodexSessionRecord[]>>;
   mounted: MutableRefObject<boolean>;
   launchIntent: MutableRefObject<object | null>;
@@ -43,10 +40,8 @@ interface UseCodexManagerActionsOptions {
 
 export function useCodexManagerActions({
   desktop,
-  namespaceKey,
   databaseId,
   canStart,
-  sessions,
   setSessions,
   mounted,
   launchIntent,
@@ -60,36 +55,14 @@ export function useCodexManagerActions({
   const reviewingRequest = useRef(false);
   const [changingMetadata, setChangingMetadata] = useState<string | null>(null);
   const [continuing, setContinuing] = useState<string | null>(null);
-  const [continuationRecovery, setContinuationRecovery] = useState(
-    new Map<string, SessionContinuationRecovery>(),
-  );
   const [creating, setCreating] = useState<'default' | 'folder' | null>(null);
   const [ending, setEnding] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [startNotice, setStartNotice] = useState('');
   const creatingRequest = useRef(false);
   const requestKey = useRef<{ path?: string; id: string } | null>(null);
-  const resumeRequests = useRef(
-    new CodexResumeRequests(namespaceKey, databaseId),
-  );
+  const [resumeRequests] = useState(() => new CodexResumeRequests(databaseId));
   const continuingRequest = useRef(false);
-
-  useEffect(() => {
-    const recovery = new Map<string, SessionContinuationRecovery>();
-    for (const session of sessions) {
-      const key = sessionKey(session);
-      try {
-        recovery.set(key, {
-          requestId: resumeRequests.current.restore(session)?.requestId,
-        });
-      } catch (error) {
-        recovery.set(key, {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    setContinuationRecovery(recovery);
-  }, [sessions, continuing]);
 
   const create = async (project?: string) => {
     if (creatingRequest.current || !canStart) return;
@@ -218,7 +191,7 @@ export function useCodexManagerActions({
           },
         },
         session,
-        resumeRequests.current,
+        resumeRequests,
         expectedRequestId,
       );
       if (result && mounted.current) {
@@ -233,7 +206,7 @@ export function useCodexManagerActions({
             ? error.message
             : 'Could not continue the conversation.';
         setActionError(
-          resumeRequests.current.hasPending(key)
+          resumeRequests.pending(key)
             ? `The continuation result is unknown. Choose Continue again to check the same request, or open the running session if it appears. ${reason}`
             : reason,
         );
@@ -276,7 +249,7 @@ export function useCodexManagerActions({
     reviewing,
     changingMetadata,
     continuing,
-    continuationRecovery,
+    pendingRequestId: (key: string) => resumeRequests.pending(key)?.requestId,
     creating,
     ending,
     actionError,

@@ -230,7 +230,6 @@ export function CodexTerminal({
     vmHostId,
     vmMachineId,
     vmMachineName,
-    namespaceKey: JSON.stringify(namespace),
     databaseId: namespace.databaseId,
     state,
     infoReady: info?.ready === true,
@@ -330,7 +329,6 @@ export function CodexTerminal({
         activeRun={actions.activeRun}
         metadataError={metadataError}
         feedback={feedback}
-        resumeRecoveryError={actions.resumeRecoveryError}
         reviewing={actions.reviewing}
         switcher={switcher}
         onInterrupt={() => void actions.interrupt()}

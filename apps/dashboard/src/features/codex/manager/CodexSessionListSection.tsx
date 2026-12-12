@@ -3,7 +3,6 @@ import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { sessionKey, sessionTitle } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import { CodexSessionRow } from './CodexSessionRow';
-import type { SessionContinuationRecovery } from './CodexSessionRow';
 
 type SessionFilter = 'unarchived' | 'archived' | 'attention';
 
@@ -21,7 +20,7 @@ interface CodexSessionListSectionProps {
   visibleSessions: CodexSessionRecord[];
   sessionNameCounts: Map<string, number>;
   canStart: boolean;
-  continuationRecovery: Map<string, SessionContinuationRecovery>;
+  pendingRequestId: (key: string) => string | undefined;
   continuing: string | null;
   reviewing: string | null;
   changingMetadata: string | null;
@@ -54,7 +53,7 @@ export function CodexSessionListSection({
   visibleSessions,
   sessionNameCounts,
   canStart,
-  continuationRecovery,
+  pendingRequestId,
   continuing,
   reviewing,
   changingMetadata,
@@ -190,7 +189,7 @@ export function CodexSessionListSection({
               filter={filter}
               sessionError={sessionError}
               canStart={canStart}
-              recovery={continuationRecovery.get(key)}
+              pendingRequestId={pendingRequestId(key)}
               continuing={continuing}
               reviewing={reviewing}
               changingMetadata={changingMetadata}

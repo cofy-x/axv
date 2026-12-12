@@ -31,7 +31,6 @@ export interface CodexTerminalToolbarProps {
   activeRun?: string;
   metadataError: string;
   feedback: string;
-  resumeRecoveryError: string;
   reviewing: boolean;
   switcher: SwitchableSessions & { refresh: () => void };
   onInterrupt: () => void;
@@ -104,7 +103,6 @@ export function CodexTerminalToolbar({
   activeRun,
   metadataError,
   feedback,
-  resumeRecoveryError,
   reviewing,
   switcher,
   onInterrupt,
@@ -216,13 +214,12 @@ export function CodexTerminalToolbar({
           {state.session.activity.reason}
         </div>
       )}
-      {(state.message || feedback || metadataError || resumeRecoveryError) && (
+      {(state.message || feedback || metadataError) && (
         <div
           className="terminal-message"
           role={
             !feedback &&
             !metadataError &&
-            !resumeRecoveryError &&
             (state.phase === 'ended' || state.phase === 'reconnecting')
               ? 'status'
               : 'alert'
@@ -230,12 +227,7 @@ export function CodexTerminalToolbar({
         >
           {[
             ...new Set(
-              [
-                resumeRecoveryError,
-                state.message,
-                feedback,
-                metadataError,
-              ].filter(Boolean),
+              [state.message, feedback, metadataError].filter(Boolean),
             ),
           ].map((message) => (
             <div key={message}>{message}</div>
