@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -84,5 +85,24 @@ func TestDarwinSocketPathPrefersConfiguredLimaHome(t *testing.T) {
 	checkDarwinLimaPath(&tooLongConfigured, longHome)
 	if len(tooLongConfigured.Checks) != 1 || tooLongConfigured.Checks[0].Status != StatusWarn || !strings.Contains(tooLongConfigured.Checks[0].Detail, cfg.Lima.Home) {
 		t.Fatalf("expected warn for overlong configured lima.home, got %+v", tooLongConfigured.Checks)
+	}
+}
+
+func TestAutostartReportSkipsUnresolvableHomeAndReportsMissingUnit(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("desktop autostart requires Linux or macOS")
+	}
+	home := filepath.Join(t.TempDir(), "profile")
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "relative")
+	var report Report
+	checkAutostart(t.Context(), &report, home)
+	if len(report.Checks) != 0 {
+		t.Fatalf("unresolvable unit location produced checks: %+v", report.Checks)
+	}
+	t.Setenv("HOME", t.TempDir())
+	checkAutostart(t.Context(), &report, home)
+	if len(report.Checks) != 1 || report.Checks[0].Status != StatusInfo || report.Checks[0].Fix != "axv daemon enable" {
+		t.Fatalf("missing unit report: %+v", report.Checks)
 	}
 }

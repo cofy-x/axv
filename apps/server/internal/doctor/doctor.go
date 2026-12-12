@@ -7,13 +7,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	desktoplaunch "github.com/cofy-x/axv/apps/server/internal/app/launch"
+	"github.com/cofy-x/axv/apps/server/internal/daemon/userservice"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 )
 
@@ -174,14 +174,12 @@ func checkDesktop(ctx context.Context, r *Report, home string) {
 }
 
 func checkAutostart(ctx context.Context, r *Report, home string) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	dir, err := userservice.AutostartDirectory(runtime.GOOS)
+	if err != nil {
 		return
 	}
-	unitPath := autostartPath(home)
-	if unitPath == "" {
-		return
-	}
-	if _, err := os.Stat(unitPath); err != nil {
+	unit := dir.DesktopUnit(home)
+	if _, err := os.Stat(unit.Path); err != nil {
 		r.add(Check{
 			ID:       "autostart",
 			Category: "services",
@@ -193,13 +191,13 @@ func checkAutostart(ctx context.Context, r *Report, home string) {
 		return
 	}
 	if runtime.GOOS == "linux" {
-		if checked, enabled := linuxLingerEnabled(ctx); checked && !enabled {
+		if linger := userservice.LinuxLinger(ctx); linger.Checked && !linger.Enabled {
 			r.add(Check{
 				ID:       "autostart",
 				Category: "services",
 				Label:    "Desktop autostart",
 				Status:   StatusWarn,
-				Detail:   fmt.Sprintf("Enabled (%s), but systemd user lingering is disabled; services may stop after SSH logout.", unitPath),
+				Detail:   fmt.Sprintf("Enabled (%s), but systemd user lingering is disabled; services may stop after SSH logout.", unit.Path),
 				Fix:      "sudo loginctl enable-linger $USER",
 			})
 			return
@@ -210,47 +208,8 @@ func checkAutostart(ctx context.Context, r *Report, home string) {
 		Category: "services",
 		Label:    "Desktop autostart",
 		Status:   StatusOK,
-		Detail:   fmt.Sprintf("Enabled (%s).", unitPath),
+		Detail:   fmt.Sprintf("Enabled (%s).", unit.Path),
 	})
-}
-
-func autostartPath(home string) string {
-	id := profile.Identity(home)
-	if runtime.GOOS == "darwin" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		return filepath.Join(userHome, "Library", "LaunchAgents", "com.axv."+id+".desktop.autostart.plist")
-	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" && filepath.IsAbs(xdg) {
-		return filepath.Join(xdg, "systemd", "user", "axv-desktop-"+id+".service")
-	}
-	userHome, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(userHome, ".config", "systemd", "user", "axv-desktop-"+id+".service")
-}
-
-func linuxLingerEnabled(ctx context.Context) (checked, enabled bool) {
-	username := os.Getenv("USER")
-	if u, err := user.Current(); err == nil && u.Username != "" {
-		username = u.Username
-	}
-	if username == "" {
-		return false, false
-	}
-	if _, err := os.Stat(filepath.Join("/var/lib/systemd/linger", username)); err == nil {
-		return true, true
-	}
-	cmdCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(cmdCtx, "loginctl", "show-user", username, "-p", "Linger", "--value").Output()
-	if err != nil {
-		return false, false
-	}
-	return true, strings.EqualFold(strings.TrimSpace(string(out)), "yes")
 }
 
 func checkHostTools(r *Report) {
