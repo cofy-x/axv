@@ -803,6 +803,54 @@ describe('versioned workspace persistence', () => {
     expect(repaired.dock).toEqual([{ appId: 'files', pinned: false }]);
     expect(repaired.windows[0]!.zoomed).toBe(false);
   });
+  it('repairs workspace order and chooses the frontmost eligible window on restore and live updates', () => {
+    const base = sanitizeLayout(undefined, [app]);
+    const local = testWindow('local');
+    const sticky = { ...testWindow('sticky', 'workspace-2'), sticky: true };
+    const minimized = { ...testWindow('hidden'), minimized: true };
+    const remote = testWindow('remote', 'workspace-2');
+    const layout = {
+      ...base,
+      windows: [local, sticky, minimized, remote],
+      activeWindowId: minimized.id,
+      workspaces: base.workspaces.map((workspace) => ({
+        ...workspace,
+        order: [sticky.id, 'closed', sticky.id, local.id, minimized.id],
+        activeWindowId: minimized.id,
+      })),
+    };
+    for (const result of [
+      sanitizeLayout(layout, [app]),
+      reconcileWorkspaceWindows(layout),
+    ]) {
+      expect(result.activeWindowId).toBe(local.id);
+      expect(result.workspaces[0]).toMatchObject({
+        order: [sticky.id, local.id, minimized.id],
+        activeWindowId: local.id,
+      });
+      expect(result.workspaces[1]).toMatchObject({
+        order: [sticky.id, remote.id],
+        activeWindowId: remote.id,
+      });
+    }
+  });
+  it('preserves explicit desktop focus on restore and selects a window when entering that workspace', () => {
+    const base = sanitizeLayout(undefined, [app]);
+    const local = testWindow('local');
+    const other = testWindow('other', 'workspace-2');
+    const saved = { ...base, windows: [local, other] };
+    const restored = sanitizeLayout(saved, [app]);
+    expect(restored.activeWindowId).toBeNull();
+    expect(restored.workspaces[1]!.activeWindowId).toBeNull();
+    expect(switchWorkspaceLayout(restored, 'workspace-2').activeWindowId).toBe(
+      other.id,
+    );
+    expect(reconcileWorkspaceWindows(restored).activeWindowId).toBe(local.id);
+    expect(
+      sanitizeLayout({ ...saved, activeWindowId: undefined }, [app])
+        .activeWindowId,
+    ).toBe(local.id);
+  });
   it('keeps independent order/focus and object identities when switching workspaces', () => {
     const base = sanitizeLayout(undefined, [app]);
     const a = testWindow('a');
