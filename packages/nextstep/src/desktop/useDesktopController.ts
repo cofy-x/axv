@@ -374,13 +374,12 @@ export function useDesktopController(props: DesktopProps) {
               current,
               propsRef.current.apps,
               propsRef.current.icons,
-              launchApp,
             ),
             area,
           ),
         };
       }),
-    [launchApp],
+    [],
   );
   const isApplicationOnDesktop = useCallback(
     (appId: string) =>
@@ -404,9 +403,8 @@ export function useDesktopController(props: DesktopProps) {
         { desktopApplications: layout.desktopApplications },
         props.apps,
         props.icons,
-        launchApp,
       ),
-    [layout.desktopApplications, props.apps, props.icons, launchApp],
+    [layout.desktopApplications, props.apps, props.icons],
   );
   const beforeClose = useCallback(
     (id: string, handler: () => boolean | Promise<boolean>) => {

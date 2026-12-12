@@ -104,7 +104,6 @@ export function desktopApplicationIcons(
   layout: Pick<DesktopLayout, 'desktopApplications'>,
   apps: AppDefinition[],
   icons: DesktopIcon[],
-  launchApp: (appId: string) => void,
 ): DesktopIcon[] {
   const hostApplications = new Set(
     icons.filter(isApplicationLauncher).map((icon) => icon.appId),
@@ -116,7 +115,6 @@ export function desktopApplicationIcons(
     return [
       {
         ...icon,
-        onOpen: icon.onOpen ?? (() => launchApp(icon.appId)),
         ...(!app || app.unavailable !== undefined || app.launchable === false
           ? { status: { label: 'Unavailable', tone: 'warning' as const } }
           : {}),
@@ -140,7 +138,6 @@ export function desktopApplicationIcons(
       applicationLauncher: true,
       label: app?.title ?? appId,
       icon: app?.icon ?? 'document',
-      onOpen: () => launchApp(appId),
       ...(!app || app.unavailable !== undefined || app.launchable === false
         ? { status: { label: 'Unavailable', tone: 'warning' as const } }
         : {}),

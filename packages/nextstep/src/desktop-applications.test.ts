@@ -8,6 +8,7 @@ import {
   sanitizeLayout,
   showDesktopApplication,
 } from './model';
+import { openDesktopIcon } from './desktop/applications';
 import type { AppDefinition, DesktopIcon } from './types';
 
 const app: AppDefinition = {
@@ -35,7 +36,7 @@ describe('desktop application shortcuts', () => {
   it('inherits host launchers and explicit application defaults without duplicating them', () => {
     const layout = sanitizeLayout(undefined, [app]);
     const defaultApp = { ...app, defaultDesktop: true };
-    const launchApp = vi.fn();
+    const desktop = { launchApp: vi.fn(), openApp: vi.fn() };
     expect(isApplicationOnDesktop(layout, [app], [], app.id)).toBe(false);
     expect(isApplicationOnDesktop(layout, [app], [resource], app.id)).toBe(
       false,
@@ -47,17 +48,11 @@ describe('desktop application shortcuts', () => {
       layout,
       [defaultApp],
       [launcher, resource],
-      launchApp,
     );
     expect(host.map((icon) => icon.id)).toEqual([launcher.id, resource.id]);
-    host[0]?.onOpen?.();
-    expect(launchApp).toHaveBeenCalledExactlyOnceWith(app.id);
-    const generated = desktopApplicationIcons(
-      layout,
-      [defaultApp],
-      [resource],
-      launchApp,
-    );
+    openDesktopIcon(host[0]!, desktop);
+    expect(desktop.launchApp).toHaveBeenCalledExactlyOnceWith(app.id);
+    const generated = desktopApplicationIcons(layout, [defaultApp], [resource]);
     expect(generated.map((icon) => icon.id)).toEqual([
       resource.id,
       `application:${app.id}`,
@@ -81,7 +76,7 @@ describe('desktop application shortcuts', () => {
       false,
     );
     expect(
-      desktopApplicationIcons(missing, [late], [launcher, resource], vi.fn()),
+      desktopApplicationIcons(missing, [late], [launcher, resource]),
     ).toEqual([resource]);
     expect(sanitizeLayout(missing, [late]).desktopApplications).toEqual({
       [app.id]: false,
@@ -95,8 +90,8 @@ describe('desktop application shortcuts', () => {
       true,
     );
     const restored = sanitizeLayout(JSON.parse(JSON.stringify(shown)), []);
-    const launch = vi.fn();
-    const missing = desktopApplicationIcons(restored, [], [], launch)[0];
+    const desktop = { launchApp: vi.fn(), openApp: vi.fn() };
+    const missing = desktopApplicationIcons(restored, [], [])[0];
     expect(missing).toMatchObject({
       id: `application:${app.id}`,
       appId: app.id,
@@ -105,9 +100,9 @@ describe('desktop application shortcuts', () => {
       status: { label: 'Unavailable', tone: 'warning' },
     });
     expect(missing).toBeDefined();
-    missing!.onOpen?.();
-    expect(launch).toHaveBeenCalledExactlyOnceWith(app.id);
-    const available = desktopApplicationIcons(restored, [app], [], launch)[0];
+    openDesktopIcon(missing!, desktop);
+    expect(desktop.launchApp).toHaveBeenCalledExactlyOnceWith(app.id);
+    const available = desktopApplicationIcons(restored, [app], [])[0];
     expect(available).toBeDefined();
     expect(available!.id).toBe(missing!.id);
     expect(available!.label).toBe(app.title);
@@ -117,23 +112,22 @@ describe('desktop application shortcuts', () => {
   it('preserves host actions and resource identities when application visibility changes', () => {
     const onOpen = vi.fn();
     const hostLauncher = { ...launcher, onOpen };
-    const launch = vi.fn();
+    const desktop = { launchApp: vi.fn(), openApp: vi.fn() };
     const initial = sanitizeLayout(undefined, [app]);
     const shown = desktopApplicationIcons(
       initial,
       [app],
       [hostLauncher, resource],
-      launch,
     );
     expect(shown[0]?.id).toBe(launcher.id);
     expect(shown[0]?.onOpen).toBe(onOpen);
-    shown[0]?.onOpen?.();
+    openDesktopIcon(shown[0]!, desktop);
     expect(onOpen).toHaveBeenCalledOnce();
-    expect(launch).not.toHaveBeenCalled();
+    expect(desktop.launchApp).not.toHaveBeenCalled();
     expect(shown[1]).toBe(resource);
     const hidden = showDesktopApplication(initial, app.id, false);
     expect(
-      desktopApplicationIcons(hidden, [app], [hostLauncher, resource], launch),
+      desktopApplicationIcons(hidden, [app], [hostLauncher, resource]),
     ).toEqual([resource]);
   });
 
@@ -156,7 +150,6 @@ describe('desktop application shortcuts', () => {
       hidden,
       [app],
       [launcher, resource],
-      vi.fn(),
     );
     const area = iconWorkArea({ width: 1440, height: 900 }, false);
     const arranged = arrangeDesktopIconPositions(hidden.icons, visible, area);
@@ -173,7 +166,6 @@ describe('desktop application shortcuts', () => {
       shown,
       [app],
       [launcher, resource],
-      vi.fn(),
     );
     const fit = fitDesktopIcons(
       projected.map((icon) => icon.id),
@@ -208,9 +200,7 @@ describe('desktop application shortcuts', () => {
       constructor: true,
     });
     expect(
-      desktopApplicationIcons(result, [], [], vi.fn()).map(
-        (icon) => icon.appId,
-      ),
+      desktopApplicationIcons(result, [], []).map((icon) => icon.appId),
     ).toEqual(['missing.visible', 'constructor']);
     expect(showDesktopApplication(result, '../invalid', true)).toBe(result);
     expect(showDesktopApplication(result, 'missing.visible', true)).toBe(
@@ -236,7 +226,7 @@ describe('desktop application shortcuts', () => {
       unavailable: 'Disabled',
       component,
     };
-    const projected = desktopApplicationIcons({}, [unavailable], [], vi.fn());
+    const projected = desktopApplicationIcons({}, [unavailable], []);
     expect(projected).toHaveLength(1);
     expect(projected[0]?.status).toEqual({
       label: 'Unavailable',
@@ -244,11 +234,12 @@ describe('desktop application shortcuts', () => {
     });
     expect(component).not.toHaveBeenCalled();
     const contextual = { ...app, launchable: false, defaultDesktop: true };
+    expect(desktopApplicationIcons({}, [contextual], [])[0]?.status).toEqual({
+      label: 'Unavailable',
+      tone: 'warning',
+    });
     expect(
-      desktopApplicationIcons({}, [contextual], [], vi.fn())[0]?.status,
-    ).toEqual({ label: 'Unavailable', tone: 'warning' });
-    expect(
-      desktopApplicationIcons({}, [contextual], [launcher], vi.fn())[0]?.status,
+      desktopApplicationIcons({}, [contextual], [launcher])[0]?.status,
     ).toEqual({ label: 'Unavailable', tone: 'warning' });
     expect(sanitizeLayout(undefined, []).desktopApplications).toBeUndefined();
   });

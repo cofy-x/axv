@@ -11,7 +11,7 @@ import type {
   ClipShortcut,
   MenuItem,
 } from '../types';
-import { resolveApplication } from './applications';
+import { openDesktopIcon, resolveApplication } from './applications';
 
 export function showClock(api: DesktopAPI, clock24Hour = true) {
   void api.dialog({
@@ -132,18 +132,6 @@ function createWorkspaceMenu(props: DesktopProps, api: DesktopAPI): MenuItem[] {
   ];
 }
 
-function openSelectedIcons(
-  props: DesktopProps,
-  api: DesktopAPI,
-  ids: string[],
-) {
-  for (const icon of props.icons.filter((item) => ids.includes(item.id))) {
-    if (icon.onOpen) icon.onOpen();
-    else if (isApplicationLauncher(icon)) api.launchApp(icon.appId);
-    else if (icon.appId) api.openApp(icon.appId, icon.params);
-  }
-}
-
 export function createWindowMenu(
   win: DesktopWindow,
   api: DesktopAPI,
@@ -215,10 +203,12 @@ export function createDesktopContextMenu(
   ids: string[],
 ): MenuItem[] {
   const selected = props.icons.filter((icon) => ids.includes(icon.id));
+  const openSelection = () =>
+    selected.forEach((icon) => openDesktopIcon(icon, api));
   const applications = selected.filter(isApplicationLauncher);
   if (applications.length) {
     return [
-      { label: 'Open', action: () => openSelectedIcons(props, api, ids) },
+      { label: 'Open', action: openSelection },
       {
         label: 'Remove from Desktop',
         disabled: applications.length !== ids.length,
@@ -234,9 +224,7 @@ export function createDesktopContextMenu(
   if (custom && ids.length) return custom;
   return [
     ...(ids.length
-      ? (custom ?? [
-          { label: 'Open', action: () => openSelectedIcons(props, api, ids) },
-        ])
+      ? (custom ?? [{ label: 'Open', action: openSelection }])
       : []),
     {
       label: 'Applications',

@@ -8,7 +8,6 @@ import {
   ICON_SIZE,
   fitDesktopIcons,
   inWorkspace,
-  isApplicationLauncher,
   intersects,
   marqueeBounds,
   moveIconGroup,
@@ -27,7 +26,7 @@ import type {
   Point,
 } from '../types';
 import { usePointerGesture } from './usePointerGesture';
-import { resolveApplication } from './applications';
+import { openDesktopIcon, resolveApplication } from './applications';
 
 interface GestureOptions {
   props: Pick<DesktopProps, 'apps' | 'icons' | 'iconSnap'>;
@@ -96,11 +95,6 @@ export function useDesktopGestures({
   useEffect(() => {
     desktopRef.current?.scrollTo(0, 0);
   }, [mobile]);
-  const openIcon = (icon: DesktopIcon) => {
-    if (icon.onOpen) icon.onOpen();
-    else if (isApplicationLauncher(icon)) api.launchApp(icon.appId);
-    else if (icon.appId) api.openApp(icon.appId, icon.params);
-  };
   useEffect(() => {
     setSelection((current) => {
       const next = current.filter((id) =>
@@ -171,7 +165,7 @@ export function useDesktopGestures({
         event.preventDefault();
         props.icons
           .filter((icon) => selection.includes(icon.id))
-          .forEach(openIcon);
+          .forEach((icon) => openDesktopIcon(icon, api));
       }
     };
     document.addEventListener('keydown', keydown);
@@ -373,14 +367,14 @@ export function useDesktopGestures({
     const pending = pendingTouchActivation.current;
     pendingTouchActivation.current = null;
     if (withoutPointer) {
-      openIcon(icon);
+      openDesktopIcon(icon, api);
       return;
     }
     if (pending?.id !== icon.id || Date.now() - pending.time >= 700) return;
     // Open after the touch-generated click has its target, so it cannot hit
     // an action in the newly opened window at the same screen position.
     lastTouchActivation.current = { id: icon.id, time: Date.now() };
-    openIcon(icon);
+    openDesktopIcon(icon, api);
   };
   const doubleClickIcon = (icon: DesktopIcon) => {
     if (
@@ -388,7 +382,7 @@ export function useDesktopGestures({
       Date.now() - lastTouchActivation.current.time < 700
     )
       return;
-    openIcon(icon);
+    openDesktopIcon(icon, api);
   };
   return {
     selection,
