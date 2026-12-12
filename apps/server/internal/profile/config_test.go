@@ -118,6 +118,44 @@ func TestInvalidProfilesAreNeverReplaced(t *testing.T) {
 	}
 }
 
+func TestProfileConfigurationSizeLimit(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "config.json")
+	data := bytes.Repeat([]byte(" "), 1<<20)
+	copy(data, "{}")
+	for _, test := range []struct {
+		name string
+		run  func() error
+		want string
+	}{
+		{"read", func() error { _, err := Read(home); return err }, "AXV configuration: configuration exceeds 1 MiB"},
+		{"compute", func() error { return SaveCompute(home, Compute{Mode: "disabled"}) }, "AXV configuration: configuration exceeds 1 MiB"},
+		{"remote", func() error { _, err := SaveRemoteEnabled(home, true); return err }, "AXV configuration: configuration exceeds 1 MiB"},
+		{"cloudflare-switch", func() error { _, err := SaveCloudflareEnabled(home, false); return err }, "configuration exceeds 1 MiB"},
+		{"cloudflare-management", func() error { _, _, err := ReadCloudflareConfiguration(home); return err }, "Invalid AXV configuration"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := test.run(); err != nil {
+				t.Fatalf("exactly 1 MiB: %v", err)
+			}
+			oversized := append(data, ' ')
+			if err := os.WriteFile(path, oversized, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := test.run(); err == nil || err.Error() != test.want {
+				t.Fatalf("oversized profile: got %v, want %q", err, test.want)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(got, oversized) {
+				t.Fatalf("oversized profile changed: %v", err)
+			}
+		})
+	}
+}
+
 func TestReadDoesNotCreateProfile(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "missing")
 	p, err := Read(home)

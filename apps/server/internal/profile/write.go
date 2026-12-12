@@ -3,7 +3,6 @@ package profile
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -39,13 +38,8 @@ func SaveCompute(home string, c Compute) error {
 		return err
 	}
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	b, err := os.ReadFile(path)
-	if err == nil {
-		if err = decode(b, &values); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return err
 	}
 	values["runtime_version"] = json.RawMessage("1")
@@ -95,21 +89,8 @@ func SaveRemote(home string, patch RemotePatch) (Remote, error) {
 		return remote, nil
 	}
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	file, err := os.Open(path)
-	if err == nil {
-		data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
-		closeErr := file.Close()
-		if readErr != nil {
-			return Remote{}, readErr
-		}
-		if closeErr != nil {
-			return Remote{}, closeErr
-		}
-		if err := decode(data, &values); err != nil {
-			return Remote{}, err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return Remote{}, err
 	}
 	fields := map[string]json.RawMessage{}
@@ -167,21 +148,8 @@ func SaveRemote(home string, patch RemotePatch) (Remote, error) {
 // profile and Cloudflare fields. The caller holds the shared profile Lock.
 func SaveCloudflareEnabled(home string, enabled bool) (policy.Configuration, error) {
 	path := filepath.Join(home, "config.json")
-	values := map[string]json.RawMessage{}
-	file, err := os.Open(path)
-	if err == nil {
-		data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
-		closeErr := file.Close()
-		if readErr != nil {
-			return policy.Configuration{}, readErr
-		}
-		if closeErr != nil {
-			return policy.Configuration{}, closeErr
-		}
-		if err := decode(data, &values); err != nil {
-			return policy.Configuration{}, err
-		}
-	} else if !os.IsNotExist(err) {
+	values, err := readConfigForUpdate(path)
+	if err != nil {
 		return policy.Configuration{}, err
 	}
 	var version int
@@ -220,6 +188,21 @@ func SaveCloudflareEnabled(home string, enabled bool) (policy.Configuration, err
 		return policy.Configuration{}, err
 	}
 	return settings, nil
+}
+
+func readConfigForUpdate(path string) (map[string]json.RawMessage, error) {
+	values := map[string]json.RawMessage{}
+	data, err := readConfigFile(path)
+	if os.IsNotExist(err) {
+		return values, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := decode(data, &values); err != nil {
+		return nil, err
+	}
+	return values, nil
 }
 
 func createDefault(path string, defaults any) error {

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -55,15 +54,10 @@ func cloudflareRevision(raw json.RawMessage) string {
 
 func readCloudflareValues(home string) (map[string]json.RawMessage, error) {
 	values := map[string]json.RawMessage{}
-	file, err := os.Open(filepath.Join(home, "config.json"))
+	data, err := readConfigFile(filepath.Join(home, "config.json"))
 	if os.IsNotExist(err) {
 		return values, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
 	if err != nil {
 		return nil, err
 	}

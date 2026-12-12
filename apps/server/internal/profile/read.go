@@ -12,6 +12,8 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/policy"
 )
 
+const maxConfigBytes = 1 << 20
+
 type readMode uint8
 
 const (
@@ -77,16 +79,11 @@ func ReadCloudflare(home string) (policy.Configuration, error) {
 
 func readProfile(home string, mode readMode) (Profile, error) {
 	p := Profile{Home: home}
-	file, err := os.Open(filepath.Join(home, "config.json"))
+	b, err := readConfigFile(filepath.Join(home, "config.json"))
 	if os.IsNotExist(err) {
 		p.Compute.Mode = "disabled"
 		return p, nil
 	}
-	if err != nil {
-		return p, err
-	}
-	defer file.Close()
-	b, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
 	if err != nil {
 		return p, err
 	}
@@ -160,8 +157,23 @@ func readProfile(home string, mode readMode) (Profile, error) {
 	return p, validateDesktop(p)
 }
 
+func readConfigFile(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	// Keep one extra byte so decode can distinguish an oversized file from one
+	// whose complete JSON object ends exactly at the limit.
+	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
+	closeErr := file.Close()
+	if err != nil {
+		return nil, err
+	}
+	return data, closeErr
+}
+
 func decode(b []byte, value any) error {
-	if len(b) > 1<<20 {
+	if len(b) > maxConfigBytes {
 		return fmt.Errorf("configuration exceeds 1 MiB")
 	}
 	if len(bytes.TrimSpace(b)) == 0 || bytes.TrimSpace(b)[0] != '{' {
