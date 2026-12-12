@@ -3,7 +3,6 @@ package extensions
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"embed"
@@ -12,8 +11,8 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"regexp"
 
+	"github.com/cofy-x/axv/apps/server/internal/extensions/storeidentity"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
@@ -71,14 +70,7 @@ func Open(filename string) (*Store, error) {
 				return fmt.Errorf("incompatible or uninitialized extension database; no automatic reset is provided")
 			}
 		}
-		if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
-			id, err := randomUUID()
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, "INSERT INTO extension_identity(singleton,store_id) VALUES(1,?)", id)
-			return err
-		}); err != nil {
+		if err := sqlitemigrate.Apply(ctx, db, migrationFiles, databaseApplicationID, storeidentity.Seed); err != nil {
 			return err
 		}
 		if err := s.validate(ctx, false); err != nil {
@@ -91,16 +83,6 @@ func Open(filename string) (*Store, error) {
 		return nil, fmt.Errorf("open extension database: %w", err)
 	}
 	return s, nil
-}
-
-func randomUUID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
 func (s *Store) Close() error {
@@ -174,12 +156,11 @@ func (s *Store) validate(ctx context.Context, shared bool) error {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil || check != "ok" {
 		return fmt.Errorf("invalid extension database integrity: %s: %w", check, err)
 	}
-	if err := s.db.QueryRowContext(ctx, "SELECT store_id FROM extension_identity WHERE singleton=1").Scan(&s.id); err != nil {
+	id, err := storeidentity.Read(ctx, s.db)
+	if err != nil {
 		return err
 	}
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(s.id) {
-		return fmt.Errorf("invalid extension store identity")
-	}
+	s.id = id
 	if err := s.validateSchema(ctx, shared); err != nil {
 		return err
 	}

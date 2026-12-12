@@ -6,6 +6,7 @@ import (
 	"embed"
 	"io/fs"
 
+	"github.com/cofy-x/axv/apps/server/internal/extensions/storeidentity"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
@@ -23,11 +24,6 @@ func (s *Store) migrateFrom(ctx context.Context, files fs.FS) error {
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='extension_identity'").Scan(&exists); err != nil || exists == 0 {
 			return err
 		}
-		storeID, err := randomUUID()
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO extension_identity(singleton,store_id) VALUES(1,?)", storeID)
-		return err
+		return storeidentity.Seed(ctx, tx)
 	})
 }
