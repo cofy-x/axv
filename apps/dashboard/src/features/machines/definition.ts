@@ -4,7 +4,7 @@ import type {
   WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { deferWindow } from '../../shared/desktop/defer-window';
-import { createMachinesMenu } from './menus';
+import { createMachinesMenu, guestTerminalSessionMenu } from './menus';
 
 const Machines = deferWindow(() =>
   import('./Machines').then((module) => module.Machines),
@@ -61,28 +61,6 @@ export const machineInspectorApp: AppDefinition = {
   defaultSize: { width: 420, height: 620 },
   minSize: { width: 300, height: 300 },
 };
-
-export function guestTerminalSessionMenu(
-  commands: WindowCommands,
-  windowId: string,
-  { compact = false }: { compact?: boolean } = {},
-): MenuItem[] {
-  const command = (label: string, id: WindowCommand): MenuItem => ({
-    label,
-    disabled: !commands.canExecute(windowId, id),
-    action: () => {
-      void commands.execute(windowId, id);
-    },
-  });
-  return [
-    command('Clear', 'terminal:clear'),
-    command('Details', 'terminal:details'),
-    command('Paste text', 'terminal:paste-text'),
-    ...(compact ? [] : [command('Reconnect', 'guest-terminal:reconnect')]),
-    { separator: true },
-    command('End Session', 'guest-terminal:end'),
-  ];
-}
 
 export function createGuestTerminalApp(
   commands: WindowCommands,

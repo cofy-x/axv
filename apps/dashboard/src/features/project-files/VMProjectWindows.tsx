@@ -3,22 +3,13 @@ import type { RefObject } from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { deferWindow } from '../../shared/desktop/defer-window';
 import { useDraftNamespace } from '../../shared/drafts/context';
+import type { VMFileCloseGuard } from './vm-files/useVMProjectFileSync';
 
-type FileGuard = () => {
-  busy: boolean;
-  dirty: boolean;
-  keep: () => boolean;
-  discard: () => boolean;
-};
-
-export interface VMProjectTaskProps extends AppWindowProps {
-  recoveryKey: string;
-}
-
-export interface VMProjectFileProps extends VMProjectTaskProps {
-  registerFileGuard: (guard: FileGuard) => () => void;
-}
-
+export const VMProjectLauncherView = deferWindow(() =>
+  import('./launcher/VMProjectLauncher').then(
+    (module) => module.VMProjectLauncher,
+  ),
+);
 const VMProjectFiles = deferWindow(() =>
   import('./vm-files/VMProjectFiles').then((module) => module.VMProjectFiles),
 );
@@ -36,7 +27,7 @@ function readRecovery(key: string) {
 
 function useRecoveryUnloadGuard(
   key: string,
-  guard?: RefObject<FileGuard | undefined>,
+  guard?: RefObject<VMFileCloseGuard | undefined>,
 ) {
   useEffect(() => {
     const protectPage = (event: BeforeUnloadEvent) => {
@@ -75,9 +66,9 @@ export function VMProjectFileWindow(props: AppWindowProps) {
     window.params.hostId || '',
     window.params.vmProjectId,
   ]);
-  const fileGuard = useRef<FileGuard | undefined>(undefined);
+  const fileGuard = useRef<VMFileCloseGuard | undefined>(undefined);
   useRecoveryUnloadGuard(recoveryKey, fileGuard);
-  const registerFileGuard = useCallback((guard: FileGuard) => {
+  const registerFileGuard = useCallback((guard: VMFileCloseGuard) => {
     fileGuard.current = guard;
     return () => {
       if (fileGuard.current === guard) fileGuard.current = undefined;

@@ -23,6 +23,15 @@ import type {
   VMProjectFileError,
 } from './useVMProjectFileActions';
 
+export type VMFileCloseGuard = () => {
+  busy: boolean;
+  dirty: boolean;
+  keep: () => boolean;
+  discard: () => boolean;
+};
+
+export type RegisterVMFileCloseGuard = (guard: VMFileCloseGuard) => () => void;
+
 export interface ObservationNotice {
   target: string;
   kind: 'changed' | 'error' | 'binding';
@@ -83,14 +92,7 @@ interface UseVMProjectFileSyncOptions {
   returnToDirectory: MutableRefObject<boolean>;
   inputPending: () => boolean;
   persist: (next: VMFileEditorState | null) => boolean;
-  registerFileGuard: (
-    guard: () => {
-      busy: boolean;
-      dirty: boolean;
-      keep: () => boolean;
-      discard: () => boolean;
-    },
-  ) => () => void;
+  registerFileGuard: RegisterVMFileCloseGuard;
   setEditor: Dispatch<SetStateAction<VMFileEditorState | null>>;
   setReading: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<VMProjectFileError | null>>;

@@ -7,7 +7,7 @@ import { useShellTerminalSession } from '../../../shared/terminal/use-shell-term
 import type { CreateShellSessionContext } from '../../../shared/terminal/use-shell-terminal-session';
 import { GuestTerminalSession } from './guest-terminal-session';
 import { machinesApi } from '../../../shared/domains/machines/api';
-import { guestTerminalSessionMenu } from '../definition';
+import { guestTerminalSessionMenu } from '../menus';
 import { guestTerminalLabel } from '../../../shared/domains/machines/open-terminal';
 
 export function GuestTerminalApp({

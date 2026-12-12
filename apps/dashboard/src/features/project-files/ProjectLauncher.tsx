@@ -6,7 +6,7 @@ import { useDesktopResource as useResource } from '../../shared/api/useDesktopRe
 import { projectsAPI } from '../../shared/domains/projects/api';
 import { projectLabel } from '../../shared/domains/projects/presentation';
 import { HostFolderChooser } from './HostFolderChooser';
-import { VMProjectLauncherView } from './ProjectFiles';
+import { VMProjectLauncherView } from './VMProjectWindows';
 
 export function ProjectLauncher(props: AppWindowProps) {
   const { desktop, interactive } = props;

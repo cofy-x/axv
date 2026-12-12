@@ -94,3 +94,25 @@ export function createMachinesMenu(
     },
   ];
 }
+
+export function guestTerminalSessionMenu(
+  commands: WindowCommands,
+  windowId: string,
+  { compact = false }: { compact?: boolean } = {},
+): MenuItem[] {
+  const command = (label: string, id: WindowCommand): MenuItem => ({
+    label,
+    disabled: !commands.canExecute(windowId, id),
+    action: () => {
+      void commands.execute(windowId, id);
+    },
+  });
+  return [
+    command('Clear', 'terminal:clear'),
+    command('Details', 'terminal:details'),
+    command('Paste text', 'terminal:paste-text'),
+    ...(compact ? [] : [command('Reconnect', 'guest-terminal:reconnect')]),
+    { separator: true },
+    command('End Session', 'guest-terminal:end'),
+  ];
+}

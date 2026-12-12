@@ -7,7 +7,7 @@ import { useShellTerminalSession } from '../../shared/terminal/use-shell-termina
 import type { CreateShellSessionContext } from '../../shared/terminal/use-shell-terminal-session';
 import { TerminalSession } from './terminal-session';
 import type { TerminalInfo } from './terminal-session';
-import { terminalSessionMenu } from './definition';
+import { terminalSessionMenu } from './menus';
 
 export function TerminalApp({
   window,
