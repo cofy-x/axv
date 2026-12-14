@@ -23,6 +23,10 @@ updates:
       - dependency-name: node
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Version-pinned by pnpm-workspace.yaml patchedDependencies; update manually with their patches.
+      - dependency-name: '@xterm/xterm'
+      - dependency-name: picomatch
+      - dependency-name: prettier
     groups:
       javascript:
         patterns: ['*']
