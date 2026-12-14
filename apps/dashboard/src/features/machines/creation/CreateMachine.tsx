@@ -1,12 +1,6 @@
 import '../machines.css';
 import { useEffect, useReducer, useRef, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Field,
-  IconButton,
-  Select,
-} from '@cofy-x/axv-nextstep';
+import { Button, Field, Select } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { machinesApi } from '../../../shared/domains/machines/api';
 import type {
@@ -37,6 +31,7 @@ import {
   createMachineFormReducer,
   initialCreateMachineFormState,
 } from './create-machine-state';
+import { CreateMachineAdvancedSettings } from './CreateMachineAdvancedSettings';
 
 export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
   const { setTitle } = desktop;
@@ -331,155 +326,27 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
               </dl>
             )}
           </div>
-          <details className="machines-create-advanced">
-            <summary className="ns-disclosure">Advanced</summary>
-            <div className="machines-create-settings">
-              {kind === 'task' && (
-                <Field
-                  label="Auto-delete after (minutes)"
-                  type="number"
-                  min={1}
-                  max={43200}
-                  disabled={locked}
-                  required
-                  value={ttl}
-                  onChange={(event) =>
-                    dispatch({
-                      type: 'setField',
-                      field: 'ttl',
-                      value: event.target.value,
-                    })
-                  }
-                />
-              )}
-              <fieldset disabled={locked}>
-                <legend>Resources</legend>
-                <div className="machines-resource-fields">
-                  <Field
-                    label="CPUs"
-                    type="number"
-                    min={1}
-                    max={capacity?.cpus}
-                    value={cpus}
-                    required
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setField',
-                        field: 'cpus',
-                        value: event.target.value,
-                      })
-                    }
-                  />
-                  <Field
-                    label="Memory (MiB)"
-                    type="number"
-                    min={128}
-                    max={capacity?.memoryMiB}
-                    value={memoryMiB}
-                    required
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setField',
-                        field: 'memoryMiB',
-                        value: event.target.value,
-                      })
-                    }
-                  />
-                  <Field
-                    label="Root disk (GiB)"
-                    type="number"
-                    min={minimumRoot}
-                    max={capacity?.diskGiB}
-                    value={diskGiB}
-                    required
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setField',
-                        field: 'diskGiB',
-                        value: event.target.value,
-                      })
-                    }
-                  />
-                </div>
-              </fieldset>
-              <fieldset disabled={locked}>
-                <legend>Project storage</legend>
-                <Select
-                  label="Project volume"
-                  value={volumeId}
-                  onChange={(event) => {
-                    const next = data.volumes.find(
-                      (item) => item.id === event.target.value,
-                    );
-                    dispatch({
-                      type: 'setVolume',
-                      volumeId: event.target.value,
-                      volume: next,
-                    });
-                  }}
-                >
-                  <option value="">New project volume</option>
-                  {volumeId && !selectedVolumeAvailable && (
-                    <option value={volumeId}>
-                      {volume?.name || volumeId} · unavailable
-                    </option>
-                  )}
-                  {!!availableVolumes.length && (
-                    <optgroup label="Existing volumes">
-                      {availableVolumes.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name || item.id} · {item.sizeGiB} GiB
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </Select>
-                <Field
-                  label="Project disk (GiB)"
-                  type="number"
-                  min={1}
-                  max={capacity?.diskGiB}
-                  disabled={!!volumeId}
-                  value={projectGiB}
-                  required
-                  onChange={(event) =>
-                    dispatch({
-                      type: 'setField',
-                      field: 'projectGiB',
-                      value: event.target.value,
-                    })
-                  }
-                />
-                {kind === 'task' && !volumeId && (
-                  <Checkbox
-                    label="Keep project volume after VM deletion"
-                    checked={retainVolume}
-                    onChange={(event) =>
-                      dispatch({
-                        type: 'setRetainVolume',
-                        retainVolume: event.target.checked,
-                      })
-                    }
-                  />
-                )}
-                {selectedVolumeChanged && volume && (
-                  <Button
-                    onClick={() =>
-                      dispatch({ type: 'applyVolumeCurrent', volume })
-                    }
-                  >
-                    Use Current
-                  </Button>
-                )}
-              </fieldset>
-              <IconButton
-                icon="refresh"
-                label="Check Host"
-                disabled={data.refreshing}
-                onClick={data.refresh}
-              />
-            </div>
-          </details>
+          <CreateMachineAdvancedSettings
+            locked={locked}
+            kind={kind}
+            ttl={ttl}
+            cpus={cpus}
+            memoryMiB={memoryMiB}
+            diskGiB={diskGiB}
+            projectGiB={projectGiB}
+            minimumRoot={minimumRoot}
+            capacity={capacity}
+            volumeId={volumeId}
+            volume={volume}
+            volumes={data.volumes}
+            availableVolumes={availableVolumes}
+            selectedVolumeAvailable={selectedVolumeAvailable}
+            selectedVolumeChanged={selectedVolumeChanged}
+            retainVolume={retainVolume}
+            refreshing={data.refreshing}
+            onRefresh={data.refresh}
+            dispatch={dispatch}
+          />
         </div>
         <div className="machines-create-footer">
           {(unavailable || validation) && (

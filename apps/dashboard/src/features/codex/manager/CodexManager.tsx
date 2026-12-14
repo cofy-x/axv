@@ -18,6 +18,8 @@ import { CodexFolderPicker } from './CodexFolderPicker';
 import { CodexManagerToolbar } from './CodexManagerToolbar';
 import { CodexSessionListSection } from './CodexSessionListSection';
 import { useCodexManagerActions } from './useCodexManagerActions';
+import { useCodexManagerCommands } from './useCodexManagerCommands';
+import { useCodexManagerFocus } from './useCodexManagerFocus';
 import { useCodexSessionInventory } from './useCodexSessionInventory';
 import { VMNewSessionPanel } from './VMNewSessionPanel';
 import { useCodexAvailability } from '../../../shared/domains/codex/CodexContext';
@@ -182,38 +184,6 @@ export function CodexManager({
     }
     showFolderPicker();
   };
-  useLayoutEffect(() => {
-    if (!choosingFolder && returnFolderFocus.current) {
-      returnFolderFocus.current = false;
-      if (mayFocus() && document.activeElement === document.body) {
-        const manager = managerElement.current;
-        (
-          manager?.querySelector<HTMLButtonElement>(
-            '[aria-controls="codex-folder-picker"]:not(:disabled)',
-          ) ||
-          manager?.querySelector<HTMLButtonElement>(
-            '.codex-manager-tools [aria-label="Refresh"]',
-          )
-        )?.focus();
-      }
-    }
-    const target = browseFocus.current;
-    if (!browsing && target) {
-      browseFocus.current = null;
-      if (
-        choosingFolder &&
-        mayFocus() &&
-        document.activeElement === document.body
-      ) {
-        if (target.isConnected && !target.matches(':disabled')) target.focus();
-        else
-          managerElement.current
-            ?.querySelector<HTMLInputElement>('#codex-folder-picker input')
-            ?.focus();
-      }
-    }
-  }, [browsing, choosingFolder, mayFocus]);
-
   const hasVMSessions = sessions.some(isVMSession);
   const showVMControls = vmMachines.length > 0 || hasVMSessions || choosingVM;
   const scopedSessions =
@@ -229,69 +199,24 @@ export function CodexManager({
   useEffect(() => {
     if (showAttention && attentionCount === 0) setShowAttention(false);
   }, [showAttention, attentionCount]);
-  useEffect(() => {
-    const focus = (event: FocusEvent) => {
-      if (
-        event.target instanceof HTMLElement &&
-        event.target !== document.body &&
-        !managerElement.current?.contains(event.target)
-      ) {
-        actionFocus.current = null;
-        browseFocus.current = null;
-        launchIntent.current = null;
-      }
-    };
-    const pointer = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !managerElement.current?.contains(event.target)
-      ) {
-        actionFocus.current = null;
-        browseFocus.current = null;
-        launchIntent.current = null;
-      }
-    };
-    document.addEventListener('focusin', focus);
-    document.addEventListener('pointerdown', pointer, true);
-    return () => {
-      document.removeEventListener('focusin', focus);
-      document.removeEventListener('pointerdown', pointer, true);
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const focused = actionFocus.current;
-    if (
-      focused &&
-      !focused.isConnected &&
-      document.activeElement === document.body &&
-      mayFocus()
-    ) {
-      const manager = managerElement.current;
-      const actions = Array.from(
-        manager?.querySelectorAll<HTMLButtonElement>(
-          '[data-action-needed="true"] [data-session-primary-action]:not(:disabled)',
-        ) || [],
-      );
-      const target =
-        actions[Math.min(actionFocusRow.current, actions.length - 1)] ||
-        manager?.querySelector<HTMLButtonElement>(
-          '[data-testid="codex-action-needed"]',
-        ) ||
-        manager?.querySelector<HTMLButtonElement>(
-          `[data-session-filter="${baseFilter}"]`,
-        );
-      target?.focus();
-    }
-  }, [
+  useCodexManagerFocus({
+    managerElement,
+    actionFocus,
+    actionFocusRow,
+    browseFocus,
+    returnFolderFocus,
+    launchIntent,
+    browsing,
+    choosingFolder,
     sessions,
     filter,
     baseFilter,
-    desktop.activeWindowId,
+    activeWindowId: desktop.activeWindowId,
     interactive,
     visible,
-    window.id,
+    windowId: window.id,
     mayFocus,
-  ]);
+  });
   const workingCount = scopedSessions.filter(
     (session) => session.activity?.state === 'working',
   ).length;
@@ -310,63 +235,20 @@ export function CodexManager({
   );
   const canCreateSession = creating === null && canStart;
   const canChooseFolder = creating === null && (choosingFolder || canStart);
-  const [menuAction, setMenuAction] = useState<'create' | 'folder' | null>(
-    null,
-  );
-  const menuActions = useRef({
-    create: async () => {},
-    folder: () => {},
-    refresh: async () => {},
+  useCodexManagerCommands({
+    commands,
+    windowId: window.id,
+    visible,
+    interactive,
+    activeWindowId: desktop.activeWindowId,
+    canCreateSession,
+    canChooseFolder,
+    onCreate: () => create(),
+    onToggleFolder: toggleFolderPicker,
+    onRefresh: async () => {
+      await Promise.all([refresh(), refreshProjects()]);
+    },
   });
-  useLayoutEffect(() => {
-    menuActions.current = {
-      create: () => create(),
-      folder: toggleFolderPicker,
-      refresh: async () => {
-        await Promise.all([refresh(), refreshProjects()]);
-      },
-    };
-  });
-  useEffect(() => {
-    if (
-      !menuAction ||
-      (visible && desktop.activeWindowId === window.id && !interactive)
-    )
-      return;
-    setMenuAction(null);
-    // Run after the menu closes so its focus suspension cannot cancel this intent.
-    if (menuAction === 'create') void menuActions.current.create();
-    else menuActions.current.folder();
-  }, [menuAction, visible, interactive, desktop.activeWindowId, window.id]);
-  useEffect(() => {
-    const unregister = [
-      commands.register(
-        window.id,
-        'codex:new-session',
-        async () => {
-          setMenuAction('create');
-          return true;
-        },
-        canCreateSession,
-      ),
-      commands.register(
-        window.id,
-        'codex:new-in-folder',
-        async () => {
-          setMenuAction('folder');
-          return true;
-        },
-        canChooseFolder,
-      ),
-      commands.register(window.id, 'codex:refresh', async () => {
-        await menuActions.current.refresh();
-        return true;
-      }),
-    ];
-    return () => {
-      for (const cleanup of unregister) cleanup();
-    };
-  }, [commands, window.id, canCreateSession, canChooseFolder]);
 
   return (
     <div
