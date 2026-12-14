@@ -597,4 +597,62 @@ describe('check-architecture', () => {
       ).toBe(true);
     });
   });
+
+  it('rejects undefined --ns-* CSS tokens and ghost refusal error codes', () => {
+    withTempRepo((dir) => {
+      for (const sub of [
+        'packages/nextstep/src/styles',
+        'apps/dashboard/src/features/cloudflare/publishing',
+        'apps/server/internal/cloudflare/publish',
+      ]) {
+        mkdirSync(join(dir, sub), { recursive: true });
+      }
+      writeFileSync(
+        join(dir, 'packages/nextstep/src/styles/tokens.css'),
+        ':root { --ns-text: #111; --ns-surface-raised: #ccc; }\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/cloudflare/style.css'),
+        '.card { background: var(--ns-surface); color: var(--ns-text); }\n',
+      );
+      writeFileSync(
+        join(
+          dir,
+          'apps/dashboard/src/features/cloudflare/publishing/publication-outcome.ts',
+        ),
+        "const preAcceptanceRefusals = new Map([\n  ['publication_hostname_invalid', [400]],\n  ['publication_ghost_code', [409]],\n]);\n",
+      );
+      writeFileSync(
+        join(dir, 'apps/server/internal/cloudflare/publish/manager.go'),
+        'package publish\nconst code = "publication_hostname_invalid"\n',
+      );
+      writeFileSync(
+        join(dir, 'apps/dashboard/src/features/cloudflare/probe.ts'),
+        "export const open = () => !!document.querySelector('.ns-dialog-layer');\n",
+      );
+
+      const violations = checkArchitecture(dir);
+      expect(
+        violations.some((v) =>
+          v.includes("undefined Nextstep CSS token '--ns-surface'"),
+        ),
+      ).toBe(true);
+      expect(violations.some((v) => v.includes('--ns-text'))).toBe(false);
+      expect(
+        violations.some((v) =>
+          v.includes(
+            "refusal error code 'publication_ghost_code' is not emitted",
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        violations.some((v) => v.includes('publication_hostname_invalid')),
+      ).toBe(false);
+      expect(
+        violations.some((v) =>
+          v.includes('use DesktopAPI.isOverlayOpen instead of querying'),
+        ),
+      ).toBe(true);
+    });
+  });
 });

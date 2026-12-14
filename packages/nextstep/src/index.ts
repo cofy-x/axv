@@ -11,5 +11,7 @@ export {
   Tabs,
   StatusBar,
   PixelIcon,
+  PixelIconProvider,
 } from './controls';
+export type { PixelIconRenderer, PixelIconStroke } from './controls';
 export type * from './types';

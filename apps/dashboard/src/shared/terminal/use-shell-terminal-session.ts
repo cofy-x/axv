@@ -29,10 +29,6 @@ export interface CreateShellSessionContext {
   onInputRejected: () => void;
 }
 
-export function mayFocusTerminal() {
-  return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');
-}
-
 export function useShellTerminalSession<
   TSession extends ShellTerminalSessionHandle,
 >({
@@ -67,6 +63,10 @@ export function useShellTerminalSession<
   const ctrlActiveRef = useRef(false);
   ctrlActiveRef.current = ctrlActive;
 
+  const desktopRef = useRef(desktop);
+  desktopRef.current = desktop;
+  const mayFocus = useCallback(() => !desktopRef.current.isOverlayOpen?.(), []);
+
   const { pasteClipboard, pasteText, invalidatePaste, recordPasteInput } =
     useTerminalPaste({
       desktop,
@@ -74,7 +74,7 @@ export function useShellTerminalSession<
       terminal,
       connection: session,
       interactive: interactiveRef,
-      mayFocus: mayFocusTerminal,
+      mayFocus,
       setFeedback,
     });
 
@@ -94,12 +94,12 @@ export function useShellTerminalSession<
     if (
       active &&
       interactiveRef.current &&
-      mayFocusTerminal() &&
+      mayFocus() &&
       (newlyActive || document.activeElement === document.body)
     )
       terminal.current?.focus();
     else if (!active) terminal.current?.blur();
-  }, [active, interactive]);
+  }, [active, interactive, mayFocus]);
 
   useEffect(() => {
     const host = screen.current;
@@ -137,7 +137,7 @@ export function useShellTerminalSession<
     const stopObserving = observeSize(
       inputLabel,
       connection,
-      () => activeRef.current && interactiveRef.current && mayFocusTerminal(),
+      () => activeRef.current && interactiveRef.current && mayFocus(),
     );
     return () => {
       disposed = true;
@@ -154,6 +154,7 @@ export function useShellTerminalSession<
     createSession,
     inputLabel,
     invalidatePaste,
+    mayFocus,
     recordPasteInput,
   ]);
 
@@ -189,22 +190,25 @@ export function useShellTerminalSession<
 
   const interrupt = useCallback(async () => {
     const sent = session.current?.sendText('\u0003') ?? false;
-    if (interactiveRef.current && mayFocusTerminal()) terminal.current?.focus();
+    if (interactiveRef.current && mayFocus()) terminal.current?.focus();
     return sent;
-  }, []);
+  }, [mayFocus]);
 
-  const sendKeybarSequence = useCallback((sequence: string) => {
-    if (session.current?.getSnapshot().phase !== 'connected') return;
-    if (ctrlActiveRef.current) {
-      const modified = applyCtrlModifier(sequence);
-      ctrlActiveRef.current = false;
-      setCtrlActive(false);
-      session.current.sendText(modified ?? sequence);
-    } else {
-      session.current.sendText(sequence);
-    }
-    if (interactiveRef.current && mayFocusTerminal()) terminal.current?.focus();
-  }, []);
+  const sendKeybarSequence = useCallback(
+    (sequence: string) => {
+      if (session.current?.getSnapshot().phase !== 'connected') return;
+      if (ctrlActiveRef.current) {
+        const modified = applyCtrlModifier(sequence);
+        ctrlActiveRef.current = false;
+        setCtrlActive(false);
+        session.current.sendText(modified ?? sequence);
+      } else {
+        session.current.sendText(sequence);
+      }
+      if (interactiveRef.current && mayFocus()) terminal.current?.focus();
+    },
+    [mayFocus],
+  );
 
   return {
     screen,

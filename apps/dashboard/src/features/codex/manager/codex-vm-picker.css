@@ -28,7 +28,7 @@
 .codex-vm-picker {
   margin-top: 12px;
   padding: 10px;
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-recessed);
 }
 .codex-vm-picker-header {

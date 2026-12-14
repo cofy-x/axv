@@ -1,8 +1,9 @@
+import './runtime.css';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { getEditorSession } from '../../shared/drafts/session';
-import type { EditorSession } from '../../shared/drafts/session';
+import { getEditorSession } from './editor-session';
+import type { EditorSession } from './editor-session';
 import { useApplicationCatalog } from './catalog';
 import { draftKey, ExtensionRuntime, prepareExtensionClose } from './runtime';
 import { extensionStore } from './store';

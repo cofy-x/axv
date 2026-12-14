@@ -1,3 +1,4 @@
+import '../machines.css';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';

@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import type { MenuRequest } from '../overlays';
+import type { MenuRequest } from './overlays';
 import type {
   AppDefinition,
   DesktopAPI,
@@ -82,6 +82,7 @@ export function useDesktopOverlays(
                   activeWindowId: apiRef.current?.activeWindowId ?? null,
                 }
               : null);
+        menuRef.current = null;
         setMenu(null);
         const request: DialogRequestEntry = {
           id: ++dialogCounter.current,
@@ -97,8 +98,8 @@ export function useDesktopOverlays(
 
   const contextMenu = useCallback(
     (items: MenuItem[], point: Point, options?: MenuOptions) => {
-      if (items.length)
-        setMenu({
+      if (items.length) {
+        const next: MenuRequest = {
           id: ++menuCounter.current,
           items,
           point,
@@ -107,7 +108,10 @@ export function useDesktopOverlays(
             document.activeElement instanceof HTMLElement
               ? document.activeElement
               : null,
-        });
+        };
+        menuRef.current = next;
+        setMenu(next);
+      }
     },
     [],
   );
@@ -115,6 +119,7 @@ export function useDesktopOverlays(
   const dialogRequest = dialogs[0];
   const dismissMenu = (action?: () => void) => {
     if (menu && !menuOwnerAvailable(menu, layout)) {
+      menuRef.current = null;
       setMenu(null);
       return;
     }
@@ -122,6 +127,7 @@ export function useDesktopOverlays(
       ? { element: menu.opener, activeWindowId: layout.activeWindowId }
       : null;
     pendingFocusReturn.current = opener;
+    menuRef.current = null;
     setMenu(null);
     // A dialog opened by this action must inherit the original menu trigger.
     menuActionOpener.current = opener;
@@ -143,15 +149,22 @@ export function useDesktopOverlays(
   };
 
   const clearOwnerMenu = useCallback((ownerWindowId: string) => {
-    setMenu((current) =>
-      current?.options?.ownerWindowId === ownerWindowId ? null : current,
-    );
+    setMenu((current) => {
+      const next =
+        current?.options?.ownerWindowId === ownerWindowId ? null : current;
+      menuRef.current = next;
+      return next;
+    });
   }, []);
 
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const closeMenu = useCallback(() => {
+    menuRef.current = null;
+    setMenu(null);
+  }, []);
 
   return {
     menu,
+    menuRef,
     dialogRequest,
     dialogsRef,
     dialog,

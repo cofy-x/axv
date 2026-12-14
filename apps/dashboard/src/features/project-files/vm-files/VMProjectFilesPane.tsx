@@ -4,6 +4,7 @@ import type {
   CodeEditorChange,
   CodeEditorHandle,
 } from '../../../shared/code-editor';
+import { confirmDialog } from '../../../shared/desktop/dialogs';
 import type { ProjectFile } from '../../../shared/domains/projects/api';
 import type {
   VMProject,
@@ -21,70 +22,19 @@ import type {
 } from './useVMProjectFileActions';
 import { needsVMProjectReconnect } from './useVMProjectFileSync';
 
-export function VMProjectFilesPane({
-  desktop,
-  windowId,
-  projectId,
-  section,
-  interactive,
-  binding,
-  editor,
-  saving,
-  reading,
-  composing,
-  dirty,
-  editing,
-  unavailable,
-  isReading,
-  folder,
-  file,
-  cursor,
-  fileErrors,
-  error,
-  connectionDataPresent,
-  connectionError,
-  listingData,
-  listingError,
-  existingReconnect,
-  feedback,
-  blockedRecovery,
-  pendingRecovery,
-  visibleNotice,
-  observedTarget,
-  downloadAction,
-  directory,
-  preview,
-  editorInput,
-  latest,
-  filesActive,
-  navigationGeneration,
-  inputGeneration,
-  returnToDirectory,
-  inputPending,
-  persist,
-  focusContent,
-  setPendingRecovery,
-  setBlockedRecovery,
-  setOriginalBinding,
-  setEditor,
-  setManualFile,
-  setReadRequest,
-  setRefresh,
-  setFeedback,
-  navigate,
-  save,
-  finishEditing,
-  reloadFile,
-  reconnectProject,
-  checkFile,
-  compositionChanged,
-}: {
-  desktop: DesktopAPI;
+export interface VMProjectFilesViewModel {
   windowId: string;
   projectId: string;
   section: string;
   interactive: boolean;
+  isReading: boolean;
+  folder: string;
+  file: string;
+  cursor: string;
   binding: VMProjectBinding | null;
+}
+
+export interface VMProjectFilesEditorModel {
   editor: VMFileEditorState | null;
   saving: boolean;
   reading: boolean;
@@ -92,10 +42,10 @@ export function VMProjectFilesPane({
   dirty: boolean;
   editing: boolean;
   unavailable: boolean;
-  isReading: boolean;
-  folder: string;
-  file: string;
-  cursor: string;
+  observedTarget: string;
+}
+
+export interface VMProjectFilesStatusModel {
   fileErrors: (string | undefined)[];
   error: VMProjectFileError | null;
   connectionDataPresent: boolean;
@@ -113,8 +63,10 @@ export function VMProjectFilesPane({
   blockedRecovery: boolean;
   pendingRecovery: VMFileDraft | null;
   visibleNotice: VMProjectRecoveryBannersProps['visibleNotice'];
-  observedTarget: string;
   downloadAction: ReactNode;
+}
+
+export interface VMProjectFilesRefs {
   directory: RefObject<HTMLElement | null>;
   preview: RefObject<HTMLElement | null>;
   editorInput: RefObject<CodeEditorHandle | null>;
@@ -133,6 +85,9 @@ export function VMProjectFilesPane({
   navigationGeneration: MutableRefObject<number>;
   inputGeneration: MutableRefObject<number>;
   returnToDirectory: MutableRefObject<boolean>;
+}
+
+export interface VMProjectFilesActions {
   inputPending: () => boolean;
   persist: (
     next: VMFileEditorState | null,
@@ -158,7 +113,59 @@ export function VMProjectFilesPane({
   reconnectProject: () => Promise<void>;
   checkFile: () => void;
   compositionChanged: (active: boolean) => void;
+}
+
+export function VMProjectFilesPane({
+  desktop,
+  view,
+  editorState,
+  status,
+  refs,
+  actions,
+}: {
+  desktop: DesktopAPI;
+  view: VMProjectFilesViewModel;
+  editorState: VMProjectFilesEditorModel;
+  status: VMProjectFilesStatusModel;
+  refs: VMProjectFilesRefs;
+  actions: VMProjectFilesActions;
 }) {
+  const {
+    windowId,
+    projectId,
+    section,
+    interactive,
+    isReading,
+    folder,
+    file,
+    cursor,
+    binding,
+  } = view;
+  const {
+    editor,
+    saving,
+    reading,
+    composing,
+    dirty,
+    editing,
+    unavailable,
+    observedTarget,
+  } = editorState;
+  const {
+    fileErrors,
+    error,
+    connectionDataPresent,
+    connectionError,
+    listingData,
+    listingError,
+    existingReconnect,
+    feedback,
+    blockedRecovery,
+    pendingRecovery,
+    visibleNotice,
+    downloadAction,
+  } = status;
+
   return (
     <section
       className="vm-project-pane vm-project-files-pane"
@@ -187,43 +194,44 @@ export function VMProjectFilesPane({
         visibleNotice={visibleNotice}
         downloadAction={downloadAction}
         onRetryRead={() => {
-          focusContent();
-          setReadRequest((value) => value + 1);
+          actions.focusContent();
+          actions.setReadRequest((value) => value + 1);
         }}
         onReloadFile={() => {
           if (!editor) return;
-          focusContent();
-          void reloadFile(binding, editor.path, navigationGeneration.current);
+          actions.focusContent();
+          void actions.reloadFile(
+            binding,
+            editor.path,
+            refs.navigationGeneration.current,
+          );
         }}
         onRefreshListing={() => {
-          focusContent();
-          setRefresh((value) => value + 1);
+          actions.focusContent();
+          actions.setRefresh((value) => value + 1);
         }}
         onReconnect={() => {
-          focusContent();
-          void reconnectProject();
+          actions.focusContent();
+          void actions.reconnectProject();
         }}
         onDiscardBlockedRecovery={() =>
           void (async () => {
-            const answer = await desktop.dialog({
+            const confirmed = await confirmDialog(desktop, {
               title: 'Discard stored recovery?',
               message:
                 'This removes the unreadable VM project recovery record from this tab. Its contents cannot be recovered by AXV afterward.',
-              buttons: [
-                { label: 'Cancel', value: 'cancel', cancel: true },
-                { label: 'Discard', value: 'discard', default: true },
-              ],
+              confirmLabel: 'Discard',
             });
-            if (answer?.button === 'discard' && persist(null))
-              setBlockedRecovery(false);
+            if (confirmed && actions.persist(null))
+              actions.setBlockedRecovery(false);
           })()
         }
         onRestoreDraft={() => {
           if (!pendingRecovery) return;
-          navigationGeneration.current++;
-          setOriginalBinding(pendingRecovery.binding);
-          setEditor(pendingRecovery.editor);
-          setManualFile(pendingRecovery.editor.path);
+          refs.navigationGeneration.current++;
+          actions.setOriginalBinding(pendingRecovery.binding);
+          actions.setEditor(pendingRecovery.editor);
+          actions.setManualFile(pendingRecovery.editor.path);
           desktop.updateWindowState(windowId, {
             file: pendingRecovery.editor.path,
             folder: pendingRecovery.editor.path
@@ -232,16 +240,16 @@ export function VMProjectFilesPane({
               .join('/'),
             reading: true,
           });
-          setPendingRecovery(null);
+          actions.setPendingRecovery(null);
         }}
         onDiscardDraft={() => {
-          if (persist(null)) setPendingRecovery(null);
+          if (actions.persist(null)) actions.setPendingRecovery(null);
         }}
-        onRetryCheck={checkFile}
+        onRetryCheck={actions.checkFile}
       />
       <div className={`project-content${isReading ? ' is-reading' : ''}`}>
         <VMProjectDirectoryPane
-          directoryRef={directory}
+          directoryRef={refs.directory}
           binding={binding}
           pendingRecovery={!!pendingRecovery}
           listingData={listingData}
@@ -252,14 +260,14 @@ export function VMProjectFilesPane({
           interactive={interactive}
           saving={saving}
           composing={composing}
-          onNavigate={(path, nextFile) => void navigate(path, nextFile)}
+          onNavigate={(path, nextFile) => void actions.navigate(path, nextFile)}
           onCursorChange={(nextCursor) =>
             desktop.updateWindowState(windowId, { cursor: nextCursor })
           }
         />
         <VMProjectEditorPane
-          previewRef={preview}
-          editorRef={editorInput}
+          previewRef={refs.preview}
+          editorRef={refs.editorInput}
           file={file}
           editor={editor}
           pendingRecovery={!!pendingRecovery}
@@ -274,38 +282,38 @@ export function VMProjectFilesPane({
           interactive={interactive}
           readFailed={error?.operation === 'read'}
           onBack={(event: MouseEvent<HTMLButtonElement>) => {
-            if (!filesActive.current || inputPending()) return;
+            if (!refs.filesActive.current || actions.inputPending()) return;
             event.currentTarget.focus({ preventScroll: true });
-            navigationGeneration.current++;
-            returnToDirectory.current = true;
+            refs.navigationGeneration.current++;
+            refs.returnToDirectory.current = true;
             desktop.updateWindowState(windowId, {
               reading: false,
             });
           }}
           onReload={() => {
             if (editor)
-              void reloadFile(
+              void actions.reloadFile(
                 binding,
                 editor.path,
-                navigationGeneration.current,
+                refs.navigationGeneration.current,
               );
           }}
-          onSave={() => void save()}
-          onFinishEditing={() => void finishEditing()}
+          onSave={() => void actions.save()}
+          onFinishEditing={() => void actions.finishEditing()}
           onStartEditing={() => {
-            if (!filesActive.current || !editor) return;
-            setManualFile(editor.path);
-            latest.current = {
-              ...latest.current,
+            if (!refs.filesActive.current || !editor) return;
+            actions.setManualFile(editor.path);
+            refs.latest.current = {
+              ...refs.latest.current,
               manualFile: editor.path,
             };
-            editorInput.current?.focus();
+            refs.editorInput.current?.focus();
           }}
-          onCompositionChange={compositionChanged}
+          onCompositionChange={actions.compositionChanged}
           onEditorChange={(text: string, change: CodeEditorChange) => {
-            const current = latest.current;
+            const current = refs.latest.current;
             if (
-              (!filesActive.current && change.source !== 'composition') ||
+              (!refs.filesActive.current && change.source !== 'composition') ||
               current.blockedRecovery ||
               !current.editor ||
               !current.binding ||
@@ -314,16 +322,16 @@ export function VMProjectFilesPane({
                 vmFileTargetKey(projectId, current.binding, current.editor.path)
             )
               return;
-            inputGeneration.current++;
+            refs.inputGeneration.current++;
             const next = { ...current.editor, text };
-            setEditor(next);
-            latest.current = {
-              ...latest.current,
+            actions.setEditor(next);
+            refs.latest.current = {
+              ...refs.latest.current,
               editor: next,
               dirty: next.text !== next.saved,
             };
-            persist(next);
-            setFeedback(null);
+            actions.persist(next);
+            actions.setFeedback(null);
           }}
         />
       </div>

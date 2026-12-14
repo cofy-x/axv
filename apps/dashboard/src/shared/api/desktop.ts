@@ -1,6 +1,7 @@
+import { AXV_HEADERS } from './headers';
 import { APIError, requestResponse } from './http';
 
-const identityHeader = 'X-AXV-Database-ID';
+const identityHeader = AXV_HEADERS.databaseId;
 
 /** One immutable database binding per document, independent of service incarnations. */
 export function createDesktopDatabase() {

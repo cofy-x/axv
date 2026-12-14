@@ -2,7 +2,7 @@ import { initializeTestTemp } from '../lib/test-temp.mjs';
 import { basename, join } from 'node:path';
 import { createCodexFixture } from '../lib/codex-fixture.mjs';
 import { createShellEnvironment } from '../lib/shell-fixture.mjs';
-import { reportRuntimeDiagnostics } from '../lib/test-e2e-diagnostics.mjs';
+import { reportRuntimeDiagnostics } from './test-e2e-diagnostics.mjs';
 import {
   command,
   exitAfterCleanup,

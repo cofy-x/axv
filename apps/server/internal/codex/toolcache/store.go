@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 const maxBinaryBytes = 1 << 30
@@ -299,35 +301,7 @@ func (s *Store) writeManifest(arch string, art Artifact) error {
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
-	path := s.manifestPath(arch)
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".manifest-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if err := tmp.Chmod(0644); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return atomicfile.Write(s.manifestPath(arch), append(data, '\n'), 0o644)
 }
 
 // Info inspects whether a ready host Codex binary or cached artifact is available

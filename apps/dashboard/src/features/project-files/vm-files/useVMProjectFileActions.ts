@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../../shared/api/http';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
-import { downloadDraft } from '../../../shared/drafts/download';
+import { downloadDraft } from './download-draft';
 import { nameDialog, runCommand } from '../../../shared/desktop/dialogs';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';

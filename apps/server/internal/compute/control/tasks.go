@@ -1,11 +1,8 @@
 package control
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"path"
 	"sync"
@@ -17,7 +14,6 @@ import (
 	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func validateTaskBinding(projectID string, b compute.ProjectBinding) error {
@@ -58,43 +54,21 @@ func (s *Service) taskObservationGuest(ctx context.Context, m compute.Machine) (
 }
 
 func (s *Service) taskEnvironment(ctx context.Context, projectID string, b compute.ProjectBinding) (compute.Project, compute.Machine, compute.Driver, error) {
-	var m compute.Machine
-	if err := s.requireProjectHost(b.HostID); err != nil {
-		return compute.Project{}, m, nil, err
-	}
 	if err := validateTaskBinding(projectID, b); err != nil {
-		return compute.Project{}, m, nil, err
+		return compute.Project{}, compute.Machine{}, nil, err
 	}
-	p, err := s.store.Project(ctx, projectID)
-	if err != nil {
-		return p, m, nil, err
-	}
-	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
-		return p, m, nil, compute.Problem("binding_changed", "The project no longer matches the original task binding.")
-	}
-	_, m, err = controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
-	if err != nil {
-		return p, m, nil, err
-	}
-	d, h, err := s.projectGuest(ctx, m)
-	if err != nil {
-		return p, m, d, err
-	}
-	image, err := s.resolveImage(ctx, m.Spec.ImageID, m.Spec.Provider)
-	if err != nil {
-		return p, m, d, err
-	}
-	if image.Guest == nil || !guestimage.Has(image.Guest.Capabilities, "project-tasks") || !guestimage.Has(h.Capabilities, "project-tasks") {
-		reason := "The selected image and running guest must both support project-tasks with working task storage and resource controls."
-		if h.Reason != "" {
-			reason += " " + h.Reason
-		}
-		return p, m, d, compute.Problem("unsupported", "%s Rebuild/import a capable image explicitly if its task support is missing.", reason)
-	}
-	if h.BootID != b.BootID || h.InstanceID != b.InstanceID {
-		return p, m, d, compute.Problem("binding_changed", "The original VM boot or guest executor changed; this task was not redirected.")
-	}
-	return p, m, d, nil
+	return s.verifyBoundProject(ctx, projectID, b, boundProjectCheck{
+		capability:      "project-tasks",
+		projectMismatch: "The project no longer matches the original task binding.",
+		bootMismatch:    "The original VM boot or guest executor changed; this task was not redirected.",
+		unsupportedError: func(reason string) string {
+			base := "The selected image and running guest must both support project-tasks with working task storage and resource controls."
+			if reason != "" {
+				base += " " + reason
+			}
+			return base + " Rebuild/import a capable image explicitly if its task support is missing."
+		},
+	})
 }
 
 func (s *Service) SubmitProjectTask(ctx context.Context, projectID string, r compute.SubmitProjectTaskRequest) (compute.ProjectTaskResult, error) {
@@ -412,43 +386,19 @@ func (s *Service) taskMonitor(ctx context.Context) {
 }
 
 func taskJSON(ctx context.Context, m compute.Machine, d compute.Driver, action string, input, output any) error {
-	data, err := json.Marshal(input)
-	if err != nil {
-		return err
+	accepted := []int{http.StatusOK}
+	if action == "submit" {
+		accepted = []int{http.StatusOK, http.StatusAccepted}
 	}
-	token, err := d.GuestToken(m)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "The original guest task transport is unavailable.")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	transport := compute.GuestTransport(m, d)
-	defer transport.CloseIdleConnections()
-	r, err := http.NewRequestWithContext(ctx, "POST", "http://guest/v1/project-tasks/"+action, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	r.Header.Set("Authorization", "Bearer "+token)
-	r.Header.Set("Content-Type", "application/json")
-	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "The original task request could not be confirmed. Query its durable receipt; do not submit another command.")
-	}
-	defer response.Body.Close()
-	data, err = io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
-	if err != nil || len(data) > 1<<20 || !jsonunicode.Valid(data) {
-		return compute.Problem("guest_unavailable", "The guest task response was incomplete or invalid.")
-	}
-	if response.StatusCode != http.StatusOK && !(action == "submit" && response.StatusCode == http.StatusAccepted) {
-		var p compute.Error
-		if json.Unmarshal(data, &p) != nil || p.Code == "" || p.Message == "" {
-			return compute.Problem("guest_unavailable", "The guest returned an invalid task error (HTTP %d).", response.StatusCode)
-		}
-		return &p
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if decoder.Decode(output) != nil || decoder.Decode(new(any)) != io.EOF {
-		return compute.Problem("guest_unavailable", "The guest returned invalid task data.")
-	}
-	return nil
+	return compute.DoGuestJSON(ctx, m, d, compute.GuestJSONOptions{
+		Method:           http.MethodPost,
+		Path:             "/v1/project-tasks/" + action,
+		Timeout:          15 * time.Second,
+		MaxBytes:         1 << 20,
+		AcceptedStatuses: accepted,
+		TokenError:       "The original guest task transport is unavailable.",
+		TransportError:   "The original task request could not be confirmed. Query its durable receipt; do not submit another command.",
+		ResponseError:    "The guest returned an invalid task error (HTTP %d).",
+		DecodeError:      "The guest returned invalid task data.",
+	}, input, output)
 }

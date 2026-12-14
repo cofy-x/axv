@@ -1,3 +1,4 @@
+import './styles.css';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Checkbox, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';

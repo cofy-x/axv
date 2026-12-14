@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"time"
 
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
@@ -34,12 +33,20 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/webui"
 )
 
+type ReviewVMOptions struct {
+	ConfigPath string
+	HostID     string
+	ProjectID  string
+	MachineID  string
+}
+
 type Options struct {
 	LaunchID           string
 	RunnerExecutable   string
 	PreparationHandler http.Handler
 	InstanceID         string
 	Version            string
+	ReviewVM           ReviewVMOptions
 	Ready              func(string) error
 }
 
@@ -141,15 +148,15 @@ func openCoreServices(settings config.Config, options Options, computeGateway *c
 
 func registerDesktopApplications(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options, store *storage.Store, extensionManager *extensions.Manager, codexSessions *codex.Manager, lifecycle *lifecycleStack, logger *diagnostics.Logger) *http.ServeMux {
 	application := http.NewServeMux()
-	reviewVMTargets, registryErr := githubreview.LoadReviewVMConfig(os.Getenv("AXV_REVIEW_VM_CONFIG"))
+	reviewVMTargets, registryErr := githubreview.LoadReviewVMConfig(options.ReviewVM.ConfigPath)
 	reviewErr := registryErr
 	var reviews *githubreview.Service
 	if reviewErr == nil {
 		reviews, reviewErr = githubreview.Open(ctx, githubreview.Options{
 			Directory: filepath.Join(settings.DataDir, "github-review"), ProxyURL: settings.ProxyURL,
 			VMTests: githubreview.ComputeVMTests{Gateway: computeGateway,
-				HostID: os.Getenv("AXV_REVIEW_VM_HOST_ID"), ProjectID: os.Getenv("AXV_REVIEW_VM_PROJECT_ID"),
-				MachineID: os.Getenv("AXV_REVIEW_VM_MACHINE_ID"), RepositoryTargets: reviewVMTargets,
+				HostID: options.ReviewVM.HostID, ProjectID: options.ReviewVM.ProjectID,
+				MachineID: options.ReviewVM.MachineID, RepositoryTargets: reviewVMTargets,
 			},
 		})
 	}
@@ -197,9 +204,9 @@ func wireRemoteTransports(ctx context.Context, settings config.Config, options O
 	application.Handle("GET /api/remote/status", remoteStatusHandler(options.InstanceID, remote.Status))
 	application.Handle("PUT /api/remote", remoteSettingsHandler(remote))
 	application.Handle("GET /api/doctor", doctorHandler(options.InstanceID, settings.Home, options.Version))
-	var cloudflareTransport atomic.Pointer[cloudflareController]
+	boundOrigin := &boundOriginCell{}
 	publications, publishErr := publish.New(ctx, publish.Options{Home: settings.Home, Gateway: computeGateway, Settings: func() (publish.Settings, error) {
-		return cloudflarePublicationSettings(settings.Home, cloudflareTransport.Load())
+		return cloudflarePublicationSettings(settings.Home, boundOrigin.Get())
 	}})
 	busy := func() bool { return true }
 	validateDesktopOrigin := func(string) error {
@@ -221,8 +228,7 @@ func wireRemoteTransports(ctx context.Context, settings config.Config, options O
 		busy = publications.Busy
 		validateDesktopOrigin = publications.ValidateDesktopOrigin
 	}
-	cloudflare := newCloudflareController(ctx, settings.Home, handler, validateDesktopOrigin)
-	cloudflareTransport.Store(cloudflare)
+	cloudflare := newCloudflareController(ctx, settings.Home, handler, validateDesktopOrigin, boundOrigin)
 	lifecycle.add("cloudflare.close_failed", cloudflare.Close, func(err error) error {
 		return fmt.Errorf("close Cloudflare access: %w", err)
 	})

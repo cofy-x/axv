@@ -7,7 +7,8 @@ import type {
   SelectHTMLAttributes,
 } from 'react';
 
-export { PixelIcon } from './PixelIcon';
+export { PixelIcon, PixelIconProvider } from './PixelIcon';
+export type { PixelIconRenderer, PixelIconStroke } from './PixelIcon';
 
 export function Button({
   primary = false,

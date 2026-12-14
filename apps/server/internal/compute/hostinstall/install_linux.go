@@ -25,10 +25,10 @@ import (
 )
 
 const (
-	unitName   = "axv-host.service"
-	unitFile   = "/etc/systemd/system/" + unitName
-	binDir     = "/opt/axv/bin"
-	configFile = "/etc/axv/host.json"
+	unitName   = UnitName
+	unitFile   = UnitFile
+	binDir     = BinDir
+	configFile = ConfigFile
 	// The private bootstrap config is published atomically with all executables.
 	// An interrupted installer can finish without adopting an existing config.
 	receipt   = binDir + "/.axv-host-install-v1.json"
@@ -380,11 +380,7 @@ func (i installation) unitState(ctx context.Context) (loaded, active bool, err e
 	if err != nil {
 		return false, false, err
 	}
-	fields := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
-		key, value, _ := strings.Cut(line, "=")
-		fields[key] = value
-	}
+	fields := parseSystemdFields(output)
 	if fields["DropInPaths"] == "" {
 		if fields["LoadState"] == "not-found" && fields["ActiveState"] == "inactive" && fields["FragmentPath"] == "" {
 			return false, false, nil

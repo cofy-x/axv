@@ -265,6 +265,22 @@ function checkDashboardAndNextstepInvariants(
     visit(source);
   }
 
+  for (const file of walkFiles(
+    join(root, 'apps/dashboard/src'),
+    (name) =>
+      !isTSTest(name) && (name.endsWith('.ts') || name.endsWith('.tsx')),
+  )) {
+    const rel = relative(root, file).replace(/\\/g, '/');
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (/\.(?:ns-dialog-layer|ns-menu-layer)\b/.test(line)) {
+        violations.push(
+          `${rel}:${index + 1}: use DesktopAPI.isOverlayOpen instead of querying private Nextstep overlay classes`,
+        );
+      }
+    });
+  }
+
   for (const dir of ['apps/dashboard/src', 'packages/nextstep/src']) {
     for (const file of walkFiles(join(root, dir), (name) =>
       name.endsWith('.css'),
@@ -292,6 +308,88 @@ function checkDashboardAndNextstepInvariants(
   }
 }
 
+function checkNextstepCssTokens(root, walkFiles, violations) {
+  const tokensPath = join(root, 'packages/nextstep/src/styles/tokens.css');
+  if (!existsSync(tokensPath)) return;
+
+  const definedTokens = new Set();
+  for (const file of walkFiles(
+    join(root, 'packages/nextstep/src'),
+    (name) =>
+      name.endsWith('.css') || name.endsWith('.ts') || name.endsWith('.tsx'),
+  )) {
+    const content = readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/(--ns-[a-z0-9-]+)\s*[:'"]/g)) {
+      definedTokens.add(match[1]);
+    }
+  }
+
+  for (const dir of ['apps/dashboard/src', 'packages/nextstep/src']) {
+    for (const file of walkFiles(join(root, dir), (name) =>
+      name.endsWith('.css'),
+    )) {
+      const rel = relative(root, file).replace(/\\/g, '/');
+      const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+      lines.forEach((rawLine, index) => {
+        const line = rawLine.replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const match of line.matchAll(/var\(\s*(--ns-[a-z0-9-]+)/g)) {
+          if (!definedTokens.has(match[1])) {
+            violations.push(
+              `${rel}:${index + 1}: undefined Nextstep CSS token '${match[1]}'`,
+            );
+          }
+        }
+      });
+    }
+  }
+}
+
+const REFUSAL_CONTRACT_FILES = [
+  'apps/dashboard/src/features/cloudflare/publishing/publication-outcome.ts',
+  'apps/dashboard/src/shared/domains/codex/continuation-requests.ts',
+];
+
+function checkRefusalErrorCodeContracts(root, walkFiles, isGoTest, violations) {
+  const internalDir = join(root, 'apps/server/internal');
+  if (!existsSync(internalDir)) return;
+
+  const tsFiles = REFUSAL_CONTRACT_FILES.map((rel) => ({
+    rel,
+    full: join(root, rel),
+  })).filter(({ full }) => existsSync(full));
+  if (tsFiles.length === 0) return;
+
+  const goSource = walkFiles(
+    internalDir,
+    (name, fullPath) => !isGoTest(name, fullPath),
+  )
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+  const browserHttpPath = join(root, 'apps/dashboard/src/shared/api/http.ts');
+  const browserHttpSource = existsSync(browserHttpPath)
+    ? readFileSync(browserHttpPath, 'utf8')
+    : '';
+
+  for (const { rel, full } of tsFiles) {
+    const lines = readFileSync(full, 'utf8').split(/\r?\n/);
+    lines.forEach((line, index) => {
+      const match = /\[\s*'([a-z][a-z0-9_]+)'\s*,\s*\[[0-9,\s]+\]\s*\]/.exec(
+        line,
+      );
+      if (!match) return;
+      const code = match[1];
+      if (
+        !goSource.includes(`"${code}"`) &&
+        !browserHttpSource.includes(`'${code}'`)
+      ) {
+        violations.push(
+          `${rel}:${index + 1}: refusal error code '${code}' is not emitted by apps/server/internal`,
+        );
+      }
+    });
+  }
+}
+
 export function checkExtendedArchitecture(
   root,
   { walkFiles, isGoTest, isTSTest },
@@ -301,4 +399,6 @@ export function checkExtendedArchitecture(
   checkGitHubWorkflowPins(root, walkFiles, violations);
   checkGoPersistenceAndHttpDecoders(root, walkFiles, isGoTest, violations);
   checkDashboardAndNextstepInvariants(root, walkFiles, isTSTest, violations);
+  checkNextstepCssTokens(root, walkFiles, violations);
+  checkRefusalErrorCodeContracts(root, walkFiles, isGoTest, violations);
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/internal/hostconn"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 type Binding struct {
@@ -79,6 +80,39 @@ func Probe(ctx context.Context, socket string, expected Binding) (compute.Runtim
 	return identity, nil
 }
 
+// WaitReady polls Probe until the compute host responds or ctx expires.
+func WaitReady(ctx context.Context, socket string, expected Binding, interval time.Duration) (compute.Runtime, error) {
+	if interval <= 0 {
+		interval = 100 * time.Millisecond
+	}
+	var lastErr error
+	for {
+		runtimeInfo, err := Probe(ctx, socket, expected)
+		if err == nil {
+			return runtimeInfo, nil
+		}
+		lastErr = err
+		select {
+		case <-ctx.Done():
+			if lastErr != nil {
+				return compute.Runtime{}, lastErr
+			}
+			return compute.Runtime{}, ctx.Err()
+		case <-time.After(interval):
+		}
+	}
+}
+
+// SocketOccupied reports whether a Unix listener is actively accepting connections on socket.
+func SocketOccupied(socket string) bool {
+	conn, err := net.DialTimeout("unix", socket, 250*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 
 func (c *Client) Dial(ctx context.Context) (net.Conn, error) {
@@ -111,7 +145,7 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, input, output 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-AXV-Host-ID", c.Binding.HostID)
+	req.Header.Set(httpaccess.HostIDHeader, c.Binding.HostID)
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

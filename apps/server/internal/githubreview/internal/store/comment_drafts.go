@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func (s *Store) SaveCandidateCommentDraft(ctx context.Context, r reviewmodel.CandidateCommentDraftRequest, now time.Time) error {
@@ -22,41 +23,35 @@ func (s *Store) SaveCandidateCommentDraft(ctx context.Context, r reviewmodel.Can
 	}) >= 0 {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	anchorSHA, err := currentCandidateDraftAnchor(ctx, tx, r)
-	if err != nil {
-		return err
-	}
-	var result sql.Result
-	if r.Revision == 0 {
-		result, err = InsertCandidateCommentDraft(ctx, tx, r.CandidateID, body, anchorSHA, now)
-	} else {
-		result, err = tx.ExecContext(ctx, `UPDATE review_candidate_comment_drafts SET body=?,updated_at=?,revision=revision+1,reviewed_at=NULL
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		anchorSHA, err := currentCandidateDraftAnchor(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		var result sql.Result
+		if r.Revision == 0 {
+			result, err = InsertCandidateCommentDraft(ctx, tx, r.CandidateID, body, anchorSHA, now)
+		} else {
+			result, err = tx.ExecContext(ctx, `UPDATE review_candidate_comment_drafts SET body=?,updated_at=?,revision=revision+1,reviewed_at=NULL
 			WHERE candidate_id=? AND revision=? AND anchor_sha=?`, body, now.UnixMilli(), r.CandidateID, r.Revision, anchorSHA)
-	}
-	return commitCandidateDraft(tx, result, err)
+		}
+		return verifyCandidateDraftRows(result, err)
+	})
 }
 
 func (s *Store) SetCandidateCommentDraftReviewed(ctx context.Context, r reviewmodel.CandidateCommentDraftRequest, reviewed bool, now time.Time) error {
 	if !r.Valid() || r.Revision == 0 {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	anchorSHA, err := currentCandidateDraftAnchor(ctx, tx, r)
-	if err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, `UPDATE review_candidate_comment_drafts SET reviewed_at=CASE WHEN ? THEN COALESCE(reviewed_at,?) ELSE NULL END
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		anchorSHA, err := currentCandidateDraftAnchor(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE review_candidate_comment_drafts SET reviewed_at=CASE WHEN ? THEN COALESCE(reviewed_at,?) ELSE NULL END
 		WHERE candidate_id=? AND revision=? AND anchor_sha=?`, reviewed, now.UnixMilli(), r.CandidateID, r.Revision, anchorSHA)
-	return commitCandidateDraft(tx, result, err)
+		return verifyCandidateDraftRows(result, err)
+	})
 }
 
 func currentCandidateDraftAnchor(ctx context.Context, tx *sql.Tx, r reviewmodel.CandidateCommentDraftRequest) (string, error) {
@@ -88,14 +83,14 @@ func currentCandidateDraftAnchor(ctx context.Context, tx *sql.Tx, r reviewmodel.
 	return "", reviewmodel.ErrCandidateDraftConflict
 }
 
-func commitCandidateDraft(tx *sql.Tx, result sql.Result, err error) error {
+func verifyCandidateDraftRows(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return reviewmodel.ErrCandidateDraftConflict
 	}
-	return tx.Commit()
+	return nil
 }
 
 func InsertCandidateCommentDraft(ctx context.Context, tx *sql.Tx, candidateID, body, anchorSHA string, now time.Time) (sql.Result, error) {

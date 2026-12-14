@@ -19,12 +19,12 @@ func Register(mux *http.ServeMux) {
 
 func directories(w http.ResponseWriter, r *http.Request) {
 	if !httpaccess.AllowRequest(r, false) {
-		write(w, http.StatusForbidden, map[string]string{"code": "host_forbidden", "error": "Host directories require a same-origin connection from this computer."})
+		httpx.WriteError(w, http.StatusForbidden, "host_forbidden", "Host directories require a same-origin connection from this computer.")
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(query) > 1 || (len(query) == 1 && len(query["path"]) != 1) {
-		write(w, http.StatusBadRequest, map[string]string{"code": "invalid_directory", "error": "Use one optional path parameter."})
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_directory", "Use one optional path parameter.")
 		return
 	}
 	result, err := hostdir.List(query.Get("path"))
@@ -32,28 +32,22 @@ func directories(w http.ResponseWriter, r *http.Request) {
 }
 
 func respond(w http.ResponseWriter, value any, err error) {
-	status := http.StatusOK
 	if err != nil {
 		var directoryError *hostdir.Error
 		if errors.As(err, &directoryError) {
+			status := http.StatusBadRequest
 			switch directoryError.Kind {
 			case hostdir.Unreadable:
 				status = http.StatusForbidden
 			case hostdir.HomeUnavailable:
 				status = http.StatusServiceUnavailable
-			default:
-				status = http.StatusBadRequest
 			}
-			value = map[string]string{"code": directoryError.Code, "error": directoryError.Message}
-		} else {
-			log.Printf("Host directory operation failed: %v", err)
-			status = http.StatusInternalServerError
-			value = map[string]string{"code": "internal_error", "error": "The host directory operation could not be completed. Try again."}
+			httpx.WriteError(w, status, directoryError.Code, directoryError.Message)
+			return
 		}
+		log.Printf("Host directory operation failed: %v", err)
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "The host directory operation could not be completed. Try again.")
+		return
 	}
-	write(w, status, value)
-}
-
-func write(w http.ResponseWriter, status int, value any) {
-	httpx.WriteJSON(w, status, value)
+	httpx.WriteJSON(w, http.StatusOK, value)
 }

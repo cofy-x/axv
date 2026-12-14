@@ -78,7 +78,7 @@ func fail(w http.ResponseWriter, err error) {
 		log.Printf("project files operation failed: %v", err)
 		code, message = "internal_error", "The project file operation could not be completed."
 	}
-	write(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 func reply(w http.ResponseWriter, value any, err error) {
 	if err != nil {

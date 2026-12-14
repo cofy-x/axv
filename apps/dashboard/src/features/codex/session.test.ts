@@ -3,7 +3,10 @@ import { APIError } from '../../shared/api/http';
 import { CodexConnection } from './session';
 import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import { publishSessionActivity, subscribeSessionActivity } from './activity';
+import {
+  publishSessionActivity,
+  subscribeSessionActivity,
+} from '../../shared/domains/codex/activity';
 
 class FakeSocket implements TerminalSocket {
   readyState: TerminalSocket['readyState'] = 0;

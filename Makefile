@@ -62,7 +62,7 @@ check-docs:
 check-arch:
 	node scripts/ci/check-architecture.mjs
 
-check: format-check check-docs check-arch typecheck lint
+check: format-check check-docs typecheck lint
 
 lint: lint-go check-arch
 	$(PNPM) run lint

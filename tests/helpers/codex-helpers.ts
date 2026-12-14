@@ -1,5 +1,13 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { activate, expect, menuItem, test as desktopTest } from './helpers';
+import {
+  activate,
+  choose,
+  expect,
+  menuItem,
+  test as desktopTest,
+} from './helpers';
+
+export { choose };
 import { applicationMenu } from './desktop-application-helpers';
 
 export interface CodexSession {
@@ -103,11 +111,6 @@ export const test = desktopTest.extend<{ codexReady: void }>({
     { auto: true },
   ],
 });
-
-export async function choose(target: Locator, touch = false) {
-  if (touch) await target.tap();
-  else await target.click();
-}
 
 export async function codexRowMenu(page: Page, row: Locator, touch = false) {
   const runId = await row.getAttribute('data-run-id');

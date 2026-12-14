@@ -1,5 +1,6 @@
 import { codeEditor, expectEditorText } from './code-editor-helpers';
 import type { Page, Route } from '@playwright/test';
+import { installComputeRouteMock } from './compute-mock';
 import { expect, menuItem } from './helpers';
 import type {
   VMProject,
@@ -68,189 +69,178 @@ export async function fixture(
   let nextRead: ((route: Route) => Promise<void>) | undefined;
   let readFailure: { status: number; code: string; error: string } | null =
     null;
-  await page.route('**/api/compute/**', async (route) => {
-    const url = new URL(route.request().url());
-    const path = url.pathname;
-    const json = (value: unknown, status = 200) =>
-      route.fulfill({ status, json: value });
-    if (path === '/api/compute/info')
-      return json({
-        configured: true,
+  await installComputeRouteMock(page, {
+    hostId: project.hostId,
+    projectPrefix: '/api/compute/projects',
+    machines: () => [
+      {
+        id: originalBinding.machineId,
         hostId: project.hostId,
-        providers: [],
-        images: [],
-      });
-    if (path === '/api/compute/machines')
-      return json({
-        machines: [
-          {
-            id: originalBinding.machineId,
-            hostId: project.hostId,
-            spec: {
-              name: 'Project VM',
-              provider: 'fixture',
-              kind: 'development',
-              resources: { cpus: 2, memoryMiB: 1024, diskGiB: 8 },
-              imageId: 'fixture-image',
-              projectGiB: 4,
-              retainVolume: true,
-            },
-            revision: 1,
-            desired: 'running',
-            status: 'running',
-            ready: true,
-            guestState: 'ready',
-            guestCapabilities: ['project-files'],
-            reserved: true,
-            createdAt: project.createdAt,
-            updatedAt: project.createdAt,
-          },
-        ],
-      });
-    if (path === '/api/compute/volumes')
-      return json({
-        volumes: [
-          {
-            id: project.volumeId,
-            name: 'Retained project',
-            revision: originalBinding.volumeRevision,
-            provider: 'fixture',
-            sizeGiB: 4,
-            retain: true,
-            machineId: originalBinding.machineId,
-            status: 'ready',
-          },
-        ],
-      });
-    if (!path.startsWith('/api/compute/projects')) return route.continue();
-    expect(route.request().headers()['x-axv-host-id']).toBe(project.hostId);
-    if (path === '/api/compute/projects') {
-      if (route.request().method() === 'POST') {
-        registrations.push(route.request().postDataJSON());
-        exists = true;
-        return json({ project }, 201);
-      }
-      return json({ projects: exists ? [project] : [] });
-    }
-    if (path.endsWith('/binding')) {
-      bindingRequests++;
-      return json({ project, binding });
-    }
-    const data = route.request().postDataJSON();
-    fileBindings.push(data.binding);
-    if (path.endsWith('/read')) reads.push(data);
-    if (stale || data.binding.bootId !== binding.bootId)
-      return json(
-        {
-          code: 'binding_changed',
-          error: 'The VM project binding changed. Reconnect explicitly.',
+        spec: {
+          name: 'Project VM',
+          provider: 'fixture',
+          kind: 'development',
+          resources: { cpus: 2, memoryMiB: 1024, diskGiB: 8 },
+          imageId: 'fixture-image',
+          projectGiB: 4,
+          retainVolume: true,
         },
-        409,
-      );
-    if (path.endsWith('/list'))
-      return json({
-        project,
-        binding,
-        entries: [
-          ...Array.from(disk, ([path, file]) => ({
-            name: path.slice(path.lastIndexOf('/') + 1),
-            path,
-            kind: 'file',
-            size: file.content.length,
-            modifiedAt: project.createdAt,
-          })).filter(({ path }) =>
-            data.path
-              ? path.startsWith(`${data.path}/`) &&
-                !path.slice(data.path.length + 1).includes('/')
-              : !path.includes('/'),
-          ),
-          {
-            name: 'linked',
-            path: 'linked',
-            kind: 'symlink',
-            size: 0,
-            modifiedAt: project.createdAt,
-          },
-          ...(data.path === ''
-            ? [
-                {
-                  name: 'src',
-                  path: 'src',
-                  kind: 'folder',
-                  size: 0,
-                  modifiedAt: project.createdAt,
-                },
-              ]
-            : []),
-        ],
-      });
-    if (path.endsWith('/read')) {
-      if (readFailure)
-        return json(
-          { code: readFailure.code, error: readFailure.error },
-          readFailure.status,
-        );
-      if (nextRead) {
-        const handle = nextRead;
-        nextRead = undefined;
-        return handle(route);
+        revision: 1,
+        desired: 'running',
+        status: 'running',
+        ready: true,
+        guestState: 'ready',
+        guestCapabilities: ['project-files'],
+        reserved: true,
+        createdAt: project.createdAt,
+        updatedAt: project.createdAt,
+      },
+    ],
+    volumes: () => [
+      {
+        id: project.volumeId,
+        name: 'Retained project',
+        revision: originalBinding.volumeRevision,
+        provider: 'fixture',
+        sizeGiB: 4,
+        retain: true,
+        machineId: originalBinding.machineId,
+        status: 'ready',
+      },
+    ],
+    onProjectRoute: async ({ route, path, json }) => {
+      if (path === '/api/compute/projects') {
+        if (route.request().method() === 'POST') {
+          registrations.push(route.request().postDataJSON());
+          exists = true;
+          return json({ project }, 201);
+        }
+        return json({ projects: exists ? [project] : [] });
       }
-      const file = disk.get(data.path);
-      if (!file)
-        return json({ code: 'not_found', error: 'The file was removed.' }, 404);
-      return json({
-        project,
-        binding,
-        path: data.path,
-        ...file,
-        size: file.content.length,
-        modifiedAt: project.createdAt,
-      });
-    }
-    if (path.endsWith('/write')) {
-      writes.push(data);
-      if (nextWrite) {
-        const handle = nextWrite;
-        nextWrite = undefined;
-        return handle(route);
+      if (path.endsWith('/binding')) {
+        bindingRequests++;
+        return json({ project, binding });
       }
-      const current = disk.get(data.path);
-      if (
-        (data.expectedSha256 === '' && current) ||
-        (data.expectedSha256 !== '' && data.expectedSha256 !== current?.sha256)
-      )
+      const data = route.request().postDataJSON();
+      fileBindings.push(data.binding);
+      if (path.endsWith('/read')) reads.push(data);
+      if (stale || data.binding.bootId !== binding.bootId)
         return json(
           {
-            code: 'file_conflict',
-            error: 'The file changed since it was read.',
+            code: 'binding_changed',
+            error: 'The VM project binding changed. Reconnect explicitly.',
           },
           409,
         );
-      const file = {
-        content: data.content,
-        sha256: `saved-sha256-${writes.length}`,
-      };
-      disk.set(data.path, file);
-      return json({
-        project,
-        binding,
-        path: data.path,
-        ...file,
-        size: file.content.length,
-        modifiedAt: project.createdAt,
-      });
-    }
-    if (path.endsWith('/mkdir'))
-      return json({
-        project,
-        binding,
-        name: data.path,
-        path: data.path,
-        kind: 'folder',
-        size: 0,
-        modifiedAt: project.createdAt,
-      });
-    return json({ project });
+      if (path.endsWith('/list'))
+        return json({
+          project,
+          binding,
+          entries: [
+            ...Array.from(disk, ([path, file]) => ({
+              name: path.slice(path.lastIndexOf('/') + 1),
+              path,
+              kind: 'file',
+              size: file.content.length,
+              modifiedAt: project.createdAt,
+            })).filter(({ path }) =>
+              data.path
+                ? path.startsWith(`${data.path}/`) &&
+                  !path.slice(data.path.length + 1).includes('/')
+                : !path.includes('/'),
+            ),
+            {
+              name: 'linked',
+              path: 'linked',
+              kind: 'symlink',
+              size: 0,
+              modifiedAt: project.createdAt,
+            },
+            ...(data.path === ''
+              ? [
+                  {
+                    name: 'src',
+                    path: 'src',
+                    kind: 'folder',
+                    size: 0,
+                    modifiedAt: project.createdAt,
+                  },
+                ]
+              : []),
+          ],
+        });
+      if (path.endsWith('/read')) {
+        if (readFailure)
+          return json(
+            { code: readFailure.code, error: readFailure.error },
+            readFailure.status,
+          );
+        if (nextRead) {
+          const handle = nextRead;
+          nextRead = undefined;
+          return handle(route);
+        }
+        const file = disk.get(data.path);
+        if (!file)
+          return json(
+            { code: 'not_found', error: 'The file was removed.' },
+            404,
+          );
+        return json({
+          project,
+          binding,
+          path: data.path,
+          ...file,
+          size: file.content.length,
+          modifiedAt: project.createdAt,
+        });
+      }
+      if (path.endsWith('/write')) {
+        writes.push(data);
+        if (nextWrite) {
+          const handle = nextWrite;
+          nextWrite = undefined;
+          return handle(route);
+        }
+        const current = disk.get(data.path);
+        if (
+          (data.expectedSha256 === '' && current) ||
+          (data.expectedSha256 !== '' &&
+            data.expectedSha256 !== current?.sha256)
+        )
+          return json(
+            {
+              code: 'file_conflict',
+              error: 'The file changed since it was read.',
+            },
+            409,
+          );
+        const file = {
+          content: data.content,
+          sha256: `saved-sha256-${writes.length}`,
+        };
+        disk.set(data.path, file);
+        return json({
+          project,
+          binding,
+          path: data.path,
+          ...file,
+          size: file.content.length,
+          modifiedAt: project.createdAt,
+        });
+      }
+      if (path.endsWith('/mkdir'))
+        return json({
+          project,
+          binding,
+          name: data.path,
+          path: data.path,
+          kind: 'folder',
+          size: 0,
+          modifiedAt: project.createdAt,
+        });
+      return json({ project });
+    },
   });
   return {
     writes,

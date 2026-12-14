@@ -13,6 +13,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 // PreviewTarget forwards application traffic through the original compute host.
@@ -59,7 +60,7 @@ func ConnectPreview(ctx context.Context, socket, fingerprint string, binding com
 			if value := p.In.Header.Get("Authorization"); value != "" {
 				p.Out.Header.Set(protocol.PreviewAuthorizationHeader, value)
 			}
-			p.Out.Header.Set("X-AXV-Host-ID", binding.HostID)
+			p.Out.Header.Set(httpaccess.HostIDHeader, binding.HostID)
 			p.Out.Header.Set(protocol.PreviewBindingHeader, bindingHeader)
 			p.Out.Header.Set(protocol.PreviewPortHeader, strconv.Itoa(port))
 			p.Out.Header.Set(protocol.PreviewPathHeader, p.In.URL.EscapedPath())

@@ -54,6 +54,15 @@ export async function requestResponse(
   return response;
 }
 
+export function formatErrorMessage(
+  error: unknown,
+  fallback = 'The operation could not be completed.',
+): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  return fallback;
+}
+
 export async function request<T>(
   path: string,
   init: RequestInit = {},

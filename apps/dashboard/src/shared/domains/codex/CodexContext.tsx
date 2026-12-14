@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -57,10 +58,12 @@ export function CodexProvider({ children }: { children: ReactNode }) {
       : info?.ready
         ? 'CLI ready'
         : 'Setup required';
+  const value = useMemo<CodexAvailability>(
+    () => ({ info, loading, error, status, refresh }),
+    [info, loading, error, status, refresh],
+  );
   return (
-    <CodexContext.Provider value={{ info, loading, error, status, refresh }}>
-      {children}
-    </CodexContext.Provider>
+    <CodexContext.Provider value={value}>{children}</CodexContext.Provider>
   );
 }
 

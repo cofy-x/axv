@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func IndexCandidates(ctx context.Context, tx *sql.Tx, j reviewmodel.Job) error {
@@ -198,103 +199,100 @@ func (s *Store) SaveCandidate(ctx context.Context, r reviewmodel.CandidateDecisi
 		(r.PreviousID != "" && !reviewmodel.CandidateIDPattern.MatchString(r.PreviousID)) {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(settings.Account, r.Account) {
-		return reviewmodel.ErrCandidateConflict
-	}
-	j, err := ReadJob(ctx, tx, settings.Account, r.Repository, r.Number, r.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrCandidateConflict
-	}
-	if err != nil {
-		return err
-	}
-	if j.BaseSHA != r.BaseSHA || (j.Status != "analyzed" && j.Status != "clean" && j.Status != "published" && j.Status != "publishing") {
-		return reviewmodel.ErrCandidateConflict
-	}
-	if err := LoadCandidateView(ctx, tx, &j); err != nil {
-		return err
-	}
-	var selected *reviewmodel.Candidate
-	current := append(j.Candidates, j.Followups...)
-	for i := range current {
-		if current[i].ID == r.CandidateID {
-			selected = &current[i]
-			break
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
 		}
-	}
-	if selected == nil || selected.Revision != r.Revision {
-		return reviewmodel.ErrCandidateConflict
-	}
-	if r.Status == "resolved" && selected.OriginID == "" {
-		return reviewmodel.ErrInvalid
-	}
-	available := map[string]reviewmodel.EvidenceItem{}
-	for _, set := range [][]reviewmodel.EvidenceItem{selected.Evidence, j.EvidenceOptions} {
-		for _, v := range set {
-			available[v.ID] = v
-		}
-	}
-	links := make([]reviewmodel.EvidenceItem, 0, len(r.EvidenceIDs))
-	for _, id := range r.EvidenceIDs {
-		v, ok := available[id]
-		if !ok {
+		if !strings.EqualFold(settings.Account, r.Account) {
 			return reviewmodel.ErrCandidateConflict
 		}
-		links = append(links, v)
-		delete(available, id)
-	}
-	track := selected.TrackID
-	if r.PreviousID != "" {
-		found := false
-		for _, older := range j.PreviousCandidates {
-			if older.ID == r.PreviousID {
-				track = older.TrackID
-				found = true
+		j, err := ReadJob(ctx, tx, settings.Account, r.Repository, r.Number, r.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrCandidateConflict
+		}
+		if err != nil {
+			return err
+		}
+		if j.BaseSHA != r.BaseSHA || (j.Status != "analyzed" && j.Status != "clean" && j.Status != "published" && j.Status != "publishing") {
+			return reviewmodel.ErrCandidateConflict
+		}
+		if err := LoadCandidateView(ctx, tx, &j); err != nil {
+			return err
+		}
+		var selected *reviewmodel.Candidate
+		current := append(j.Candidates, j.Followups...)
+		for i := range current {
+			if current[i].ID == r.CandidateID {
+				selected = &current[i]
 				break
 			}
 		}
-		if !found {
+		if selected == nil || selected.Revision != r.Revision {
 			return reviewmodel.ErrCandidateConflict
 		}
-		for _, other := range current {
-			if other.ID != selected.ID && other.TrackID == track {
-				return reviewmodel.ErrCandidateConflict
-			}
-		}
-	}
-	encoded, err := json.Marshal(links)
-	if err != nil {
-		return err
-	}
-	status := r.Status
-	if selected.OriginID != "" {
-		if r.PreviousID != "" {
+		if r.Status == "resolved" && selected.OriginID == "" {
 			return reviewmodel.ErrInvalid
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE review_candidate_followups SET resolved=? WHERE id=?", r.Status == "resolved", selected.ID); err != nil {
+		available := map[string]reviewmodel.EvidenceItem{}
+		for _, set := range [][]reviewmodel.EvidenceItem{selected.Evidence, j.EvidenceOptions} {
+			for _, v := range set {
+				available[v.ID] = v
+			}
+		}
+		links := make([]reviewmodel.EvidenceItem, 0, len(r.EvidenceIDs))
+		for _, id := range r.EvidenceIDs {
+			v, ok := available[id]
+			if !ok {
+				return reviewmodel.ErrCandidateConflict
+			}
+			links = append(links, v)
+			delete(available, id)
+		}
+		track := selected.TrackID
+		if r.PreviousID != "" {
+			found := false
+			for _, older := range j.PreviousCandidates {
+				if older.ID == r.PreviousID {
+					track = older.TrackID
+					found = true
+					break
+				}
+			}
+			if !found {
+				return reviewmodel.ErrCandidateConflict
+			}
+			for _, other := range current {
+				if other.ID != selected.ID && other.TrackID == track {
+					return reviewmodel.ErrCandidateConflict
+				}
+			}
+		}
+		encoded, err := json.Marshal(links)
+		if err != nil {
 			return err
 		}
-		if r.Status == "resolved" {
-			status = "pending"
+		status := r.Status
+		if selected.OriginID != "" {
+			if r.PreviousID != "" {
+				return reviewmodel.ErrInvalid
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE review_candidate_followups SET resolved=? WHERE id=?", r.Status == "resolved", selected.ID); err != nil {
+				return err
+			}
+			if r.Status == "resolved" {
+				status = "pending"
+			}
 		}
-	}
-	result, err := tx.ExecContext(ctx, `UPDATE review_candidates SET status=?,note=?,evidence=?,track_id=?,revision=revision+1 WHERE id=? AND revision=?`, status, strings.TrimSpace(r.Note), string(encoded), track, r.CandidateID, r.Revision)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return reviewmodel.ErrCandidateConflict
-	}
-	return tx.Commit()
+		result, err := tx.ExecContext(ctx, `UPDATE review_candidates SET status=?,note=?,evidence=?,track_id=?,revision=revision+1 WHERE id=? AND revision=?`, status, strings.TrimSpace(r.Note), string(encoded), track, r.CandidateID, r.Revision)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return reviewmodel.ErrCandidateConflict
+		}
+		return nil
+	})
 }
 
 // FollowCandidate carries a previously reported issue into a reviewed revision where the model did not report it.
@@ -302,68 +300,63 @@ func (s *Store) FollowCandidate(ctx context.Context, r reviewmodel.CandidateDeci
 	if !r.Target.Valid() || !reviewmodel.AccountName.MatchString(r.Account) || !reviewmodel.CandidateIDPattern.MatchString(r.PreviousID) {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(settings.Account, r.Account) {
-		return reviewmodel.ErrCandidateConflict
-	}
-	job, err := ReadJob(ctx, tx, settings.Account, r.Repository, r.Number, r.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrCandidateConflict
-	}
-	if err != nil {
-		return err
-	}
-	if job.BaseSHA != r.BaseSHA || (job.Status != "analyzed" && job.Status != "clean" && job.Status != "published") {
-		return reviewmodel.ErrCandidateConflict
-	}
-	if err := LoadCandidateView(ctx, tx, &job); err != nil {
-		return err
-	}
-	var prior *reviewmodel.CandidateOccurrence
-	for i := range job.PreviousCandidates {
-		if job.PreviousCandidates[i].ID == r.PreviousID {
-			prior = &job.PreviousCandidates[i]
-			break
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
 		}
-	}
-	if prior == nil {
-		return reviewmodel.ErrCandidateConflict
-	}
-	for _, model := range job.Candidates {
-		if model.TrackID == prior.TrackID {
+		if !strings.EqualFold(settings.Account, r.Account) {
 			return reviewmodel.ErrCandidateConflict
 		}
-	}
-	for _, manual := range job.Followups {
-		if manual.TrackID == prior.TrackID {
-			return nil
+		job, err := ReadJob(ctx, tx, settings.Account, r.Repository, r.Number, r.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrCandidateConflict
 		}
-	}
-	id := reviewmodel.ReviewDigest("followup", strings.ToLower(settings.Account), strings.ToLower(job.Repository), job.Number, job.BaseSHA, job.HeadSHA, job.EvidenceKey, prior.TrackID)
-	entry, err := json.Marshal(prior.Finding)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO review_candidates(id,account,repository,number,base_sha,head_sha,review_key,job_order,match_key,track_id,finding)
+		if err != nil {
+			return err
+		}
+		if job.BaseSHA != r.BaseSHA || (job.Status != "analyzed" && job.Status != "clean" && job.Status != "published") {
+			return reviewmodel.ErrCandidateConflict
+		}
+		if err := LoadCandidateView(ctx, tx, &job); err != nil {
+			return err
+		}
+		var prior *reviewmodel.CandidateOccurrence
+		for i := range job.PreviousCandidates {
+			if job.PreviousCandidates[i].ID == r.PreviousID {
+				prior = &job.PreviousCandidates[i]
+				break
+			}
+		}
+		if prior == nil {
+			return reviewmodel.ErrCandidateConflict
+		}
+		for _, model := range job.Candidates {
+			if model.TrackID == prior.TrackID {
+				return reviewmodel.ErrCandidateConflict
+			}
+		}
+		for _, manual := range job.Followups {
+			if manual.TrackID == prior.TrackID {
+				return nil
+			}
+		}
+		id := reviewmodel.ReviewDigest("followup", strings.ToLower(settings.Account), strings.ToLower(job.Repository), job.Number, job.BaseSHA, job.HeadSHA, job.EvidenceKey, prior.TrackID)
+		entry, err := json.Marshal(prior.Finding)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO review_candidates(id,account,repository,number,base_sha,head_sha,review_key,job_order,match_key,track_id,finding)
          SELECT ?,account,repository,number,base_sha,head_sha,COALESCE(evidence_key,''),rowid,?,?,? FROM review_jobs
          WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=?`, id, reviewmodel.FindingMatch(prior.Finding), prior.TrackID, string(entry), settings.Account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA)
-	if err != nil {
+		if err != nil {
+			return err
+		}
+		origin := prior.ID
+		if prior.OriginID != "" {
+			origin = prior.OriginID
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO review_candidate_followups(id,origin_id) VALUES(?,?)", id, origin)
 		return err
-	}
-	origin := prior.ID
-	if prior.OriginID != "" {
-		origin = prior.OriginID
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO review_candidate_followups(id,origin_id) VALUES(?,?)", id, origin); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }

@@ -18,12 +18,12 @@ import {
   mergeSessionMetadata,
   publishSessionMetadata,
   subscribeSessionMetadata,
-} from '../metadata';
+} from '../../../shared/domains/codex/metadata';
 import {
   mergeSessionActivity,
   publishSessionActivity,
   subscribeSessionActivity,
-} from '../activity';
+} from '../../../shared/domains/codex/activity';
 
 function sameMachinesSummary(prev: Machine[], next: Machine[]): boolean {
   if (prev.length !== next.length) return false;

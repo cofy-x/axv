@@ -1,3 +1,4 @@
+import '../machines.css';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
@@ -11,6 +12,7 @@ import {
   openGuestTerminal,
 } from '../../../shared/domains/machines/open-terminal';
 import { computeStore } from '../../../shared/domains/machines/compute-store';
+import { openVMProjectVolume } from '../../../shared/desktop/app-launchers';
 import { MachineActions } from '../MachineActions';
 import { MachineInspectorDetails } from './MachineInspectorDetails';
 import { MachineInspectorHero } from './MachineInspectorHero';
@@ -332,15 +334,12 @@ export function MachineInspector({
                   volume &&
                   canOpenVMProjectVolume(machine, volume)
                     ? () =>
-                        desktop.openApp(
-                          'project-files',
-                          {
-                            hostId,
-                            machineId: id,
-                            vmProjectVolumeId: volume.id,
-                          },
-                          { title: `${machine.spec.name} — Project Files` },
-                        )
+                        openVMProjectVolume(desktop, {
+                          hostId,
+                          machineId: id,
+                          volumeId: volume.id,
+                          title: `${machine.spec.name} — Project Files`,
+                        })
                     : undefined
                 }
               />

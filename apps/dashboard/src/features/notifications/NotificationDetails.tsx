@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { RefObject } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { openCodexSessionTarget } from '../../shared/desktop/app-launchers';
 import { notificationsAPI } from './api';
 import { PushDeliveryDetails } from './PushDeliveryDetails';
 import { deliveryExplanation, deliveryLabel, kindLabel } from './presentation';
@@ -111,24 +112,13 @@ export function NotificationDetails({
                   }
                   onClick={() => {
                     const target = detail.event.target;
-                    const isVM = !!target.machineId && !!target.hostId;
-                    desktop.openApp(
-                      'codex',
-                      isVM
-                        ? {
-                            sessionId: target.sessionId!,
-                            runId: target.runId!,
-                            target: 'vm',
-                            hostId: target.hostId!,
-                            machineId: target.machineId!,
-                            machineName:
-                              target.machineName || target.machineId!,
-                          }
-                        : {
-                            sessionId: target.sessionId!,
-                            runId: target.runId!,
-                          },
-                    );
+                    openCodexSessionTarget(desktop, {
+                      sessionId: target.sessionId!,
+                      runId: target.runId!,
+                      hostId: target.hostId,
+                      machineId: target.machineId,
+                      machineName: target.machineName,
+                    });
                   }}
                 >
                   {detail.event.target.machineId

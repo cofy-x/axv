@@ -1,3 +1,4 @@
+import './project-files.css';
 import {
   lazy,
   Suspense,
@@ -11,7 +12,7 @@ import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
-import { isMarkdownFilename } from '../../shared/markdown/filename';
+import { isMarkdownFilename } from './markdown-filename';
 import type { MarkdownPreviewProps } from '../../shared/markdown';
 import { CodeEditor, preloadCodeEditor } from '../../shared/code-editor';
 import { projectsAPI } from '../../shared/domains/projects/api';

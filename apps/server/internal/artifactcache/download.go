@@ -20,7 +20,6 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
-	"github.com/cofy-x/axv/apps/server/internal/platform/filedigest"
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
@@ -62,97 +61,6 @@ func (a Artifact) Validate() error {
 		return fmt.Errorf("artifact requires a pinned SHA-256, bounded size and credential-free HTTPS source")
 	}
 	return nil
-}
-
-func VerifyFile(ctx context.Context, path, sum string, maxBytes int64) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("artifact must be a regular file: %s", filepath.Base(path))
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(info, actual) {
-		return fmt.Errorf("artifact changed while opening")
-	}
-	return verifyOpen(ctx, f, sum, maxBytes)
-}
-
-func verifyOpen(ctx context.Context, f *os.File, sum string, maxBytes int64) error {
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxBytes {
-		return fmt.Errorf("artifact is not a bounded regular file")
-	}
-	actual, err := filedigest.Sum(ctx, f)
-	if err != nil {
-		return err
-	}
-	if actual != sum {
-		return fmt.Errorf("%w: SHA-256 mismatch for %s; existing bytes were preserved", ErrIntegrity, filepath.Base(f.Name()))
-	}
-	return nil
-}
-
-func verifyIn(ctx context.Context, r *os.Root, name, sum string, limit int64) error {
-	before, err := r.Lstat(name)
-	if err != nil {
-		return err
-	}
-	if !before.Mode().IsRegular() {
-		return fmt.Errorf("artifact must be a regular file")
-	}
-	f, err := r.Open(name)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	after, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(before, after) {
-		return fmt.Errorf("artifact changed while opening")
-	}
-	return verifyOpen(ctx, f, sum, limit)
-}
-
-func openDirectory(destination, partial string) (*os.Root, error) {
-	if filepath.Clean(destination) == filepath.Clean(partial) || filepath.Dir(destination) != filepath.Dir(partial) {
-		return nil, fmt.Errorf("artifact staging must be beside its destination")
-	}
-	directory := filepath.Dir(destination)
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return nil, err
-	}
-	before, err := os.Lstat(directory)
-	if err != nil {
-		return nil, err
-	}
-	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("artifact directory must be a real directory")
-	}
-	r, err := os.OpenRoot(directory)
-	if err != nil {
-		return nil, err
-	}
-	after, err := r.Stat(".")
-	if err != nil || !os.SameFile(before, after) {
-		r.Close()
-		return nil, fmt.Errorf("artifact directory changed while opening")
-	}
-	return r, nil
 }
 
 func FetchArtifact(ctx context.Context, client *http.Client, a Artifact, destination, partial, source string, progress Progress) error {
@@ -304,22 +212,11 @@ func publish(ctx context.Context, r *os.Root, partial, destination, sum string, 
 }
 
 func copyInto(ctx context.Context, r *os.Root, source, destination, partial string, a Artifact, progress Progress) error {
-	before, err := os.Lstat(source)
-	if err != nil {
-		return err
-	}
-	if !before.Mode().IsRegular() {
-		return fmt.Errorf("artifact source must be a regular file")
-	}
-	f, err := os.Open(source)
+	f, err := openRegularFile(source, "artifact source must be a regular file", "artifact source changed while opening")
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	after, err := f.Stat()
-	if err != nil || !os.SameFile(before, after) {
-		return fmt.Errorf("artifact source changed while opening")
-	}
 	return copyFileInto(ctx, r, f, destination, partial, a, progress)
 }
 

@@ -2,12 +2,17 @@ import { sameProjectBinding } from '../../../shared/domains/projects/vm-project-
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
-import { APIError } from '../../../shared/api/http';
+import { APIError, formatErrorMessage } from '../../../shared/api/http';
 import { useDraftNamespace } from '../../../shared/drafts/context';
+import {
+  openVMProject,
+  openVMProjectTasks,
+} from '../../../shared/desktop/app-launchers';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import {
   repositoryURLAllowed,
+  suggestedDirectoryFromURL,
   vmInitializationAPI,
   validPendingInitialization,
   initializationDirectoryAllowed,
@@ -28,27 +33,7 @@ import { replaceVMRecoveryRecord } from '../vm-workflow-recovery';
 import { VMPrivateRepositorySetup } from './VMPrivateRepositorySetup';
 import './project-initialize.css';
 
-const describe = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-function suggestedDirectoryFromURL(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  const withoutGit = trimmed.replace(/\.git$/i, '');
-  const lastSegment = withoutGit.split(/[/:]/).pop() || '';
-  if (
-    !lastSegment ||
-    lastSegment === '.' ||
-    lastSegment === '..' ||
-    lastSegment.startsWith('-') ||
-    lastSegment === '.axv' ||
-    lastSegment.startsWith('.axv-') ||
-    /[\s\\]/.test(lastSegment)
-  ) {
-    return '';
-  }
-  return lastSegment.slice(0, 255);
-}
+const describe = formatErrorMessage;
 
 export function VMProjectInitialize({
   desktop,
@@ -301,11 +286,11 @@ export function VMProjectInitialize({
         setProject(project);
         onCreated();
         if (active.current)
-          desktop.openApp(
-            'project-files',
-            { vmProjectId: project.id, hostId: project.hostId },
-            { title: `VM · ${project.name}` },
-          );
+          openVMProject(desktop, {
+            projectId: project.id,
+            hostId: project.hostId,
+            title: `VM · ${project.name}`,
+          });
       }
     } catch (error) {
       if (mounted.current) setError(describe(error));
@@ -456,14 +441,11 @@ export function VMProjectInitialize({
             <Button
               disabled={!interactive}
               onClick={() =>
-                desktop.openApp(
-                  'project-files',
-                  {
-                    vmTasksProjectId: pending.submission!.binding.projectId,
-                    hostId: pending.hostId,
-                  },
-                  { title: 'Volume workspace Tasks' },
-                )
+                openVMProjectTasks(desktop, {
+                  projectId: pending.submission!.binding.projectId,
+                  hostId: pending.hostId,
+                  title: 'Volume workspace Tasks',
+                })
               }
             >
               Tasks
@@ -504,11 +486,11 @@ export function VMProjectInitialize({
             primary
             disabled={!interactive}
             onClick={() =>
-              desktop.openApp(
-                'project-files',
-                { vmProjectId: project.id, hostId: project.hostId },
-                { title: `VM · ${project.name}` },
-              )
+              openVMProject(desktop, {
+                projectId: project.id,
+                hostId: project.hostId,
+                title: `VM · ${project.name}`,
+              })
             }
           >
             Open Files
@@ -516,11 +498,11 @@ export function VMProjectInitialize({
           <Button
             disabled={!interactive}
             onClick={() =>
-              desktop.openApp(
-                'project-files',
-                { hostId: project.hostId, vmTasksProjectId: project.id },
-                { title: `Tasks · ${project.name}` },
-              )
+              openVMProjectTasks(desktop, {
+                hostId: project.hostId,
+                projectId: project.id,
+                title: `Tasks · ${project.name}`,
+              })
             }
           >
             Tasks

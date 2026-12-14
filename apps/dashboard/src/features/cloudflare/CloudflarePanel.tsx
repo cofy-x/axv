@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import './cloudflare.css';
 import { Button, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { cloudflareAPI } from './api';
@@ -20,29 +15,28 @@ import { CloudflareDiagnosticsStore } from './diagnostics-store';
 import { requestedPublication } from './publishing/publishing-context';
 import { CloudflareStore } from './status-store';
 import { usePollingResource } from '../../shared/api/usePollingResource';
+import { usePollingStore } from '../../shared/api/usePollingStore';
+import {
+  confirmDialog,
+  useDirtyCloseGuard,
+} from '../../shared/desktop/dialogs';
 
 export { CloudflareDetails } from './setup/CloudflareAccessCard';
 
 function useCloudflareStatus(interactive: boolean) {
-  const [store] = useState(() => new CloudflareStore());
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      interactive ? store.subscribe(listener) : () => undefined,
-    [store, interactive],
+  const [snapshot, refresh] = usePollingStore(
+    () => new CloudflareStore(),
+    interactive,
   );
-  const snapshot = useSyncExternalStore(subscribe, store.getSnapshot);
-  return { ...snapshot, refresh: store.refresh };
+  return { ...snapshot, refresh };
 }
 
 function useLocalDiagnostics(eligible: boolean) {
-  const [store] = useState(() => new CloudflareDiagnosticsStore());
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      eligible ? store.subscribe(listener) : () => undefined,
-    [store, eligible],
+  const [snapshot, refresh] = usePollingStore(
+    () => new CloudflareDiagnosticsStore(),
+    eligible,
   );
-  const snapshot = useSyncExternalStore(subscribe, store.getSnapshot);
-  return { ...(eligible ? snapshot : {}), refresh: store.refresh };
+  return { ...(eligible ? snapshot : {}), refresh };
 }
 
 export function CloudflarePanel({
@@ -135,39 +129,27 @@ export function CloudflarePanel({
     }
   };
 
-  useEffect(
-    () =>
-      desktop.beforeClose(window.id, async () => {
-        if (!setupDirty && !publishDirty) return true;
-        const answer = await desktop.dialog({
-          title: 'Discard Cloudflare drafts?',
-          message:
-            'Unsaved settings and publication drafts will be lost. Saved configuration and published services are kept.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Discard drafts', value: 'discard' },
-          ],
-        });
-        return answer?.button === 'discard';
-      }),
-    [desktop, window.id, setupDirty, publishDirty],
-  );
+  useDirtyCloseGuard(desktop, window.id, setupDirty || publishDirty, {
+    title: 'Discard Cloudflare drafts?',
+    message:
+      'Unsaved settings and publication drafts will be lost. Saved configuration and published services are kept.',
+    confirmLabel: 'Discard drafts',
+    defaultButton: 'cancel',
+  });
 
   const setEnabled = async (enabled: boolean) => {
     if (pending.current) return;
     pending.current = true;
     try {
       if (!enabled && snapshot.info?.cloudflare.state === 'listening') {
-        const answer = await desktop.dialog({
+        const confirmed = await confirmDialog(desktop, {
           title: 'Disable Cloudflare access?',
           message:
             'Cloudflare browsers will disconnect and their host shells will end. Codex views will detach; Codex runs and VMs will continue. Local and Tailscale connections stay open. Your Cloudflare setup is kept.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Disable', value: 'disable' },
-          ],
+          confirmLabel: 'Disable',
+          defaultButton: 'cancel',
         });
-        if (answer?.button !== 'disable') return;
+        if (!confirmed) return;
       }
       const current = latest.current;
       const info = current.snapshot.info;

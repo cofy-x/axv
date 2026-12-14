@@ -6,7 +6,10 @@ import {
   guestTerminalRequests,
   openGuestTerminal,
 } from '../../../shared/domains/machines/open-terminal';
-import { openCodexSession } from '../../../shared/desktop/app-launchers';
+import {
+  openCodexNewVMSession,
+  openCodexSession,
+} from '../../../shared/desktop/app-launchers';
 import { vmCodexAPI } from '../../../shared/domains/codex/vm-api';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 
@@ -47,10 +50,10 @@ export function useVMProjectLaunchers({
       const info = await vmCodexAPI.info(target);
       if (!mounted.current) return;
       if (!info.ready) {
-        desktop.openApp('codex', {
-          newVmHostId: binding.hostId,
-          newVmMachineId: binding.machineId,
-          newVmProjectPath: relativePath,
+        openCodexNewVMSession(desktop, {
+          hostId: binding.hostId,
+          machineId: binding.machineId,
+          projectPath: relativePath,
         });
         return;
       }
@@ -61,10 +64,10 @@ export function useVMProjectLaunchers({
       if (mounted.current) openCodexSession(desktop, session);
     } catch {
       if (mounted.current) {
-        desktop.openApp('codex', {
-          newVmHostId: binding.hostId,
-          newVmMachineId: binding.machineId,
-          newVmProjectPath: relativePath,
+        openCodexNewVMSession(desktop, {
+          hostId: binding.hostId,
+          machineId: binding.machineId,
+          projectPath: relativePath,
         });
       }
     } finally {

@@ -179,7 +179,7 @@ AXV_TEST_TMPDIR=.data/test-focused make test
 - If a child process is killed unexpectedly, inspect its actual executable, ProxyCommand, working directory and temp paths before retrying; never disable or bypass host security controls.
 - Browser and smoke tests require `tmux` on macOS/Linux and use deterministic Codex and shell fixtures ([`scripts/lib/codex-fixture.mjs`](../scripts/lib/codex-fixture.mjs), [`scripts/lib/shell-fixture.mjs`](../scripts/lib/shell-fixture.mjs)) with a private `HOME` and `/bin/sh` — no Codex CLI, login or user profile hooks required.
 - [`tests/helpers/runtime-errors.ts`](../tests/helpers/runtime-errors.ts) fails browser tests on uncaught `error` and `unhandledrejection` events across reloads while retaining Playwright `pageerror` diagnostics (handling WebKit's cancelled-request diagnostic separately).
-- On macOS/Linux, launchers own their child process groups and fail if cleanup fails. [`scripts/lib/test-e2e-diagnostics.mjs`](../scripts/lib/test-e2e-diagnostics.mjs) dumps the last 64 KiB of `daemon.log` and Codex pane diagnostics on E2E failures before cleanup. On macOS, a transient `EPERM` while probing an exiting process group is observed until `ESRCH` confirms exit.
+- On macOS/Linux, launchers own their child process groups and fail if cleanup fails. [`scripts/ci/test-e2e-diagnostics.mjs`](../scripts/ci/test-e2e-diagnostics.mjs) dumps the last 64 KiB of `daemon.log` and Codex pane diagnostics on E2E failures before cleanup. On macOS, a transient `EPERM` while probing an exiting process group is observed until `ESRCH` confirms exit.
 - Keep databases, build outputs, screenshots, traces and browser reports untracked. Prettier formats both source and Markdown.
 
 ## Image building and mirror validation

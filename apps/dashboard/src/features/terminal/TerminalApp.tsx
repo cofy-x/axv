@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
+import { confirmDialog } from '../../shared/desktop/dialogs';
 import { MobileTerminalKeybar } from '../../shared/terminal/MobileTerminalKeybar';
 import { useShellTerminalSession } from '../../shared/terminal/use-shell-terminal-session';
 import type { CreateShellSessionContext } from '../../shared/terminal/use-shell-terminal-session';
@@ -62,16 +63,13 @@ export function TerminalApp({
       desktop.beforeClose(window.id, async () => {
         const phase = session.current?.getSnapshot().phase;
         if (phase !== 'connecting' && phase !== 'connected') return true;
-        const answer = await desktop.dialog({
+        return confirmDialog(desktop, {
           title: 'End host shell?',
           message:
             'Closing this window ends its shell and running foreground jobs.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', default: true, cancel: true },
-            { label: 'End Session', value: 'end' },
-          ],
+          confirmLabel: 'End Session',
+          defaultButton: 'cancel',
         });
-        return answer?.button === 'end';
       }),
     [desktop, window.id, session],
   );

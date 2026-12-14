@@ -148,6 +148,25 @@ export function validPendingInitialization(
   );
 }
 
+export function suggestedDirectoryFromURL(url: string): string {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const withoutGit = trimmed.replace(/\.git$/i, '');
+  const lastSegment = withoutGit.split(/[/:]/).pop() || '';
+  if (
+    !lastSegment ||
+    lastSegment === '.' ||
+    lastSegment === '..' ||
+    lastSegment.startsWith('-') ||
+    lastSegment === '.axv' ||
+    lastSegment.startsWith('.axv-') ||
+    /[\s\\]/.test(lastSegment)
+  ) {
+    return '';
+  }
+  return lastSegment.slice(0, 255);
+}
+
 export function repositoryURLAllowed(value: string) {
   if (!value) return true;
   if (

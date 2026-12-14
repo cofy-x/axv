@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 const (
@@ -432,37 +434,5 @@ func persistRefreshedAuthFile(path, accessToken, idToken, refreshToken string, n
 	if err != nil {
 		return err
 	}
-	encoded = append(encoded, '\n')
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".axv-auth-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if err := tmp.Chmod(0600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(encoded); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return atomicfile.Write(path, append(encoded, '\n'), 0o600)
 }

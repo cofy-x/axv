@@ -17,11 +17,11 @@ import {
   quote,
   usage,
   verifiedBundle,
-} from './lib-firecracker-options.mjs';
-import { createFirecrackerContext } from './lib-firecracker-host.mjs';
-import { configureDocker, verifyNetwork } from './lib-firecracker-network.mjs';
-import { cleanupFirecracker } from './lib-firecracker-cleanup.mjs';
-import { verifyFirecrackerProjects } from './lib-firecracker-projects.mjs';
+} from './firecracker/options.mjs';
+import { createFirecrackerContext } from './firecracker/host.mjs';
+import { configureDocker, verifyNetwork } from './firecracker/network.mjs';
+import { cleanupFirecracker } from './firecracker/cleanup.mjs';
+import { verifyFirecrackerProjects } from './firecracker/projects.mjs';
 
 export {
   acceptanceOptions,
@@ -30,7 +30,7 @@ export {
   ownedProtectedProjectVolumes,
   runAcceptanceCommand,
   verifiedBundle,
-} from './lib-firecracker-options.mjs';
+} from './firecracker/options.mjs';
 
 async function acceptance(options) {
   assert.equal(

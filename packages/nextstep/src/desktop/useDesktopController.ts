@@ -32,7 +32,11 @@ import type {
 import { viewportSize } from './useViewport';
 import { updateWindowViewState } from './window-state';
 import { launchApplication, resolveApplication } from './applications';
-import { initialDesktopLayout, sameParams } from './layout-state';
+import {
+  createDesktopWindow,
+  initialDesktopLayout,
+  sameParams,
+} from './layout-state';
 import { useDesktopOverlays } from './useDesktopOverlays';
 
 export { initialDesktopLayout } from './layout-state';
@@ -47,10 +51,13 @@ export function useDesktopController(props: DesktopProps) {
   );
   const propsRef = useRef(props);
   propsRef.current = props;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const apiRef = useRef<DesktopAPI | null>(null);
   const [overview, setOverview] = useState(false);
   const {
     menu,
+    menuRef,
     dialogRequest,
     dialogsRef,
     dialog,
@@ -119,22 +126,15 @@ export function useDesktopController(props: DesktopProps) {
         const index = current.windows.length % 6;
         const next: DesktopWindow = existing
           ? { ...existing, title: options?.title ?? existing.title }
-          : {
+          : createDesktopWindow({
               id,
-              appId,
+              app,
               params,
-              title: options?.title ?? app.title,
+              title: options?.title,
+              workspaceId: current.currentWorkspaceId,
               x: 190 + index * 26,
               y: 48 + index * 28,
-              width: app.defaultSize?.width ?? 640,
-              height: app.defaultSize?.height ?? 440,
-              workspaceId: current.currentWorkspaceId,
-              sticky: false,
-              minimized: false,
-              viewState: {},
-              shaded: false,
-              zoomed: false,
-            };
+            });
         if (!existing && app.initialPlacement === 'beside-active') {
           const viewport = viewportSize();
           const source = current.windows.find(
@@ -387,12 +387,12 @@ export function useDesktopController(props: DesktopProps) {
   const isApplicationOnDesktop = useCallback(
     (appId: string) =>
       applicationOnDesktop(
-        { desktopApplications: layout.desktopApplications },
+        { desktopApplications: layoutRef.current.desktopApplications },
         propsRef.current.apps,
         propsRef.current.icons,
         appId,
       ),
-    [layout.desktopApplications],
+    [],
   );
   const showDesktopApplication = useCallback(
     (appId: string, shown: boolean) => {
@@ -419,69 +419,110 @@ export function useDesktopController(props: DesktopProps) {
     },
     [],
   );
+  const isOverlayOpen = useCallback(
+    (kind: 'any' | 'dialog' | 'menu' = 'any') => {
+      if (kind === 'dialog') return dialogsRef.current.length > 0;
+      if (kind === 'menu') return menuRef.current !== null;
+      return dialogsRef.current.length > 0 || menuRef.current !== null;
+    },
+    [dialogsRef, menuRef],
+  );
+  const showAllWindows = useCallback(
+    () => setOverview((current) => !current),
+    [],
+  );
+  const commands = useMemo(
+    () => ({
+      launchApp,
+      isApplicationOnDesktop,
+      showDesktopApplication,
+      openApp,
+      closeWindow,
+      focusWindow,
+      setTitle,
+      updateWindowState,
+      switchWorkspace,
+      renameWorkspace,
+      moveWindow,
+      setWindowSticky,
+      minimizeWindow,
+      toggleShade,
+      toggleZoom,
+      snapWindow,
+      addClipShortcut,
+      removeClipShortcut,
+      arrangeIcons,
+      contextMenu,
+      dialog,
+      isOverlayOpen,
+      beforeClose,
+      showAllWindows,
+    }),
+    [
+      launchApp,
+      isApplicationOnDesktop,
+      showDesktopApplication,
+      openApp,
+      closeWindow,
+      focusWindow,
+      setTitle,
+      updateWindowState,
+      switchWorkspace,
+      renameWorkspace,
+      moveWindow,
+      setWindowSticky,
+      minimizeWindow,
+      toggleShade,
+      toggleZoom,
+      snapWindow,
+      addClipShortcut,
+      removeClipShortcut,
+      arrangeIcons,
+      contextMenu,
+      dialog,
+      isOverlayOpen,
+      beforeClose,
+      showAllWindows,
+    ],
+  );
+  const readyApi = useMemo<DesktopAPI>(
+    () => ({
+      get windows() {
+        return layoutRef.current.windows;
+      },
+      get activeWindowId() {
+        return layoutRef.current.activeWindowId;
+      },
+      get workspaces() {
+        return layoutRef.current.workspaces;
+      },
+      get currentWorkspaceId() {
+        return layoutRef.current.currentWorkspaceId;
+      },
+      ...commands,
+    }),
+    [commands],
+  );
   const api = useMemo<DesktopAPI>(
     () => ({
       windows: layout.windows,
       activeWindowId: layout.activeWindowId,
       workspaces: layout.workspaces,
       currentWorkspaceId: layout.currentWorkspaceId,
-      launchApp,
-      isApplicationOnDesktop,
-      showDesktopApplication,
-      openApp,
-      closeWindow,
-      focusWindow,
-      setTitle,
-      updateWindowState,
-      switchWorkspace,
-      renameWorkspace,
-      moveWindow,
-      setWindowSticky,
-      minimizeWindow,
-      toggleShade,
-      toggleZoom,
-      snapWindow,
-      addClipShortcut,
-      removeClipShortcut,
-      arrangeIcons,
-      contextMenu,
-      dialog,
-      beforeClose,
-      showAllWindows: () => setOverview((current) => !current),
+      ...commands,
     }),
     [
       layout.windows,
       layout.activeWindowId,
       layout.workspaces,
       layout.currentWorkspaceId,
-      launchApp,
-      isApplicationOnDesktop,
-      showDesktopApplication,
-      openApp,
-      closeWindow,
-      focusWindow,
-      setTitle,
-      updateWindowState,
-      switchWorkspace,
-      renameWorkspace,
-      moveWindow,
-      setWindowSticky,
-      minimizeWindow,
-      toggleShade,
-      toggleZoom,
-      snapWindow,
-      addClipShortcut,
-      removeClipShortcut,
-      arrangeIcons,
-      contextMenu,
-      dialog,
-      beforeClose,
+      commands,
     ],
   );
   apiRef.current = api;
   useEffect(() => {
-    propsRef.current.onReady?.(api);
-  }, [api]);
+    propsRef.current.onReady?.(readyApi);
+  }, [readyApi]);
   const resetLayout = async () => {
     const result = await dialog({
       title: 'Reset desktop layout?',
@@ -512,8 +553,6 @@ export function useDesktopController(props: DesktopProps) {
     api,
     activateWindow,
     focusDesktop,
-    toggleShade,
-    toggleZoom,
     persistenceBlocked,
     resetLayout,
   };

@@ -1,20 +1,14 @@
 package control
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"regexp"
 	"time"
 	"unicode/utf8"
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
-	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
-	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 var githubRepositoryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
@@ -90,33 +84,22 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 		return nil, err
 	}
 	defer release()
-	p, err := s.store.Project(ctx, id)
+	p, m, driver, err := s.verifyBoundProject(ctx, id, b, boundProjectCheck{
+		capability:      "project-github",
+		projectMismatch: "The GitHub request's original project changed.",
+		bootMismatch:    "The GitHub request's original VM boot or guest instance changed.",
+		checkProject: func(p compute.Project) error {
+			if p.GitHubRevision != req.Revision {
+				return compute.Problem("github_association_changed", "The GitHub association changed. Review its current state explicitly.")
+			}
+			return nil
+		},
+		unsupportedError: func(string) string {
+			return "This guest does not support the read-only GitHub project protocol. Explicitly select a compatible rebuilt image."
+		},
+	})
 	if err != nil {
 		return nil, err
-	}
-	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
-		return nil, compute.Problem("binding_changed", "The GitHub request's original project changed.")
-	}
-	if p.GitHubRevision != req.Revision {
-		return nil, compute.Problem("github_association_changed", "The GitHub association changed. Review its current state explicitly.")
-	}
-	_, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
-	if err != nil {
-		return nil, err
-	}
-	driver, health, err := s.projectGuest(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	image, err := s.resolveImage(ctx, m.Spec.ImageID, m.Spec.Provider)
-	if err != nil {
-		return nil, err
-	}
-	if image.Guest == nil || !guestimage.Has(image.Guest.Capabilities, "project-github") || !guestimage.Has(health.Capabilities, "project-github") {
-		return nil, compute.Problem("unsupported", "This guest does not support the read-only GitHub project protocol. Explicitly select a compatible rebuilt image.")
-	}
-	if health.BootID != b.BootID || health.InstanceID != b.InstanceID {
-		return nil, compute.Problem("binding_changed", "The GitHub request's original VM boot or guest instance changed.")
 	}
 	input := protocol.ProjectGitHubRequest{ProjectFileScope: protocol.ProjectFileScope{Root: p.Root, RootIdentity: p.RootIdentity, BootID: b.BootID, InstanceID: b.InstanceID}}
 	guestAction := action
@@ -194,46 +177,20 @@ func (s *Service) ProjectGitHub(ctx context.Context, id, action string, req comp
 }
 
 func projectGitHubJSON(ctx context.Context, m compute.Machine, driver compute.Driver, action string, input protocol.ProjectGitHubRequest, output any) error {
-	data, err := json.Marshal(input)
-	if err != nil {
-		return err
-	}
-	token, err := driver.GuestToken(m)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "Guest authentication material is unavailable.")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-	transport := compute.GuestTransport(m, driver)
-	defer transport.CloseIdleConnections()
-	r, err := http.NewRequestWithContext(ctx, "POST", "http://guest/v1/project-github/"+action, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	r.Header.Set("Authorization", "Bearer "+token)
-	r.Header.Set("Content-Type", "application/json")
-	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "The original guest GitHub read could not be completed.")
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		var problem compute.Error
-		if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem); err != nil || problem.Code == "" || problem.Message == "" {
-			return compute.Problem("guest_unavailable", "The guest GitHub read failed (HTTP %d).", response.StatusCode)
-		}
-		return sanitizedGitHubProblem(problem.Code)
-	}
-	data, err = io.ReadAll(io.LimitReader(response.Body, (8<<20)+1))
-	if err != nil || len(data) > 8<<20 || !jsonunicode.Valid(data) {
-		return compute.Problem("guest_unavailable", "The guest returned invalid or oversized GitHub data.")
-	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if err := d.Decode(output); err != nil || d.Decode(new(any)) != io.EOF {
-		return compute.Problem("guest_unavailable", "The guest returned invalid GitHub data.")
-	}
-	return nil
+	return compute.DoGuestJSON(ctx, m, driver, compute.GuestJSONOptions{
+		Method:                http.MethodPost,
+		Path:                  "/v1/project-github/" + action,
+		Timeout:               25 * time.Second,
+		MaxBytes:              8 << 20,
+		DisallowUnknownFields: true,
+		TokenError:            "Guest authentication material is unavailable.",
+		TransportError:        "The original guest GitHub read could not be completed.",
+		ResponseError:         "The guest GitHub read failed (HTTP %d).",
+		DecodeError:           "The guest returned invalid or oversized GitHub data.",
+		MapError: func(_ int, problem compute.Error) error {
+			return sanitizedGitHubProblem(problem.Code)
+		},
+	}, input, output)
 }
 
 func sanitizedGitHubProblem(code string) error {

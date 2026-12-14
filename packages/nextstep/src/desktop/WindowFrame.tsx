@@ -27,8 +27,6 @@ interface WindowFrameProps {
     win: DesktopWindow,
     edge?: string,
   ) => void;
-  toggleShade: (id: string) => void;
-  toggleZoom: (id: string) => void;
 }
 
 /** Stable keys and mounted children preserve drafts, scroll and app state across visibility changes. */
@@ -44,8 +42,6 @@ export function WindowFrame({
   preview,
   activateWindow,
   beginWindowGesture,
-  toggleShade,
-  toggleZoom,
 }: WindowFrameProps) {
   const bounds =
     mobile || win.zoomed
@@ -108,7 +104,7 @@ export function WindowFrame({
         }}
         onDoubleClick={(event) => {
           if (!(event.target as HTMLElement).closest('button'))
-            toggleShade(win.id);
+            api.toggleShade(win.id);
         }}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -144,7 +140,7 @@ export function WindowFrame({
           className="ns-window-control ns-shade"
           aria-label={`${win.shaded ? 'Unshade' : 'Shade'} ${win.title}`}
           title={`${win.shaded ? 'Unshade' : 'Shade'} ${win.title}`}
-          onClick={() => toggleShade(win.id)}
+          onClick={() => api.toggleShade(win.id)}
         >
           <WindowControlIcon icon={win.shaded ? 'unshade' : 'shade'} />
         </button>
@@ -153,7 +149,7 @@ export function WindowFrame({
           className="ns-window-control ns-zoom"
           aria-label={`${win.zoomed ? 'Restore' : 'Maximize'} ${win.title}`}
           title={`${win.zoomed ? 'Restore' : 'Maximize'} ${win.title}`}
-          onClick={() => toggleZoom(win.id)}
+          onClick={() => api.toggleZoom(win.id)}
         >
           <WindowControlIcon icon={win.zoomed ? 'restore' : 'maximize'} />
         </button>

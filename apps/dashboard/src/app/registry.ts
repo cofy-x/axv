@@ -6,8 +6,8 @@ import { githubReviewApp } from '../features/github-review/definition';
 import { appearanceApp } from '../features/appearance/definition';
 import { galleryApp } from '../features/gallery/definition';
 import { createTerminalApp } from '../features/terminal/definition';
-import { tailscaleApp } from '../features/tailscale';
-import { cloudflareApp } from '../features/cloudflare';
+import { tailscaleApp } from '../features/tailscale/definition';
+import { cloudflareApp } from '../features/cloudflare/definition';
 import {
   notificationsApp,
   notificationWorkApp,

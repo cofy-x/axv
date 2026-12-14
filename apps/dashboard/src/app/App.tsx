@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Button, Desktop } from '@cofy-x/axv-nextstep';
+import { Desktop } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { PreferencesContext } from '../features/appearance/PreferencesContext';
 import { createWindowCommands } from '../shared/desktop/window-commands';
@@ -19,7 +19,6 @@ import { useDesktopSession } from './useDesktopSession';
 import { useDesktopAttention } from './useDesktopAttention';
 import { DesktopAttentionContext } from '../shared/desktop/DesktopAttentionContext';
 import { DraftNamespaceContext } from '../shared/drafts/context';
-import { clientIdentityKey } from './client-identity';
 import { useBootstrap } from './useBootstrap';
 import type { ReadyDesktop } from './useBootstrap';
 import { computeStore } from '../shared/domains/machines/compute-store';
@@ -36,11 +35,6 @@ import {
   CodexProvider,
   useCodexAvailability,
 } from '../shared/domains/codex/CodexContext';
-import {
-  openCodexSession,
-  openGitHubReviewTarget,
-} from '../shared/desktop/app-launchers';
-import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 import { ApplicationCatalogContext } from '../features/extensions/catalog';
 import { createExtensionDefinitions } from '../features/extensions/definition';
 import { extensionStore } from '../features/extensions/store';
@@ -51,6 +45,13 @@ import {
   notificationLink,
   openNotification,
 } from '../features/notifications/definition';
+import { StartupScreen } from './StartupScreen';
+import { DesktopHeaderActions } from './DesktopHeaderActions';
+import { DesktopStatusOverlay } from './DesktopStatusOverlay';
+import {
+  useClientIdentityGuard,
+  useQuickSwitcherShortcut,
+} from './useDesktopShellHooks';
 
 const QuickSwitcher = lazy(() =>
   import('../features/quick-switcher/QuickSwitcher').then((module) => ({
@@ -61,43 +62,7 @@ const QuickSwitcher = lazy(() =>
 export function App() {
   const { ready, bootError, boot } = useBootstrap();
   if (!ready)
-    return (
-      <main className="startup-screen">
-        <section
-          className="startup-panel"
-          aria-label="AXV startup"
-          data-failed={bootError ? true : undefined}
-        >
-          <div className="startup-title">AXV</div>
-          <div className="startup-content">
-            <div className="startup-computer" aria-hidden="true">
-              <img
-                src="/startup-computer.svg"
-                width="120"
-                height="100"
-                alt=""
-              />
-              <span className="startup-cursor" />
-              <span className="startup-power" />
-            </div>
-            <div className="startup-message">
-              <p className="startup-status" role="status">
-                {bootError ? 'Unable to open workspace' : 'Opening workspace…'}
-              </p>
-              <p className="startup-description">Personal cloud workstation</p>
-            </div>
-          </div>
-          {bootError && (
-            <div className="startup-error">
-              <p role="alert">{bootError}</p>
-              <Button primary onClick={() => void boot()}>
-                Retry
-              </Button>
-            </div>
-          )}
-        </section>
-      </main>
-    );
+    return <StartupScreen bootError={bootError} onRetry={() => void boot()} />;
   return (
     <CodexProvider>
       <DesktopApp {...ready} />
@@ -116,54 +81,7 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
     authenticationError,
     retryAuthentication,
   } = useDesktopSession({ bootstrap, clientId });
-  const [identityError, setIdentityError] = useState('');
-  const [quickSwitcher, setQuickSwitcher] = useState<{
-    open: boolean;
-    filter: QuickSwitcherFilter;
-  }>({ open: false, filter: 'all' });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.altKey) return;
-      if (event.key.toLowerCase() !== 'k') return;
-      if (!event.metaKey && !event.ctrlKey) return;
-      if (document.querySelector('.ns-dialog-layer')) return;
-      const target = event.target instanceof Element ? event.target : null;
-      const inTerminal = !!target?.closest('.terminal-emulator, .xterm');
-      if (inTerminal && event.ctrlKey && !event.shiftKey && !event.metaKey)
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      setQuickSwitcher((current) =>
-        current.open
-          ? { open: false, filter: 'all' }
-          : { open: true, filter: 'all' },
-      );
-    };
-    globalThis.addEventListener('keydown', onKeyDown, true);
-    return () => globalThis.removeEventListener('keydown', onKeyDown, true);
-  }, []);
-  useEffect(() => {
-    const check = () => {
-      try {
-        if (localStorage.getItem(clientIdentityKey) === clientId) return;
-      } catch {
-        // The current page retains its captured identity and in-memory work.
-      }
-      setIdentityError(
-        'Browser storage changed or is unavailable. This page keeps your current work. Save or download drafts before closing.',
-      );
-    };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === clientIdentityKey || event.key === null) check();
-    };
-    globalThis.addEventListener('storage', onStorage);
-    globalThis.addEventListener('focus', check);
-    check();
-    return () => {
-      globalThis.removeEventListener('storage', onStorage);
-      globalThis.removeEventListener('focus', check);
-    };
-  }, [clientId]);
+  const identityError = useClientIdentityGuard(clientId);
   const { preferences } = appearance;
   const desktopRef = useRef<DesktopAPI | null>(null);
   const notificationOpened = useRef(false);
@@ -172,6 +90,9 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
     notificationId: string;
   } | null>(null);
   const getDesktop = useCallback(() => desktopRef.current, []);
+  const [quickSwitcher, setQuickSwitcher] =
+    useQuickSwitcherShortcut(getDesktop);
+
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     let mounted = true;
@@ -198,6 +119,7 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
       navigator.serviceWorker.removeEventListener('message', received);
     };
   }, []);
+
   const [commands] = useState(createWindowCommands);
   useSyncExternalStore(commands.subscribe, commands.getSnapshot);
   const pageVisible = usePageVisibility();
@@ -249,11 +171,13 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
     () => [...createDesktopIcons(getDesktop), ...machineIcons],
     [getDesktop, machineIcons],
   );
+  const draftNamespace = useMemo(
+    () => ({ databaseId: bootstrap.databaseId, clientId }),
+    [bootstrap.databaseId, clientId],
+  );
 
   return (
-    <DraftNamespaceContext.Provider
-      value={{ databaseId: bootstrap.databaseId, clientId }}
-    >
+    <DraftNamespaceContext.Provider value={draftNamespace}>
       <PreferencesContext.Provider value={appearance}>
         <WindowCommandsContext.Provider value={commands}>
           <ApplicationCatalogContext.Provider value={applicationCatalog}>
@@ -286,51 +210,13 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
                   <img src="/favicon.svg" alt="" width={17} height={17} />
                 }
                 headerActions={
-                  <div className="desktop-header-actions">
-                    {attention.items.length > 0 && (
-                      <button
-                        type="button"
-                        className={`desktop-attention-trigger${attention.summary.hasApproval ? ' is-urgent' : ''}`}
-                        data-testid="desktop-attention-trigger"
-                        aria-label={attention.summary.ariaLabel}
-                        title={attention.summary.ariaLabel}
-                        onClick={() => {
-                          const desktop = desktopRef.current;
-                          if (!desktop) return;
-                          if (attention.items.length === 1) {
-                            const only = attention.items[0]!;
-                            if (only.kind === 'codex')
-                              openCodexSession(desktop, only.session);
-                            else openGitHubReviewTarget(desktop, only.job);
-                          } else {
-                            setQuickSwitcher({
-                              open: true,
-                              filter: 'attention',
-                            });
-                          }
-                        }}
-                      >
-                        <span
-                          className="desktop-attention-dot"
-                          aria-hidden="true"
-                        />
-                        <span>{attention.summary.label}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="desktop-quick-switcher-trigger"
-                      aria-label="Quick Switcher"
-                      title="Quick Switcher (⌘K / Ctrl+K)"
-                      aria-keyshortcuts="Meta+K Control+Shift+K"
-                      onClick={() =>
-                        setQuickSwitcher({ open: true, filter: 'all' })
-                      }
-                    >
-                      <span className="desktop-quick-switcher-label">Jump</span>
-                      <kbd>⌘K</kbd>
-                    </button>
-                  </div>
+                  <DesktopHeaderActions
+                    attention={attention}
+                    getDesktop={getDesktop}
+                    onOpenQuickSwitcher={(filter) =>
+                      setQuickSwitcher({ open: true, filter })
+                    }
+                  />
                 }
                 wallpaper={preferences.wallpaper}
                 clock24Hour={preferences.clock24Hour}
@@ -341,65 +227,14 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
                   identityError ||
                   persistenceError ||
                   authenticationError ? (
-                    <div className="desktop-warnings">
-                      {databaseError && (
-                        <div className="persistence-warning" role="alert">
-                          <span>
-                            {databaseError.code === 'database_changed'
-                              ? 'The AXV desktop database changed.'
-                              : 'This page can no longer verify its AXV desktop database.'}{' '}
-                            Keep this page open to preserve unsaved work.
-                          </span>
-                          <a
-                            className="ns-button"
-                            href="/"
-                            target="_blank"
-                            rel="noopener"
-                            title="Open in a new window"
-                          >
-                            Open current AXV
-                          </a>
-                        </div>
-                      )}
-                      {identityError && (
-                        <div className="persistence-warning" role="alert">
-                          <span>{identityError}</span>
-                        </div>
-                      )}
-                      {authenticationError && !databaseError && (
-                        <div className="persistence-warning" role="alert">
-                          <span>
-                            Authorization is required. Restore access for this
-                            browser or installed app, then retry. Keep this page
-                            open to preserve drafts.
-                          </span>
-                          <div className="desktop-warning-actions">
-                            <a
-                              className="ns-button"
-                              href="/"
-                              target="_blank"
-                              rel="noopener"
-                              title="Open in a new window"
-                            >
-                              Open AXV
-                            </a>
-                            <Button onClick={() => void retryAuthentication()}>
-                              Retry
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                      {persistenceError &&
-                        !databaseError &&
-                        !authenticationError && (
-                          <div className="persistence-warning" role="alert">
-                            <span>{persistenceError}</span>
-                            <Button onClick={() => void flushLayout()}>
-                              Retry
-                            </Button>
-                          </div>
-                        )}
-                    </div>
+                    <DesktopStatusOverlay
+                      databaseError={databaseError}
+                      identityError={identityError}
+                      authenticationError={authenticationError}
+                      persistenceError={persistenceError}
+                      onRetryAuthentication={() => void retryAuthentication()}
+                      onRetryPersistence={() => void flushLayout()}
+                    />
                   ) : null
                 }
                 onReady={(desktop) => {

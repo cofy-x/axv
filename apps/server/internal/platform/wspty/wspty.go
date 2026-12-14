@@ -136,3 +136,15 @@ func StartPing(ctx context.Context, conn *websocket.Conn, interval, timeout time
 	}()
 	return done
 }
+
+// CloseOnCancel closes conn immediately when ctx is canceled and returns a
+// channel closed once the watcher goroutine exits.
+func CloseOnCancel(ctx context.Context, conn *websocket.Conn) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-ctx.Done()
+		_ = conn.CloseNow()
+	}()
+	return done
+}

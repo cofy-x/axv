@@ -12,7 +12,6 @@ const preLaunchRefusals = new Map<string, readonly number[]>([
   ['conversation_active', [409]],
   ['run_changed', [409]],
   ['project_changed', [409]],
-  ['workspace_changed', [409]],
   ['history_unavailable', [409, 503]],
 ]);
 

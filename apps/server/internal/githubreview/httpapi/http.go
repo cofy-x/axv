@@ -483,7 +483,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 	case githubConnectionError(err):
 		status, code, message = http.StatusServiceUnavailable, "github_review_connection_failed", err.Error()
 	}
-	writeResponse(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func writeResponse(w http.ResponseWriter, status int, value any) {

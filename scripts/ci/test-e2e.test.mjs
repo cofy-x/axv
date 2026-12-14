@@ -7,14 +7,14 @@ import {
   spawnChild,
   stop,
 } from '../lib/lib.mjs';
-import { reportRuntimeDiagnostics } from '../lib/test-e2e-diagnostics.mjs';
+import { reportRuntimeDiagnostics } from './test-e2e-diagnostics.mjs';
 
 vi.mock('../lib/test-temp.mjs', () => ({ initializeTestTemp: vi.fn() }));
 vi.mock('../lib/codex-fixture.mjs', () => ({ createCodexFixture: vi.fn() }));
 vi.mock('../lib/shell-fixture.mjs', () => ({
   createShellEnvironment: () => ({}),
 }));
-vi.mock('../lib/test-e2e-diagnostics.mjs', () => ({
+vi.mock('./test-e2e-diagnostics.mjs', () => ({
   reportRuntimeDiagnostics: vi.fn(),
 }));
 vi.mock('../lib/lib.mjs', () => ({

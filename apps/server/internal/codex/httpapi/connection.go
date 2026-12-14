@@ -145,8 +145,7 @@ func bridge(parent context.Context, conn *websocket.Conn, p attachment, runID st
 	defer cancel()
 	defer p.Detach()
 	conn.SetReadLimit(wspty.DefaultMaxMessageBytes)
-	watchDone := make(chan struct{})
-	go func() { defer close(watchDone); <-ctx.Done(); _ = conn.CloseNow() }()
+	watchDone := wspty.CloseOnCancel(ctx, conn)
 	defer func() { cancel(); <-watchDone }()
 	if wspty.WriteControl(ctx, conn, writeTimeout, map[string]bool{"ready": true}) != nil {
 		return

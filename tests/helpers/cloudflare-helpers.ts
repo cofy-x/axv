@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import type { CloudflarePublication } from '../../apps/dashboard/src/features/cloudflare/types';
-import { expect, menuItem, test } from './helpers';
+import { choose, expect, menuItem, test } from './helpers';
+
+export { choose };
 
 export const address = 'https://workstation.example.com';
 
@@ -13,11 +15,6 @@ export const diagnosticsSummary = (page: Page) =>
   panel(page)
     .locator('summary')
     .filter({ hasText: /^Diagnostics$/ });
-
-export async function choose(target: Locator, touch = false) {
-  if (touch) await target.tap();
-  else await target.click();
-}
 
 export async function openCloudflare(page: Page, touch = false) {
   await choose(

@@ -4,10 +4,8 @@ import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import type { ReviewProvider, ReviewSnapshot } from '../api';
 import { reviewEnvironment } from '../api';
 import { ReviewConnections, ReviewScanSettings } from './ReviewGlobalSettings';
-import {
-  ReviewRepositoryEditor,
-  ReviewRepositoryList,
-} from './ReviewRepositories';
+import { ReviewRepositoryEditor } from './ReviewRepositoryEditor';
+import { ReviewRepositoryList } from './ReviewRepositoryList';
 import {
   emptyPolicyDraft,
   hasPolicy,

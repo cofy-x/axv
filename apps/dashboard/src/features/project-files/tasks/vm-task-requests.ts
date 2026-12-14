@@ -1,5 +1,5 @@
 import { APIError } from '../../../shared/api/http';
-import { RequestIdentity } from '../../../shared/api/request-identity';
+import { RequestIdentity } from '../request-identity';
 import { sameProjectBinding } from '../../../shared/domains/projects/vm-project-binding';
 import {
   validVMTaskSubmission,

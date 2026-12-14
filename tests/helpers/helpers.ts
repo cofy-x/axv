@@ -24,6 +24,11 @@ export function menuItem(scope: Page | Locator, name: string | RegExp) {
     );
 }
 
+export async function choose(target: Locator, touch = false) {
+  if (touch) await target.tap();
+  else await target.click();
+}
+
 export async function actionMenu(
   page: Page,
   window: Locator,
@@ -35,13 +40,11 @@ export async function actionMenu(
     name: buttonLabel,
     exact: true,
   });
-  if (touch) await button.tap();
-  else await button.click();
+  await choose(button, touch);
   const item = page
     .locator('.ns-menu-layer')
     .getByRole('menuitem', { name: itemName, exact: true });
-  if (touch) await item.tap();
-  else await item.click();
+  await choose(item, touch);
 }
 
 export async function launch(page: Page, appId: string) {

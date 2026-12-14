@@ -1,7 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { isMarkdownFilename } from './filename';
 import { MarkdownPreview, MAX_MARKDOWN_PREVIEW_BYTES } from './index';
 
 function render(content: string) {
@@ -9,13 +8,6 @@ function render(content: string) {
 }
 
 describe('Markdown preview', () => {
-  it('recognizes Markdown extensions without treating other text as Markdown', () => {
-    for (const name of ['Plan.md', 'README.MD', '说明.Markdown'])
-      expect(isMarkdownFilename(name)).toBe(true);
-    for (const name of ['Plan.txt', 'markdown', 'Plan.md.txt', 'md'])
-      expect(isMarkdownFilename(name)).toBe(false);
-  });
-
   it('renders readable CommonMark and GFM without changing source text', () => {
     const content = [
       '# 工作计划',

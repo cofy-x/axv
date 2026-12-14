@@ -2,8 +2,11 @@ import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
 import { codexAttentionBadge } from '../../shared/desktop/attention';
 import {
   openCodexSession,
+  openCreateMachine,
   openGitHubReviewTarget,
+  openHostProject,
   openMachineInspector,
+  openVMProject,
 } from '../../shared/desktop/app-launchers';
 import {
   hasActivityAction,
@@ -196,11 +199,11 @@ export function buildQuickSwitcherItems({
       keywords: `${project.root} vm project`,
       icon: 'project',
       onSelect: () => {
-        desktop.openApp(
-          'project-files',
-          { vmProjectId: project.id, hostId: project.hostId },
-          { title: `VM · ${project.name}` },
-        );
+        openVMProject(desktop, {
+          projectId: project.id,
+          hostId: project.hostId,
+          title: `VM · ${project.name}`,
+        });
         onClose();
       },
     });
@@ -217,11 +220,7 @@ export function buildQuickSwitcherItems({
       keywords: `${project.rootPath} host project`,
       icon: 'folder',
       onSelect: () => {
-        desktop.openApp(
-          'project-files',
-          { projectId: project.id },
-          { title: label },
-        );
+        openHostProject(desktop, { projectId: project.id, title: label });
         onClose();
       },
     });
@@ -268,7 +267,7 @@ export function buildQuickSwitcherItems({
       keywords: 'create vm machine firecracker lima',
       icon: 'new-virtual-machine',
       onSelect: () => {
-        desktop.openApp('machines', { section: 'create' });
+        openCreateMachine(desktop);
         onClose();
       },
     },

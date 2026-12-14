@@ -1,5 +1,6 @@
 import { expect, test as base } from '@playwright/test';
-import type { Locator, Page, Route, TestInfo } from '@playwright/test';
+import type { Page, Route, TestInfo } from '@playwright/test';
+import { choose } from '../helpers/helpers';
 import { monitorRuntimeErrors } from '../helpers/runtime-errors';
 
 const test = base.extend<{ runtimeGuard: void }>({
@@ -39,11 +40,6 @@ function gate() {
     release = resolve;
   });
   return { pending, release };
-}
-
-async function choose(control: Locator, touch: boolean) {
-  if (touch) await control.tap();
-  else await control.click();
 }
 
 async function screenshotPixels(

@@ -11,7 +11,10 @@ import {
 } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import { CodexActivity } from '../CodexActivity';
-import { canReviewActivity, hasActivityAction } from '../activity';
+import {
+  canReviewActivity,
+  hasActivityAction,
+} from '../../../shared/domains/codex/activity';
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
 import { showSessionDetails } from '../details';
 import { openTerminalWindow } from '../../../shared/desktop/app-launchers';

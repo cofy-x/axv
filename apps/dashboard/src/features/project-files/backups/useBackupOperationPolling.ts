@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { createPollingTask } from '../../../shared/api/polling-task';
 import { useDraftNamespace } from '../../../shared/drafts/context';
+import { openVMProject } from '../../../shared/desktop/app-launchers';
 import type { Operation } from '../../../shared/domains/machines/api';
 import {
   backupActionLabel,
@@ -209,14 +210,11 @@ export function useBackupOperationPolling({
       if (result.volume?.backup && !result.volume.restoredFrom)
         setBackupId(result.volume.id);
       if (result.project && mounted.current && interactiveRef.current)
-        desktop.openApp(
-          'project-files',
-          {
-            vmProjectId: result.project.id,
-            hostId: result.project.hostId,
-          },
-          { title: `VM · ${result.project.name}` },
-        );
+        openVMProject(desktop, {
+          projectId: result.project.id,
+          hostId: result.project.hostId,
+          title: `VM · ${result.project.name}`,
+        });
     } catch (error) {
       if (mounted.current)
         setError(error instanceof Error ? error.message : String(error));

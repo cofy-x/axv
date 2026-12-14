@@ -164,85 +164,105 @@ func (remoteAccessLevel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-func evaluateComputePolicy(r *http.Request) remoteAccessLevel {
-	handler, _ := computeRemoteRoutes.Handler(r)
+func evaluateMuxPolicy(mux *http.ServeMux, r *http.Request) remoteAccessLevel {
+	handler, _ := mux.Handler(r)
 	if level, ok := handler.(remoteAccessLevel); ok {
 		return level
 	}
 	return remoteAccessDenied
 }
 
+func evaluateComputePolicy(r *http.Request) remoteAccessLevel {
+	return evaluateMuxPolicy(computeRemoteRoutes, r)
+}
+
+var cloudflareRemoteRoutes = func() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET /api/cloudflare/health",
+		"GET /api/cloudflare/traffic",
+		"GET /api/cloudflare/capabilities",
+	} {
+		mux.Handle(pattern, remoteAccessAllowed)
+	}
+	return mux
+}()
+
 func evaluateCloudflarePolicy(r *http.Request) remoteAccessLevel {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		switch r.URL.Path {
-		case "/api/cloudflare/health", "/api/cloudflare/traffic", "/api/cloudflare/capabilities":
-			return remoteAccessAllowed
-		}
+	if level := evaluateMuxPolicy(cloudflareRemoteRoutes, r); level != remoteAccessDenied {
+		return level
 	}
 	return remoteAccessLocalOnly
 }
 
+var extensionRemoteRoutes = func() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET /api/extensions",
+		"GET /api/extensions/{id}/data",
+		"GET /api/extensions/{id}/content/{storeId}/{digest}",
+		"POST /api/extensions/{id}/sessions",
+		"DELETE /api/extensions/{id}/sessions/{session}",
+		"POST /api/extensions/{id}/sessions/{session}/rpc",
+	} {
+		mux.Handle(pattern, remoteAccessAllowed)
+	}
+	for _, pattern := range []string{
+		"POST /api/extensions/install",
+		"PUT /api/extensions/{id}",
+		"DELETE /api/extensions/{id}",
+		"DELETE /api/extensions/{id}/data",
+	} {
+		mux.Handle(pattern, remoteAccessLocalOnly)
+	}
+	return mux
+}()
+
 func evaluateExtensionPolicy(r *http.Request) remoteAccessLevel {
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/extensions"), "/")
-	if r.URL.Path == "/api/extensions/install" ||
-		(len(parts) == 2 && (r.Method == http.MethodPut || r.Method == http.MethodDelete)) ||
-		(len(parts) == 3 && parts[2] == "data" && r.Method == http.MethodDelete) {
+	if r.URL.Path == "/api/extensions/install" {
 		return remoteAccessLocalOnly
 	}
-	if r.URL.Path == "/api/extensions" {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			return remoteAccessAllowed
-		}
-		return remoteAccessDenied
-	}
-	if len(parts) < 3 || parts[0] != "" || parts[1] == "" {
-		return remoteAccessDenied
-	}
-	switch {
-	case len(parts) == 3 && parts[2] == "data":
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			return remoteAccessAllowed
-		}
-	case len(parts) == 5 && parts[2] == "content" && parts[3] != "" && parts[4] != "":
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			return remoteAccessAllowed
-		}
-	case len(parts) == 3 && parts[2] == "sessions":
-		if r.Method == http.MethodPost {
-			return remoteAccessAllowed
-		}
-	case len(parts) == 4 && parts[2] == "sessions" && parts[3] != "":
-		if r.Method == http.MethodDelete {
-			return remoteAccessAllowed
-		}
-	case len(parts) == 5 && parts[2] == "sessions" && parts[3] != "" && parts[4] == "rpc":
-		if r.Method == http.MethodPost {
-			return remoteAccessAllowed
-		}
-	}
-	return remoteAccessDenied
+	return evaluateMuxPolicy(extensionRemoteRoutes, r)
 }
 
+var notificationRemoteRoutes = func() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET /api/notifications",
+		"GET /api/notifications/push",
+		"POST /api/notifications/push/prepare",
+		"POST /api/notifications/push/subscribe",
+		"POST /api/notifications/push/test",
+		"POST /api/notifications/push/disable",
+		"POST /api/notifications/push/unsubscribe",
+	} {
+		mux.Handle(pattern, remoteAccessAllowed)
+	}
+	for _, pattern := range []string{
+		"POST /api/notifications/config",
+		"POST /api/notifications/test",
+		"POST /api/notifications/disable",
+		"POST /api/notifications/push/rotate",
+	} {
+		mux.Handle(pattern, remoteAccessLocalOnly)
+	}
+	return mux
+}()
+
 func evaluateNotificationPolicy(r *http.Request) remoteAccessLevel {
-	path := strings.TrimPrefix(r.URL.Path, "/api/notifications")
-	if r.Method == http.MethodPost {
-		switch path {
-		case "/config", "/test", "/disable", "/push/rotate":
-			return remoteAccessLocalOnly
-		case "/push/prepare", "/push/subscribe", "/push/test", "/push/disable", "/push/unsubscribe":
-			return remoteAccessAllowed
-		}
+	// Keep HEAD denied on /api/notifications* to match existing handler contract.
+	if r.Method == http.MethodHead {
 		return remoteAccessDenied
+	}
+	if level := evaluateMuxPolicy(notificationRemoteRoutes, r); level != remoteAccessDenied {
+		return level
 	}
 	if r.Method != http.MethodGet {
 		return remoteAccessDenied
 	}
-	if path == "" || path == "/push" {
-		return remoteAccessAllowed
-	}
-	// Only opaque event IDs are admitted, not future API subfamilies.
-	id := strings.TrimPrefix(path, "/")
-	if len(id) != 32 || path != "/"+id {
+	// Only opaque 32-hex event IDs are admitted, not future API subfamilies.
+	id, ok := strings.CutPrefix(r.URL.Path, "/api/notifications/")
+	if !ok || len(id) != 32 {
 		return remoteAccessDenied
 	}
 	for _, c := range id {
@@ -253,35 +273,45 @@ func evaluateNotificationPolicy(r *http.Request) remoteAccessLevel {
 	return remoteAccessAllowed
 }
 
-func evaluateGitHubReviewPolicy(r *http.Request) remoteAccessLevel {
-	path := strings.TrimPrefix(r.URL.Path, "/api/github-review")
-	switch {
-	case r.Method == http.MethodPut && path == "/config":
-		return remoteAccessLocalOnly
-	case r.Method == http.MethodPost && (strings.HasPrefix(path, "/connect/") || strings.HasPrefix(path, "/disconnect/") || path == "/approve-comparison-scenario"):
-		return remoteAccessLocalOnly
+var githubReviewRemoteRoutes = func() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET /api/github-review",
+		"GET /api/github-review/inbox",
+		"GET /api/github-review/job",
+		"GET /api/github-review/vm-readiness",
+		"GET /api/github-review/candidate-comparison/{id}",
+		"POST /api/github-review/run",
+		"POST /api/github-review/review-pr",
+		"POST /api/github-review/review-latest",
+		"POST /api/github-review/retry",
+		"POST /api/github-review/refresh-checks",
+		"POST /api/github-review/retry-test",
+		"POST /api/github-review/confirm-test-recommendation",
+		"POST /api/github-review/candidate",
+		"POST /api/github-review/candidate-followup",
+		"POST /api/github-review/candidate-draft",
+		"POST /api/github-review/candidate-draft-reviewed",
+		"POST /api/github-review/candidate-comparison",
+	} {
+		mux.Handle(pattern, remoteAccessAllowed)
 	}
-	if r.Method == http.MethodGet {
-		switch {
-		case path == "", path == "/inbox", path == "/job", path == "/vm-readiness":
-			return remoteAccessAllowed
-		case strings.HasPrefix(path, "/candidate-comparison/") && len(path) > len("/candidate-comparison/"):
-			if !strings.Contains(strings.TrimPrefix(path, "/candidate-comparison/"), "/") {
-				return remoteAccessAllowed
-			}
-		}
+	for _, pattern := range []string{
+		"PUT /api/github-review/config",
+		"POST /api/github-review/connect/{provider...}",
+		"POST /api/github-review/disconnect/{provider...}",
+		"POST /api/github-review/approve-comparison-scenario",
+	} {
+		mux.Handle(pattern, remoteAccessLocalOnly)
+	}
+	return mux
+}()
+
+func evaluateGitHubReviewPolicy(r *http.Request) remoteAccessLevel {
+	if r.Method == http.MethodHead {
 		return remoteAccessDenied
 	}
-	if r.Method == http.MethodPost {
-		switch path {
-		case "/run", "/review-pr", "/review-latest", "/retry", "/refresh-checks",
-			"/retry-test", "/confirm-test-recommendation",
-			"/candidate", "/candidate-followup", "/candidate-draft", "/candidate-draft-reviewed",
-			"/candidate-comparison":
-			return remoteAccessAllowed
-		}
-	}
-	return remoteAccessDenied
+	return evaluateMuxPolicy(githubReviewRemoteRoutes, r)
 }
 
 func pathWithin(path, prefix string) bool {

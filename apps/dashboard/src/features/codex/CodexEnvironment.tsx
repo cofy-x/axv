@@ -1,3 +1,4 @@
+import './codex.css';
 import { IconButton } from '@cofy-x/axv-nextstep';
 import { useCodexAvailability } from '../../shared/domains/codex/CodexContext';
 

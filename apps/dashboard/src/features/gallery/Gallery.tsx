@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import './gallery.css';
 import {
   Button,
   ButtonGroup,

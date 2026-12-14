@@ -5,10 +5,13 @@ import {
   hasActivityAction,
   mergeSessionActivity,
   subscribeSessionActivity,
-} from '../activity';
+} from '../../../shared/domains/codex/activity';
 import { sessionIsLive, sessionKey } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
-import { mergeSessionMetadata, subscribeSessionMetadata } from '../metadata';
+import {
+  mergeSessionMetadata,
+  subscribeSessionMetadata,
+} from '../../../shared/domains/codex/metadata';
 import {
   loadSessionSources,
   mergeSessionList,

@@ -65,7 +65,7 @@
 }
 .machines-error,
 .machines-failure {
-  color: var(--ns-danger, var(--axv-danger-accent));
+  color: var(--axv-danger-accent);
   overflow-wrap: anywhere;
 }
 .machines-error {

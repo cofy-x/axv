@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -62,43 +61,20 @@ func printHeadlessGuidance(ctx context.Context, home, rawURL string, output io.W
 }
 
 func readyRemoteURL(ctx context.Context, home string) string {
-	state, err := desktoplaunch.ReadState(home)
-	if err != nil {
-		return ""
-	}
-	base, err := desktoplaunch.LocalDesktopURL(state.URL)
-	if err != nil {
-		return ""
-	}
 	reqCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
-	client := &http.Client{
-		Timeout:       1500 * time.Millisecond,
-		Transport:     &http.Transport{Proxy: nil},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, base+"/api/remote/status", nil)
-	if err != nil {
-		return ""
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	body, err := desktoplaunch.ReadDesktopStatus(reqCtx, home, "/api/remote/status")
+	if err != nil || len(body) == 0 {
 		return ""
 	}
 	var payload struct {
-		InstanceID string `json:"instanceId"`
-		State      string `json:"state"`
-		URL        string `json:"url"`
+		State string `json:"state"`
+		URL   string `json:"url"`
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload) != nil {
+	if json.Unmarshal(body, &payload) != nil {
 		return ""
 	}
-	if payload.InstanceID == state.InstanceID && payload.State == "ready" && payload.URL != "" {
+	if payload.State == "ready" && payload.URL != "" {
 		return payload.URL
 	}
 	return ""

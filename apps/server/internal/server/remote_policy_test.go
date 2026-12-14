@@ -148,6 +148,23 @@ var remoteRouteInventory = map[string]remoteAccessLevel{
 	"POST /api/github-review/review-pr":                                      remoteAccessAllowed,
 	"POST /api/github-review/run":                                            remoteAccessAllowed,
 	"GET /api/github-review/vm-readiness":                                    remoteAccessAllowed,
+	"GET /api/extensions":                                                    remoteAccessAllowed,
+	"POST /api/extensions/install":                                           remoteAccessLocalOnly,
+	"PUT /api/extensions/{id}":                                               remoteAccessLocalOnly,
+	"DELETE /api/extensions/{id}":                                            remoteAccessLocalOnly,
+	"GET /api/extensions/{id}/data":                                          remoteAccessAllowed,
+	"DELETE /api/extensions/{id}/data":                                       remoteAccessLocalOnly,
+	"POST /api/extensions/{id}/sessions":                                     remoteAccessAllowed,
+	"POST /api/extensions/{id}/sessions/{session}/rpc":                       remoteAccessAllowed,
+	"DELETE /api/extensions/{id}/sessions/{session}":                         remoteAccessAllowed,
+	"GET /api/extensions/{id}/content/{storeId}/{digest}":                    remoteAccessAllowed,
+	"GET /api/cloudflare/config":                                             remoteAccessLocalOnly,
+	"PUT /api/cloudflare/config":                                             remoteAccessLocalOnly,
+	"PUT /api/cloudflare/token":                                              remoteAccessLocalOnly,
+	"POST /api/cloudflare/wizard":                                            remoteAccessLocalOnly,
+	"GET /api/cloudflare/health":                                             remoteAccessAllowed,
+	"GET /api/cloudflare/traffic":                                            remoteAccessAllowed,
+	"GET /api/cloudflare/capabilities":                                       remoteAccessAllowed,
 }
 
 func TestRemoteRouteInventoryTransports(t *testing.T) {

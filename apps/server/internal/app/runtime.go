@@ -140,7 +140,19 @@ func serveContext(ctx context.Context, s Settings, output io.Writer, runner Host
 		gateway.SetPreparationSnapshot(preparation.Snapshot)
 		defer func() { coordinator.close(); preparation.Close() }()
 	}
-	return server.RunContext(ctx, s.Desktop, gateway, server.Options{LaunchID: s.LaunchID, RunnerExecutable: s.RunnerExecutable, PreparationHandler: preparationHandler, InstanceID: state.InstanceID, Version: s.Version, Ready: func(url string) error {
+	return server.RunContext(ctx, s.Desktop, gateway, server.Options{
+		LaunchID:           s.LaunchID,
+		RunnerExecutable:   s.RunnerExecutable,
+		PreparationHandler: preparationHandler,
+		InstanceID:         state.InstanceID,
+		Version:            s.Version,
+		ReviewVM: server.ReviewVMOptions{
+			ConfigPath: os.Getenv("AXV_REVIEW_VM_CONFIG"),
+			HostID:     os.Getenv("AXV_REVIEW_VM_HOST_ID"),
+			ProjectID:  os.Getenv("AXV_REVIEW_VM_PROJECT_ID"),
+			MachineID:  os.Getenv("AXV_REVIEW_VM_MACHINE_ID"),
+		},
+		Ready: func(url string) error {
 		logger.Info("service.ready", "instanceId", state.InstanceID)
 		state.URL = url
 		if err := jsonfile.Write(s.StatePath(), state, 0600); err != nil {

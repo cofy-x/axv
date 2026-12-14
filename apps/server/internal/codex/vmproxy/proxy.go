@@ -202,6 +202,10 @@ func writeProxyJSON(w http.ResponseWriter, status int, value any) {
 	httpx.WriteJSON(w, status, value)
 }
 
+func writeProxyError(w http.ResponseWriter, status int, message string) {
+	writeProxyJSON(w, status, map[string]any{"error": map[string]string{"message": message}})
+}
+
 // NewHandler creates an HTTP handler that verifies the guest placeholder token,
 // strips guest auth/cookies, injects host credentials (API key or OAuth),
 // and streams HTTP/SSE and WebSocket responses.
@@ -244,7 +248,7 @@ func newAPIKeyHandler(cfg Config, transport *http.Transport) (http.Handler, erro
 			pr.Out.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			http.Error(w, `{"error":{"message":"Host API proxy could not reach the configured model upstream."}}`, http.StatusBadGateway)
+			writeProxyError(w, http.StatusBadGateway, "Host API proxy could not reach the configured model upstream.")
 		},
 	}
 	expectedAuth := []byte("Bearer " + ProxyToken)
@@ -255,7 +259,7 @@ func newAPIKeyHandler(cfg Config, transport *http.Transport) (http.Handler, erro
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), expectedAuth) != 1 {
-			http.Error(w, `{"error":{"message":"Guest API proxy authentication failed."}}`, http.StatusForbidden)
+			writeProxyError(w, http.StatusForbidden, "Guest API proxy authentication failed.")
 			return
 		}
 		proxy.ServeHTTP(w, r)
@@ -332,7 +336,7 @@ func handleSanitizedAccountsCheck(w http.ResponseWriter, r *http.Request, upstre
 
 	creds, err := store.Credentials(r.Context(), false)
 	if err != nil {
-		http.Error(w, `{"error":{"message":"Host Codex OAuth credentials are unavailable or expired. Sign in again on the host."}}`, http.StatusBadGateway)
+		writeProxyError(w, http.StatusBadGateway, "Host Codex OAuth credentials are unavailable or expired. Sign in again on the host.")
 		return
 	}
 	status, raw, err := doCheck(creds)
@@ -343,7 +347,7 @@ func handleSanitizedAccountsCheck(w http.ResponseWriter, r *http.Request, upstre
 		}
 	}
 	if err != nil {
-		http.Error(w, `{"error":{"message":"Host OAuth proxy could not reach ChatGPT backend upstream."}}`, http.StatusBadGateway)
+		writeProxyError(w, http.StatusBadGateway, "Host OAuth proxy could not reach ChatGPT backend upstream.")
 		return
 	}
 	if status < 200 || status >= 300 {
@@ -434,7 +438,7 @@ func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			http.Error(w, `{"error":{"message":"Host OAuth proxy could not reach ChatGPT backend upstream."}}`, http.StatusBadGateway)
+			writeProxyError(w, http.StatusBadGateway, "Host OAuth proxy could not reach ChatGPT backend upstream.")
 		},
 	}
 	expectedOAuth := []byte("Bearer " + OAuthProxyToken)
@@ -448,7 +452,7 @@ func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error
 		authHeader := []byte(r.Header.Get("Authorization"))
 		if subtle.ConstantTimeCompare(authHeader, expectedOAuth) != 1 &&
 			subtle.ConstantTimeCompare(authHeader, expectedLegacy) != 1 {
-			http.Error(w, `{"error":{"message":"Guest OAuth proxy authentication failed."}}`, http.StatusForbidden)
+			writeProxyError(w, http.StatusForbidden, "Guest OAuth proxy authentication failed.")
 			return
 		}
 		if r.Method == http.MethodGet && isAccountsCheckPath(r.URL.Path) {
@@ -457,7 +461,7 @@ func newOAuthHandler(cfg Config, transport *http.Transport) (http.Handler, error
 		}
 		creds, err := store.Credentials(r.Context(), false)
 		if err != nil {
-			http.Error(w, `{"error":{"message":"Host Codex OAuth credentials are unavailable or expired. Sign in again on the host."}}`, http.StatusBadGateway)
+			writeProxyError(w, http.StatusBadGateway, "Host Codex OAuth credentials are unavailable or expired. Sign in again on the host.")
 			return
 		}
 		ctx := context.WithValue(r.Context(), oauthCredsCtxKey{}, creds)

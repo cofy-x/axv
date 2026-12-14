@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
+import './terminal.css';
 import { clampTerminalSize } from './terminal-size';
 import { canTransferWindowFocus } from '../desktop/focus-transfer';
 

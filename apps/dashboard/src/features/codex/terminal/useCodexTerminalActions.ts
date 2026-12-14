@@ -16,9 +16,14 @@ import { openGuestTerminal } from '../../../shared/domains/machines/open-termina
 import { projectsAPI } from '../../../shared/domains/projects/api';
 import {
   openCodexSession,
+  openHostProject,
   openTerminalWindow,
+  openVMProjectsLauncher,
 } from '../../../shared/desktop/app-launchers';
-import { canReviewActivity, reviewSessionActivity } from '../activity';
+import {
+  canReviewActivity,
+  reviewSessionActivity,
+} from '../../../shared/domains/codex/activity';
 import {
   confirmEndSession,
   renameSession,
@@ -26,7 +31,7 @@ import {
 } from '../actions';
 import { CodexResumeRequests } from '../../../shared/domains/codex/continuation-requests';
 import { showSessionDetails } from '../details';
-import { publishSessionMetadata } from '../metadata';
+import { publishSessionMetadata } from '../../../shared/domains/codex/metadata';
 import type { CodexConnection, CodexConnectionState } from '../session';
 import { terminalConnectionLabel } from './CodexTerminalFooter';
 
@@ -363,16 +368,12 @@ export function useCodexTerminalActions({
     const session = connection.current?.getSnapshot().session;
     if (!session) return false;
     if (isVM) {
-      desktop.openApp('project-files', { projectLocation: 'vm' });
+      openVMProjectsLauncher(desktop, { location: 'vm' });
       return true;
     }
     const { project } = await projectsAPI.register(session.projectPath);
     desktopDatabase.assertUnchanged();
-    desktop.openApp(
-      'project-files',
-      { projectId: project.id },
-      { title: project.name },
-    );
+    openHostProject(desktop, { projectId: project.id, title: project.name });
     return true;
   }, [connection, desktop, isVM]);
 

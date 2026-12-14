@@ -5,6 +5,7 @@ import {
   replaceEditorText,
 } from './code-editor-helpers';
 import type { Locator, Page } from '@playwright/test';
+import { installComputeRouteMock } from './compute-mock';
 import { expect, menuItem } from './helpers';
 import type {
   VMTaskResult,
@@ -129,179 +130,175 @@ export async function fixture(
   let cancelFailure = false;
   let listWait: Promise<void> | undefined;
   let releaseList: (() => void) | undefined;
-  await page.route('**/api/compute/**', async (route) => {
-    const url = new URL(route.request().url());
-    const path = url.pathname;
-    const json = (value: unknown, status = 200) =>
-      route.fulfill({ status, json: value });
-    if (path === '/api/compute/info')
-      return json({
-        configured: true,
-        hostId: project.hostId,
-        providers: [],
-        images: [],
-      });
-    if (path === '/api/compute/machines') return json({ machines: [] });
-    if (path === '/api/compute/volumes') return json({ volumes: [] });
-    if (path === '/api/compute/projects') return json({ projects: [project] });
-    if (!path.startsWith(`/api/compute/projects/${project.id}/`))
-      return route.continue();
-    expect(route.request().headers()['x-axv-host-id']).toBe(project.hostId);
-    if (path.endsWith('/binding')) {
-      bindingReads++;
-      return changedHost
-        ? json({ code: 'host_changed', error: 'The VM host changed.' }, 409)
-        : json({ project, binding });
-    }
-    if (path.endsWith('/files/list'))
-      return json({
-        project,
-        binding,
-        entries: [
-          {
-            name: 'main.ts',
-            path: 'main.ts',
-            kind: 'file',
-            size: 8,
-            modifiedAt: project.createdAt,
-          },
-        ],
-      });
-    if (path.endsWith('/files/read'))
-      return json({
-        project,
-        binding,
-        path: 'main.ts',
-        content: 'Saved file',
-        sha256: 'saved-sha',
-        size: 10,
-        modifiedAt: project.createdAt,
-      });
-    reads++;
-    queriedHosts.push(route.request().headers()['x-axv-host-id']);
-    if (changedHost)
-      return json({ code: 'host_changed', error: 'The VM host changed.' }, 409);
-    if (offline)
-      return json(
-        { code: 'unavailable', error: 'Task controller unavailable.' },
-        503,
-      );
-    if (path.includes('/task-requests/')) {
-      const requestId = path.split('/').at(-1);
-      const found = [...values.values()].find((item) =>
-        item.attempts.some((attempt) => attempt.requestId === requestId),
-      );
-      return found
-        ? json({
-            ...found,
-            attempt: found.attempts.find(
-              (attempt) => attempt.requestId === requestId,
-            ),
-          })
-        : json({ code: 'not_found', error: 'Submission not accepted.' }, 404);
-    }
-    const parts = path.split('/');
-    const taskIndex = parts.indexOf('tasks');
-    const taskId = parts[taskIndex + 1];
-    if (!taskId) {
-      if (route.request().method() === 'GET') {
-        await listWait;
-        return json({ tasks: [...values.values()] });
+  await installComputeRouteMock(page, {
+    hostId: project.hostId,
+    projectPrefix: `/api/compute/projects/${project.id}/`,
+    projects: ({ json }) => json({ projects: [project] }),
+    onProjectRoute: async ({ route, url, path, json }) => {
+      if (path.endsWith('/binding')) {
+        bindingReads++;
+        return changedHost
+          ? json(
+              { code: 'binding_changed', error: 'The VM host changed.' },
+              409,
+            )
+          : json({ project, binding });
       }
-      const data = route.request().postDataJSON() as VMTaskSubmission;
-      submissions.push(data);
-      let item = [...values.values()].find(
-        (value) => value.task.requestId === data.requestId,
-      );
-      if (!item) {
-        item = result(`task-${values.size + 1}`, data.spec!.argv[2]);
-        item.task.requestId = item.attempt.requestId = data.requestId;
-        item.task.spec = data.spec!;
-        item.attempt.binding = data.binding;
-        values.set(item.task.id, item);
-        setOutput(item.task.id, logText);
-      }
-      if (loseSubmission) {
-        loseSubmission = false;
-        return route.abort('failed');
-      }
-      return json(item, 202);
-    }
-    const item = values.get(taskId);
-    if (!item)
-      return json({ code: 'not_found', error: 'Task not found.' }, 404);
-    if (path.endsWith('/retry')) {
-      const data = route.request().postDataJSON() as VMTaskSubmission;
-      retries.push(data);
-      const attempt = {
-        ...item.attempt,
-        id: `${taskId}-attempt-${item.attempt.number + 1}`,
-        number: item.attempt.number + 1,
-        binding: data.binding,
-        requestId: data.requestId,
-        status: 'running',
-        guestFinal: false,
-        cancelRequested: false,
-      };
-      item.attempt = attempt;
-      item.attempts.push(attempt);
-      item.task.currentAttemptId = attempt.id;
-      if (loseRetry) {
-        loseRetry = false;
-        return route.abort('failed');
-      }
-      return json(item, 202);
-    }
-    if (path.endsWith('/cancel')) {
-      const attemptId = parts[parts.indexOf('attempts') + 1];
-      cancellations.push({
-        taskId,
-        attemptId,
-        binding: route.request().postDataJSON().binding,
-      });
-      if (cancelFailure)
+      if (path.endsWith('/files/list'))
+        return json({
+          project,
+          binding,
+          entries: [
+            {
+              name: 'main.ts',
+              path: 'main.ts',
+              kind: 'file',
+              size: 8,
+              modifiedAt: project.createdAt,
+            },
+          ],
+        });
+      if (path.endsWith('/files/read'))
+        return json({
+          project,
+          binding,
+          path: 'main.ts',
+          content: 'Saved file',
+          sha256: 'saved-sha',
+          size: 10,
+          modifiedAt: project.createdAt,
+        });
+      reads++;
+      queriedHosts.push(route.request().headers()['x-axv-host-id']);
+      if (changedHost)
         return json(
-          {
-            code: 'guest_unavailable',
-            error: 'Cancellation could not reach the original VM.',
-          },
+          { code: 'binding_changed', error: 'The VM host changed.' },
+          409,
+        );
+      if (offline)
+        return json(
+          { code: 'unavailable', error: 'Task controller unavailable.' },
           503,
         );
-      const target = item.attempts.find((attempt) => attempt.id === attemptId)!;
-      if (
-        !['succeeded', 'failed', 'cancelled', 'interrupted'].includes(
-          target.status,
-        )
-      ) {
-        target.status = 'cancelled';
-        target.cancelRequested = true;
+      if (path.includes('/task-requests/')) {
+        const requestId = path.split('/').at(-1);
+        const found = [...values.values()].find((item) =>
+          item.attempts.some((attempt) => attempt.requestId === requestId),
+        );
+        return found
+          ? json({
+              ...found,
+              attempt: found.attempts.find(
+                (attempt) => attempt.requestId === requestId,
+              ),
+            })
+          : json({ code: 'not_found', error: 'Submission not accepted.' }, 404);
       }
-      return json({ ...item, attempt: target });
-    }
-    if (path.endsWith('/logs')) {
-      const bytes = Buffer.from(taskOutputs.get(taskId) ?? logText);
-      const offset = Number(url.searchParams.get('offset'));
-      const limit = Number(url.searchParams.get('limit')) || 65536;
-      logRequests.push({ taskId, offset, limit });
-      const end = Math.min(
-        offset + Math.min(limit, options.logChunkBytes ?? 65536),
-        bytes.length,
-      );
-      const attemptId = parts[parts.indexOf('attempts') + 1];
-      const attempt = item.attempts.find((value) => value.id === attemptId);
-      if (!attempt)
-        return json({ code: 'not_found', error: 'Attempt not found.' }, 404);
-      return json({
-        taskId,
-        attemptId,
-        status: attempt.status,
-        offset,
-        nextOffset: end,
-        logBytes: bytes.length,
-        data: bytes.subarray(offset, end).toString('base64'),
-      });
-    }
-    return json(item);
+      const parts = path.split('/');
+      const taskIndex = parts.indexOf('tasks');
+      const taskId = parts[taskIndex + 1];
+      if (!taskId) {
+        if (route.request().method() === 'GET') {
+          await listWait;
+          return json({ tasks: [...values.values()] });
+        }
+        const data = route.request().postDataJSON() as VMTaskSubmission;
+        submissions.push(data);
+        let item = [...values.values()].find(
+          (value) => value.task.requestId === data.requestId,
+        );
+        if (!item) {
+          item = result(`task-${values.size + 1}`, data.spec!.argv[2]);
+          item.task.requestId = item.attempt.requestId = data.requestId;
+          item.task.spec = data.spec!;
+          item.attempt.binding = data.binding;
+          values.set(item.task.id, item);
+          setOutput(item.task.id, logText);
+        }
+        if (loseSubmission) {
+          loseSubmission = false;
+          return route.abort('failed');
+        }
+        return json(item, 202);
+      }
+      const item = values.get(taskId);
+      if (!item)
+        return json({ code: 'not_found', error: 'Task not found.' }, 404);
+      if (path.endsWith('/retry')) {
+        const data = route.request().postDataJSON() as VMTaskSubmission;
+        retries.push(data);
+        const attempt = {
+          ...item.attempt,
+          id: `${taskId}-attempt-${item.attempt.number + 1}`,
+          number: item.attempt.number + 1,
+          binding: data.binding,
+          requestId: data.requestId,
+          status: 'running',
+          guestFinal: false,
+          cancelRequested: false,
+        };
+        item.attempt = attempt;
+        item.attempts.push(attempt);
+        item.task.currentAttemptId = attempt.id;
+        if (loseRetry) {
+          loseRetry = false;
+          return route.abort('failed');
+        }
+        return json(item, 202);
+      }
+      if (path.endsWith('/cancel')) {
+        const attemptId = parts[parts.indexOf('attempts') + 1];
+        cancellations.push({
+          taskId,
+          attemptId,
+          binding: route.request().postDataJSON().binding,
+        });
+        if (cancelFailure)
+          return json(
+            {
+              code: 'guest_unavailable',
+              error: 'Cancellation could not reach the original VM.',
+            },
+            503,
+          );
+        const target = item.attempts.find(
+          (attempt) => attempt.id === attemptId,
+        )!;
+        if (
+          !['succeeded', 'failed', 'cancelled', 'interrupted'].includes(
+            target.status,
+          )
+        ) {
+          target.status = 'cancelled';
+          target.cancelRequested = true;
+        }
+        return json({ ...item, attempt: target });
+      }
+      if (path.endsWith('/logs')) {
+        const bytes = Buffer.from(taskOutputs.get(taskId) ?? logText);
+        const offset = Number(url.searchParams.get('offset'));
+        const limit = Number(url.searchParams.get('limit')) || 65536;
+        logRequests.push({ taskId, offset, limit });
+        const end = Math.min(
+          offset + Math.min(limit, options.logChunkBytes ?? 65536),
+          bytes.length,
+        );
+        const attemptId = parts[parts.indexOf('attempts') + 1];
+        const attempt = item.attempts.find((value) => value.id === attemptId);
+        if (!attempt)
+          return json({ code: 'not_found', error: 'Attempt not found.' }, 404);
+        return json({
+          taskId,
+          attemptId,
+          status: attempt.status,
+          offset,
+          nextOffset: end,
+          logBytes: bytes.length,
+          data: bytes.subarray(offset, end).toString('base64'),
+        });
+      }
+      return json(item);
+    },
   });
   return {
     values,

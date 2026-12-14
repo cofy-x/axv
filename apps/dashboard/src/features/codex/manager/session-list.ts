@@ -5,7 +5,7 @@ import {
 import { hostCodexSessions } from '../../../shared/domains/codex/session-api';
 import { desktopDatabase } from '../../../shared/api/desktop';
 import { machinesApi } from '../../../shared/domains/machines/api';
-import { mergeSessionSnapshot } from '../activity';
+import { mergeSessionSnapshot } from '../../../shared/domains/codex/activity';
 import { sessionKey } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 

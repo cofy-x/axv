@@ -1,3 +1,4 @@
+import './machines.css';
 import {
   useCallback,
   useEffect,

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
@@ -62,6 +63,12 @@ type GuestPreparer interface {
 // PackageSourceConfigurer runs only for an explicit maintenance operation.
 type PackageSourceConfigurer interface {
 	ConfigurePackageSource(context.Context, Machine, string) error
+}
+
+// NetworkReachabilityObserver optionally classifies guest IP addresses from the
+// deployment host's network perspective.
+type NetworkReachabilityObserver interface {
+	GuestReachability(Machine, netip.Addr) guestproto.Reachability
 }
 
 func GuestTransport(m Machine, d Driver) *http.Transport {

@@ -12,7 +12,10 @@ import {
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import type { CodexConnectionState } from '../session';
 import { CodexActivity } from '../CodexActivity';
-import { activityLabel, canReviewActivity } from '../activity';
+import {
+  activityLabel,
+  canReviewActivity,
+} from '../../../shared/domains/codex/activity';
 import { codexMoreMenu } from '../menus';
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
 import type { SwitchableSessions } from './useCodexSessionSwitcher';
