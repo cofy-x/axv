@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/app"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
+	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/cofy-x/axv/apps/server/internal/profile/logs"
@@ -65,8 +65,7 @@ func ensureHost(ctx context.Context, s app.Settings, output io.Writer, superviso
 	// A service may still be recovering or may belong to another launcher,
 	// including after our recorded native job was stopped. An occupied socket
 	// never authorizes starting another host or replacing its ownership.
-	if conn, dialErr := net.DialTimeout("unix", s.Compute.Socket, 250*time.Millisecond); dialErr == nil {
-		conn.Close()
+	if computeclient.SocketOccupied(s.Compute.Socket) {
 		lock.Close()
 		return nil, waitHostContext(ctx, s)
 	}

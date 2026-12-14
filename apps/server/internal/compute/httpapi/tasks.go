@@ -8,12 +8,13 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 )
 
 func registerTasks(mux routeRegistrar, s *control.Service) {
 	bound := func(handler http.HandlerFunc, logs bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("X-AXV-Host-ID") != s.Runtime().HostID {
+			if r.Header.Get(httpaccess.HostIDHeader) != s.Runtime().HostID {
 				failure(w, compute.Problem("binding_changed", "The original AXV host identity is required for project tasks."))
 				return
 			}
@@ -43,7 +44,7 @@ func registerTasks(mux routeRegistrar, s *control.Service) {
 		if !decode(w, r, &req, "requestId", "binding", "spec") {
 			return
 		}
-		if req.Binding.HostID != r.Header.Get("X-AXV-Host-ID") {
+		if req.Binding.HostID != r.Header.Get(httpaccess.HostIDHeader) {
 			failure(w, compute.Problem("binding_changed", "The task and transport must use the same original host."))
 			return
 		}
@@ -55,15 +56,15 @@ func registerTasks(mux routeRegistrar, s *control.Service) {
 		write(w, http.StatusAccepted, result)
 	}, false))
 	mux.HandleFunc("GET "+base+"/tasks", bound(func(w http.ResponseWriter, r *http.Request) {
-		items, err := s.ProjectTasks(r.Context(), r.PathValue("id"), r.Header.Get("X-AXV-Host-ID"))
+		items, err := s.ProjectTasks(r.Context(), r.PathValue("id"), r.Header.Get(httpaccess.HostIDHeader))
 		reply(w, map[string]any{"tasks": items}, err)
 	}, false))
 	mux.HandleFunc("GET "+base+"/task-requests/{request}", bound(func(w http.ResponseWriter, r *http.Request) {
-		result, err := s.ProjectTaskByRequest(r.Context(), r.PathValue("id"), r.PathValue("request"), r.Header.Get("X-AXV-Host-ID"))
+		result, err := s.ProjectTaskByRequest(r.Context(), r.PathValue("id"), r.PathValue("request"), r.Header.Get(httpaccess.HostIDHeader))
 		reply(w, result, err)
 	}, false))
 	mux.HandleFunc("GET "+base+"/tasks/{task}", bound(func(w http.ResponseWriter, r *http.Request) {
-		result, err := s.ProjectTask(r.Context(), r.PathValue("id"), r.PathValue("task"), r.Header.Get("X-AXV-Host-ID"))
+		result, err := s.ProjectTask(r.Context(), r.PathValue("id"), r.PathValue("task"), r.Header.Get(httpaccess.HostIDHeader))
 		reply(w, result, err)
 	}, false))
 	mux.HandleFunc("POST "+base+"/tasks/{task}/retry", bound(func(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +72,7 @@ func registerTasks(mux routeRegistrar, s *control.Service) {
 		if !decode(w, r, &req, "requestId", "binding") {
 			return
 		}
-		if req.Binding.HostID != r.Header.Get("X-AXV-Host-ID") {
+		if req.Binding.HostID != r.Header.Get(httpaccess.HostIDHeader) {
 			failure(w, compute.Problem("binding_changed", "Retry requires its explicit original transport host."))
 			return
 		}
@@ -87,7 +88,7 @@ func registerTasks(mux routeRegistrar, s *control.Service) {
 		if !decode(w, r, &req, "binding") {
 			return
 		}
-		if req.Binding.HostID != r.Header.Get("X-AXV-Host-ID") {
+		if req.Binding.HostID != r.Header.Get(httpaccess.HostIDHeader) {
 			failure(w, compute.Problem("binding_changed", "Cancellation requires the original transport host."))
 			return
 		}
@@ -104,7 +105,7 @@ func registerTasks(mux routeRegistrar, s *control.Service) {
 			failure(w, err)
 			return
 		}
-		result, err := s.ProjectTaskLogs(r.Context(), r.PathValue("id"), r.PathValue("task"), r.PathValue("attempt"), r.Header.Get("X-AXV-Host-ID"), query.offset, query.limit)
+		result, err := s.ProjectTaskLogs(r.Context(), r.PathValue("id"), r.PathValue("task"), r.PathValue("attempt"), r.Header.Get(httpaccess.HostIDHeader), query.offset, query.limit)
 		reply(w, result, err)
 	}, true))
 }

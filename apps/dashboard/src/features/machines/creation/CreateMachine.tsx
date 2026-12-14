@@ -1,3 +1,4 @@
+import '../machines.css';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   Button,
@@ -26,7 +27,10 @@ import {
 import { useCompute } from '../useCompute';
 import { computeStore } from '../../../shared/domains/machines/compute-store';
 import { RequestDetails } from '../OperationFeedback';
-import { openMachineInspector } from '../../../shared/desktop/app-launchers';
+import {
+  openMachineInspector,
+  openVMProjectVolume,
+} from '../../../shared/desktop/app-launchers';
 import { imageTerminalSummary } from '../../../shared/domains/machines/presentation';
 import { volumeAvailableForMachine } from '../../../shared/domains/machines/volume-policy';
 import {
@@ -186,16 +190,13 @@ export function CreateMachine({ desktop, window, visible }: AppWindowProps) {
         effectiveAfterCreate !== 'inspector' &&
         result.machine.spec.volumeId
       ) {
-        desktop.openApp(
-          'project-files',
-          {
-            hostId: result.machine.hostId,
-            machineId: result.machine.id,
-            vmProjectVolumeId: result.machine.spec.volumeId,
-            initialMode: effectiveAfterCreate,
-          },
-          { title: `${result.machine.spec.name} — Project Setup` },
-        );
+        openVMProjectVolume(desktop, {
+          hostId: result.machine.hostId,
+          machineId: result.machine.id,
+          volumeId: result.machine.spec.volumeId,
+          initialMode: effectiveAfterCreate,
+          title: `${result.machine.spec.name} — Project Setup`,
+        });
       } else {
         openMachineInspector(desktop, result.machine);
       }

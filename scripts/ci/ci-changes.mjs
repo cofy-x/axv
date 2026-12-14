@@ -76,8 +76,7 @@ export function isE2EPath(file) {
     file.startsWith('apps/dashboard/') ||
     file.startsWith('packages/nextstep/') ||
     file.startsWith('tests/') ||
-    file.startsWith('scripts/ci/test-e2e') ||
-    file.startsWith('scripts/lib/test-e2e')
+    file.startsWith('scripts/ci/test-e2e')
   )
     return true;
   if (file.startsWith('apps/server/')) {

@@ -10,7 +10,10 @@ import type { VMAction } from '../../shared/domains/machines/lifecycle';
 import { activeVMOperation } from '../../shared/domains/machines/lifecycle';
 import { MachineActions, MachineExpiry } from './MachineActions';
 import { VMOperationNotice } from './OperationFeedback';
-import { openMachineInspector } from '../../shared/desktop/app-launchers';
+import {
+  openMachineInspector,
+  openVMProjectVolume,
+} from '../../shared/desktop/app-launchers';
 import { canOpenVMProjectVolume } from '../../shared/domains/machines/vm-project-volume';
 import {
   humanize,
@@ -171,17 +174,12 @@ export function MachinesGridView({
                 )
                   return;
                 return () =>
-                  desktop.openApp(
-                    'project-files',
-                    {
-                      hostId: selected.hostId,
-                      machineId: selected.id,
-                      vmProjectVolumeId: selectedVolume.id,
-                    },
-                    {
-                      title: `${selected.spec.name} — Project Files`,
-                    },
-                  );
+                  openVMProjectVolume(desktop, {
+                    hostId: selected.hostId,
+                    machineId: selected.id,
+                    volumeId: selectedVolume.id,
+                    title: `${selected.spec.name} — Project Files`,
+                  });
               })()}
             />
           </div>

@@ -186,7 +186,7 @@ func (g *Gateway) Bind(socket, hostID, fingerprint string) uint64 {
 		if changed || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 			g.logger.Error("compute.transport_failed", err, "hostId", hostID, "generation", b.generation, "method", r.Method)
 		}
-		write(w, 503, map[string]string{"code": "host_unavailable", "error": "The local VM service is unavailable. Check its status on the computer running AXV; existing VMs have not been stopped."})
+		httpx.WriteError(w, http.StatusServiceUnavailable, "host_unavailable", "The local VM service is unavailable. Check its status on the computer running AXV; existing VMs have not been stopped.")
 	}}
 	previous := g.binding
 	g.binding = b
@@ -250,7 +250,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !local(r) {
-		write(w, 403, map[string]string{"code": "compute_forbidden", "error": "Machine control requires a same-origin connection from this computer."})
+		httpx.WriteError(w, 403, "compute_forbidden", "Machine control requires a same-origin connection from this computer.")
 		return
 	}
 	g.mu.Lock()
@@ -259,7 +259,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/compute/environment" {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
-			write(w, http.StatusMethodNotAllowed, map[string]string{"code": "method_not_allowed", "error": "Compute environment only supports GET."})
+			httpx.WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Compute environment only supports GET.")
 			return
 		}
 		if preparation != nil {
@@ -289,26 +289,26 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			write(w, 200, map[string]any{"configured": false, "reason": "VM hosting is not configured on the computer running AXV. Follow the setup instructions for this platform."})
 			return
 		}
-		write(w, 503, map[string]string{"code": "host_unavailable", "error": "No AXV host service is configured."})
+		httpx.WriteError(w, 503, "host_unavailable", "No AXV host service is configured.")
 		return
 	}
 	generation := strconv.FormatUint(binding.generation, 10)
-	w.Header().Set("X-AXV-Compute-Generation", generation)
-	w.Header().Set("X-AXV-Host-ID", binding.hostID)
-	expectedHost := r.Header.Get("X-AXV-Host-ID")
+	w.Header().Set(httpaccess.ComputeGenerationHeader, generation)
+	w.Header().Set(httpaccess.HostIDHeader, binding.hostID)
+	expectedHost := r.Header.Get(httpaccess.HostIDHeader)
 	if expectedHost == "" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		expectedHost = r.URL.Query().Get("hostId")
 	}
 	if expectedHost != "" && expectedHost != binding.hostID {
-		write(w, http.StatusConflict, map[string]string{"code": "binding_changed", "error": "This view belongs to a different VM host. Its commands were not sent."})
+		httpx.WriteError(w, http.StatusConflict, "binding_changed", "This view belongs to a different VM host. Its commands were not sent.")
 		return
 	}
-	expected := r.Header.Get("X-AXV-Compute-Generation")
+	expected := r.Header.Get(httpaccess.ComputeGenerationHeader)
 	if expected == "" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		expected = r.URL.Query().Get("generation")
 	}
 	if expected != "" && expected != generation {
-		write(w, http.StatusConflict, map[string]string{"code": "binding_changed", "error": "The VM service connection changed. Refresh this view before sending another command."})
+		httpx.WriteError(w, http.StatusConflict, "binding_changed", "The VM service connection changed. Refresh this view before sending another command.")
 		return
 	}
 	binding.proxy.ServeHTTP(w, r)

@@ -80,8 +80,6 @@ function renderWindow(
       inputBlocked: false,
       activateWindow: vi.fn(),
       beginWindowGesture: vi.fn(),
-      toggleShade: vi.fn(),
-      toggleZoom: vi.fn(),
       ...options,
     }),
   );

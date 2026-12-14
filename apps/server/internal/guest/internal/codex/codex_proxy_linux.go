@@ -25,6 +25,7 @@ import (
 
 	"github.com/cofy-x/axv/apps/server/internal/codex/vmproxy"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 	"github.com/mdlayher/vsock"
 )
 
@@ -229,34 +230,8 @@ func (b *guestProxyBridge) ensureTLS(ctx context.Context) (string, []byte, error
 	return b.tlsAddr, b.caPEM, nil
 }
 
-func writePrivateFile(dir, prefix, target string, data []byte) error {
-	tmp, err := os.CreateTemp(dir, prefix)
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if err := tmp.Chmod(0600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, target); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+func writePrivateFile(target string, data []byte) error {
+	return atomicfile.Write(target, data, 0o600)
 }
 
 func materializeSyntheticOAuthHome(profileHome, planType string, caPEM []byte) (string, string, error) {
@@ -268,11 +243,11 @@ func materializeSyntheticOAuthHome(profileHome, planType string, caPEM []byte) (
 	if err != nil {
 		return "", "", err
 	}
-	if err := writePrivateFile(proxyHome, ".auth-*.tmp", filepath.Join(proxyHome, "auth.json"), data); err != nil {
+	if err := writePrivateFile(filepath.Join(proxyHome, "auth.json"), data); err != nil {
 		return "", "", err
 	}
 	caPath := filepath.Join(proxyHome, "proxy-ca.pem")
-	if err := writePrivateFile(proxyHome, ".ca-*.tmp", caPath, caPEM); err != nil {
+	if err := writePrivateFile(caPath, caPEM); err != nil {
 		return "", "", err
 	}
 	return proxyHome, caPath, nil

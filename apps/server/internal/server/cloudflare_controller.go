@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"sync"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
@@ -24,30 +22,20 @@ type cloudflareStarter func(context.Context, policy.Configuration) (cloudflareSe
 // process. Transitions preserve shared services and close the old entrypoint
 // completely before starting a replacement.
 type cloudflareController struct {
-	ctx            context.Context
-	home           string
-	start          cloudflareStarter
-	validateOrigin func(string) error
-	boundOrigin    string
-	op             sync.Mutex
-	mu             sync.Mutex
-	enabled        bool
-	configured     bool
-	closed         bool
-	service        cloudflareService
-	fallback       desktop.Status
-	closing        bool
-	closeErr       error
+	*transportLifecycle[cloudflareService, desktop.Status, policy.Configuration]
+	start       cloudflareStarter
+	boundOrigin *boundOriginCell
+	configured  bool
 }
 
-func newCloudflareController(ctx context.Context, home string, handler http.Handler, validateOrigin func(string) error) *cloudflareController {
-	return newCloudflareControllerGuarded(ctx, home, func(ctx context.Context, settings policy.Configuration) (cloudflareService, error) {
+func newCloudflareController(ctx context.Context, home string, handler http.Handler, validateOrigin func(string) error, boundOrigin *boundOriginCell) *cloudflareController {
+	return newCloudflareControllerWithOrigin(ctx, home, func(ctx context.Context, settings policy.Configuration) (cloudflareService, error) {
 		return desktop.Start(ctx, desktop.Options{
 			Listen: settings.Listen, Origin: settings.Origin, Issuer: settings.Issuer,
 			Audience: settings.Audience, OwnerSubject: settings.OwnerSubject, Handler: handler,
 			AllowRoute: remoteRoute, LocalOnlyRoute: remoteLocalOnlyRoute,
 		})
-	}, validateOrigin)
+	}, validateOrigin, boundOrigin)
 }
 
 func newCloudflareControllerWithStarter(ctx context.Context, home string, start cloudflareStarter) *cloudflareController {
@@ -55,7 +43,69 @@ func newCloudflareControllerWithStarter(ctx context.Context, home string, start 
 }
 
 func newCloudflareControllerGuarded(ctx context.Context, home string, start cloudflareStarter, validateOrigin func(string) error) *cloudflareController {
-	c := &cloudflareController{ctx: ctx, home: home, start: start, validateOrigin: validateOrigin, fallback: desktop.Status{State: "disabled"}}
+	return newCloudflareControllerWithOrigin(ctx, home, start, validateOrigin, &boundOriginCell{})
+}
+
+func newCloudflareControllerWithOrigin(ctx context.Context, home string, start cloudflareStarter, validateOrigin func(string) error, boundOrigin *boundOriginCell) *cloudflareController {
+	if boundOrigin == nil {
+		boundOrigin = &boundOriginCell{}
+	}
+	c := &cloudflareController{start: start, boundOrigin: boundOrigin}
+	c.transportLifecycle = newTransportLifecycle(ctx, home, desktop.Status{State: "disabled"}, transportHooks[cloudflareService, desktop.Status, policy.Configuration]{
+		name:             "cloudflare",
+		saveEnabled:      profile.SaveCloudflareEnabled,
+		startFailedEvent: "cloudflare.start_failed",
+		start: func(ctx context.Context, settings policy.Configuration) (cloudflareService, error) {
+			if validateOrigin != nil {
+				if err := validateOrigin(settings.Origin); err != nil {
+					return nil, err
+				}
+			}
+			return c.start(ctx, settings)
+		},
+		isHealthy: func(status desktop.Status) bool {
+			return status.State != "error" && status.State != "stopped"
+		},
+		startingStatus: func(settings policy.Configuration) desktop.Status {
+			return desktop.Status{State: "starting", Listen: settings.Listen}
+		},
+		startErrorStatus: func(settings policy.Configuration, err error) desktop.Status {
+			return desktop.Status{State: "error", Listen: settings.Listen, Error: "Cloudflare ingress: " + err.Error()}
+		},
+		stoppedStatus: func(settings policy.Configuration) desktop.Status {
+			return desktop.Status{State: "stopped", Listen: settings.Listen}
+		},
+		disabledStatus: func(settings policy.Configuration) desktop.Status {
+			return desktop.Status{State: "disabled", Listen: settings.Listen}
+		},
+		closeErrorStatus: func(settings policy.Configuration) desktop.Status {
+			return desktop.Status{State: "error", Listen: settings.Listen, Error: "The previous Cloudflare ingress could not close cleanly. Restart AXV before enabling it again."}
+		},
+		onCloseFallback: func(fallback *desktop.Status) {
+			fallback.State, fallback.URL = "stopped", ""
+		},
+		onBeforeStart: func(settings policy.Configuration) {
+			c.boundOrigin.Set(settings.Origin)
+		},
+		onSaved: func(settings policy.Configuration) {
+			c.configured = configuredCloudflare(settings)
+		},
+		onCleared: func() {
+			c.boundOrigin.Set("")
+		},
+		stoppingErr: func() error {
+			return &management.Problem{Code: "cloudflare_stopping", Message: "AXV is stopping. Reopen AXV before changing Cloudflare access."}
+		},
+		closeFailedErr: func() error {
+			return &management.Problem{Code: "cloudflare_close_failed", Message: "The previous Cloudflare ingress could not close cleanly. Restart AXV before changing access."}
+		},
+		configBusyErr: func() error {
+			return &management.Problem{Code: "cloudflare_config_busy", Message: "The AXV profile could not be locked. Retry after other configuration changes finish."}
+		},
+		configFailedErr: func() error {
+			return &management.Problem{Code: "cloudflare_config_failed", Message: "Could not save Cloudflare access settings. Check the local configuration; the connection was not changed."}
+		},
+	})
 	settings, err := profile.ReadCloudflare(home)
 	c.enabled = settings.Enabled
 	if err != nil {
@@ -66,7 +116,7 @@ func newCloudflareControllerGuarded(ctx context.Context, home string, start clou
 	c.configured = configuredCloudflare(settings)
 	c.fallback.Listen = settings.Listen
 	if settings.Enabled {
-		c.startIngress(settings)
+		c.startService(settings)
 	}
 	return c
 }
@@ -80,10 +130,10 @@ func (c *cloudflareController) Status() desktop.Snapshot {
 	c.mu.Lock()
 	status := c.fallback
 	enabled, configured := c.enabled, c.configured
-	if c.service != nil && !c.closing && c.closeErr == nil && !c.closed {
+	if c.hasSvc && !c.closing && c.closeErr == nil && !c.closed {
 		status = c.service.Status()
 	}
-	refresh := c.service == nil && !c.closing && !c.closed
+	refresh := !c.hasSvc && !c.closing && !c.closed
 	projectDisabled := !enabled && c.closeErr == nil
 	c.mu.Unlock()
 	// An operator can complete a disabled ingress configuration while AXV is
@@ -103,142 +153,26 @@ func (c *cloudflareController) Status() desktop.Snapshot {
 	return desktop.Snapshot{Enabled: enabled, Configured: configured, Status: status}
 }
 
-func (c *cloudflareController) startIngress(settings policy.Configuration) {
-	c.mu.Lock()
-	c.boundOrigin = settings.Origin
-	c.fallback = desktop.Status{State: "starting", Listen: settings.Listen}
-	c.mu.Unlock()
-	var service cloudflareService
-	var err error
-	if c.validateOrigin != nil {
-		err = c.validateOrigin(settings.Origin)
-	}
-	if err == nil {
-		service, err = c.start(c.ctx, settings)
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err != nil {
-		c.fallback = desktop.Status{State: "error", Listen: settings.Listen, Error: "Cloudflare ingress: " + err.Error()}
-		diagnostics.FromContext(c.ctx).Error("cloudflare.start_failed", err)
-		return
-	}
-	c.service = service
-}
-
 // BoundOrigin tracks the identity captured by the actual entrypoint, including
 // a listener whose close failed. Reading a newer profile is not a rebind.
 func (c *cloudflareController) BoundOrigin() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.boundOrigin
+	return c.boundOrigin.Get()
 }
 
 // ChangeConfiguration holds the same operation boundary as enable, disable and
 // shutdown through the complete profile read/check/save transaction.
 func (c *cloudflareController) ChangeConfiguration(ctx context.Context, change func(management.DesktopState) error) error {
-	c.op.Lock()
-	defer c.op.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	c.mu.Lock()
-	state := management.DesktopState{
-		Active:   c.enabled || c.service != nil || c.closing || c.closeErr != nil,
-		Stopping: c.closed || c.ctx.Err() != nil,
-	}
-	c.mu.Unlock()
-	return change(state)
+	return c.withOpLock(ctx, func(active, stopping bool) error {
+		return change(management.DesktopState{Active: active, Stopping: stopping})
+	})
 }
 
 func (c *cloudflareController) SetEnabled(ctx context.Context, enabled bool) error {
-	c.op.Lock()
-	defer c.op.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	c.mu.Lock()
-	closed, closeErr := c.closed || c.ctx.Err() != nil, c.closeErr
-	c.mu.Unlock()
-	if closed {
-		return &management.Problem{Code: "cloudflare_stopping", Message: "AXV is stopping. Reopen AXV before changing Cloudflare access."}
-	}
-	if closeErr != nil {
-		return &management.Problem{Code: "cloudflare_close_failed", Message: "The previous Cloudflare ingress could not close cleanly. Restart AXV before changing access."}
-	}
-	lock, err := profile.Lock(c.home)
-	if err != nil {
-		return &management.Problem{Code: "cloudflare_config_busy", Message: "The AXV profile could not be locked. Retry after other configuration changes finish."}
-	}
-	settings, err := profile.SaveCloudflareEnabled(c.home, enabled)
-	lockErr := lock.Close()
-	if err != nil {
-		diagnostics.FromContext(c.ctx).Error("cloudflare.config_failed", err)
-		return &management.Problem{Code: "cloudflare_config_failed", Message: "Could not save Cloudflare access settings. Check the local configuration; the connection was not changed."}
-	}
-	if lockErr != nil {
-		diagnostics.FromContext(c.ctx).Error("cloudflare.config_unlock_failed", lockErr)
-	}
-	// Once the switch is committed, finish the transition even if this browser
-	// disconnects. The ingress belongs to the desktop service lifecycle.
-	c.mu.Lock()
-	c.enabled, c.configured = enabled, configuredCloudflare(settings)
-	service := c.service
-	if enabled && service != nil {
-		state := service.Status().State
-		if state != "error" && state != "stopped" {
-			c.mu.Unlock()
-			return nil
-		}
-	}
-	c.closing = service != nil
-	c.fallback = desktop.Status{State: "stopped", Listen: settings.Listen}
-	c.mu.Unlock()
-	if service != nil {
-		if err := service.Close(); err != nil {
-			c.mu.Lock()
-			c.closeErr = err
-			c.fallback = desktop.Status{State: "error", Listen: settings.Listen, Error: "The previous Cloudflare ingress could not close cleanly. Restart AXV before enabling it again."}
-			c.mu.Unlock()
-			diagnostics.FromContext(c.ctx).Error("cloudflare.close_failed", err)
-			return &management.Problem{Code: "cloudflare_close_failed", Message: "The previous Cloudflare ingress could not close cleanly. Restart AXV before changing access."}
-		}
-	}
-	c.mu.Lock()
-	c.service, c.closing = nil, false
-	c.boundOrigin = ""
-	c.fallback = desktop.Status{State: "disabled", Listen: settings.Listen}
-	c.mu.Unlock()
-	if enabled {
-		c.startIngress(settings)
-	}
-	return nil
+	return c.setEnabled(ctx, enabled)
 }
 
 // Close withdraws only this ingress and its clients. It preserves the durable
 // enabled setting and never stops shared feature managers or cloudflared.
 func (c *cloudflareController) Close() error {
-	c.op.Lock()
-	defer c.op.Unlock()
-	c.mu.Lock()
-	if c.closed {
-		err := c.closeErr
-		c.mu.Unlock()
-		return err
-	}
-	c.closed, c.closing = true, true
-	c.fallback.State, c.fallback.URL = "stopped", ""
-	service, previous := c.service, c.closeErr
-	c.mu.Unlock()
-	var err error
-	if service != nil && previous == nil {
-		err = service.Close()
-	}
-	c.mu.Lock()
-	c.closeErr = errors.Join(previous, err)
-	if c.closeErr == nil {
-		c.boundOrigin = ""
-	}
-	c.mu.Unlock()
-	return errors.Join(previous, err)
+	return c.close()
 }

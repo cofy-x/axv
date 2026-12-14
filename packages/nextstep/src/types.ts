@@ -119,6 +119,8 @@ export interface DialogOptions {
   message?: ReactNode;
   /** Show the dialog's information icon. Defaults to true. */
   showIcon?: boolean;
+  /** Dialog width preset. Defaults to 'default'. */
+  size?: 'default' | 'wide';
   input?: { label: string; value?: string };
   buttons?: {
     label: string;
@@ -166,6 +168,7 @@ export interface DesktopAPI {
   arrangeIcons: () => void;
   contextMenu: (items: MenuItem[], point: Point, options?: MenuOptions) => void;
   dialog: (options: DialogOptions) => Promise<DialogResult>;
+  isOverlayOpen?: (kind?: 'any' | 'dialog' | 'menu') => boolean;
   beforeClose: (
     id: string,
     handler: () => boolean | Promise<boolean>,

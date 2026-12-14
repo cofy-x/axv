@@ -2,54 +2,18 @@ package server
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/desktop"
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
-	"github.com/cofy-x/axv/apps/server/internal/tailnet"
+	tailnethttp "github.com/cofy-x/axv/apps/server/internal/tailnet/httpapi"
 )
 
-type remoteConnectionStatus struct {
-	Enabled   bool          `json:"enabled"`
-	Supported bool          `json:"supported"`
-	State     tailnet.State `json:"state"`
-	URL       string        `json:"url,omitempty"`
-	Message   string        `json:"message,omitempty"`
-}
+type remoteConnectionStatus = tailnethttp.ConnectionStatus
 
 func remoteConnection(status remoteSnapshot) remoteConnectionStatus {
-	result := remoteConnectionStatus{Enabled: status.Enabled, Supported: status.Supported, State: status.State}
-	switch status.State {
-	case tailnet.StateDisabled:
-		result.Message = "AXV remote access is disabled in this profile."
-	case tailnet.StateStarting:
-		result.Message = "AXV remote access is starting."
-	case tailnet.StateNeedsLogin:
-		result.Message = "Complete Tailscale enrollment on the computer running AXV."
-	case tailnet.StateNeedsHTTPS:
-		result.Message = "AXV is waiting for tailnet HTTPS availability. Check Tailscale HTTPS settings."
-	case tailnet.StateReady:
-		if parsed, err := url.Parse(status.URL); err == nil && parsed.Scheme == "https" && parsed.User == nil && parsed.Port() == "" && strings.HasSuffix(parsed.Hostname(), ".ts.net") && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == "" && parsed.RawFragment == "" && parsed.Opaque == "" && parsed.Path == "" && parsed.RawPath == "" && parsed.Host == parsed.Hostname() && parsed.String() == status.URL {
-			result.URL = parsed.String()
-			if status.Error != "" {
-				result.Message = "AXV remote access is available but needs attention. Check remote status locally."
-			}
-		} else {
-			result.State = tailnet.StateError
-			result.Message = "The AXV remote address could not be verified. Check remote status locally."
-		}
-	case tailnet.StateStopped:
-		result.Message = "AXV remote access is stopped."
-	case tailnet.StateError:
-		result.Message = "AXV remote access needs attention. Check remote status locally."
-	default:
-		result.State = tailnet.StateError
-		result.Message = "AXV remote status is unavailable."
-	}
-	return result
+	return tailnethttp.Connection(status)
 }
 
 func connectionHandler(remoteStatus func() remoteSnapshot, cloudflareStatus func() desktop.Snapshot) http.Handler {
@@ -59,9 +23,9 @@ func connectionHandler(remoteStatus func() remoteSnapshot, cloudflareStatus func
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, struct {
-			Local      bool                       `json:"local"`
-			Remote     remoteConnectionStatus     `json:"remote"`
-			Cloudflare cfhttpapi.ConnectionStatus `json:"cloudflare"`
-		}{Local: httpaccess.LocalRequest(r, false), Remote: remoteConnection(remoteStatus()), Cloudflare: cfhttpapi.Connection(cloudflareStatus())})
+			Local      bool                         `json:"local"`
+			Remote     tailnethttp.ConnectionStatus `json:"remote"`
+			Cloudflare cfhttpapi.ConnectionStatus   `json:"cloudflare"`
+		}{Local: httpaccess.LocalRequest(r, false), Remote: tailnethttp.Connection(remoteStatus()), Cloudflare: cfhttpapi.Connection(cloudflareStatus())})
 	})
 }

@@ -1,13 +1,10 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { usePollingStore } from '../../shared/api/usePollingStore';
 import { ConnectionStore } from './connection-store';
 
 export function useConnectionStatus(interactive: boolean) {
-  const [store] = useState(() => new ConnectionStore());
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      interactive ? store.subscribe(listener) : () => undefined,
-    [store, interactive],
+  const [snapshot, refresh] = usePollingStore(
+    () => new ConnectionStore(),
+    interactive,
   );
-  const snapshot = useSyncExternalStore(subscribe, store.getSnapshot);
-  return { ...snapshot, refresh: store.refresh };
+  return { ...snapshot, refresh };
 }

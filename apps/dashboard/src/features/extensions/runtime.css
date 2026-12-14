@@ -28,7 +28,7 @@
   height: 100%;
   position: absolute;
   inset: 0;
-  background: var(--ns-surface, #ccc);
+  background: var(--ns-surface-raised);
 }
 .extension-focus-capture {
   position: absolute;

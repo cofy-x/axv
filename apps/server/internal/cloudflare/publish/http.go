@@ -75,7 +75,7 @@ func (m *Manager) publishHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input Registration
-	if decodeControl(w, r, &input) != nil || r.Header.Get("X-AXV-Host-ID") == "" || r.Header.Get("X-AXV-Host-ID") != input.Binding.HostID {
+	if decodeControl(w, r, &input) != nil || r.Header.Get(httpaccess.HostIDHeader) == "" || r.Header.Get(httpaccess.HostIDHeader) != input.Binding.HostID {
 		controlError(w, 400, "invalid_publication_request", "Provide one bounded original publication request and its exact host identity.")
 		return
 	}
@@ -101,7 +101,7 @@ func (m *Manager) selected(w http.ResponseWriter, r *http.Request) (record, bool
 		controlError(w, 404, "publication_not_found", "The original publication was not found.")
 		return record{}, false
 	}
-	if r.Header.Get("X-AXV-Host-ID") != item.Input.Binding.HostID {
+	if r.Header.Get(httpaccess.HostIDHeader) != item.Input.Binding.HostID {
 		controlError(w, 409, "publication_binding_changed", "This action belongs to the publication's original VM host.")
 		return record{}, false
 	}

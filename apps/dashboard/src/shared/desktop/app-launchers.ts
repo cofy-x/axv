@@ -70,31 +70,168 @@ export function openCodexSession(
   desktop: DesktopAPI,
   session: CodexSessionRecord,
 ) {
-  return desktop.openApp(
-    'codex',
-    isVMSession(session)
+  return openCodexSessionTarget(desktop, {
+    sessionId: session.id,
+    runId: session.runId,
+    ...(isVMSession(session)
       ? {
-          sessionId: session.id,
-          runId: session.runId,
-          target: 'vm',
           hostId: session.hostId!,
           machineId: session.machineId!,
           machineName: session.machineName || session.machineId!,
         }
-      : { sessionId: session.id, runId: session.runId },
-    { title: sessionWindowTitle(session) },
+      : {}),
+    title: sessionWindowTitle(session),
+  });
+}
+
+export function openCodexSessionTarget(
+  desktop: DesktopAPI,
+  target: {
+    sessionId: string;
+    runId: string;
+    hostId?: string;
+    machineId?: string;
+    machineName?: string;
+    title?: string;
+  },
+) {
+  const isVM = !!target.hostId && !!target.machineId;
+  return desktop.openApp(
+    'codex',
+    isVM
+      ? {
+          sessionId: target.sessionId,
+          runId: target.runId,
+          target: 'vm',
+          hostId: target.hostId!,
+          machineId: target.machineId!,
+          machineName: target.machineName || target.machineId!,
+        }
+      : { sessionId: target.sessionId, runId: target.runId },
+    target.title ? { title: target.title } : undefined,
   );
+}
+
+export function openCodexNewVMSession(
+  desktop: DesktopAPI,
+  target: {
+    hostId?: string;
+    machineId: string;
+    projectId?: string;
+    projectPath?: string;
+  },
+) {
+  return desktop.openApp('codex', {
+    ...(target.hostId ? { newVmHostId: target.hostId } : {}),
+    newVmMachineId: target.machineId,
+    ...(target.projectId ? { newVmProjectId: target.projectId } : {}),
+    ...(target.projectPath !== undefined
+      ? { newVmProjectPath: target.projectPath }
+      : {}),
+  });
 }
 
 export function openCodexEnvironment(desktop: DesktopAPI) {
   return desktop.openApp('codex-environment');
 }
 
-export function openMachineInspector(desktop: DesktopAPI, machine: Machine) {
+export function openCreateMachine(desktop: DesktopAPI) {
+  return desktop.openApp('machine-create');
+}
+
+export function openMachineInspectorTarget(
+  desktop: DesktopAPI,
+  target: { hostId: string; machineId: string; title: string },
+) {
   return desktop.openApp(
     'machine-inspector',
-    { hostId: machine.hostId, machineId: machine.id },
-    { title: `${machine.spec.name} — Inspector` },
+    { hostId: target.hostId, machineId: target.machineId },
+    { title: target.title },
+  );
+}
+
+export function openMachineInspector(desktop: DesktopAPI, machine: Machine) {
+  return openMachineInspectorTarget(desktop, {
+    hostId: machine.hostId,
+    machineId: machine.id,
+    title: `${machine.spec.name} — Inspector`,
+  });
+}
+
+export function openHostProject(
+  desktop: DesktopAPI,
+  target: { projectId: string; title: string },
+) {
+  return desktop.openApp(
+    'project-files',
+    { projectId: target.projectId },
+    { title: target.title },
+  );
+}
+
+export function openVMProjectsLauncher(
+  desktop: DesktopAPI,
+  options?: { location?: 'vm' },
+) {
+  return desktop.openApp(
+    'project-files',
+    options?.location ? { projectLocation: options.location } : {},
+  );
+}
+
+export function openVMProject(
+  desktop: DesktopAPI,
+  target: {
+    hostId: string;
+    projectId: string;
+    title: string;
+    scope?: { machineId: string; volumeId: string };
+  },
+) {
+  return desktop.openApp(
+    'project-files',
+    {
+      vmProjectId: target.projectId,
+      hostId: target.hostId,
+      ...(target.scope && {
+        machineId: target.scope.machineId,
+        vmProjectVolumeId: target.scope.volumeId,
+      }),
+    },
+    { title: target.title },
+  );
+}
+
+export function openVMProjectTasks(
+  desktop: DesktopAPI,
+  target: { hostId: string; projectId: string; title: string },
+) {
+  return desktop.openApp(
+    'project-files',
+    { hostId: target.hostId, vmTasksProjectId: target.projectId },
+    { title: target.title },
+  );
+}
+
+export function openVMProjectVolume(
+  desktop: DesktopAPI,
+  target: {
+    hostId: string;
+    machineId: string;
+    volumeId: string;
+    title: string;
+    initialMode?: string;
+  },
+) {
+  return desktop.openApp(
+    'project-files',
+    {
+      hostId: target.hostId,
+      machineId: target.machineId,
+      vmProjectVolumeId: target.volumeId,
+      ...(target.initialMode ? { initialMode: target.initialMode } : {}),
+    },
+    { title: target.title },
   );
 }
 

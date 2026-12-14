@@ -6,8 +6,14 @@ import { useVisiblePoller } from '../../../shared/api/useVisiblePoller';
 import { sessionKey } from '../../../shared/domains/codex/api';
 import type { VMTarget } from '../../../shared/domains/codex/session-api';
 import type { CodexConnection } from '../session';
-import { publishSessionMetadata, subscribeSessionMetadata } from '../metadata';
-import { publishSessionActivity, subscribeSessionActivity } from '../activity';
+import {
+  publishSessionMetadata,
+  subscribeSessionMetadata,
+} from '../../../shared/domains/codex/metadata';
+import {
+  publishSessionActivity,
+  subscribeSessionActivity,
+} from '../../../shared/domains/codex/activity';
 
 interface UseCodexRunPollingOptions {
   id: string;

@@ -21,8 +21,8 @@ import {
   spawnChild,
   stop,
 } from '../lib/lib.mjs';
-import { createPreparationHarness } from './lib-vm-preparation-harness.mjs';
-import { verifyCLI } from './lib-vm-preparation-cli.mjs';
+import { createPreparationHarness } from './vm-preparation/harness.mjs';
+import { verifyCLI } from './vm-preparation/cli.mjs';
 
 if (process.platform !== 'darwin')
   throw new Error('Native VM preparation verification requires macOS/VZ.');

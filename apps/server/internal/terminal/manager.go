@@ -104,12 +104,7 @@ func (m *Manager) Connect(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	stopRequest := context.AfterFunc(r.Context(), cancel)
 	defer stopRequest()
-	watchDone := make(chan struct{})
-	go func() {
-		defer close(watchDone)
-		<-ctx.Done()
-		_ = conn.CloseNow()
-	}()
+	watchDone := wspty.CloseOnCancel(ctx, conn)
 	defer func() { cancel(); <-watchDone }()
 	if ctx.Err() != nil {
 		return

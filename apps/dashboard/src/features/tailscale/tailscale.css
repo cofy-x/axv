@@ -20,7 +20,7 @@
 .tailscale-card {
   padding: 12px 14px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
 .tailscale-empty {
@@ -114,8 +114,8 @@
   background: color-mix(in srgb, var(--axv-success-accent) 9%, var(--ns-light));
 }
 .tailscale-step.is-active {
-  border-color: var(--ns-ink);
-  color: var(--ns-ink);
+  border-color: var(--ns-text);
+  color: var(--ns-text);
   font-weight: bold;
   box-shadow: var(--ns-recessed);
 }
@@ -197,7 +197,7 @@
 .tailscale-help {
   padding: 10px 12px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
 .tailscale-help summary {

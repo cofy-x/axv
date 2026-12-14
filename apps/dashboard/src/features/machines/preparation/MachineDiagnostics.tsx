@@ -373,6 +373,7 @@ export function openMachineDiagnostics(
   return desktop.dialog({
     title: 'VM Diagnostics',
     showIcon: false,
+    size: 'wide',
     message: <MachineDiagnostics sections={diagnosticRows(data, options)} />,
     buttons: [{ label: 'Close', value: 'close', default: true, cancel: true }],
   });

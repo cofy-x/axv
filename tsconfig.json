@@ -19,6 +19,7 @@
     "apps/dashboard/src",
     "apps/dashboard/vite.config.ts",
     "packages/nextstep/src",
+    "scripts/ci/browser-projects.ts",
     "tests",
     "playwright.config.ts",
     "vitest.config.ts"

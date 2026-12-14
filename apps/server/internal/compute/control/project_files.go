@@ -1,11 +1,8 @@
 package control
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -14,7 +11,6 @@ import (
 	controlstore "github.com/cofy-x/axv/apps/server/internal/compute/control/internal/store"
 	guestimage "github.com/cofy-x/axv/apps/server/internal/guest/image"
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
-	"github.com/cofy-x/axv/apps/server/internal/platform/jsonunicode"
 )
 
 func (s *Service) projectGuest(ctx context.Context, m compute.Machine) (compute.Driver, protocol.Health, error) {
@@ -43,48 +39,72 @@ func (s *Service) projectGuest(ctx context.Context, m compute.Machine) (compute.
 	return driver, health, nil
 }
 
+type boundProjectCheck struct {
+	capability       string
+	projectMismatch  string
+	bootMismatch     string
+	unsupportedError func(guestReason string) string
+	checkProject     func(compute.Project) error
+}
+
+func (s *Service) verifyBoundProject(ctx context.Context, projectID string, b compute.ProjectBinding, check boundProjectCheck) (compute.Project, compute.Machine, compute.Driver, error) {
+	var m compute.Machine
+	if err := s.requireProjectHost(b.HostID); err != nil {
+		return compute.Project{}, m, nil, err
+	}
+	p, err := s.store.Project(ctx, projectID)
+	if err != nil {
+		return p, m, nil, err
+	}
+	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
+		return p, m, nil, compute.Problem("binding_changed", "%s", check.projectMismatch)
+	}
+	if check.checkProject != nil {
+		if err := check.checkProject(p); err != nil {
+			return p, m, nil, err
+		}
+	}
+	_, m, err = controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
+	if err != nil {
+		return p, m, nil, err
+	}
+	driver, health, err := s.projectGuest(ctx, m)
+	if err != nil {
+		return p, m, driver, err
+	}
+	if check.capability != "" {
+		image, err := s.resolveImage(ctx, m.Spec.ImageID, m.Spec.Provider)
+		if err != nil {
+			return p, m, driver, err
+		}
+		if image.Guest == nil || !guestimage.Has(image.Guest.Capabilities, check.capability) || !guestimage.Has(health.Capabilities, check.capability) {
+			return p, m, driver, compute.Problem("unsupported", "%s", check.unsupportedError(health.Reason))
+		}
+	}
+	if health.BootID != b.BootID || health.InstanceID != b.InstanceID {
+		return p, m, driver, compute.Problem("binding_changed", "%s", check.bootMismatch)
+	}
+	return p, m, driver, nil
+}
+
 // projectJSON deliberately never retries. A lost write response has an uncertain
 // outcome; the caller can read the original binding and compare actual bytes.
 func projectJSON(ctx context.Context, m compute.Machine, driver compute.Driver, action string, input, output any) error {
-	data, err := json.Marshal(input)
-	if err != nil {
-		return err
+	accepted := []int{http.StatusOK}
+	if action == "mkdir" {
+		accepted = []int{http.StatusOK, http.StatusCreated}
 	}
-	token, err := driver.GuestToken(m)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "The guest authentication material is unavailable.")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	transport := compute.GuestTransport(m, driver)
-	defer transport.CloseIdleConnections()
-	request, err := http.NewRequestWithContext(ctx, "POST", "http://guest/v1/project-files/"+action, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("Content-Type", "application/json")
-	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(request)
-	if err != nil {
-		return compute.Problem("guest_unavailable", "The original guest file request could not be completed. A write may have succeeded; inspect the original binding before retrying.")
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK && !(action == "mkdir" && response.StatusCode == http.StatusCreated) {
-		var problem compute.Error
-		if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem); err != nil || problem.Code == "" || problem.Message == "" {
-			return compute.Problem("guest_unavailable", "The guest returned an invalid project-file response (HTTP %d).", response.StatusCode)
-		}
-		return &problem
-	}
-	data, err = io.ReadAll(io.LimitReader(response.Body, (8<<20)+1))
-	if err != nil || len(data) > 8<<20 || !jsonunicode.Valid(data) {
-		return compute.Problem("guest_unavailable", "The guest returned invalid project-file data. A write may have succeeded; inspect the original binding before retrying.")
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := decoder.Decode(output); err != nil || decoder.Decode(new(any)) != io.EOF {
-		return compute.Problem("guest_unavailable", "The guest returned invalid project-file data. A write may have succeeded; inspect the original binding before retrying.")
-	}
-	return nil
+	return compute.DoGuestJSON(ctx, m, driver, compute.GuestJSONOptions{
+		Method:           http.MethodPost,
+		Path:             "/v1/project-files/" + action,
+		Timeout:          15 * time.Second,
+		MaxBytes:         8 << 20,
+		AcceptedStatuses: accepted,
+		TokenError:       "The guest authentication material is unavailable.",
+		TransportError:   "The original guest file request could not be completed. A write may have succeeded; inspect the original binding before retrying.",
+		ResponseError:    "The guest returned an invalid project-file response (HTTP %d).",
+		DecodeError:      "The guest returned invalid project-file data. A write may have succeeded; inspect the original binding before retrying.",
+	}, input, output)
 }
 
 func (s *Service) RegisterProject(ctx context.Context, req compute.RegisterProjectRequest) (compute.Project, error) {
@@ -191,23 +211,12 @@ func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compu
 		return nil, err
 	}
 	defer release()
-	p, err := s.store.Project(ctx, id)
+	p, m, driver, err := s.verifyBoundProject(ctx, id, b, boundProjectCheck{
+		projectMismatch: "The project binding changed. This request was not redirected.",
+		bootMismatch:    "The VM boot or guest-service instance changed. This request was not redirected.",
+	})
 	if err != nil {
 		return nil, err
-	}
-	if p.HostID != b.HostID || p.VolumeID != b.VolumeID || p.Revision != b.ProjectRevision {
-		return nil, compute.Problem("binding_changed", "The project binding changed. This request was not redirected.")
-	}
-	_, m, err := controlstore.ProjectEnvironment(ctx, s.store.DB(), b.VolumeID, b.MachineID, b.VolumeRevision)
-	if err != nil {
-		return nil, err
-	}
-	driver, health, err := s.projectGuest(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	if health.BootID != b.BootID || health.InstanceID != b.InstanceID {
-		return nil, compute.Problem("binding_changed", "The VM boot or guest-service instance changed. This request was not redirected.")
 	}
 	scope := protocol.ProjectFileScope{Root: p.Root, RootIdentity: p.RootIdentity, BootID: b.BootID, InstanceID: b.InstanceID}
 	base := compute.ProjectBindingResult{Project: p, Binding: b}

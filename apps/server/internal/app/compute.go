@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -316,12 +315,7 @@ func (c *computeCoordinator) close() {
 
 // Reject a live but incompatible service rather than launching against its socket.
 func occupiedHostSocket(socket string) bool {
-	conn, err := net.DialTimeout("unix", socket, 250*time.Millisecond)
-	if err != nil {
-		return false
-	}
-	conn.Close()
-	return true
+	return computeclient.SocketOccupied(socket)
 }
 
 // Capability probes run once per activation/reconnection, never on the cheap

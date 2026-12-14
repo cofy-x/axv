@@ -8,10 +8,10 @@ import (
 
 // A manually edited profile does not change a running desktop's origin. New
 // publications must remain isolated from both recorded and actual identities.
-func cloudflarePublicationSettings(home string, desktop *cloudflareController) (publish.Settings, error) {
+func cloudflarePublicationSettings(home string, boundOrigin string) (publish.Settings, error) {
 	c, _, err := profile.ReadCloudflareConfiguration(home)
-	if err == nil && desktop != nil {
-		err = policy.ValidateIsolation(desktop.BoundOrigin(), c.Management.Domain)
+	if err == nil && boundOrigin != "" {
+		err = policy.ValidateIsolation(boundOrigin, c.Management.Domain)
 	}
 	return publish.Settings{
 		APIToken: c.Management.APIToken, AccountID: c.Management.AccountID,

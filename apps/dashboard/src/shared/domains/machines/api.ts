@@ -1,5 +1,6 @@
 import { DEFAULT_TERMINAL_SIZE } from '../../terminal/terminal-size';
 import { computeHostHeaders } from '../../api/compute';
+import { AXV_HEADERS } from '../../api/headers';
 import { request } from '../../api/http';
 import type {
   ComputeBinding,
@@ -43,7 +44,7 @@ export const machinesApi = {
     request<{ disconnected: boolean }>(`${base}/preparation/disconnect`, {
       method: 'POST',
       body: JSON.stringify({ hostId, generation }),
-      headers: { 'X-AXV-Instance-ID': instanceId },
+      headers: { [AXV_HEADERS.instanceId]: instanceId },
       signal: AbortSignal.timeout(15000),
     }),
   guestVersions: (signal: AbortSignal) =>
@@ -61,7 +62,7 @@ export const machinesApi = {
     request<PreparationPlan>(`${base}/preparation/plan`, {
       method: 'POST',
       body: JSON.stringify(spec),
-      headers: { 'X-AXV-Instance-ID': instanceId },
+      headers: { [AXV_HEADERS.instanceId]: instanceId },
       signal: AbortSignal.any([
         ...(signal ? [signal] : []),
         AbortSignal.timeout(30000),
@@ -71,7 +72,7 @@ export const machinesApi = {
     request<PreparationJob>(`${base}/preparation/jobs`, {
       method: 'POST',
       body: JSON.stringify({ planId, requestId, confirmed: true }),
-      headers: { 'X-AXV-Instance-ID': instanceId },
+      headers: { [AXV_HEADERS.instanceId]: instanceId },
       signal: AbortSignal.timeout(15000),
     }),
   preparationJob: (id: string, signal?: AbortSignal) =>
@@ -96,7 +97,7 @@ export const machinesApi = {
       {
         method: 'POST',
         body: JSON.stringify({ requestId, expectedRevision }),
-        headers: { 'X-AXV-Instance-ID': instanceId },
+        headers: { [AXV_HEADERS.instanceId]: instanceId },
         signal: AbortSignal.timeout(15000),
       },
     ),

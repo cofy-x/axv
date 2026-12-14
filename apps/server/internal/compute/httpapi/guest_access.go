@@ -1,11 +1,7 @@
 package httpapi
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"fmt"
-	"io"
+	"errors"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
@@ -17,6 +13,8 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/compute/control"
 	guestproto "github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 	"github.com/cofy-x/axv/apps/server/internal/guest/sshkey"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
+	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sshstream"
 )
 
@@ -130,9 +128,7 @@ func registerGuestSSH(mux routeRegistrar, service *control.Service) {
 				return
 			}
 			address.Reachability = guestproto.Reachability{From: "deployment-host", State: "unknown", Reason: "not_verified"}
-			if observer, ok := driver.(interface {
-				GuestReachability(compute.Machine, netip.Addr) guestproto.Reachability
-			}); ok {
+			if observer, ok := driver.(compute.NetworkReachabilityObserver); ok {
 				address.Reachability = observer.GuestReachability(m, ip)
 			}
 		}
@@ -142,7 +138,7 @@ func registerGuestSSH(mux routeRegistrar, service *control.Service) {
 }
 
 func accessProblem(w http.ResponseWriter, status int, code, message string) {
-	write(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 func accessMachine(service *control.Service, w http.ResponseWriter, r *http.Request, requireHost bool) (control.GuestAccess, bool) {
@@ -150,7 +146,7 @@ func accessMachine(service *control.Service, w http.ResponseWriter, r *http.Requ
 	if strings.Contains(r.URL.Path, "/network") {
 		capability = "network"
 	}
-	access, err := service.BoundGuestAccess(r.Context(), r.PathValue("id"), capability, r.Header.Get("X-AXV-Host-ID"), requireHost)
+	access, err := service.BoundGuestAccess(r.Context(), r.PathValue("id"), capability, r.Header.Get(httpaccess.HostIDHeader), requireHost)
 	if err != nil {
 		failure(w, err)
 		return control.GuestAccess{}, false
@@ -175,54 +171,34 @@ func accessBoot(w http.ResponseWriter, r *http.Request, m compute.Machine, drive
 	return true
 }
 
+type guestStatusError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *guestStatusError) Error() string { return e.message }
+
 func guestJSON(w http.ResponseWriter, r *http.Request, m compute.Machine, driver compute.Driver, method, path string, body, result any) bool {
-	token, err := driver.GuestToken(m)
+	err := compute.DoGuestJSON(r.Context(), m, driver, compute.GuestJSONOptions{
+		Method:         method,
+		Path:           path,
+		Timeout:        15 * time.Second,
+		MaxBytes:       64 << 10,
+		TransportError: "The guest access service is unavailable.",
+		ResponseError:  "The guest does not provide this access capability (HTTP %d).",
+		DecodeError:    "The guest returned invalid access metadata.",
+		MapError: func(status int, problem compute.Error) error {
+			return &guestStatusError{status: status, code: problem.Code, message: problem.Message}
+		},
+	}, body, result)
 	if err != nil {
-		failure(w, err)
-		return false
-	}
-	var data []byte
-	if body != nil {
-		data, err = json.Marshal(body)
-		if err != nil {
-			failure(w, err)
-			return false
-		}
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-	transport := compute.GuestTransport(m, driver)
-	defer transport.CloseIdleConnections()
-	request, err := http.NewRequestWithContext(ctx, method, "http://guest"+path, bytes.NewReader(data))
-	if err != nil {
-		failure(w, err)
-		return false
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	response, err := (&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(request)
-	if err != nil {
-		accessProblem(w, 503, "guest_unavailable", "The guest access service is unavailable.")
-		return false
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		var problem struct {
-			Code  string `json:"code"`
-			Error string `json:"error"`
-		}
-		if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem); err != nil || problem.Code == "" || problem.Error == "" {
-			accessProblem(w, 503, "guest_unavailable", fmt.Sprintf("The guest does not provide this access capability (HTTP %d).", response.StatusCode))
+		var statusErr *guestStatusError
+		if errors.As(err, &statusErr) {
+			accessProblem(w, statusErr.status, statusErr.code, statusErr.message)
 		} else {
-			accessProblem(w, response.StatusCode, problem.Code, problem.Error)
+			failure(w, err)
 		}
-		return false
-	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
-	if err := decoder.Decode(result); err != nil || decoder.Decode(new(any)) != io.EOF {
-		accessProblem(w, 503, "guest_unavailable", "The guest returned invalid access metadata.")
 		return false
 	}
 	return true

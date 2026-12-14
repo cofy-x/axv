@@ -81,9 +81,9 @@ The remaining repository inputs have separate consumers. The sample service unit
 | Historical autostart files | An earlier enable attempt for a new profile below a symlink could leave a service file under the lexical path hash. Future enables use the canonical profile hash. Automatic discovery and deletion of existing orphan files would need a separate recovery policy. |
 | Product decisions | Additional VM providers, automatic supervision, recovery after VM replacement and cross-device reconnection need product decisions. Their scope and ownership are recorded in the [product backlog](product.md#decisions-still-open). |
 
-## Integration verification
+## Integration verification (PR #191 baseline)
 
-The branch was verified on Linux against the pinned Node and Go toolchains. The four [repository checks](../AGENTS.md#verify-and-finish) passed. The change from `84820f20` removes a net 231 lines from implementation and check scripts when test files, E2E fixtures and documentation are counted separately.
+The snapshot below records the Linux verification pass for the PR #191 architecture governance migration (from `84820f20`) against the pinned Node and Go toolchains, rather than live repository counts. The four [repository checks](../AGENTS.md#verify-and-finish) passed, removing a net 231 lines from implementation and check scripts when test files, E2E fixtures and documentation are counted separately.
 
 | Gate | Result |
 | --- | --- |

@@ -1,13 +1,3 @@
 @import '../shared/styles/apps.css';
-@import '../features/terminal/terminal.css';
-@import '../features/codex/codex.css';
 @import '../features/welcome/welcome.css';
-@import '../features/appearance/appearance.css';
-@import '../features/gallery/gallery.css';
-@import '../features/machines/machines.css';
-@import '../features/tailscale/tailscale.css';
-@import '../features/cloudflare/cloudflare.css';
-@import '../features/notifications/notifications.css';
-@import '../features/extensions/styles.css';
-@import '../features/extensions/runtime.css';
 @import './app.css';

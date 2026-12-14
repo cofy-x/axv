@@ -3,7 +3,7 @@ import { sessionTitle } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { codexTargetAPI } from '../../shared/domains/codex/session-api';
 import { APIError } from '../../shared/api/http';
-import { publishSessionMetadata } from './metadata';
+import { publishSessionMetadata } from '../../shared/domains/codex/metadata';
 
 export async function confirmEndSession(
   desktop: Pick<DesktopAPI, 'dialog'>,

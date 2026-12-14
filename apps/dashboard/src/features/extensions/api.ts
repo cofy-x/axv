@@ -1,3 +1,4 @@
+import { AXV_HEADERS } from '../../shared/api/headers';
 import { request } from '../../shared/api/http';
 import type {
   ExtensionCatalog,
@@ -17,7 +18,7 @@ function scoped<T>(storeId: string, url: string, init: RequestInit = {}) {
       new Error('The application store is unavailable. Refresh to reconnect.'),
     );
   const headers = new Headers(init.headers);
-  headers.set('X-AXV-Extension-Store', storeId);
+  headers.set(AXV_HEADERS.extensionStore, storeId);
   return timed<T>(url, { ...init, headers: Object.fromEntries(headers) });
 }
 

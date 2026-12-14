@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { createCodexFixture } from '../lib/codex-fixture.mjs';
 import { createShellEnvironment } from '../lib/shell-fixture.mjs';
-import { verifyProfileLog } from '../lib/profile-log-check.mjs';
+import { verifyProfileLog } from './smoke/profile-log-check.mjs';
 import {
   binary,
   captureCommand,
@@ -18,14 +18,14 @@ import {
 import {
   cloudflareDisabledSmoke,
   remoteDisabledSmoke,
-} from './lib-smoke-remote.mjs';
+} from './smoke/remote.mjs';
 import {
   codexSmoke,
   connectTerminal,
   resumedCodexSmoke,
   shellMarker,
   terminalSmoke,
-} from './lib-smoke-terminal.mjs';
+} from './smoke/terminal.mjs';
 
 initializeTestTemp({ isolatedCache: true });
 

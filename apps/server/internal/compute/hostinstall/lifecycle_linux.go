@@ -5,7 +5,6 @@ package hostinstall
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -184,21 +183,10 @@ func (e lifecycleEnv) readInstalledConfig() (compute.Config, error) {
 func probeSocketReady(ctx context.Context, socket string) error {
 	deadlineCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	var last error
-	for {
-		probeCtx, probeCancel := context.WithTimeout(deadlineCtx, 2*time.Second)
-		_, err := client.Probe(probeCtx, socket, client.Binding{})
-		probeCancel()
-		if err == nil {
-			return nil
-		}
-		last = err
-		select {
-		case <-deadlineCtx.Done():
-			return fmt.Errorf("VM host socket %s did not become ready: %w (%v)", socket, deadlineCtx.Err(), last)
-		case <-time.After(200 * time.Millisecond):
-		}
+	if _, err := client.WaitReady(deadlineCtx, socket, client.Binding{}, 200*time.Millisecond); err != nil {
+		return fmt.Errorf("VM host socket %s did not become ready: %w", socket, err)
 	}
+	return nil
 }
 
 func requireRoot(action string) error {
@@ -560,12 +548,8 @@ func HostNetworkInfo() (subnet string, ok bool) {
 	if err != nil {
 		return "", false
 	}
-	var cfg struct {
-		Firecracker *struct {
-			Subnet string `json:"subnet"`
-		} `json:"firecracker"`
-	}
-	if json.Unmarshal(raw, &cfg) != nil || cfg.Firecracker == nil || cfg.Firecracker.Subnet == "" {
+	cfg, err := compute.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Firecracker == nil || cfg.Firecracker.Subnet == "" {
 		return "", false
 	}
 	return cfg.Firecracker.Subnet, true

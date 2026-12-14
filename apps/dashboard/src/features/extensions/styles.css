@@ -44,7 +44,7 @@
 .applications-count {
   padding: 2px 7px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-recessed);
 }
 .applications-actions {
@@ -56,7 +56,7 @@
 .applications-add-panel {
   padding: 12px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
 .applications-panel-heading {
@@ -113,7 +113,7 @@
   margin: 0 !important;
   font-size: 12px;
   font-weight: bold;
-  color: var(--ns-ink);
+  color: var(--ns-text);
 }
 .applications-empty .applications-meta {
   margin: 4px 0 0;
@@ -188,21 +188,25 @@
   align-items: center;
   padding: 1px 7px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
-  color: var(--ns-ink);
+  background: var(--ns-surface-raised);
+  color: var(--ns-text);
   font-size: 10px;
   font-weight: bold;
   letter-spacing: 0.02em;
 }
 .applications-pill.is-enabled {
-  border-color: var(--ns-ok, #2e6b3a);
-  color: var(--ns-ok, #2e6b3a);
-  background: color-mix(in srgb, var(--ns-ok, #2e6b3a) 10%, var(--ns-light));
+  border-color: var(--axv-success-strong);
+  color: var(--axv-success-strong);
+  background: color-mix(
+    in srgb,
+    var(--axv-success-strong) 10%,
+    var(--ns-light)
+  );
 }
 .applications-pill.is-disabled {
-  border-color: var(--ns-warn, #8a5b14);
-  color: var(--ns-warn, #8a5b14);
-  background: color-mix(in srgb, var(--ns-warn, #8a5b14) 10%, var(--ns-light));
+  border-color: var(--axv-warn-fg);
+  color: var(--axv-warn-fg);
+  background: color-mix(in srgb, var(--axv-warn-fg) 10%, var(--ns-light));
 }
 .applications-pill.is-muted {
   color: var(--ns-shadow);
@@ -232,7 +236,7 @@
   padding: 3px 8px;
   border: 1px solid var(--ns-mid);
   background: var(--ns-light);
-  color: var(--ns-ink);
+  color: var(--ns-text);
   box-shadow: var(--ns-recessed);
   font: inherit;
   font-size: 11px;
@@ -281,7 +285,7 @@
   margin-top: 16px;
   padding: 10px 12px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
 .applications-internal-panels summary {

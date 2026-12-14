@@ -8,7 +8,10 @@ import {
 } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { renameSession, setSessionArchived } from './actions';
-import { mergeSessionMetadata, subscribeSessionMetadata } from './metadata';
+import {
+  mergeSessionMetadata,
+  subscribeSessionMetadata,
+} from '../../shared/domains/codex/metadata';
 
 const session: CodexSessionRecord = {
   id: 'session',

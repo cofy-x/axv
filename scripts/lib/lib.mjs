@@ -7,6 +7,10 @@ import { initializeTestTemp } from './test-temp.mjs';
 
 export { testTempRoot } from './test-temp.mjs';
 
+export function shellQuote(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
+}
+
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const project = JSON.parse(
   await readFile(join(root, 'package.json'), 'utf8'),

@@ -1,9 +1,11 @@
+import '../project-files.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Field, Select } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { RequestIdentity } from '../../../shared/api/request-identity';
+import { RequestIdentity } from '../request-identity';
 import { usePageVisibility } from '../../../shared/desktop/usePageVisibility';
 import { useDraftNamespace } from '../../../shared/drafts/context';
+import { openVMProject } from '../../../shared/desktop/app-launchers';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProject } from '../../../shared/domains/projects/vm-api';
 import { VMProjectInitialize } from './VMProjectInitialize';
@@ -177,18 +179,12 @@ export function VMProjectLauncher({
         });
       return;
     }
-    desktop.openApp(
-      'project-files',
-      {
-        vmProjectId: project.id,
-        hostId: project.hostId,
-        ...(scope && {
-          machineId: scope.machineId,
-          vmProjectVolumeId: scope.volumeId,
-        }),
-      },
-      { title: `VM · ${project.name}` },
-    );
+    openVMProject(desktop, {
+      projectId: project.id,
+      hostId: project.hostId,
+      ...(scope && { scope }),
+      title: `VM · ${project.name}`,
+    });
   }
 
   async function register(overrideRoot?: string) {

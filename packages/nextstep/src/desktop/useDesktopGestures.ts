@@ -103,43 +103,62 @@ export function useDesktopGestures({
       return next.length === current.length ? current : next;
     });
   }, [props.icons]);
+  const keyboardRef = useRef({
+    overlayActive,
+    overview,
+    dismissOverview,
+    api,
+    currentWorkspaceId: layout.currentWorkspaceId,
+    icons: props.icons,
+    selection,
+  });
+  keyboardRef.current = {
+    overlayActive,
+    overview,
+    dismissOverview,
+    api,
+    currentWorkspaceId: layout.currentWorkspaceId,
+    icons: props.icons,
+    selection,
+  };
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (overlayActive) return;
+      const current = keyboardRef.current;
+      if (current.overlayActive) return;
       if (event.key === 'Escape') {
-        if (overview) dismissOverview();
+        if (current.overview) current.dismissOverview();
         setSelection([]);
       }
       if (
         (event.metaKey || event.ctrlKey) &&
         event.key.toLowerCase() === 'w' &&
-        api.activeWindowId
+        current.api.activeWindowId
       ) {
         event.preventDefault();
-        void api.closeWindow(api.activeWindowId);
+        void current.api.closeWindow(current.api.activeWindowId);
       }
       if (event.ctrlKey && event.key === 'F6') {
         event.preventDefault();
-        const windows = api.windows
+        const windows = current.api.windows
           .filter(
             (win) =>
-              inWorkspace(win, layout.currentWorkspaceId) && !win.minimized,
+              inWorkspace(win, current.currentWorkspaceId) && !win.minimized,
           )
           .map((win) => win.id);
-        const index = windows.indexOf(api.activeWindowId ?? '');
+        const index = windows.indexOf(current.api.activeWindowId ?? '');
         const next =
           windows[
             (index + (event.shiftKey ? -1 : 1) + windows.length) %
               windows.length
           ];
-        if (next) api.focusWindow(next);
+        if (next) current.api.focusWindow(next);
         return;
       }
       if (event.altKey && /^[1-9]$/.test(event.key)) {
-        const workspace = api.workspaces[Number(event.key) - 1];
+        const workspace = current.api.workspaces[Number(event.key) - 1];
         if (workspace) {
           event.preventDefault();
-          api.switchWorkspace(workspace.id);
+          current.api.switchWorkspace(workspace.id);
         }
         return;
       }
@@ -156,21 +175,21 @@ export function useDesktopGestures({
       if (!desktopRef.current?.contains(event.target as Node)) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
         event.preventDefault();
-        setSelection(props.icons.map((icon) => icon.id));
+        setSelection(current.icons.map((icon) => icon.id));
       }
       if (
         event.key === 'Enter' ||
         ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o')
       ) {
         event.preventDefault();
-        props.icons
-          .filter((icon) => selection.includes(icon.id))
-          .forEach((icon) => openDesktopIcon(icon, api));
+        current.icons
+          .filter((icon) => current.selection.includes(icon.id))
+          .forEach((icon) => openDesktopIcon(icon, current.api));
       }
     };
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  });
+  }, [desktopRef]);
   const beginWindowGesture = (
     event: ReactPointerEvent,
     win: DesktopWindow,

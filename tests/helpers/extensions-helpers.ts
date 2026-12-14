@@ -1,10 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type {
-  APIRequestContext,
-  Locator,
-  Page,
-  TestInfo,
-} from '@playwright/test';
+import type { APIRequestContext, Page, TestInfo } from '@playwright/test';
 import type {
   ExtensionCatalog,
   ExtensionData,
@@ -14,11 +9,14 @@ import type {
 import {
   actionMenu,
   activate,
+  choose,
   expect,
   loadWelcomeDesktop,
   menuItem,
   test,
 } from './helpers';
+
+export { choose };
 
 export const id = 'local.checklist';
 
@@ -35,11 +33,6 @@ export const checklistWindow = (page: Page) =>
 
 export const checklistFrame = (page: Page) =>
   checklistWindow(page).frameLocator('iframe');
-
-export async function choose(target: Locator, touch: boolean) {
-  if (touch) await target.tap();
-  else await target.click();
-}
 
 export async function packageFixture(
   version = '1.0.0',

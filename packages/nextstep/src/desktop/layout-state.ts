@@ -6,8 +6,14 @@ import {
   unsupportedLayout,
   windowIdentity,
 } from '../model';
-import type { MenuRequest } from '../overlays';
-import type { DesktopLayout, DesktopProps, WindowParams } from '../types';
+import type { MenuRequest } from './overlays';
+import type {
+  AppDefinition,
+  DesktopLayout,
+  DesktopProps,
+  DesktopWindow,
+  WindowParams,
+} from '../types';
 
 export interface OverlayOpener {
   element: HTMLElement;
@@ -39,6 +45,33 @@ export function menuOwnerAvailable(menu: MenuRequest, layout: DesktopLayout) {
   );
 }
 
+export function createDesktopWindow(options: {
+  id: string;
+  app: AppDefinition;
+  params: WindowParams;
+  workspaceId: string;
+  title?: string;
+  x: number;
+  y: number;
+}): DesktopWindow {
+  return {
+    id: options.id,
+    appId: options.app.id,
+    title: options.title ?? options.app.title,
+    params: options.params,
+    x: options.x,
+    y: options.y,
+    width: options.app.defaultSize?.width ?? 640,
+    height: options.app.defaultSize?.height ?? 440,
+    workspaceId: options.workspaceId,
+    sticky: false,
+    minimized: false,
+    viewState: {},
+    shaded: false,
+    zoomed: false,
+  };
+}
+
 export function initialDesktopLayout(props: DesktopProps): DesktopLayout {
   let state = sanitizeLayout(props.initialLayout, props.apps);
   if (props.initialLayout && !unsupportedLayout(props.initialLayout))
@@ -58,22 +91,17 @@ export function initialDesktopLayout(props: DesktopProps): DesktopLayout {
     const id = windowIdentity(app, params);
     if (state.windows.some((window) => window.id === id)) continue;
     const index = state.windows.length;
-    state.windows.push({
-      id,
-      appId: app.id,
-      title: initial.title ?? app.title,
-      params,
-      x: 190 + index * 32,
-      y: 52 + index * 32,
-      width: app.defaultSize?.width ?? 640,
-      height: app.defaultSize?.height ?? 440,
-      workspaceId: state.currentWorkspaceId,
-      sticky: false,
-      minimized: false,
-      viewState: {},
-      shaded: false,
-      zoomed: false,
-    });
+    state.windows.push(
+      createDesktopWindow({
+        id,
+        app,
+        params,
+        title: initial.title,
+        workspaceId: state.currentWorkspaceId,
+        x: 190 + index * 32,
+        y: 52 + index * 32,
+      }),
+    );
     if (!state.dock.some((entry) => entry.appId === app.id))
       state.dock.push({ appId: app.id, pinned: false });
     state = activateLayoutWindow(reconcileWorkspaceWindows(state), id);

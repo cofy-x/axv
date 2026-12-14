@@ -1,5 +1,7 @@
+import '../project-files.css';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import { openVMProject } from '../../../shared/desktop/app-launchers';
 import { useVMTaskPolling } from './useVMTaskPolling';
 import { commandLabel, useVMTaskOperations } from './useVMTaskOperations';
 import { VMTaskStatusBar } from './VMTaskStatusBar';
@@ -129,11 +131,11 @@ export function VMProjectTasks({
 
   function openFiles() {
     if (mounted.current)
-      desktop.openApp(
-        'project-files',
-        { hostId, vmProjectId: projectId },
-        { title: `VM · ${project?.name || 'Project'}` },
-      );
+      openVMProject(desktop, {
+        hostId,
+        projectId,
+        title: `VM · ${project?.name || 'Project'}`,
+      });
   }
 
   useEffect(() => {

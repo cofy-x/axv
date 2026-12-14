@@ -1,7 +1,3 @@
-.ns-dialog:has(.machine-diagnostics) {
-  width: min(560px, calc(100vw - 24px));
-}
-
 .machine-diagnostics {
   display: grid;
   gap: 10px;
@@ -216,18 +212,6 @@
 }
 
 @media (max-width: 460px) {
-  .ns-dialog-main:has(.machine-diagnostics) {
-    padding: 10px 12px 4px;
-  }
-
-  .ns-dialog-main:has(.machine-diagnostics) .ns-dialog-message {
-    margin-block-end: 4px;
-  }
-
-  .ns-dialog:has(.machine-diagnostics) > .ns-dialog-actions {
-    padding: 4px 12px 10px;
-  }
-
   .machine-diagnostics-table {
     grid-template-columns: minmax(0, 1fr);
   }

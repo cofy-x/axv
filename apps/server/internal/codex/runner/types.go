@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/atomicfile"
 )
 
 const (
@@ -105,31 +107,7 @@ func writeState(path string, state State) error {
 	if err != nil {
 		return ErrUnavailable
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".state-*")
-	if err != nil {
-		return ErrUnavailable
-	}
-	name := file.Name()
-	defer os.Remove(name)
-	if err = file.Chmod(0o600); err == nil {
-		_, err = file.Write(append(data, '\n'))
-	}
-	if err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil || closeErr != nil {
-		return ErrUnavailable
-	}
-	if os.Rename(name, path) != nil {
-		return ErrUnavailable
-	}
-	directory, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return ErrUnavailable
-	}
-	defer directory.Close()
-	if directory.Sync() != nil {
+	if atomicfile.Write(path, append(data, '\n'), 0o600) != nil {
 		return ErrUnavailable
 	}
 	return nil

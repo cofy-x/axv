@@ -19,7 +19,7 @@ import (
 // and a retired registration must disappear from the expectations.
 func TestRemoteRouteInventoryMatchesSource(t *testing.T) {
 	found := make(map[string]bool)
-	for _, glob := range []string{"../compute/httpapi/*.go", "../githubreview/httpapi/*.go", "../compute/prepare/httpapi/*.go", "../compute/gateway/gateway.go"} {
+	for _, glob := range []string{"../compute/httpapi/*.go", "../githubreview/httpapi/*.go", "../compute/prepare/httpapi/*.go", "../compute/gateway/gateway.go", "../extensions/http.go", "../cloudflare/httpapi/management.go"} {
 		files, err := filepath.Glob(glob)
 		if err != nil || len(files) == 0 {
 			t.Fatalf("read %s: %v", glob, err)

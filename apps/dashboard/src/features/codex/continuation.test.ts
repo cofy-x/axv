@@ -5,7 +5,10 @@ import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../shared/api/http';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { confirmEndSession } from './actions';
-import { CodexResumeRequests } from '../../shared/domains/codex/continuation-requests';
+import {
+  CodexResumeRequests,
+  launchRejectedBeforeStart,
+} from '../../shared/domains/codex/continuation-requests';
 
 const previous: CodexSessionRecord = {
   id: 'session',
@@ -250,5 +253,27 @@ describe('explicit Codex conversation continuation', () => {
     );
     expect(end).toHaveBeenCalledExactlyOnceWith('session', 'old-run');
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it('preserves pending request IDs across reconciliation cleanup failures and database_changed', () => {
+    expect(
+      launchRejectedBeforeStart(
+        new APIError('Cleanup pending', 503, 'codex_cleanup_pending'),
+      ),
+    ).toBe(false);
+    expect(
+      launchRejectedBeforeStart(
+        new APIError(
+          'Ownership unavailable',
+          503,
+          'codex_ownership_unavailable',
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      launchRejectedBeforeStart(
+        new APIError('Database changed', 409, 'database_changed'),
+      ),
+    ).toBe(false);
   });
 });

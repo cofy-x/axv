@@ -1,8 +1,10 @@
+import './project-files.css';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Field, IconButton, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
+import { openHostProject } from '../../shared/desktop/app-launchers';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import { projectLabel } from '../../shared/domains/projects/presentation';
 import { HostFolderChooser } from './HostFolderChooser';
@@ -59,11 +61,10 @@ export function ProjectLauncher(props: AppWindowProps) {
         project,
       ];
       setRefresh((value) => value + 1);
-      desktop.openApp(
-        'project-files',
-        { projectId: project.id },
-        { title: projectLabel(project, projects) },
-      );
+      openHostProject(desktop, {
+        projectId: project.id,
+        title: projectLabel(project, projects),
+      });
     } catch (error) {
       if (mounted.current)
         setError(error instanceof Error ? error.message : String(error));
@@ -117,11 +118,10 @@ export function ProjectLauncher(props: AppWindowProps) {
                       <Button
                         disabled={!hostInteractive}
                         onClick={() =>
-                          desktop.openApp(
-                            'project-files',
-                            { projectId: project.id },
-                            { title: label },
-                          )
+                          openHostProject(desktop, {
+                            projectId: project.id,
+                            title: label,
+                          })
                         }
                       >
                         <strong>{label}</strong>

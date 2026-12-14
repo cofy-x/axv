@@ -1,7 +1,8 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   activate,
   bounds,
+  choose,
   dockEntry,
   expect,
   menuItem,
@@ -23,11 +24,6 @@ const routineMessages = {
 const panel = (page: Page) => page.locator('[data-app-id="remote-access"]');
 const remoteState = (page: Page) =>
   panel(page).locator('[aria-labelledby="tailscale-axv-title"]');
-
-async function choose(target: Locator, touch = false) {
-  if (touch) await target.tap();
-  else await target.click();
-}
 
 async function workspaceMenu(page: Page, touch = false) {
   await choose(

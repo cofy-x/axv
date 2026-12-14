@@ -21,17 +21,18 @@ import {
   parseRequestedReviewTarget,
 } from './github-review-state';
 import type { GitHubReviewState } from './github-review-state';
-import { useGitHubReviewActions } from './useGitHubReviewActions';
+import { confirmDialog } from '../../shared/desktop/dialogs';
+import { useReviewMutation } from './useReviewMutation';
+import { useReviewJobActions } from './useReviewJobActions';
+import { useCandidateAssessmentActions } from './useCandidateAssessmentActions';
 import './github-review.css';
 
 function confirmDiscard(desktop: AppWindowProps['desktop']) {
-  return desktop.dialog({
+  return confirmDialog(desktop, {
     title: 'Discard review settings?',
     message: 'Unsaved review settings will be lost.',
-    buttons: [
-      { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-      { label: 'Discard settings', value: 'discard' },
-    ],
+    confirmLabel: 'Discard settings',
+    defaultButton: 'cancel',
   });
 }
 
@@ -257,23 +258,16 @@ export function GitHubReview({
             commentEdits,
           })
         ) {
-          const answer = await desktop.dialog({
+          return confirmDialog(desktop, {
             title: 'Close GitHub Review?',
             message: 'Closing will discard your unsaved GitHub Review edits.',
-            buttons: [
-              {
-                label: 'Keep editing',
-                value: 'keep',
-                cancel: true,
-                default: true,
-              },
-              { label: 'Discard edits', value: 'discard' },
-            ],
+            cancelLabel: 'Keep editing',
+            confirmLabel: 'Discard edits',
+            defaultButton: 'cancel',
           });
-          return answer?.button === 'discard';
         }
         if (!draft) return true;
-        return (await confirmDiscard(desktop))?.button === 'discard';
+        return confirmDiscard(desktop);
       }),
     [
       desktop,
@@ -296,41 +290,54 @@ export function GitHubReview({
   }
 
   async function reloadSettings() {
-    if ((await confirmDiscard(desktop))?.button === 'discard') {
+    if (await confirmDiscard(desktop)) {
       dispatch({ type: 'reloadSettingsDiscard' });
       poller.current?.refresh();
     }
   }
 
+  const change = useReviewMutation({
+    disabled,
+    operation,
+    poller,
+    setSnapshot,
+    setBusy,
+    setNotice,
+    setActionError,
+    setReviewRefresh,
+  });
+
   const {
-    change,
     scanEnabled,
     savedPolicy,
     saveSettings,
     connection,
     triggerScan,
+    requestPullRequestReview,
+    checkLatestComparison,
     retryReview,
     refreshChecks,
     retryTest,
     confirmTestRecommendation,
-    assessments,
-  } = useGitHubReviewActions({
-    desktop,
+  } = useReviewJobActions({
     snapshot,
     draft,
     stale,
     disabled,
-    operation,
-    poller,
+    change,
+    setDraft,
+    setNotice,
+  });
+
+  const assessments = useCandidateAssessmentActions({
+    desktop,
+    snapshot,
+    disabled,
+    change,
     assessmentDrafts,
     comparisonDrafts,
     commentEdits,
-    setSnapshot,
-    setDraft,
-    setBusy,
     setNotice,
-    setActionError,
-    setReviewRefresh,
     setAssessmentDrafts,
     setComparisonDrafts,
     setCommentEdits,
@@ -419,28 +426,14 @@ export function GitHubReview({
                       }
                       prefill={intakePrefill}
                       onConsumePrefill={consumeIntakePrefill}
-                      onRequest={(target, close, onError) => {
-                        void change(
-                          'Checking the pull request…',
-                          (signal) =>
-                            githubReviewAPI.reviewPR(
-                              { ...target, revision: snapshot.config.revision },
-                              signal,
-                            ),
-                          ({ selectedReview }) => {
-                            close();
-                            openReview(selectedReview);
-                            setNotice(
-                              selectedReview.status === 'queued'
-                                ? 'Review queued'
-                                : selectedReview.status === 'reviewing'
-                                  ? 'Review in progress'
-                                  : 'Existing review opened',
-                            );
-                          },
+                      onRequest={(target, close, onError) =>
+                        requestPullRequestReview(
+                          target,
+                          close,
+                          openReview,
                           onError,
-                        );
-                      }}
+                        )
+                      }
                     >
                       <Button
                         disabled={disabled || !scanEnabled}
@@ -480,27 +473,7 @@ export function GitHubReview({
                   !snapshot.github.connected ||
                   !snapshot.codex.connected
                 }
-                onLatest={(job, select) => {
-                  const { repository, number, baseSha, headSha } = job;
-                  void change(
-                    'Checking the latest commit…',
-                    (signal) =>
-                      githubReviewAPI.reviewLatest(
-                        {
-                          repository,
-                          number,
-                          baseSha,
-                          headSha,
-                          revision: snapshot.config.revision,
-                        },
-                        signal,
-                      ),
-                    ({ selectedReview }) => {
-                      select(selectedReview);
-                      setNotice('Latest PR comparison checked');
-                    },
-                  );
-                }}
+                onLatest={checkLatestComparison}
                 retryDisabled={disabled || !scanEnabled}
                 key={snapshot.reviewAccount ?? snapshot.github.account ?? ''}
                 interactive={interactive && tab === 'history'}

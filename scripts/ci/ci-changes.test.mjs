@@ -107,16 +107,16 @@ describe('classifyChanges', () => {
   });
 
   test.each([
-    'codex-fixture',
-    'file-sha256',
-    'regular-file',
-    'shell-fixture',
-    'lib',
-    'test-e2e-diagnostics',
-    'test-temp',
-    'test-output',
-  ])('runs browser checks for scripts/lib/%s.mjs alone', (helper) => {
-    const result = classifyChanges([`scripts/lib/${helper}.mjs`]);
+    'scripts/lib/codex-fixture.mjs',
+    'scripts/lib/file-sha256.mjs',
+    'scripts/lib/regular-file.mjs',
+    'scripts/lib/shell-fixture.mjs',
+    'scripts/lib/lib.mjs',
+    'scripts/ci/test-e2e-diagnostics.mjs',
+    'scripts/lib/test-temp.mjs',
+    'scripts/lib/test-output.mjs',
+  ])('runs browser checks for %s alone', (helper) => {
+    const result = classifyChanges([helper]);
     expect(result.e2e).toBe(true);
     expect(result.browserMatrix.include).toHaveLength(4);
   });

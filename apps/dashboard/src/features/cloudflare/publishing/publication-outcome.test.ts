@@ -6,8 +6,9 @@ describe('publication acceptance certainty', () => {
   it('does not report possible acceptance for explicit validation, permission or configuration refusals', () => {
     for (const [status, code] of [
       [400, 'invalid_publication_request'],
-      [400, 'publication_hostname_forbidden'],
+      [400, 'publication_hostname_invalid'],
       [400, 'publication_desktop_origin'],
+      [400, 'publication_desktop_site'],
       [403, 'publication_forbidden'],
       [409, 'publication_instance_changed'],
       [409, 'publication_binding_unavailable'],
@@ -15,7 +16,6 @@ describe('publication acceptance certainty', () => {
       [409, 'publication_not_configured'],
       [409, 'publication_access_not_configured'],
       [409, 'publication_configuration_changed'],
-      [409, 'publication_hostname_busy'],
       [409, 'publication_site_retired'],
       [409, 'publication_desktop_site_conflict'],
       [400, 'publication_cookie_site'],

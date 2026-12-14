@@ -1,3 +1,4 @@
+import './notifications.css';
 import { codexSessions } from '../../shared/domains/codex/session-api';
 import { useCallback } from 'react';
 import { Button, StatusBar } from '@cofy-x/axv-nextstep';

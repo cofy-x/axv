@@ -1,5 +1,6 @@
 import { computeHostHeaders } from '../../api/compute';
 import { requestDesktop } from '../../api/desktop';
+import { AXV_HEADERS } from '../../api/headers';
 import { request } from '../../api/http';
 import { codexReadSignal, hostCodexPath, isVMSession } from './api';
 import type { CodexMetadataPatch, CodexSessionRecord } from './api';
@@ -47,7 +48,9 @@ class CodexSessions {
       });
     return requestDesktop<T>(path, {
       ...init,
-      ...(databaseId ? { headers: { 'X-AXV-Database-ID': databaseId } } : {}),
+      ...(databaseId
+        ? { headers: { [AXV_HEADERS.databaseId]: databaseId } }
+        : {}),
     });
   }
 

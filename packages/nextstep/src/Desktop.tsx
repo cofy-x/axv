@@ -13,7 +13,7 @@ import {
   windowWorkArea,
   workspaceLabel,
 } from './model';
-import { DialogOverlay, MenuOverlay } from './overlays';
+import { DialogOverlay, MenuOverlay } from './desktop/overlays';
 import type { Bounds, DesktopProps, Point } from './types';
 import { Dock } from './desktop/Dock';
 import { DesktopCanvas } from './desktop/DesktopCanvas';
@@ -399,8 +399,6 @@ export function Desktop(props: DesktopProps) {
               preview={gestures.windowPreview[win.id]}
               activateWindow={controller.activateWindow}
               beginWindowGesture={gestures.beginWindowGesture}
-              toggleShade={controller.toggleShade}
-              toggleZoom={controller.toggleZoom}
             />
           );
         })}

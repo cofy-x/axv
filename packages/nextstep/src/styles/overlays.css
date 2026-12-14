@@ -203,6 +203,20 @@
     2px 2px var(--ns-text-dark);
   user-select: text;
 }
+.ns-dialog.is-wide {
+  width: min(560px, calc(100vw - 24px));
+}
+@media (max-width: 460px) {
+  .ns-dialog.is-wide > .ns-dialog-main {
+    padding: 10px 12px 4px;
+  }
+  .ns-dialog.is-wide > .ns-dialog-main .ns-dialog-message {
+    margin-block-end: 4px;
+  }
+  .ns-dialog.is-wide > .ns-dialog-actions {
+    padding: 4px 12px 10px;
+  }
+}
 .ns-dialog-header {
   padding: 5px 8px;
   background: var(--ns-text);

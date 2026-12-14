@@ -1,3 +1,4 @@
+import '../project-files.css';
 import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
@@ -478,61 +479,71 @@ export function VMProjectFiles({
           />
           <VMProjectFilesPane
             desktop={desktop}
-            windowId={window.id}
-            projectId={id}
-            section={section}
-            interactive={interactive}
-            binding={binding}
-            editor={editor}
-            saving={saving}
-            reading={reading}
-            composing={composing}
-            dirty={dirty}
-            editing={editing}
-            unavailable={unavailable}
-            isReading={isReading}
-            folder={folder}
-            file={file}
-            cursor={cursor}
-            fileErrors={fileErrors}
-            error={error}
-            connectionDataPresent={!!connection.data}
-            connectionError={connection.error}
-            listingData={listing.data}
-            listingError={listing.error}
-            existingReconnect={existingReconnect}
-            feedback={feedback}
-            blockedRecovery={blockedRecovery}
-            pendingRecovery={pendingRecovery}
-            visibleNotice={visibleNotice}
-            observedTarget={observedTarget}
-            downloadAction={downloadAction}
-            directory={directory}
-            preview={preview}
-            editorInput={editorInput}
-            latest={latest}
-            filesActive={filesActive}
-            navigationGeneration={navigationGeneration}
-            inputGeneration={inputGeneration}
-            returnToDirectory={returnToDirectory}
-            inputPending={inputPending}
-            persist={persist}
-            focusContent={focusContent}
-            setPendingRecovery={setPendingRecovery}
-            setBlockedRecovery={setBlockedRecovery}
-            setOriginalBinding={setOriginalBinding}
-            setEditor={setEditor}
-            setManualFile={setManualFile}
-            setReadRequest={setReadRequest}
-            setRefresh={setRefresh}
-            setFeedback={setFeedback}
-            navigate={navigate}
-            save={save}
-            finishEditing={finishEditing}
-            reloadFile={reloadFile}
-            reconnectProject={reconnectProject}
-            checkFile={checkFile}
-            compositionChanged={compositionChanged}
+            view={{
+              windowId: window.id,
+              projectId: id,
+              section,
+              interactive,
+              isReading,
+              folder,
+              file,
+              cursor,
+              binding,
+            }}
+            editorState={{
+              editor,
+              saving,
+              reading,
+              composing,
+              dirty,
+              editing,
+              unavailable,
+              observedTarget,
+            }}
+            status={{
+              fileErrors,
+              error,
+              connectionDataPresent: !!connection.data,
+              connectionError: connection.error,
+              listingData: listing.data,
+              listingError: listing.error,
+              existingReconnect,
+              feedback,
+              blockedRecovery,
+              pendingRecovery,
+              visibleNotice,
+              downloadAction,
+            }}
+            refs={{
+              directory,
+              preview,
+              editorInput,
+              latest,
+              filesActive,
+              navigationGeneration,
+              inputGeneration,
+              returnToDirectory,
+            }}
+            actions={{
+              inputPending,
+              persist,
+              focusContent,
+              setPendingRecovery,
+              setBlockedRecovery,
+              setOriginalBinding,
+              setEditor,
+              setManualFile,
+              setReadRequest,
+              setRefresh,
+              setFeedback,
+              navigate,
+              save,
+              finishEditing,
+              reloadFile,
+              reconnectProject,
+              checkFile,
+              compositionChanged,
+            }}
           />
           <VMProjectToolPanes
             desktop={desktop}

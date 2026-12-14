@@ -1,3 +1,4 @@
+import './notifications.css';
 import { useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -12,6 +13,7 @@ import { notificationError, notificationsAPI } from './api';
 import { NotificationHistory } from './NotificationHistory';
 import { BrowserPushPanel } from './BrowserPushPanel';
 import { useNotificationResource } from './useNotificationResource';
+import { useDirtyCloseGuard } from '../../shared/desktop/dialogs';
 import { notificationKinds } from './types';
 import type { NotificationConfig, NotificationSnapshot } from './types';
 
@@ -72,23 +74,13 @@ export function NotificationsPanel({
       setClearToken(false);
     }
   }, [snapshot]);
-  useEffect(
-    () =>
-      desktop.beforeClose(window.id, async () => {
-        if (!dirty) return true;
-        const answer = await desktop.dialog({
-          title: 'Discard notification settings?',
-          message:
-            'Unsaved notification settings will be lost. Saved settings and delivery history are kept.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Discard settings', value: 'discard' },
-          ],
-        });
-        return answer?.button === 'discard';
-      }),
-    [desktop, window.id, dirty],
-  );
+  useDirtyCloseGuard(desktop, window.id, dirty, {
+    title: 'Discard notification settings?',
+    message:
+      'Unsaved notification settings will be lost. Saved settings and delivery history are kept.',
+    confirmLabel: 'Discard settings',
+    defaultButton: 'cancel',
+  });
 
   function edit(patch: Partial<NotificationConfig>) {
     if (!draft) return;

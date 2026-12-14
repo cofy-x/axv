@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 type ScenarioQuery interface {
@@ -177,142 +178,134 @@ func (s *Store) ApproveComparisonScenario(ctx context.Context, q reviewmodel.App
 		!reviewmodel.ComparisonRequestID.MatchString(q.ComparisonID) || name == "" || len(name) > 200 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	cfg, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(cfg.Account, q.Account) || cfg.Revision != q.Revision || !cfg.Watches(q.Repository) {
-		return reviewmodel.ErrConflict
-	}
-	j, err := ReadJob(ctx, tx, cfg.Account, q.Repository, q.Number, q.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrRetryStale
-	}
-	if err != nil {
-		return err
-	}
-	if !reviewmodel.ExactScenarioJob(j) || j.BaseSHA != q.BaseSHA {
-		return reviewmodel.ErrRetryStale
-	}
-	if err := LoadCandidateView(ctx, tx, &j); err != nil {
-		return err
-	}
-	c := reviewmodel.FindScenarioCandidate(j, q.CandidateID)
-	if c == nil || c.Status != "confirmed" || !reviewmodel.ValidReviewPath(c.Path) || c.Line < 1 || strings.TrimSpace(c.Title) == "" {
-		return reviewmodel.ErrScenarioApproval
-	}
-	source, err := ComparisonByID(ctx, tx, q.ComparisonID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrScenarioApproval
-	}
-	if err != nil {
-		return err
-	}
-	policy := cfg.Policy(j.Repository)
-	if source.CandidateID != c.ID || source.ScenarioID != "" || !reviewmodel.ComparisonPairMatches(j, source) || !reviewmodel.VerifiedScenarioDifferential(source) ||
-		!reviewmodel.ValidComparisonAssertion(source.Assertion) || !reviewmodel.ScenarioRuntimeMatches(policy, source.Runtime) {
-		return reviewmodel.ErrScenarioApproval
-	}
-	var count int
-	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),COALESCE(max(source_comparison_id=?),0) FROM review_comparison_scenarios WHERE account=? AND repository=?`, source.ID, j.Account, j.Repository).Scan(&count, &exists); err != nil {
-		return err
-	}
-	if count >= 8 && !exists {
-		return reviewmodel.ErrInvalid
-	}
-	key := reviewmodel.ScenarioFindingKey(c.Finding)
-	id := reviewmodel.ReviewDigest("comparison-scenario", strings.ToLower(j.Account), strings.ToLower(j.Repository), source.ID)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO review_comparison_scenarios(id,account,repository,name,path,title,side,match_key,source_comparison_id)
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		cfg, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(cfg.Account, q.Account) || cfg.Revision != q.Revision || !cfg.Watches(q.Repository) {
+			return reviewmodel.ErrConflict
+		}
+		j, err := ReadJob(ctx, tx, cfg.Account, q.Repository, q.Number, q.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrRetryStale
+		}
+		if err != nil {
+			return err
+		}
+		if !reviewmodel.ExactScenarioJob(j) || j.BaseSHA != q.BaseSHA {
+			return reviewmodel.ErrRetryStale
+		}
+		if err := LoadCandidateView(ctx, tx, &j); err != nil {
+			return err
+		}
+		c := reviewmodel.FindScenarioCandidate(j, q.CandidateID)
+		if c == nil || c.Status != "confirmed" || !reviewmodel.ValidReviewPath(c.Path) || c.Line < 1 || strings.TrimSpace(c.Title) == "" {
+			return reviewmodel.ErrScenarioApproval
+		}
+		source, err := ComparisonByID(ctx, tx, q.ComparisonID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrScenarioApproval
+		}
+		if err != nil {
+			return err
+		}
+		policy := cfg.Policy(j.Repository)
+		if source.CandidateID != c.ID || source.ScenarioID != "" || !reviewmodel.ComparisonPairMatches(j, source) || !reviewmodel.VerifiedScenarioDifferential(source) ||
+			!reviewmodel.ValidComparisonAssertion(source.Assertion) || !reviewmodel.ScenarioRuntimeMatches(policy, source.Runtime) {
+			return reviewmodel.ErrScenarioApproval
+		}
+		var count int
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT count(*),COALESCE(max(source_comparison_id=?),0) FROM review_comparison_scenarios WHERE account=? AND repository=?`, source.ID, j.Account, j.Repository).Scan(&count, &exists); err != nil {
+			return err
+		}
+		if count >= 8 && !exists {
+			return reviewmodel.ErrInvalid
+		}
+		key := reviewmodel.ScenarioFindingKey(c.Finding)
+		id := reviewmodel.ReviewDigest("comparison-scenario", strings.ToLower(j.Account), strings.ToLower(j.Repository), source.ID)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO review_comparison_scenarios(id,account,repository,name,path,title,side,match_key,source_comparison_id)
 		VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(account,repository,source_comparison_id) DO NOTHING`, id, j.Account, j.Repository, name, c.Path, c.Title, reviewmodel.ScenarioFindingSide(c.Side), key, source.ID); err != nil {
-		return err
-	}
-	if q.Enable && !policy.AutoCandidateValidation {
-		for _, watched := range cfg.Repositories {
-			if strings.EqualFold(watched, j.Repository) {
-				policy.AutoCandidateValidation = true
-				cfg.RepositoryPolicies[watched] = policy
-				break
+			return err
+		}
+		if q.Enable && !policy.AutoCandidateValidation {
+			for _, watched := range cfg.Repositories {
+				if strings.EqualFold(watched, j.Repository) {
+					policy.AutoCandidateValidation = true
+					cfg.RepositoryPolicies[watched] = policy
+					break
+				}
 			}
 		}
-	}
-	encoded, err := json.Marshal(cfg.RepositoryPolicies)
-	if err != nil {
+		encoded, err := json.Marshal(cfg.RepositoryPolicies)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE review_settings SET repository_policies=?,revision=revision+1 WHERE singleton=1`, string(encoded))
 		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE review_settings SET repository_policies=?,revision=revision+1 WHERE singleton=1`, string(encoded)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 func (s *Store) FinishCandidateValidation(ctx context.Context, w CandidateValidationWork, state, reason string, run reviewmodel.CandidateComparison, reused bool) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	cfg, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if cfg.Revision != w.Policy.Revision || !strings.EqualFold(cfg.Account, w.Job.Account) || !cfg.Watches(w.Job.Repository) {
-		return reviewmodel.ErrRetryStale
-	}
-	j, err := ReadJob(ctx, tx, cfg.Account, w.Job.Repository, w.Job.Number, w.Job.HeadSHA)
-	if err != nil {
-		return err
-	}
-	if !reviewmodel.ExactScenarioJob(j) || j.BaseSHA != w.Job.BaseSHA || j.EvidenceKey != w.Job.EvidenceKey {
-		return reviewmodel.ErrRetryStale
-	}
-	if err := LoadCandidateView(ctx, tx, &j); err != nil {
-		return err
-	}
-	c := reviewmodel.FindScenarioCandidate(j, w.Candidate.ID)
-	if c == nil || c.Revision != w.Candidate.Revision || c.Status != w.Candidate.Status || !reviewmodel.SameValidation(c.AutoValidation, w.Candidate.AutoValidation) {
-		return reviewmodel.ErrRetryStale
-	}
-	byRepo, err := ApprovedComparisonScenarios(ctx, tx, cfg.Account)
-	if err != nil {
-		return err
-	}
-	selected, _ := reviewmodel.CandidateScenario(j, *c, cfg.Policy(j.Repository), byRepo[strings.ToLower(j.Repository)])
-	if selected == nil || selected.ID != w.Scenario.ID {
-		return reviewmodel.ErrRetryStale
-	}
-	if state == "queued" {
-		if err := InsertCandidateComparison(ctx, tx, run); err != nil {
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		cfg, err := ReadSettings(ctx, tx)
+		if err != nil {
 			return err
 		}
-	}
-	if state == "verified" && c.VerificationScenarioID != "" && selected.MatchKey != reviewmodel.ScenarioFindingKey(c.Finding) {
-		// A head-only failure proves the approved assertion, not the model's
-		// interpretation of a differently titled finding in the same file.
-		state = "needs_review"
-		reason = "The approved assertion failed only on the PR head. Review the attached comparison before deciding whether it proves this finding."
-	}
-	if run.ID == "" && c.AutoValidation != nil {
-		run.ID = c.AutoValidation.ComparisonID
-	}
-	now := time.Now().UTC()
-	_, err = tx.ExecContext(ctx, `INSERT INTO review_candidate_validations(candidate_id,scenario_id,comparison_id,state,reason,reused,updated_at)
+		if cfg.Revision != w.Policy.Revision || !strings.EqualFold(cfg.Account, w.Job.Account) || !cfg.Watches(w.Job.Repository) {
+			return reviewmodel.ErrRetryStale
+		}
+		j, err := ReadJob(ctx, tx, cfg.Account, w.Job.Repository, w.Job.Number, w.Job.HeadSHA)
+		if err != nil {
+			return err
+		}
+		if !reviewmodel.ExactScenarioJob(j) || j.BaseSHA != w.Job.BaseSHA || j.EvidenceKey != w.Job.EvidenceKey {
+			return reviewmodel.ErrRetryStale
+		}
+		if err := LoadCandidateView(ctx, tx, &j); err != nil {
+			return err
+		}
+		c := reviewmodel.FindScenarioCandidate(j, w.Candidate.ID)
+		if c == nil || c.Revision != w.Candidate.Revision || c.Status != w.Candidate.Status || !reviewmodel.SameValidation(c.AutoValidation, w.Candidate.AutoValidation) {
+			return reviewmodel.ErrRetryStale
+		}
+		byRepo, err := ApprovedComparisonScenarios(ctx, tx, cfg.Account)
+		if err != nil {
+			return err
+		}
+		selected, _ := reviewmodel.CandidateScenario(j, *c, cfg.Policy(j.Repository), byRepo[strings.ToLower(j.Repository)])
+		if selected == nil || selected.ID != w.Scenario.ID {
+			return reviewmodel.ErrRetryStale
+		}
+		if state == "queued" {
+			if err := InsertCandidateComparison(ctx, tx, run); err != nil {
+				return err
+			}
+		}
+		if state == "verified" && c.VerificationScenarioID != "" && selected.MatchKey != reviewmodel.ScenarioFindingKey(c.Finding) {
+			// A head-only failure proves the approved assertion, not the model's
+			// interpretation of a differently titled finding in the same file.
+			state = "needs_review"
+			reason = "The approved assertion failed only on the PR head. Review the attached comparison before deciding whether it proves this finding."
+		}
+		if run.ID == "" && c.AutoValidation != nil {
+			run.ID = c.AutoValidation.ComparisonID
+		}
+		now := time.Now().UTC()
+		_, err = tx.ExecContext(ctx, `INSERT INTO review_candidate_validations(candidate_id,scenario_id,comparison_id,state,reason,reused,updated_at)
 		VALUES(?,?,NULLIF(?,''),?,?,?,?) ON CONFLICT(candidate_id) DO UPDATE SET comparison_id=excluded.comparison_id,state=excluded.state,reason=excluded.reason,reused=excluded.reused,updated_at=excluded.updated_at`,
-		c.ID, selected.ID, run.ID, state, reason, reused, now.UnixMilli())
-	if err != nil {
-		return err
-	}
-	if state == "verified" && c.CommentDraft == nil {
-		body := fmt.Sprintf("I reproduced the reported behavior using the approved %s scenario. The assertion passed on the common ancestor `%s` and failed on PR head `%s` (exit %d). AXV verified both actual checkouts and ran both sides on the same VM.",
-			selected.Name, run.Baseline.CheckoutSHA, run.Head.CheckoutSHA, *run.Head.AssertionExitCode)
-		if _, err := InsertCandidateCommentDraft(ctx, tx, c.ID, body, reviewmodel.CommentDraftAnchor(j, c.Finding), now); err != nil {
+			c.ID, selected.ID, run.ID, state, reason, reused, now.UnixMilli())
+		if err != nil {
 			return err
 		}
-	}
-	return tx.Commit()
+		if state == "verified" && c.CommentDraft == nil {
+			body := fmt.Sprintf("I reproduced the reported behavior using the approved %s scenario. The assertion passed on the common ancestor `%s` and failed on PR head `%s` (exit %d). AXV verified both actual checkouts and ran both sides on the same VM.",
+				selected.Name, run.Baseline.CheckoutSHA, run.Head.CheckoutSHA, *run.Head.AssertionExitCode)
+			if _, err := InsertCandidateCommentDraft(ctx, tx, c.ID, body, reviewmodel.CommentDraftAnchor(j, c.Finding), now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

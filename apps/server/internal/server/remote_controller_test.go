@@ -208,7 +208,7 @@ func TestRemoteConfigurationFailureAndBusyProfilePreserveLiveTransport(t *testin
 			}
 			var failure *remoteControlError
 			err := c.SetEnabled(context.Background(), false)
-			if !errors.As(err, &failure) || failure.code != wantCode || c.Status() != before || (*nodes)[0].closeCount() != 0 {
+			if !errors.As(err, &failure) || failure.Code != wantCode || c.Status() != before || (*nodes)[0].closeCount() != 0 {
 				t.Fatalf("configuration failure changed live connection: %+v %v", c.Status(), err)
 			}
 		})
@@ -222,7 +222,7 @@ func TestRemoteCloseFailurePreventsDuplicateNodesUntilServiceRestart(t *testing.
 	for _, enabled := range []bool{false, false, true} {
 		var failure *remoteControlError
 		err := c.SetEnabled(context.Background(), enabled)
-		if !errors.As(err, &failure) || failure.code != "remote_close_failed" {
+		if !errors.As(err, &failure) || failure.Code != "remote_close_failed" {
 			t.Fatalf("failed close was hidden: %v", err)
 		}
 	}
@@ -243,7 +243,7 @@ func TestRemoteUnsupportedCancellationAndClosedServiceDoNotEnable(t *testing.T) 
 	}
 	c.supported = false
 	var failure *remoteControlError
-	if !errors.As(c.SetEnabled(context.Background(), true), &failure) || failure.status != http.StatusNotImplemented {
+	if !errors.As(c.SetEnabled(context.Background(), true), &failure) || failure.Status != http.StatusNotImplemented {
 		t.Fatal("unsupported system enabled remote access")
 	}
 	remoteSwitch(t, c, false)
@@ -253,7 +253,7 @@ func TestRemoteUnsupportedCancellationAndClosedServiceDoNotEnable(t *testing.T) 
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.As(c.SetEnabled(context.Background(), true), &failure) || failure.code != "remote_stopping" {
+	if !errors.As(c.SetEnabled(context.Background(), true), &failure) || failure.Code != "remote_stopping" {
 		t.Fatal("closed controller restarted a node")
 	}
 	if len(*nodes) != 0 {

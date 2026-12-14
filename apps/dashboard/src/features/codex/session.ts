@@ -10,12 +10,12 @@ import {
 } from '../../shared/terminal/ws-buffers';
 import { sessionIsLive } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
-import { mergeSessionMetadata } from './metadata';
+import { mergeSessionMetadata } from '../../shared/domains/codex/metadata';
 import {
   mergeSessionActivity,
   mergeSessionSnapshot,
   publishSessionActivity,
-} from './activity';
+} from '../../shared/domains/codex/activity';
 
 export interface CodexConnectionState {
   phase:

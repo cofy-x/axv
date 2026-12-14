@@ -28,7 +28,7 @@ func allowed(w http.ResponseWriter, r *http.Request) bool {
 		fail(w, 403, "preview_forbidden", "Open preview controls from the AXV desktop.")
 		return false
 	}
-	if r.Header.Get("X-AXV-Host-ID") == "" {
+	if r.Header.Get(httpaccess.HostIDHeader) == "" {
 		fail(w, 409, "binding_changed", "The original AXV host identity is required for preview controls.")
 		return false
 	}
@@ -77,7 +77,7 @@ func (m *Manager) list(w http.ResponseWriter, r *http.Request) {
 	retired := 0
 	for i := len(m.entries) - 1; i >= 0; i-- {
 		e := m.entries[i]
-		if e.view.ProjectID != r.PathValue("projectId") || e.view.Binding.HostID != r.Header.Get("X-AXV-Host-ID") {
+		if e.view.ProjectID != r.PathValue("projectId") || e.view.Binding.HostID != r.Header.Get(httpaccess.HostIDHeader) {
 			continue
 		}
 		if e.view.State != "ready" {
@@ -105,7 +105,7 @@ func (m *Manager) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input Registration
-	if err := decodeControl(w, r, &input); err != nil || compute.ValidateRequestID(input.RequestID) != nil || input.Port < 1024 || input.Port > 65535 || input.Binding.ProjectID != r.PathValue("projectId") || input.Binding.HostID == "" || input.Binding.HostID != r.Header.Get("X-AXV-Host-ID") {
+	if err := decodeControl(w, r, &input); err != nil || compute.ValidateRequestID(input.RequestID) != nil || input.Port < 1024 || input.Port > 65535 || input.Binding.ProjectID != r.PathValue("projectId") || input.Binding.HostID == "" || input.Binding.HostID != r.Header.Get(httpaccess.HostIDHeader) {
 		fail(w, 400, "invalid_request", "Provide the original preview instance, request ID, complete binding and a guest TCP port from 1024 to 65535.")
 		return
 	}
@@ -234,7 +234,7 @@ func (m *Manager) stop(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	var selected *entry
 	for _, e := range m.entries {
-		if e.view.ID == r.PathValue("id") && e.view.ProjectID == r.PathValue("projectId") && e.view.Binding.HostID == r.Header.Get("X-AXV-Host-ID") {
+		if e.view.ID == r.PathValue("id") && e.view.ProjectID == r.PathValue("projectId") && e.view.Binding.HostID == r.Header.Get(httpaccess.HostIDHeader) {
 			selected = e
 			break
 		}

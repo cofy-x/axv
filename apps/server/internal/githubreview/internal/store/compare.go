@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/githubreview/internal/reviewmodel"
+	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
 func ComparisonReplay(ctx context.Context, db RowQuerier, q reviewmodel.ComparisonRequest) (bool, error) {
@@ -155,50 +156,44 @@ func (s *Store) RequestComparisonCheck(ctx context.Context, q reviewmodel.Compar
 }
 
 func (s *Store) InsertComparisonForCurrent(ctx context.Context, q reviewmodel.ComparisonRequest, current reviewmodel.Target, matchesJob func(reviewmodel.Config, reviewmodel.Job, reviewmodel.Target) bool) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	cfg, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(q.Account, cfg.Account) {
-		return reviewmodel.ErrConflict
-	}
-	if replay, err := ComparisonReplay(ctx, tx, q); err != nil || replay {
-		return err
-	}
-	if cfg.Revision != q.Revision || !cfg.Watches(q.Repository) {
-		return reviewmodel.ErrConflict
-	}
-	runtime, ok := cfg.Policy(q.Repository).ComparisonRuntime(q.RuntimeID)
-	if !ok {
-		return reviewmodel.ErrConflict
-	}
-	j, err := ReadJob(ctx, tx, cfg.Account, q.Repository, q.Number, q.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrRetryStale
-	}
-	if err != nil {
-		return err
-	}
-	if !reviewmodel.ComparisonEligible(j) || j.BaseSHA != q.BaseSHA || !matchesJob(cfg.Config, j, current) {
-		return reviewmodel.ErrRetryStale
-	}
-	owned, err := CandidateOnComparison(ctx, tx, j, q.CandidateID)
-	if err != nil {
-		return err
-	}
-	if !owned {
-		return reviewmodel.ErrCandidateConflict
-	}
-	run := reviewmodel.NewCandidateComparison(j, q.CandidateID, q.RequestID, runtime, q.Assertion, time.Now().UTC())
-	if err := InsertCandidateComparison(ctx, tx, run); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		cfg, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(q.Account, cfg.Account) {
+			return reviewmodel.ErrConflict
+		}
+		if replay, err := ComparisonReplay(ctx, tx, q); err != nil || replay {
+			return err
+		}
+		if cfg.Revision != q.Revision || !cfg.Watches(q.Repository) {
+			return reviewmodel.ErrConflict
+		}
+		runtime, ok := cfg.Policy(q.Repository).ComparisonRuntime(q.RuntimeID)
+		if !ok {
+			return reviewmodel.ErrConflict
+		}
+		j, err := ReadJob(ctx, tx, cfg.Account, q.Repository, q.Number, q.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrRetryStale
+		}
+		if err != nil {
+			return err
+		}
+		if !reviewmodel.ComparisonEligible(j) || j.BaseSHA != q.BaseSHA || !matchesJob(cfg.Config, j, current) {
+			return reviewmodel.ErrRetryStale
+		}
+		owned, err := CandidateOnComparison(ctx, tx, j, q.CandidateID)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return reviewmodel.ErrCandidateConflict
+		}
+		run := reviewmodel.NewCandidateComparison(j, q.CandidateID, q.RequestID, runtime, q.Assertion, time.Now().UTC())
+		return InsertCandidateComparison(ctx, tx, run)
+	})
 }
 
 type ComparisonBaseState struct {

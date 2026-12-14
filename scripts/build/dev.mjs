@@ -3,7 +3,7 @@ import {
   createDevelopmentRun,
   developmentEnvironment,
   developmentProfile,
-} from '../lib/dev-profile.mjs';
+} from './dev-profile.mjs';
 import {
   command,
   exitAfterCleanup,

@@ -1,1 +1,0 @@
-export { cloudflareApp } from './definition';

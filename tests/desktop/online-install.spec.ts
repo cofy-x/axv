@@ -4,6 +4,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test';
 import type { DesktopLayout } from '@cofy-x/axv-nextstep';
 import {
   activate,
+  choose,
   expect,
   expectedDownloadFilename,
   launch,
@@ -16,11 +17,6 @@ import {
   replaceEditorText,
 } from '../helpers/code-editor-helpers';
 import { openVMEditorFixture } from '../helpers/vm-editor-fixture';
-
-async function choose(control: Locator, touch: boolean) {
-  if (touch) await control.tap();
-  else await control.click();
-}
 
 function layoutGeometry(layout: DesktopLayout) {
   return {

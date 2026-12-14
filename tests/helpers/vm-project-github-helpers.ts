@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { installComputeRouteMock } from './compute-mock';
 import { expect, menuItem } from './helpers';
 import type {
   GitDiffScope,
@@ -240,176 +241,167 @@ export async function fixture(page: Page, associated = true) {
   let delayed: ReturnType<typeof deferredRequest> | undefined;
   let delayedBinding: ReturnType<typeof deferredRequest> | undefined;
   let delayedAssociation: ReturnType<typeof deferredRequest> | undefined;
-  await page.route('**/api/compute/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const json = (value: unknown, status = 200) =>
-      route.fulfill({ status, json: value });
-    if (path === '/api/compute/info')
-      return json({
-        configured: true,
-        hostId: project.hostId,
-        providers: [],
-        images: [],
-      });
-    if (path === '/api/compute/machines') return json({ machines: [] });
-    if (path === '/api/compute/volumes') return json({ volumes: [] });
-    if (path === '/api/compute/projects') return json({ projects: [project] });
-    if (!path.startsWith(`/api/compute/projects/${project.id}/`))
-      return route.continue();
-    expect(route.request().headers()['x-axv-host-id']).toBe(project.hostId);
-    if (path.endsWith('/binding')) {
-      bindingRequests++;
-      if (delayedBinding) {
-        const wait = delayedBinding;
-        delayedBinding = undefined;
-        wait.received();
-        await wait.gate;
+  await installComputeRouteMock(page, {
+    hostId: project.hostId,
+    projectPrefix: `/api/compute/projects/${project.id}/`,
+    projects: ({ json }) => json({ projects: [project] }),
+    onProjectRoute: async ({ route, path, json }) => {
+      if (path.endsWith('/binding')) {
+        bindingRequests++;
+        if (delayedBinding) {
+          const wait = delayedBinding;
+          delayedBinding = undefined;
+          wait.received();
+          await wait.gate;
+        }
+        return json({ project, binding });
       }
-      return json({ project, binding });
-    }
-    if (path.endsWith('/files/list'))
-      return json({
-        project,
-        binding,
-        entries: [
+      if (path.endsWith('/files/list'))
+        return json({
+          project,
+          binding,
+          entries: [
+            {
+              name: 'main.ts',
+              path: 'main.ts',
+              kind: 'file',
+              size: 10,
+              modifiedAt: project.createdAt,
+            },
+          ],
+        });
+      if (path.endsWith('/files/read'))
+        return json({
+          project,
+          binding,
+          path: 'main.ts',
+          content: 'Saved code\n',
+          sha256: 'file-sha',
+          size: 11,
+          modifiedAt: project.createdAt,
+        });
+      if (path.includes('/tasks') || path.includes('/task-requests')) {
+        taskRequests++;
+        return json(
           {
-            name: 'main.ts',
-            path: 'main.ts',
-            kind: 'file',
-            size: 10,
-            modifiedAt: project.createdAt,
+            code: 'task_capacity',
+            error: 'All retained task receipts are occupied.',
           },
-        ],
-      });
-    if (path.endsWith('/files/read'))
-      return json({
-        project,
-        binding,
-        path: 'main.ts',
-        content: 'Saved code\n',
-        sha256: 'file-sha',
-        size: 11,
-        modifiedAt: project.createdAt,
-      });
-    if (path.includes('/tasks') || path.includes('/task-requests')) {
-      taskRequests++;
-      return json(
-        {
-          code: 'task_capacity',
-          error: 'All retained task receipts are occupied.',
-        },
-        409,
-      );
-    }
-    if (path.endsWith('/github')) {
-      if (delayedAssociation) {
-        const wait = delayedAssociation;
-        delayedAssociation = undefined;
+          409,
+        );
+      }
+      if (path.endsWith('/github')) {
+        if (delayedAssociation) {
+          const wait = delayedAssociation;
+          delayedAssociation = undefined;
+          wait.received();
+          await wait.gate;
+        }
+        return json(structuredClone(state));
+      }
+      const action = path.split('/').at(-1)!;
+      const input = route.request().postDataJSON();
+      requests.push({ action, ...input });
+      if (JSON.stringify(input.binding) !== JSON.stringify(binding))
+        return json(
+          {
+            code: 'binding_changed',
+            error: 'The original VM binding changed. Reconnect explicitly.',
+          },
+          409,
+        );
+      if (input.revision !== state.revision)
+        return json(
+          {
+            code: 'github_association_changed',
+            error: 'The GitHub association changed.',
+          },
+          409,
+        );
+      if (
+        (action === 'review' ||
+          action === 'associate' ||
+          action === 'refresh') &&
+        !authentication
+      )
+        return json(
+          {
+            code: 'github_authentication_required',
+            error: 'Authenticate the dedicated guest AXV GitHub profile.',
+          },
+          401,
+        );
+      if (action === 'associate') {
+        expect(input.repositoryId).toBe(repository(input.repository).id);
+        expect(input.accountId).toBe(account.id);
+        state = {
+          revision: state.revision + 1,
+          association: {
+            repository: repository(input.repository),
+            account,
+            machineId: binding.machineId,
+            profile: 'axv',
+            updatedAt: project.createdAt,
+          },
+        };
+        next = observation(state.association!.repository);
+        return json(state);
+      }
+      if (action === 'clear') {
+        state = { revision: state.revision + 1 };
+        return json(state);
+      }
+      if (action === 'refresh') {
+        expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
+        if (failure)
+          return json({ code: 'github_rate_limited', error: failure }, 429);
+      }
+      if (action === 'workspace') {
+        expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
+        return json({
+          binding: { ...binding },
+          revision: state.revision,
+          workspace: workspaceSnapshot(),
+        });
+      }
+      if (action === 'diff') {
+        const targetPath = String(input.path || '');
+        const scope = (input.diffScope || 'unstaged') as GitDiffScope;
+        const diffBody =
+          scope === 'untracked'
+            ? '--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,1 @@\n+draft note\n'
+            : `--- a/${targetPath}\n+++ b/${targetPath}\n@@ -1,1 +1,2 @@\n+updated in VM (${scope})\n`;
+        return json({
+          binding: { ...binding },
+          revision: state.revision,
+          diff: {
+            path: targetPath,
+            scope,
+            headSha: sha,
+            diff: diffBody,
+            binary: false,
+            truncated: false,
+            byteLength: diffBody.length,
+            observedAt: '2026-11-06T01:06:00Z',
+          },
+        });
+      }
+      const result = {
+        binding: { ...binding },
+        revision: state.revision,
+        observation:
+          action === 'review'
+            ? observation(repository(input.repository))
+            : structuredClone(next),
+      };
+      if (action === 'refresh' && delayed) {
+        const wait = delayed;
+        delayed = undefined;
         wait.received();
         await wait.gate;
       }
-      return json(structuredClone(state));
-    }
-    const action = path.split('/').at(-1)!;
-    const input = route.request().postDataJSON();
-    requests.push({ action, ...input });
-    if (JSON.stringify(input.binding) !== JSON.stringify(binding))
-      return json(
-        {
-          code: 'binding_changed',
-          error: 'The original VM binding changed. Reconnect explicitly.',
-        },
-        409,
-      );
-    if (input.revision !== state.revision)
-      return json(
-        {
-          code: 'github_association_changed',
-          error: 'The GitHub association changed.',
-        },
-        409,
-      );
-    if (
-      (action === 'review' || action === 'associate' || action === 'refresh') &&
-      !authentication
-    )
-      return json(
-        {
-          code: 'github_authentication_required',
-          error: 'Authenticate the dedicated guest AXV GitHub profile.',
-        },
-        401,
-      );
-    if (action === 'associate') {
-      expect(input.repositoryId).toBe(repository(input.repository).id);
-      expect(input.accountId).toBe(account.id);
-      state = {
-        revision: state.revision + 1,
-        association: {
-          repository: repository(input.repository),
-          account,
-          machineId: binding.machineId,
-          profile: 'axv',
-          updatedAt: project.createdAt,
-        },
-      };
-      next = observation(state.association!.repository);
-      return json(state);
-    }
-    if (action === 'clear') {
-      state = { revision: state.revision + 1 };
-      return json(state);
-    }
-    if (action === 'refresh') {
-      expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
-      if (failure)
-        return json({ code: 'github_rate_limited', error: failure }, 429);
-    }
-    if (action === 'workspace') {
-      expect(Object.keys(input).sort()).toEqual(['binding', 'revision']);
-      return json({
-        binding: { ...binding },
-        revision: state.revision,
-        workspace: workspaceSnapshot(),
-      });
-    }
-    if (action === 'diff') {
-      const targetPath = String(input.path || '');
-      const scope = (input.diffScope || 'unstaged') as GitDiffScope;
-      const diffBody =
-        scope === 'untracked'
-          ? '--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,1 @@\n+draft note\n'
-          : `--- a/${targetPath}\n+++ b/${targetPath}\n@@ -1,1 +1,2 @@\n+updated in VM (${scope})\n`;
-      return json({
-        binding: { ...binding },
-        revision: state.revision,
-        diff: {
-          path: targetPath,
-          scope,
-          headSha: sha,
-          diff: diffBody,
-          binary: false,
-          truncated: false,
-          byteLength: diffBody.length,
-          observedAt: '2026-11-06T01:06:00Z',
-        },
-      });
-    }
-    const result = {
-      binding: { ...binding },
-      revision: state.revision,
-      observation:
-        action === 'review'
-          ? observation(repository(input.repository))
-          : structuredClone(next),
-    };
-    if (action === 'refresh' && delayed) {
-      const wait = delayed;
-      delayed = undefined;
-      wait.received();
-      await wait.gate;
-    }
-    return json(result);
+      return json(result);
+    },
   });
   return {
     requests,

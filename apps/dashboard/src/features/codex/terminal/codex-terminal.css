@@ -27,18 +27,6 @@
 .codex-archived-label {
   font-weight: bold;
 }
-.codex-session-details {
-  font-size: var(--ns-font-size-secondary);
-  line-height: 1.45;
-}
-.codex-session-details code {
-  font: var(--ns-font-size-secondary) var(--ns-mono);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.codex-session-details > p {
-  margin: 12px 0 0;
-}
 .codex-attach-command code {
   display: block;
   margin: 5px 0 8px;
@@ -98,7 +86,7 @@
   flex-shrink: 0;
   padding: 6px 8px;
   border-top: 1px solid var(--ns-shadow);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   font-size: 12px;
 }
 .codex-action-bar[data-waiting-state='waiting_approval'],

@@ -1,5 +1,9 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import {
+  openMachineInspectorTarget,
+  openVMProjectTasks,
+} from '../../../shared/desktop/app-launchers';
 import type {
   VMProject,
   VMProjectBinding,
@@ -71,11 +75,11 @@ export function VMProjectToolbar({
         <Button
           disabled={!windowInteractive}
           onClick={() =>
-            desktop.openApp(
-              'project-files',
-              { hostId, vmTasksProjectId: projectId },
-              { title: `Tasks · ${project?.name || 'VM project'}` },
-            )
+            openVMProjectTasks(desktop, {
+              hostId,
+              projectId,
+              title: `Tasks · ${project?.name || 'VM project'}`,
+            })
           }
         >
           Tasks
@@ -84,13 +88,11 @@ export function VMProjectToolbar({
           <Button
             disabled={!windowInteractive}
             onClick={() =>
-              desktop.openApp(
-                'machine-inspector',
-                { hostId: binding.hostId, machineId: binding.machineId },
-                {
-                  title: `${project?.name || binding.machineId} — Inspector`,
-                },
-              )
+              openMachineInspectorTarget(desktop, {
+                hostId: binding.hostId,
+                machineId: binding.machineId,
+                title: `${project?.name || binding.machineId} — Inspector`,
+              })
             }
           >
             VM Inspector

@@ -11,7 +11,10 @@ import {
 } from './CloudflarePublicationForm';
 import type { PublishDraft } from './CloudflarePublicationForm';
 import { publicationActionReview } from './publication-action';
-import { unconfirmedPublicationRequest } from './publication-outcome';
+import {
+  publicationPhase,
+  unconfirmedPublicationRequest,
+} from './publication-outcome';
 import {
   allocatedPublicationHostname,
   checkPublicationActionReceipt,
@@ -43,30 +46,7 @@ async function readProjects(signal: AbortSignal) {
   return vmProjectsAPI.list(runtime.hostId, signal, runtime.generation);
 }
 
-export function publicationPhase(record: CloudflarePublication) {
-  if (record.state === 'published' || record.state === 'removed')
-    return undefined;
-  const labels: Record<string, string> = {
-    'verify-target': 'Checking the original service',
-    dns: 'Creating DNS record',
-    ingress: 'Updating tunnel ingress',
-    'revoke-origin': 'Revoking AXV access',
-    'remove-ingress': 'Removing tunnel ingress',
-    'remove-dns': 'Removing DNS record',
-    'retry-original': 'Retrying the original target',
-    'restore-original': 'Restoring the original publication',
-    'restart-required': 'Review before resuming the original service',
-    persistence: 'Recording publication state',
-  };
-  return (
-    labels[record.phase] ||
-    (record.state === 'provisioning'
-      ? 'Updating publication'
-      : record.state === 'removing'
-        ? 'Removing publication'
-        : undefined)
-  );
-}
+export { publicationPhase } from './publication-outcome';
 
 export function CloudflarePublishing({
   active,

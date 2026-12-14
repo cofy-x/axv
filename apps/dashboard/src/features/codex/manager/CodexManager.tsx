@@ -1,3 +1,4 @@
+import '../codex.css';
 import {
   useCallback,
   useEffect,
@@ -27,7 +28,7 @@ import {
 import { useHostFolderPicker } from './use-host-folder-picker';
 import { useDraftNamespace } from '../../../shared/drafts/context';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
-import { hasActivityAction } from '../activity';
+import { hasActivityAction } from '../../../shared/domains/codex/activity';
 
 export function CodexManager({
   desktop,

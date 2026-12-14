@@ -9,7 +9,7 @@ import {
   mergeSessionSnapshot,
   publishSessionActivity,
   reviewSessionActivity,
-} from '../activity';
+} from '../../../shared/domains/codex/activity';
 import { sessionIsLive, sessionKey } from '../../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../../shared/domains/codex/api';
 import {
@@ -17,7 +17,7 @@ import {
   renameSession,
   setSessionArchived,
 } from '../actions';
-import { mergeSessionMetadata } from '../metadata';
+import { mergeSessionMetadata } from '../../../shared/domains/codex/metadata';
 import {
   CodexResumeRequests,
   launchRejectedBeforeStart,

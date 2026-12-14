@@ -3,7 +3,7 @@ import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { isVMSession, sessionTitle } from '../../shared/domains/codex/api';
-import { activityLabel } from './activity';
+import { activityLabel } from '../../shared/domains/codex/activity';
 import { openTerminalWindow } from '../../shared/desktop/app-launchers';
 
 interface TerminalDetails {

@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { APIRequestContext, Locator, Page, Route } from '@playwright/test';
+import type { APIRequestContext, Page, Route } from '@playwright/test';
 import type { DesktopLayout } from '@cofy-x/axv-nextstep';
 import {
   activate,
+  choose,
   expect,
   menuItem,
   persistedLayout,
@@ -50,11 +51,6 @@ async function featureAsset(source: string) {
 
 function routeAsset(path: string) {
   return (url: URL) => url.pathname === path;
-}
-
-async function choose(control: Locator, touch: boolean) {
-  if (touch) await control.tap();
-  else await control.click();
 }
 
 async function launchTerminal(page: Page, touch: boolean) {

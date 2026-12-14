@@ -223,7 +223,7 @@ func failure(w http.ResponseWriter, err error) {
 		log.Printf("compute API: %v", err)
 		message = "The compute operation could not be completed. Check the host service log."
 	}
-	write(w, status, map[string]string{"code": code, "error": message})
+	httpx.WriteError(w, status, code, message)
 }
 
 var terminalPath = regexp.MustCompile(`^terminals/[a-f0-9]{32}(/attach)?$`)

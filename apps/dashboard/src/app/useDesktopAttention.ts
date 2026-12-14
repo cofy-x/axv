@@ -19,11 +19,11 @@ import type { Machine } from '../shared/domains/machines/types';
 import {
   mergeSessionActivity,
   subscribeSessionActivityPassive,
-} from '../features/codex/activity';
+} from '../shared/domains/codex/activity';
 import {
   mergeSessionMetadata,
   subscribeSessionMetadata,
-} from '../features/codex/metadata';
+} from '../shared/domains/codex/metadata';
 
 export {
   attentionPillSummary,

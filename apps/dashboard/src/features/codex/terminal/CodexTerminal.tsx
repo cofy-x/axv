@@ -1,5 +1,13 @@
+import '../codex.css';
 import { DEFAULT_TERMINAL_SIZE } from '../../../shared/terminal/terminal-size';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
 import { useSharedDesktopAttention } from '../../../shared/desktop/DesktopAttentionContext';
@@ -31,16 +39,15 @@ import { isWaitingActivityState } from './quick-input';
 import { useCodexSessionSwitcher } from './useCodexSessionSwitcher';
 import { useCodexTerminalActions } from './useCodexTerminalActions';
 
-function mayFocus() {
-  return !document.querySelector('.ns-dialog-layer, .ns-menu-layer');
-}
-
 export function CodexTerminal({
   window,
   desktop,
   interactive = true,
   visible = true,
 }: AppWindowProps) {
+  const desktopRef = useRef(desktop);
+  desktopRef.current = desktop;
+  const mayFocus = useCallback(() => !desktopRef.current.isOverlayOpen?.(), []);
   const id = window.params.sessionId;
   const runId = window.params.runId;
   const vmHostId = window.params.hostId || '';
@@ -118,7 +125,7 @@ export function CodexTerminal({
     )
       terminal.current?.focus();
     else if (!active) terminal.current?.blur();
-  }, [active, interactive]);
+  }, [active, interactive, mayFocus]);
 
   useEffect(() => {
     if (state.session) setTitle(window.id, sessionWindowTitle(state.session));
@@ -268,6 +275,7 @@ export function CodexTerminal({
     active,
     interactive,
     visible,
+    mayFocus,
   ]);
 
   useCodexTerminalCommands({

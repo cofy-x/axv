@@ -10,7 +10,11 @@ import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import {
   openCodexSession,
   openGitHubReviewTarget,
+  openHostProject,
   openMachineInspector,
+  openVMProject,
+  openVMProjectVolume,
+  openVMProjectsLauncher,
 } from '../../shared/desktop/app-launchers';
 import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
 import type { Machine } from '../../shared/domains/machines/api';
@@ -172,15 +176,12 @@ export function WelcomeMachinesSection({
                 {canOpenFiles && volumeId && (
                   <Button
                     onClick={() =>
-                      desktop.openApp(
-                        'project-files',
-                        {
-                          hostId: machine.hostId,
-                          machineId: machine.id,
-                          vmProjectVolumeId: volumeId,
-                        },
-                        { title: `${machine.spec.name} — Project Files` },
-                      )
+                      openVMProjectVolume(desktop, {
+                        hostId: machine.hostId,
+                        machineId: machine.id,
+                        volumeId,
+                        title: `${machine.spec.name} — Project Files`,
+                      })
                     }
                   >
                     Projects
@@ -216,9 +217,10 @@ export function WelcomeProjectsSection({
           type="button"
           className="welcome-section-link"
           onClick={() =>
-            desktop.openApp('project-files', {
-              ...(vmProjects.length > 0 ? { projectLocation: 'vm' } : {}),
-            })
+            openVMProjectsLauncher(
+              desktop,
+              vmProjects.length > 0 ? { location: 'vm' } : undefined,
+            )
           }
         >
           Manage
@@ -237,11 +239,11 @@ export function WelcomeProjectsSection({
             <div className="welcome-item-actions">
               <Button
                 onClick={() =>
-                  desktop.openApp(
-                    'project-files',
-                    { vmProjectId: project.id, hostId: project.hostId },
-                    { title: `VM · ${project.name}` },
-                  )
+                  openVMProject(desktop, {
+                    projectId: project.id,
+                    hostId: project.hostId,
+                    title: `VM · ${project.name}`,
+                  })
                 }
               >
                 Open
@@ -265,11 +267,10 @@ export function WelcomeProjectsSection({
                 <div className="welcome-item-actions">
                   <Button
                     onClick={() =>
-                      desktop.openApp(
-                        'project-files',
-                        { projectId: project.id },
-                        { title: label },
-                      )
+                      openHostProject(desktop, {
+                        projectId: project.id,
+                        title: label,
+                      })
                     }
                   >
                     Open

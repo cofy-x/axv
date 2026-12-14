@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createCodexFixture } from '../lib/codex-fixture.mjs';
-import { verifyProfileLog } from '../lib/profile-log-check.mjs';
+import { verifyProfileLog } from './smoke/profile-log-check.mjs';
 import {
   captureCommand,
   dispose,

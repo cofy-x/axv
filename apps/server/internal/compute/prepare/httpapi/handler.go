@@ -32,7 +32,7 @@ func New(service preparation, instanceID string) http.Handler {
 	return guarded(instanceID, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, prefix)
 		if path == r.URL.Path {
-			respond(w, 404, map[string]string{"code": "not_found", "error": "Preparation endpoint was not found."})
+			httpx.WriteError(w, 404, "not_found", "Preparation endpoint was not found.")
 			return
 		}
 		var value any
@@ -48,7 +48,7 @@ func New(service preparation, instanceID string) http.Handler {
 			}{check, instanceID}
 		case path == "disconnect" && r.Method == http.MethodPost:
 			var request prepare.DisconnectRequest
-			if err = decode(r, &request); err == nil {
+			if err = decode(w, r, &request); err == nil {
 				err = service.Disconnect(r.Context(), request)
 				value = map[string]bool{"disconnected": err == nil}
 			}
@@ -60,12 +60,12 @@ func New(service preparation, instanceID string) http.Handler {
 			value = map[string][]prepare.GuestRelease{"versions": versions}
 		case path == "plan" && r.Method == http.MethodPost:
 			var request prepare.Request
-			if err = decode(r, &request); err == nil {
+			if err = decode(w, r, &request); err == nil {
 				value, err = service.Plan(r.Context(), request)
 			}
 		case path == "jobs" && r.Method == http.MethodPost:
 			var request prepare.StartRequest
-			if err = decode(r, &request); err == nil {
+			if err = decode(w, r, &request); err == nil {
 				value, err = service.Start(r.Context(), request)
 				status = http.StatusAccepted
 			}
@@ -75,7 +75,7 @@ func New(service preparation, instanceID string) http.Handler {
 				value, err = service.Job(r.Context(), parts[0])
 			} else if len(parts) == 2 && parts[0] != "" && r.Method == http.MethodPost && (parts[1] == "retry" || parts[1] == "cancel") {
 				var request prepare.ActionRequest
-				if err = decode(r, &request); err == nil {
+				if err = decode(w, r, &request); err == nil {
 					if parts[1] == "retry" {
 						value, err = service.Retry(r.Context(), parts[0], request)
 						status = http.StatusAccepted
@@ -99,7 +99,7 @@ func New(service preparation, instanceID string) http.Handler {
 
 func Unavailable(instanceID string, cause error) http.Handler {
 	return guarded(instanceID, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		respond(w, 503, map[string]string{"code": "preparation_unavailable", "error": fmt.Sprintf("VM preparation is unavailable; existing data was preserved: %v", cause)})
+		httpx.WriteError(w, 503, "preparation_unavailable", fmt.Sprintf("VM preparation is unavailable; existing data was preserved: %v", cause))
 	}))
 }
 
@@ -108,19 +108,19 @@ func guarded(instanceID string, next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		mutation := r.Method != http.MethodGet && r.Method != http.MethodHead
 		if !httpaccess.LocalRequest(r, mutation) {
-			respond(w, 403, map[string]string{"code": "preparation_forbidden", "error": "VM preparation requires a same-origin connection from this computer."})
+			httpx.WriteError(w, 403, "preparation_forbidden", "VM preparation requires a same-origin connection from this computer.")
 			return
 		}
-		if mutation && (instanceID == "" || r.Header.Get("X-AXV-Instance-ID") != instanceID) {
-			respond(w, 409, map[string]string{"code": "instance_changed", "error": "The AXV desktop instance changed. Refresh preparation before continuing."})
+		if mutation && (instanceID == "" || r.Header.Get(httpaccess.InstanceIDHeader) != instanceID) {
+			httpx.WriteError(w, 409, "instance_changed", "The AXV desktop instance changed. Refresh preparation before continuing.")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func decode(r *http.Request, value any) error {
-	err := httpx.DecodeJSON(nil, r, value, httpx.DecodeOptions{
+func decode(w http.ResponseWriter, r *http.Request, value any) error {
+	err := httpx.DecodeJSON(w, r, value, httpx.DecodeOptions{
 		MaxBytes:           64 << 10,
 		RequireContentType: true,
 		RequireObject:      true,
@@ -155,7 +155,7 @@ func (e *responseError) Error() string { return e.message }
 func writeError(w http.ResponseWriter, err error) {
 	var protocol *responseError
 	if errors.As(err, &protocol) {
-		respond(w, protocol.status, map[string]string{"code": protocol.code, "error": protocol.message})
+		httpx.WriteError(w, protocol.status, protocol.code, protocol.message)
 		return
 	}
 	var typed *prepare.Error
@@ -174,7 +174,7 @@ func writeError(w http.ResponseWriter, err error) {
 		respond(w, status, typed)
 		return
 	}
-	respond(w, 500, map[string]string{"code": "preparation_failed", "error": err.Error()})
+	httpx.WriteError(w, 500, "preparation_failed", err.Error())
 }
 
 func respond(w http.ResponseWriter, status int, value any) {

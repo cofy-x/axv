@@ -8,7 +8,7 @@
   min-width: 0;
   padding: 12px 14px;
   border: 1px solid var(--ns-mid);
-  background: var(--ns-surface);
+  background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
 .cloudflare-content legend {
@@ -92,8 +92,8 @@
   background: color-mix(in srgb, var(--axv-success-accent) 9%, var(--ns-light));
 }
 .cloudflare-wizard-step.is-active {
-  border-color: var(--ns-ink);
-  color: var(--ns-ink);
+  border-color: var(--ns-text);
+  color: var(--ns-text);
   font-weight: bold;
   box-shadow: var(--ns-recessed);
 }
@@ -188,7 +188,7 @@
   margin: 4px 0 0;
   font-size: 15px;
   font-weight: bold;
-  color: var(--ns-ink);
+  color: var(--ns-text);
 }
 .cloudflare-metric-sub {
   display: block;

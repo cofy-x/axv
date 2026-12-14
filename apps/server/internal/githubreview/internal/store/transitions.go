@@ -58,56 +58,51 @@ func EnqueueJobs(ctx context.Context, tx *sql.Tx, account string, observations, 
 }
 
 func (s *Store) StartReview(ctx context.Context, job reviewmodel.Job, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if !settings.Connected() || (!settings.Enabled && !job.ManualReview) || !strings.EqualFold(settings.Account, job.Account) {
-		return reviewmodel.ErrInactive
-	}
-	if settings.WatchOnly && !job.ManualReview && !settings.Watches(job.Repository) {
-		return reviewmodel.ErrInactive
-	}
-	if !settings.Watches(job.Repository) && !job.Requested {
-		return reviewmodel.ErrConflict
-	}
-	budget, err := ReadBudget(ctx, tx, now)
-	if err != nil {
-		return err
-	}
-	if budget.Used >= settings.DailyLimit {
-		return reviewmodel.ErrDailyLimit
-	}
-	stage, err := json.Marshal(reviewmodel.ReviewStage{AuthorContext: job.AuthorContext, Status: "running", StartedAt: now.UTC(), UpdatedAt: now.UTC(), Messages: []reviewmodel.ReviewMessage{{At: now.UTC(), Text: "Reserved a local Codex review for this revision."}}})
-	if err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, `
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !settings.Connected() || (!settings.Enabled && !job.ManualReview) || !strings.EqualFold(settings.Account, job.Account) {
+			return reviewmodel.ErrInactive
+		}
+		if settings.WatchOnly && !job.ManualReview && !settings.Watches(job.Repository) {
+			return reviewmodel.ErrInactive
+		}
+		if !settings.Watches(job.Repository) && !job.Requested {
+			return reviewmodel.ErrConflict
+		}
+		budget, err := ReadBudget(ctx, tx, now)
+		if err != nil {
+			return err
+		}
+		if budget.Used >= settings.DailyLimit {
+			return reviewmodel.ErrDailyLimit
+		}
+		stage, err := json.Marshal(reviewmodel.ReviewStage{AuthorContext: job.AuthorContext, Status: "running", StartedAt: now.UTC(), UpdatedAt: now.UTC(), Messages: []reviewmodel.ReviewMessage{{At: now.UTC(), Text: "Reserved a local Codex review for this revision."}}})
+		if err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `
   UPDATE review_jobs SET status='reviewing', error='', updated_at=?, review_stage=?
 		WHERE account=? AND repository=? AND number=? AND base_sha=? AND head_sha=? AND status='queued' AND selected_for_head=1
 	`, now.UnixMilli(), string(stage), job.Account, job.Repository, job.Number, job.BaseSHA, job.HeadSHA)
-	if err != nil {
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return reviewmodel.ErrConflict
+		}
+		if err := SeedEvidence(ctx, tx, job, settings.Policy(job.Repository), now); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO review_attempts (started_at) VALUES (?)`, now.UnixMilli())
 		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return reviewmodel.ErrConflict
-	}
-	if err := SeedEvidence(ctx, tx, job, settings.Policy(job.Repository), now); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO review_attempts (started_at) VALUES (?)`, now.UnixMilli()); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 func (s *Store) Retry(ctx context.Context, account string, request reviewmodel.RetryRequest, current reviewmodel.Target, now time.Time) error {
@@ -118,38 +113,32 @@ func (s *Store) Retry(ctx context.Context, account string, request reviewmodel.R
 		request.Number != current.Number || request.HeadSHA != current.HeadSHA {
 		return reviewmodel.ErrRetryStale
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if settings.Revision != request.Revision {
-		return reviewmodel.ErrConflict
-	}
-	if !settings.Active() || !strings.EqualFold(settings.Account, account) {
-		return reviewmodel.ErrInactive
-	}
-	if !settings.Watches(current.Repository) && !current.Requested {
-		return reviewmodel.ErrRetryStale
-	}
-	job, err := ReadJob(ctx, tx, account, request.Repository, request.Number, request.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrRetryStale
-	}
-	if err != nil {
-		return err
-	}
-	if !job.CanRetryReview() || job.BaseSHA != request.BaseSHA {
-		return reviewmodel.ErrRetryStale
-	}
-	if err := ResetReviewForRetry(ctx, tx, settings, job, current, job.ManualReview, now); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if settings.Revision != request.Revision {
+			return reviewmodel.ErrConflict
+		}
+		if !settings.Active() || !strings.EqualFold(settings.Account, account) {
+			return reviewmodel.ErrInactive
+		}
+		if !settings.Watches(current.Repository) && !current.Requested {
+			return reviewmodel.ErrRetryStale
+		}
+		job, err := ReadJob(ctx, tx, account, request.Repository, request.Number, request.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrRetryStale
+		}
+		if err != nil {
+			return err
+		}
+		if !job.CanRetryReview() || job.BaseSHA != request.BaseSHA {
+			return reviewmodel.ErrRetryStale
+		}
+		return ResetReviewForRetry(ctx, tx, settings, job, current, job.ManualReview, now)
+	})
 }
 
 func ResetReviewForRetry(ctx context.Context, tx *sql.Tx, settings reviewmodel.SavedSettings, job reviewmodel.Job, current reviewmodel.Target, manual bool, now time.Time) error {
@@ -232,12 +221,8 @@ func (s *Store) Update(ctx context.Context, job reviewmodel.Job) error {
 		reviewStatus = "queued"
 	}
 	message := map[string]string{"completed": "Finished checking candidate findings against changed lines.", "failed": "The review stopped before completing.", "queued": "Scheduled another review attempt."}[reviewStatus]
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `
+	return sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
   UPDATE review_jobs SET status=CASE WHEN status='stale' THEN status ELSE ? END,
   findings=?,comment_url=?,error=CASE WHEN status='stale' THEN error ELSE ? END,attempts=?,updated_at=?,
   comparison_saved_status=CASE WHEN status='stale' AND observed_base_sha<>'' AND ? IN ('analyzed','clean','published')
@@ -248,27 +233,28 @@ func (s *Store) Update(ctx context.Context, job reviewmodel.Job) error {
   WHERE account=? AND repository=? AND number=? AND base_sha=? AND head_sha=?
   AND (status<>'stale' OR (?<>'' AND evidence_key=?))
   `, job.Status, string(findings), job.CommentURL, job.Error, job.Attempts, job.UpdatedAt.UnixMilli(), job.Status, job.Status, reviewStatus, reviewStatus,
-		job.UpdatedAt.UTC().Format(time.RFC3339Nano), job.Error, job.UpdatedAt.UTC().Format(time.RFC3339Nano), message, job.Account, job.Repository, job.Number, job.BaseSHA, job.HeadSHA, job.EvidenceKey, job.EvidenceKey)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count == 1 && len(job.Findings) > 0 {
-		persisted, err := ReadExactJob(ctx, tx, job.Account, job.Target)
+			job.UpdatedAt.UTC().Format(time.RFC3339Nano), job.Error, job.UpdatedAt.UTC().Format(time.RFC3339Nano), message, job.Account, job.Repository, job.Number, job.BaseSHA, job.HeadSHA, job.EvidenceKey, job.EvidenceKey)
 		if err != nil {
 			return err
 		}
-		if err := IndexCandidates(ctx, tx, persisted); err != nil {
+		count, err := result.RowsAffected()
+		if err != nil {
 			return err
 		}
-		if err := RecordReviewNotification(ctx, tx, persisted, job.UpdatedAt); err != nil {
-			return err
+		if count == 1 && len(job.Findings) > 0 {
+			persisted, err := ReadExactJob(ctx, tx, job.Account, job.Target)
+			if err != nil {
+				return err
+			}
+			if err := IndexCandidates(ctx, tx, persisted); err != nil {
+				return err
+			}
+			if err := RecordReviewNotification(ctx, tx, persisted, job.UpdatedAt); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 func (s *Store) RecordChangedBase(ctx context.Context, account string, target reviewmodel.Target, previousBase, evidenceKey, merge, reason string, now time.Time) error {
@@ -441,34 +427,34 @@ func (s *Store) RefreshChecks(ctx context.Context, req reviewmodel.RetryRequest)
 	if !req.Valid() {
 		return reviewmodel.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return reviewmodel.ErrStore
+		}
+		if settings.Revision != req.Revision {
+			return reviewmodel.ErrConflict
+		}
+		job, err := ReadJob(ctx, tx, settings.Account, req.Repository, req.Number, req.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrRetryStale
+		}
+		if err != nil {
+			return reviewmodel.ErrStore
+		}
+		if job.Evidence == nil || job.Status == "stale" || job.BaseSHA != req.BaseSHA || settings.Account == "" {
+			return reviewmodel.ErrRetryStale
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE review_jobs SET checks_due=COALESCE(checks_due, ?) WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=?`,
+			time.Now().UnixMilli(), settings.Account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA); err != nil {
+			return reviewmodel.ErrStore
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, reviewmodel.ErrConflict) && !errors.Is(err, reviewmodel.ErrRetryStale) && !errors.Is(err, reviewmodel.ErrStore) {
 		return reviewmodel.ErrStore
 	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return reviewmodel.ErrStore
-	}
-	if settings.Revision != req.Revision {
-		return reviewmodel.ErrConflict
-	}
-	job, err := ReadJob(ctx, tx, settings.Account, req.Repository, req.Number, req.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrRetryStale
-	}
-	if err != nil {
-		return reviewmodel.ErrStore
-	}
-	if job.Evidence == nil || job.Status == "stale" || job.BaseSHA != req.BaseSHA || settings.Account == "" {
-		return reviewmodel.ErrRetryStale
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE review_jobs SET checks_due=COALESCE(checks_due, ?) WHERE account=? AND repository=? AND number=? AND head_sha=? AND base_sha=?`,
-		time.Now().UnixMilli(), settings.Account, job.Repository, job.Number, job.HeadSHA, job.BaseSHA)
-	if err != nil {
-		return reviewmodel.ErrStore
-	}
-	return tx.Commit()
+	return err
 }
 
 func (s *Store) PrepareQuickTestConfirm(ctx context.Context, req reviewmodel.RetryRequest, recommendationID string, recommend func(reviewmodel.Job, reviewmodel.SavedSettings) *reviewmodel.QuickTestRecommendation) (reviewmodel.Job, reviewmodel.SavedSettings, error) {
@@ -484,19 +470,17 @@ func (s *Store) PrepareQuickTestConfirm(ctx context.Context, req reviewmodel.Ret
 }
 
 func (s *Store) CommitQuickTestConfirm(ctx context.Context, req reviewmodel.RetryRequest, recommendationID string, recommend func(reviewmodel.Job, reviewmodel.SavedSettings) *reviewmodel.QuickTestRecommendation) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		job, saved, rec, err := readQuickTestCandidate(ctx, tx, req, recommendationID, recommend)
+		if err != nil {
+			return err
+		}
+		return QueueQuickTest(ctx, tx, job, saved.Policy(job.Repository), rec.TestID, rec.LatestAttempt, true)
+	})
+	if err != nil && !errors.Is(err, reviewmodel.ErrConflict) && !errors.Is(err, reviewmodel.ErrRetryStale) && !errors.Is(err, reviewmodel.ErrStore) {
 		return reviewmodel.ErrStore
 	}
-	defer tx.Rollback()
-	job, saved, rec, err := readQuickTestCandidate(ctx, tx, req, recommendationID, recommend)
-	if err != nil {
-		return err
-	}
-	if err := QueueQuickTest(ctx, tx, job, saved.Policy(job.Repository), rec.TestID, rec.LatestAttempt, true); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return err
 }
 
 func readQuickTestCandidate(ctx context.Context, tx *sql.Tx, req reviewmodel.RetryRequest, recommendationID string, recommend func(reviewmodel.Job, reviewmodel.SavedSettings) *reviewmodel.QuickTestRecommendation) (reviewmodel.Job, reviewmodel.SavedSettings, *reviewmodel.QuickTestRecommendation, error) {
@@ -522,34 +506,32 @@ func readQuickTestCandidate(ctx context.Context, tx *sql.Tx, req reviewmodel.Ret
 }
 
 func (s *Store) CommitRetrySelectedTest(ctx context.Context, account string, req reviewmodel.RetryRequest, current reviewmodel.Target, attempt int, testID string, matchesJob func(reviewmodel.Config, reviewmodel.Job, reviewmodel.Target) bool, lastAttempt func([]reviewmodel.VMTestAttempt) (int, bool)) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		settings, err := ReadSettings(ctx, tx)
+		if err != nil {
+			return reviewmodel.ErrStore
+		}
+		if settings.Revision != req.Revision {
+			return reviewmodel.ErrConflict
+		}
+		job, err := ReadJob(ctx, tx, account, req.Repository, req.Number, req.HeadSHA)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reviewmodel.ErrRetryStale
+		}
+		if err != nil {
+			return reviewmodel.ErrStore
+		}
+		if !matchesJob(settings.Config, job, current) || job.BaseSHA != req.BaseSHA || job.Status == "stale" || job.Evidence == nil {
+			return reviewmodel.ErrRetryStale
+		}
+		latest, idle := lastAttempt(job.Evidence.Tests)
+		if !idle || latest != attempt {
+			return reviewmodel.ErrRetryStale
+		}
+		return QueueQuickTest(ctx, tx, job, settings.Policy(job.Repository), testID, attempt, false)
+	})
+	if err != nil && !errors.Is(err, reviewmodel.ErrConflict) && !errors.Is(err, reviewmodel.ErrRetryStale) && !errors.Is(err, reviewmodel.ErrStore) {
 		return reviewmodel.ErrStore
 	}
-	defer tx.Rollback()
-	settings, err := ReadSettings(ctx, tx)
-	if err != nil {
-		return reviewmodel.ErrStore
-	}
-	if settings.Revision != req.Revision {
-		return reviewmodel.ErrConflict
-	}
-	job, err := ReadJob(ctx, tx, account, req.Repository, req.Number, req.HeadSHA)
-	if errors.Is(err, sql.ErrNoRows) {
-		return reviewmodel.ErrRetryStale
-	}
-	if err != nil {
-		return reviewmodel.ErrStore
-	}
-	if !matchesJob(settings.Config, job, current) || job.BaseSHA != req.BaseSHA || job.Status == "stale" || job.Evidence == nil {
-		return reviewmodel.ErrRetryStale
-	}
-	latest, idle := lastAttempt(job.Evidence.Tests)
-	if !idle || latest != attempt {
-		return reviewmodel.ErrRetryStale
-	}
-	if err := QueueQuickTest(ctx, tx, job, settings.Policy(job.Repository), testID, attempt, false); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return err
 }

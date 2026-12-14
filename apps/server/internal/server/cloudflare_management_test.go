@@ -221,7 +221,7 @@ func TestCloudflarePublishingKeepsTheActuallyBoundDesktopSiteAfterProfileDrift(t
 			if err = os.WriteFile(filepath.Join(desktop.home, "config.json"), data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err = cloudflarePublicationSettings(desktop.home, desktop); err == nil {
+			if _, err = cloudflarePublicationSettings(desktop.home, desktop.BoundOrigin()); err == nil {
 				t.Fatal("a profile edit gave a publication the running desktop's cookie site")
 			}
 			if failedClose {
@@ -229,13 +229,13 @@ func TestCloudflarePublishingKeepsTheActuallyBoundDesktopSiteAfterProfileDrift(t
 				if err = desktop.SetEnabled(context.Background(), false); err == nil {
 					t.Fatal("the simulated close failure was hidden")
 				}
-				if _, err = cloudflarePublicationSettings(desktop.home, desktop); err == nil {
+				if _, err = cloudflarePublicationSettings(desktop.home, desktop.BoundOrigin()); err == nil {
 					t.Fatal("a failed close released the still-bound desktop cookie site")
 				}
 				return
 			}
 			cloudflareSwitch(t, desktop, false)
-			if _, err = cloudflarePublicationSettings(desktop.home, desktop); err != nil {
+			if _, err = cloudflarePublicationSettings(desktop.home, desktop.BoundOrigin()); err != nil {
 				t.Fatalf("a successfully closed entrypoint retained an unbound site: %v", err)
 			}
 		})

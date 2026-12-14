@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import './tailscale.css';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { canAuthorize, connectionAPI, readyURL } from './api';
