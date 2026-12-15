@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": 2,
+  "id": "local.starter",
+  "title": "Starter App",
+  "description": "Minimal multi-file AXV app template with KV persistence, theme sync, and desktop notifications.",
+  "version": "0.1.0",
+  "entry": "index.html",
+  "icon": "document",
+  "iconFile": "icon.svg",
+  "window": {
+    "mode": "single",
+    "defaultWidth": 480,
+    "defaultHeight": 380,
+    "minWidth": 300,
+    "minHeight": 240
+  },
+  "capabilities": {
+    "storage": true,
+    "notifications": true
+  }
+}

@@ -30,6 +30,7 @@ export async function installAppZip(
   zipBuffer: Buffer,
   grants?: AppCapabilities,
   expectedGeneration?: number,
+  devReload?: boolean,
 ): Promise<{ storeId: string; app: AppRecord }> {
   const catalog = await listApps(request);
   const headers: Record<string, string> = {
@@ -42,6 +43,9 @@ export async function installAppZip(
   }
   if (expectedGeneration !== undefined) {
     headers['X-AXV-Expected-Generation'] = String(expectedGeneration);
+  }
+  if (devReload) {
+    headers['X-AXV-App-Dev'] = '1';
   }
   const response = await request.post('/api/apps/install', {
     headers,

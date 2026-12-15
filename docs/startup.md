@@ -66,6 +66,19 @@ axv gc [--dry-run] [--json]      # clean unreferenced pinned binaries and stale 
 | `daemon stop` | Stops profile desktop/host jobs; Codex runs, VMs and volumes survive |
 | Foreground shutdown | Stops desktop and only the host child it started |
 
+## Application command line
+
+Manage installed bundle and service apps on the running local desktop (verified via `AXV_HOME/run/desktop.json`; see [Installed applications API](api/apps.md#cli-and-live-development)):
+
+```bash
+axv app list [--json]
+axv app init <dir> [--id local.my-app] [--title "My App"] [--force]
+axv app install <dir|zip> [--grant-all | --grants '{"storage":true}'] [--json]
+axv app dev <dir> [--grant-all | --grants '<json>'] [--interval 400ms]
+axv app connect --title "Tool" (--local-port 3000 | --vm-project <id> --vm-port 3000 | --url https://...) [--path /] [--remote-url https://...]
+axv app enable | disable | uninstall [--purge-data] <app-id> [--json]
+```
+
 ## VM command line
 
 Communicates directly over the local host Unix socket (auto-starts managed Lima on macOS; requires running `axv-host.service` on Linux, managed via `axv host status|start|stop|restart|upgrade|uninstall`):

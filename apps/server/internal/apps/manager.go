@@ -38,6 +38,7 @@ type Manager struct {
 	sessions       map[string]session
 	bundleTokens   map[string]string
 	serviceProxies map[string]*serviceProxy
+	subscribers    map[chan CatalogEvent]struct{}
 	closed         bool
 	now            func() time.Time
 	safeTransport  *http.Transport
@@ -51,6 +52,7 @@ func New(store *Store) *Manager {
 		sessions:       map[string]session{},
 		bundleTokens:   map[string]string{},
 		serviceProxies: map[string]*serviceProxy{},
+		subscribers:    map[chan CatalogEvent]struct{}{},
 		now:            time.Now,
 		safeTransport:  newSafeHTTPTransport(),
 	}
@@ -69,6 +71,10 @@ func (m *Manager) Close() {
 	for id, p := range m.serviceProxies {
 		proxies = append(proxies, p)
 		delete(m.serviceProxies, id)
+	}
+	for ch := range m.subscribers {
+		delete(m.subscribers, ch)
+		close(ch)
 	}
 	m.mu.Unlock()
 	for _, p := range proxies {

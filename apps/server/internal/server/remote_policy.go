@@ -199,6 +199,7 @@ var appsRemoteRoutes = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
 		"GET /api/apps",
+		"GET /api/apps/events",
 		"POST /api/apps/{id}/launch",
 		"GET /api/apps/{id}/data",
 		"GET /api/apps/{id}/icon/{storeId}/{digest}",

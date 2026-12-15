@@ -77,6 +77,7 @@ function MountedAppWindow({
   const [runtime] = useState(
     () => new AppRuntime(appId, win.id, scopeStoreId, clientId),
   );
+  const autoReloadedGenRef = useRef(0);
   const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
 
   const changedStore = scopeStoreId !== storeId;
@@ -130,9 +131,22 @@ function MountedAppWindow({
     runtime.setTheme(readHostTheme(wallpaper));
   }, [runtime, wallpaper]);
 
+  const devAutoReload =
+    !unavailable &&
+    stale &&
+    !!app &&
+    app.installed &&
+    app.enabled &&
+    catalog.devReload[app.id] === app.generation;
+
   useEffect(() => {
+    if (devAutoReload && app && autoReloadedGenRef.current !== app.generation) {
+      autoReloadedGenRef.current = app.generation;
+      void runtime.start(app);
+      return;
+    }
     if (unavailable || stale) runtime.suspend();
-  }, [runtime, unavailable, stale]);
+  }, [runtime, unavailable, stale, devAutoReload, app]);
 
   const reload = () => {
     if (app?.installed && app.enabled && !unavailable) {
