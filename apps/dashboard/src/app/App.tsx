@@ -35,10 +35,10 @@ import {
   CodexProvider,
   useCodexAvailability,
 } from '../shared/domains/codex/CodexContext';
-import { ApplicationCatalogContext } from '../features/extensions/catalog';
-import { createExtensionDefinitions } from '../features/extensions/definition';
-import { extensionStore } from '../features/extensions/store';
-import { composeApplicationDefinitions } from '../features/extensions/registry';
+import { ApplicationCatalogContext } from '../features/apps/catalog';
+import { createInstalledAppDefinitions } from '../features/apps/definition';
+import { appsStore } from '../features/apps/store';
+import { composeApplicationDefinitions } from '../features/apps/registry';
 import { takePendingPushOpen } from '../features/notifications/webpush';
 import { notificationFromPushMessage } from '../features/notifications/webpush-message';
 import {
@@ -138,21 +138,22 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
       closeMissingMachineInspectors(compute, desktopRef.current);
   }, [compute, pageVisible]);
   const builtins = useMemo(() => createAppRegistry(commands), [commands]);
-  const extensions = useSyncExternalStore(
-    extensionStore.subscribe,
-    extensionStore.getSnapshot,
+  const installedApps = useSyncExternalStore(
+    appsStore.subscribe,
+    appsStore.getSnapshot,
   );
   const apps = useMemo(
     () =>
       composeApplicationDefinitions(
         builtins,
-        createExtensionDefinitions(extensions.definitionApps),
+        createInstalledAppDefinitions(installedApps.definitionApps),
       ),
-    [builtins, extensions.definitionApps],
+    [builtins, installedApps.definitionApps],
   );
   const applicationCatalog = useMemo(
     () => ({
       clientId,
+      wallpaper: preferences.wallpaper,
       builtins: builtins.map((app) => ({
         id: app.id,
         title: app.title,
@@ -161,7 +162,7 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
         kind: app.kind || 'application',
       })),
     }),
-    [builtins, clientId],
+    [builtins, clientId, preferences.wallpaper],
   );
   const machineIcons = useMemo(
     () => createMachineDesktopIcons(compute, getDesktop),

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/apps"
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	preparehttp "github.com/cofy-x/axv/apps/server/internal/compute/prepare/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
-	"github.com/cofy-x/axv/apps/server/internal/extensions"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
@@ -133,15 +133,15 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 	defer gateway.Close()
 	previews := preview.New(context.Background(), preview.GatewayResolver(gateway))
 	defer previews.Close()
-	extensionStore, err := extensions.OpenShared(store.DB())
+	appsStore, err := apps.OpenShared(store.DB(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer extensionStore.Close()
+	defer appsStore.Close()
 	application := http.NewServeMux()
 	projectfileshttp.Register(application, store)
 	previews.Register(application)
-	extensions.New(extensionStore).Register(application)
+	apps.New(appsStore).Register(application)
 	application.Handle("/api/compute/", gateway)
 	application.Handle("/api/compute/preparation/", preparehttp.Unavailable("desktop-test", errors.New("fixture unavailable")))
 	c, _, _ := cloudflareControllerFixture(t)
@@ -183,7 +183,7 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 		{"/icons/axv-512.png", "desktop UI"}, {"/icons/apple-touch-icon.png", "desktop UI"},
 		{"/api/projects", `"projects"`}, {"/api/terminal/info", `"supported"`},
 		{"/api/host/codex/info", `"supported"`}, {"/api/compute/info", `"configured":false`},
-		{"/api/extensions", `"apps"`}, {"/api/project-previews/project-one", `"supported":false`},
+		{"/api/apps", `"apps"`}, {"/api/project-previews/project-one", `"supported":false`},
 	} {
 		w := request(http.MethodGet, tc.path, "", true)
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), tc.contains) {
@@ -207,9 +207,10 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 		{http.MethodPut, "/api/cloudflare", "cloudflare_local_only"},
 		{http.MethodGet, "/api/remote/status", "remote_local_only"},
 		{http.MethodGet, "/api/compute/preparation/check", "preparation_forbidden"},
-		{http.MethodPost, "/api/extensions/install", "extension_forbidden"},
-		{http.MethodPut, "/api/extensions/local.app", "extension_forbidden"},
-		{http.MethodDelete, "/api/extensions/local.app/data", "extension_forbidden"},
+		{http.MethodPost, "/api/apps/inspect", "app_forbidden"},
+		{http.MethodPost, "/api/apps/install", "app_forbidden"},
+		{http.MethodPut, "/api/apps/local.app", "app_forbidden"},
+		{http.MethodDelete, "/api/apps/local.app/data", "app_forbidden"},
 	} {
 		w := request(tc.method, tc.path, `{}`, true)
 		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), tc.code) {

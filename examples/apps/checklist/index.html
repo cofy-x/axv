@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Checklist</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="heading">
+      <img src="./icon.svg" alt="" width="28" height="28" />
+      <div>
+        <h1>Checklist</h1>
+        <p id="summary">Loading tasks…</p>
+      </div>
+    </header>
+    <main>
+      <form id="add-form" class="add-row">
+        <label class="add-label" for="item-input">
+          New task
+          <input
+            id="item-input"
+            type="text"
+            maxlength="200"
+            placeholder="Add a task and press Enter…"
+            autocomplete="off"
+          />
+        </label>
+        <button id="add-btn" type="submit">Add</button>
+      </form>
+      <ul id="list" class="task-list" aria-label="Checklist items"></ul>
+      <p id="empty" class="empty-note" hidden>
+        No tasks yet. Add your first item above.
+      </p>
+      <div class="footer-actions">
+        <span id="status" role="status">Ready</span>
+        <button id="clear-done" type="button" hidden>Clear completed</button>
+      </div>
+    </main>
+    <script src="./_axv/sdk.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

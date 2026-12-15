@@ -10,11 +10,11 @@ This reference owns application registration, lazy view loading, mounted window 
 | Window, workspace & layout model | [`useDesktopController.ts`](../packages/nextstep/src/desktop/useDesktopController.ts), [`model.ts`](../packages/nextstep/src/model.ts), [`WindowFrame.tsx`](../packages/nextstep/src/desktop/WindowFrame.tsx) |
 | Menus, launchers & window-owned commands | [`menus.ts`](../packages/nextstep/src/desktop/menus.ts), [`MenuPanels.tsx`](../packages/nextstep/src/desktop/MenuPanels.tsx), [`window-commands.ts`](../apps/dashboard/src/shared/desktop/window-commands.ts), [`app-launchers.ts`](../apps/dashboard/src/shared/desktop/app-launchers.ts) |
 | Lazy window loading & startup | [`entry.ts`](../apps/dashboard/src/entry.ts), [`defer-window.tsx`](../apps/dashboard/src/shared/desktop/defer-window.tsx) |
-| Installed extensions host & broker | [`features/extensions/registry.ts`](../apps/dashboard/src/features/extensions/registry.ts), [`ExtensionWindow.tsx`](../apps/dashboard/src/features/extensions/ExtensionWindow.tsx), [`runtime.ts`](../apps/dashboard/src/features/extensions/runtime.ts) |
+| Installed applications host & broker | [`features/apps/registry.ts`](../apps/dashboard/src/features/apps/registry.ts), [`AppWindow.tsx`](../apps/dashboard/src/features/apps/AppWindow.tsx), [`runtime.ts`](../apps/dashboard/src/features/apps/runtime.ts) |
 | Client layout & session probe | [`useLayoutPersistence.ts`](../apps/dashboard/src/app/useLayoutPersistence.ts), [`layout-persistence.ts`](../apps/dashboard/src/app/layout-persistence.ts), [`useDesktopSession.ts`](../apps/dashboard/src/app/useDesktopSession.ts), [`storage/settings.go`](../apps/server/internal/storage/settings.go) |
 | Host Terminal & clipboard paste | [`features/terminal`](../apps/dashboard/src/features/terminal), [`shared/terminal`](../apps/dashboard/src/shared/terminal), [`internal/terminal`](../apps/server/internal/terminal), [`platform/nativepty`](../apps/server/internal/platform/nativepty) |
 
-Key cross-layer E2E specs: [`desktop.spec.ts`](../tests/desktop/desktop.spec.ts), [`work-area.spec.ts`](../tests/desktop/work-area.spec.ts), [`project-files.spec.ts`](../tests/project-files/project-files.spec.ts), [`terminal.spec.ts`](../tests/terminal/terminal.spec.ts), [`extensions.spec.ts`](../tests/extensions/extensions.spec.ts), [`feature-loading.spec.ts`](../tests/desktop/feature-loading.spec.ts).
+Key cross-layer E2E specs: [`desktop.spec.ts`](../tests/desktop/desktop.spec.ts), [`work-area.spec.ts`](../tests/desktop/work-area.spec.ts), [`project-files.spec.ts`](../tests/project-files/project-files.spec.ts), [`terminal.spec.ts`](../tests/terminal/terminal.spec.ts), [`apps.spec.ts`](../tests/apps/apps.spec.ts), [`feature-loading.spec.ts`](../tests/desktop/feature-loading.spec.ts).
 
 ## Register an application
 
@@ -35,12 +35,12 @@ Key registration invariants:
 - Restored views load when presented; once mounted, windows stay mounted across workspace/shade/minimize transitions with normal inertness rules.
 - Each deferred view shares one in-flight module promise and cache. Closing a pending window unsubscribes it so late resolution cannot reopen it; Retry only reloads unmounted content and never reloads the desktop or clears drafts. See [bundle budgets](development.md#dashboard-loading-and-performance).
 
-## Installed extensions
+## Installed applications
 
-- Built-ins remain compiled React features; installed packages register under `extension.<package-id>` in [`features/extensions/registry.ts`](../apps/dashboard/src/features/extensions/registry.ts) and cannot override built-in IDs. Nextstep owns no extension state or API calls.
-- [`ExtensionWindow.tsx`](../apps/dashboard/src/features/extensions/ExtensionWindow.tsx) renders packages inside `sandbox="allow-scripts"` iframes (opaque origin, no `allow-same-origin`, no workstation credentials/session IDs) and transfers a dedicated `MessagePort` via a nonce handshake. Navigation, timeout, installation change or window close invalidates the port and client generation.
-- [`runtime.ts`](../apps/dashboard/src/features/extensions/runtime.ts) owns explicit save snapshots, close guards, per-tab recovery claims ([`editor-session.ts`](../apps/dashboard/src/features/extensions/editor-session.ts)) scoped to the extension store UUID, and rejected-draft protection (blocking save/close/install changes until fixed or discarded, with in-memory JSON export).
-- Upgrading, disabling or uninstalling suspends the old port/iframe while keeping the trusted window host and draft open until explicit Reload; replacement stores retain seen metadata for open windows so drafts stay exportable. Package format, CSP and RPC contracts belong to [Extensions API](api/extensions.md).
+- Built-ins remain compiled React features; installed apps register under `app.<app-id>` in [`features/apps/registry.ts`](../apps/dashboard/src/features/apps/registry.ts) and cannot override built-in IDs. Nextstep owns no app-catalog state or API calls, rendering optional custom app icons safely through `<img>` (`AppDefinition.iconSrc`).
+- [`AppWindow.tsx`](../apps/dashboard/src/features/apps/AppWindow.tsx) renders installed bundles inside `sandbox="allow-scripts allow-forms"` iframes (opaque origin, no `allow-same-origin`, `form-action 'none'`, no workstation credentials/session IDs) served from `/app-bundle/<bundleToken>/*` and transfers a dedicated `MessagePort` via a v2 nonce handshake.
+- [`runtime.ts`](../apps/dashboard/src/features/apps/runtime.ts) owns sliding session renewal, `--ns-*` theme synchronization, dynamic window titles, attributed notification toasts, and server-authorized KV/blob/HTTP/clipboard RPC routing.
+- Upgrading, disabling, changing grants, or uninstalling suspends the old port/session immediately while retaining saved KV/blob data in Application Manager. Bundle format, CSP and RPC contracts belong to [Installed applications API](api/apps.md).
 
 ## Window identity, menus, and geometry
 

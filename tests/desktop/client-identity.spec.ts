@@ -137,7 +137,7 @@ test('feature requests wait for accepted bootstrap and browser identity', async 
           '/api/bootstrap',
           '/api/host/codex/info',
           '/api/compute/environment',
-          '/api/extensions',
+          '/api/apps',
         ]),
       );
   } finally {

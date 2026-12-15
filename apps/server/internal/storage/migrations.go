@@ -6,7 +6,7 @@ import (
 	"embed"
 	"io/fs"
 
-	"github.com/cofy-x/axv/apps/server/internal/extensions/storeidentity"
+	"github.com/cofy-x/axv/apps/server/internal/apps/storeidentity"
 	"github.com/cofy-x/axv/apps/server/internal/platform/sqlitemigrate"
 )
 
@@ -14,14 +14,14 @@ import (
 var migrationFiles embed.FS
 
 // This file-format marker is independent of the migration sequence.
-const databaseApplicationID = 0x41585637 // AXV7
+const databaseApplicationID = 0x41585638 // AXV8
 
 func (s *Store) migrate(ctx context.Context) error { return s.migrateFrom(ctx, migrationFiles) }
 
 func (s *Store) migrateFrom(ctx context.Context, files fs.FS) error {
 	return sqlitemigrate.Apply(ctx, s.db, files, databaseApplicationID, func(ctx context.Context, tx *sql.Tx) error {
 		var exists int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='extension_identity'").Scan(&exists); err != nil || exists == 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='app_identity'").Scan(&exists); err != nil || exists == 0 {
 			return err
 		}
 		return storeidentity.Seed(ctx, tx)

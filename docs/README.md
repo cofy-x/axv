@@ -7,7 +7,7 @@ Find the single document that owns the fact you are changing. [AGENTS.md](../AGE
 | Task | Start here | Add when affected |
 | --- | --- | --- |
 | Applications, windows, menus, workspaces or layout | [Desktop implementation map](desktop.md#implementation-map) | [Desktop state API](api/desktop.md) for serialized state |
-| Installed applications, packages, sandbox sessions or private app data | [Installed application API](api/extensions.md) | [Desktop architecture](desktop.md#installed-extensions); [extension storage](storage.md#installed-application-storage) |
+| Installed applications, bundles, sandbox sessions or private KV/blob data | [Installed applications API](api/apps.md) | [Desktop architecture](desktop.md#installed-applications); [installed app storage](storage.md#installed-application-storage) |
 | Host project browsing and registration | [Project root access](storage.md#project-root-access) | [Host project files API](api/project-files.md) |
 | Host shells or project terminals | [Terminal ownership](desktop.md#terminal-sessions) | [Host Terminal API](api/host-terminal.md) |
 | Shared host directory selection | [Host directories API](api/host-directories.md) | The consuming Terminal, Codex or Project Files reference |

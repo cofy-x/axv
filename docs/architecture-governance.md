@@ -36,7 +36,7 @@ flowchart LR
 
 The [service graph](architecture.md#ownership-and-dependencies) covers processes, sockets, storage and providers. The [state map](architecture.md#state-ownership) covers durable and ephemeral state. Go's compiled package graph distinguishes the host executable from the guest executable. Both can depend on guest protocol and image contracts. The terminal size policy and the cache mirror policy are available to their callers without a service dependency.
 
-The remaining repository inputs have separate consumers. The sample service units and host configuration feed startup. The example extension and SDK feed the sandbox catalog. Guest image recipes feed image validation and release packaging. Project recipes run inside their own project environments. The release notice manifest records bundled third-party material. See [startup](startup.md), [extensions](api/extensions.md), [image recipes](../images/guest/README.md), [project recipes](usage.md#credentials-for-project-tasks) and [releasing](releasing.md).
+The remaining repository inputs have separate consumers. The sample service units and host configuration feed startup. The example app bundle and embedded SDK feed the sandbox catalog. Guest image recipes feed image validation and release packaging. Project recipes run inside their own project environments. The release notice manifest records bundled third-party material. See [startup](startup.md), [installed apps](api/apps.md), [image recipes](../images/guest/README.md), [project recipes](usage.md#credentials-for-project-tasks) and [releasing](releasing.md).
 
 ## Decisions and verification
 
@@ -75,7 +75,7 @@ The remaining repository inputs have separate consumers. The sample service unit
 
 | Candidate | Evidence and disposition |
 | --- | --- |
-| Extension schema | AXV7 and AXE2 are independently published migration histories. Both initial catalogs define the extension tables. On shared open, the extension store compares the SQLite catalog with a pristine standalone catalog. Keep the frozen migrations and this compatibility check. See [extension storage](storage.md#installed-application-storage). |
+| Installed app schema | AXV8 and AXA1 define the `app_*` metadata, grant, and KV/blob tables. On shared open, the apps store compares the SQLite `app_*` catalog with a pristine standalone catalog. See [installed app storage](storage.md#installed-application-storage). |
 | Authorization and observation | Local listeners, guest requests and published previews have distinct principals and lifetimes. Transport access decisions belong to their adapters. The diagnostics package sanitizes shared role events. Profile logs own retention, and notification producers own their durable journals. See [shared infrastructure](architecture.md#shared-infrastructure). |
 | Retry policy | Web Push accepts a date or a delay in seconds. Pocket Alert interprets positive seconds and applies its provider-specific fallback. Their adapters retain the response policies. Unknown Codex launch outcomes use a request ID for reconciliation. See [notifications](api/notifications.md) and [Codex](codex.md). |
 | Historical autostart files | An earlier enable attempt for a new profile below a symlink could leave a service file under the lexical path hash. Future enables use the canonical profile hash. Automatic discovery and deletion of existing orphan files would need a separate recovery policy. |

@@ -105,6 +105,10 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['examples/apps/**/*.js', 'apps/server/internal/apps/sdk/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ['scripts/verify/vm-projects/preview.mjs'],
     languageOptions: {
       globals: {

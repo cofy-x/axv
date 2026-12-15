@@ -5,7 +5,7 @@ These pages own routes, request/response shapes, limits, errors and caller retry
 ## Functional reference
 
 - [Desktop state](desktop.md): Runtime identity, health, bootstrap, preferences, layout and recovery identity.
-- [Installed applications](extensions.md): Package installation, sandboxed content, scoped runtime sessions and revision-checked private JSON data.
+- [Installed applications](apps.md): Multi-file web bundles, explicit capability grants, sandboxed runtime sessions and private KV/blob storage.
 - [Host project files](project-files.md): Registered host projects, confined browsing and downloads.
 - [Host Terminal](host-terminal.md): An ephemeral host shell owned by one WebSocket connection.
 - [Host directories](host-directories.md): Shared local directory selection and path validation for host tools.
@@ -27,7 +27,7 @@ Follow the route handler into its service for validation and persistence rules; 
 | Contract | Route and transport entry point | Models and validation |
 | --- | --- | --- |
 | Desktop state | [server/desktopapi](../../apps/server/internal/server/desktopapi), [runtime route](../../apps/server/internal/server/server.go) | [storage](../../apps/server/internal/storage) |
-| Installed applications | [extensions HTTP adapter](../../apps/server/internal/extensions/http.go), [desktop composition](../../apps/server/internal/server/server.go) | [package validation](../../apps/server/internal/extensions/manifest.go), [extension store](../../apps/server/internal/extensions/store.go) and [sessions](../../apps/server/internal/extensions/manager.go) |
+| Installed applications | [apps HTTP adapter](../../apps/server/internal/apps/http.go), [desktop composition](../../apps/server/internal/server/server.go) | [manifest & bundle validation](../../apps/server/internal/apps/manifest.go), [apps store](../../apps/server/internal/apps/store.go) and [sessions](../../apps/server/internal/apps/manager.go) |
 | Host Terminal | [terminal/manager.go](../../apps/server/internal/terminal/manager.go), [frames](../../apps/server/internal/terminal/session.go) | [terminal](../../apps/server/internal/terminal) |
 | [Host directories](host-directories.md) | [hostdir/httpapi](../../apps/server/internal/hostdir/httpapi) | [directory validation](../../apps/server/internal/hostdir/directories.go) |
 | Host project files | [projectfiles/httpapi](../../apps/server/internal/projectfiles/httpapi) | [Host file access](../../apps/server/internal/projectfiles/service.go), [registered projects](../../apps/server/internal/storage/projects.go) |
@@ -55,7 +55,7 @@ Request shapes, revision rules, idempotency scope and limits belong to their fun
 
 The ordinary local desktop listener requires an actual loopback peer and a loopback Host before serving UI or API reads. Forwarded headers do not change this boundary. On that listener, desktop-state mutations validate a supplied Origin against the request Host or a loopback development host; they permit an omitted Origin.
 
-The shared desktop boundary rejects all `/api` requests with `Origin: null` or `Sec-Fetch-Site: cross-site` or `same-site`, including simple GETs without Origin. This prevents sandboxed application frames and different-origin project preview pages from directly using existing API families. Their trusted browser host uses the [installed-application broker](extensions.md#browser-broker) and backend session scope instead.
+The shared desktop boundary rejects all `/api` requests with `Origin: null` or `Sec-Fetch-Site: cross-site` or `same-site`, including simple GETs without Origin. This prevents sandboxed application frames and different-origin project preview pages from directly using existing API families. Their trusted browser host uses the [installed-application broker](apps.md#browser-broker) and backend session scope instead.
 
 Host Terminal, host-directory, Codex and compute gateway routes use the shared [HTTP access validator](../../apps/server/internal/platform/httpaccess): locally, a loopback peer, a Host of `localhost` or a loopback address, and an exact scheme/Host match when Origin is supplied. Their WebSocket upgrades and mutations require Origin. Forwarded headers do not bypass these checks. The private compute socket is authorized through OS permissions.
 
@@ -65,7 +65,7 @@ The optional [Cloudflare entrypoint](cloudflare.md) independently verifies Acces
 
 Host project-file routes use that same local-access validator, requiring Origin for mutations. Their registered root identity and project-relative paths remain separate from VM project-volume identities.
 
-Installed-application routes use the shared guard with Origin required for mutations. Installation, enable/disable, uninstall and data clearing are local-only; authenticated remote clients may use only the explicit catalog, data-read, content and session/RPC methods in the [application access contract](extensions.md#access). An extension's opaque browser origin is never an authenticated principal.
+Installed-application routes use the shared guard with Origin required for mutations. Installation, inspection, enable/disable/grant updates, uninstall and data clearing are local-only; authenticated remote clients may use only the explicit catalog, data-read, icon, bundle-asset and session/RPC methods in the [application access contract](apps.md#access). An installed app's opaque browser origin is never an authenticated principal.
 
 VM project routes use the compute gateway/private-socket boundary and require the original host identity even for reads. File requests also carry the explicit project/volume/VM/boot/guest-service binding, verified before forwarding and inside the guest. A new binding must be requested as a separate caller decision; a missing VM never causes execution or file access on the host. [Compute projects](compute.md#vm-projects) owns that contract.
 

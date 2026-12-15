@@ -138,6 +138,7 @@ export function desktopApplicationIcons(
       applicationLauncher: true,
       label: app?.title ?? appId,
       icon: app?.icon ?? 'document',
+      ...(app?.iconSrc ? { iconSrc: app.iconSrc } : {}),
       ...(!app || app.unavailable !== undefined || app.launchable === false
         ? { status: { label: 'Unavailable', tone: 'warning' as const } }
         : {}),

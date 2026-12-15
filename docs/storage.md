@@ -7,10 +7,10 @@ This guide owns the experimental storage baseline policy, the shared SQLite migr
 | Store / Concern | Owner & Entry Points |
 | --- | --- |
 | Desktop SQLite (`axv.sqlite`) | [`internal/storage`](../apps/server/internal/storage) (`settings.go`, `projects.go`, `migrations.go`, `migrations_test.go`, `recovery_test.go`) |
-| Installed extensions (shared `axv.sqlite`) | [`internal/extensions`](../apps/server/internal/extensions) (`store.go`, `migrations/0001_initial.sql`) |
+| Installed applications (shared `axv.sqlite` + `data/apps/`) | [`internal/apps`](../apps/server/internal/apps) (`store.go`, `migrations/0001_initial.sql`) |
 | Shared migration runner | [`platform/sqlitemigrate/migrations.go`](../apps/server/internal/platform/sqlitemigrate/migrations.go) |
 | Host project files | [`internal/projectfiles`](../apps/server/internal/projectfiles) & [`projectfiles/httpapi`](../apps/server/internal/projectfiles/httpapi) ([API](api/project-files.md)) |
-| Browser client identity & drafts | [`client-identity.ts`](../apps/dashboard/src/app/client-identity.ts), [`vm-file-draft.ts`](../apps/dashboard/src/features/project-files/vm-files/vm-file-draft.ts), [`editor-session.ts`](../apps/dashboard/src/features/extensions/editor-session.ts) |
+| Browser client identity & drafts | [`client-identity.ts`](../apps/dashboard/src/app/client-identity.ts), [`vm-file-draft.ts`](../apps/dashboard/src/features/project-files/vm-files/vm-file-draft.ts) |
 
 ## AXV-owned store baselines
 
@@ -18,7 +18,7 @@ Every AXV-owned store uses an explicit format marker or version and seeds only o
 
 | Store (under `AXV_HOME`) | Format / Version | Owner & Scope |
 | --- | --- | --- |
-| `data/axv.sqlite` | SQLite **AXV7** (`0x41585637`) | Database identity, shared preferences, browser layouts, host projects, Codex conversations/runs, plus extension store UUID, immutable extension packages, installation generations and private app JSON |
+| `data/axv.sqlite` | SQLite **AXV8** (`0x41585638`) | Database identity, shared preferences, browser layouts, host projects, Codex conversations/runs, plus installed app store UUID, manifests, capability grants, and private KV/blob metadata |
 | `data/github-review/reviews.sqlite` | SQLite **AXR3** (`0x41585233`) | GitHub Review config, PR queue, evidence, comparisons and local candidate drafts ([API](api/github-review.md)) |
 | `compute/compute.sqlite` | SQLite **AXC4** (`0x41584334`) | Host identity, VMs, volumes, images, operations, VM projects, persistent tasks and task events ([VM](vm-platform.md#ownership)) |
 | `preparation/preparation.sqlite` | SQLite **AXP1** (`0x41585031`) | Profile-scoped VM preparation plans and jobs ([VM](vm-platform.md#ownership)) |
@@ -34,7 +34,7 @@ Cloudflare account credentials live in private `AXV_HOME/config.json`. Keep `clo
 ## Browser recovery
 
 - Browser client ID (`nextstep-browser-id` in `localStorage`) initializes via a Web Lock + IndexedDB witness. Missing or conflicting established IDs require explicit browser storage recovery; mounted pages warn on external changes while keeping their captured identity.
-- Layout and draft recovery stay separate: VM file drafts live in tab `sessionStorage` bound to `(host, project, VM, boot, guestInstance, sha256)`; extension drafts scope to the extension store UUID and per-tab editor claim ([Extensions API](api/extensions.md#browser-broker)). Installed browser windows follow the same client-ID rules as tabs.
+- Layout and draft recovery stay separate: VM file drafts live in tab `sessionStorage` bound to `(host, project, VM, boot, guestInstance, sha256)`; installed apps persist directly to server KV/blob storage ([Installed applications API](api/apps.md#browser-broker)). Installed browser windows follow the same client-ID rules as tabs.
 
 ## Project root access
 
@@ -42,15 +42,15 @@ Registered host projects persist a canonical path and Unix device/inode root ide
 
 ## Desktop database baseline
 
-- `axv.sqlite` initializes from one consolidated [`0001_initial.sql`](../apps/server/internal/storage/migrations/0001_initial.sql) with `PRAGMA application_id = 0x41585637` (**AXV7**), checked against `databaseApplicationID` in [`migrations.go`](../apps/server/internal/storage/migrations.go) independently of `user_version`.
+- `axv.sqlite` initializes from one consolidated [`0001_initial.sql`](../apps/server/internal/storage/migrations/0001_initial.sql) with `PRAGMA application_id = 0x41585638` (**AXV8**), checked against `databaseApplicationID` in [`migrations.go`](../apps/server/internal/storage/migrations.go) independently of `user_version`.
 - **Experimental baseline policy:** AXV has experimental prereleases and no stable release yet. Consolidate breaking schema changes into the current clean baseline rather than adding legacy migration adapters; bump the format marker when incompatible and note breaking store changes in release notes.
 - **Explicit reset boundary:** Startup always rejects incompatible or damaged stores without deleting them. An explicit reset requires user choice after stopping affected services, writers and Codex runs (and preserving ownership records until live resources are stopped). Host projects, provider-owned history/credentials and unrelated tmux sessions stay outside AXV store resets.
 
 ## Installed application storage
 
-- [`extensions`](../apps/server/internal/extensions) attaches to the shared desktop `axv.sqlite` handle via `OpenShared` (and supports standalone `Open` with format **AXE2**, [`0001_initial.sql`](../apps/server/internal/extensions/migrations/0001_initial.sql)) while retaining its own persistent `extension_identity` store UUID scoping browser recovery, catalog mutations, content URLs and runtime sessions ([API](api/extensions.md#access)).
-- On startup, the service fingerprints SQLite's full DDL catalog against a pristine in-memory database built from the embedded migrations, verifies non-null primary keys/column types/orphan rows, and validates SHA-256 digests of all retained canonical packages before serving.
-- Code is stored immutably by SHA-256 (previous digests are retained; no automatic rollback or GC yet). Lifecycle changes preserve saved app JSON; uninstall retains metadata and data, and explicit data clearing is a separate revision-checked action.
+- [`apps`](../apps/server/internal/apps) attaches to the shared desktop `axv.sqlite` handle via `OpenShared` (and supports standalone `Open` with format **AXA1**, [`0001_initial.sql`](../apps/server/internal/apps/migrations/0001_initial.sql)) while retaining its own persistent `app_identity` store UUID scoping catalog mutations, icon URLs and runtime sessions ([API](api/apps.md#access)).
+- On startup, the service fingerprints SQLite's `app_*` DDL catalog against a pristine in-memory database built from the embedded migrations and validates stored manifests and capability grants before serving.
+- Unpacked bundles and binary blobs are stored content-addressed on disk under `AXV_HOME/data/apps/{bundles,blobs}/` and unreferenced digests are automatically garbage-collected on upgrades, uninstalls, and data purges. Uninstall retains KV and blob data for export or later reinstall; explicit data clearing requires a separate generation-checked action.
 
 ## Migration runner
 

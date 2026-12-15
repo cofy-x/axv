@@ -43,7 +43,7 @@ var remoteAPIPolicies = []remotePolicyRule{
 	{prefix: "/api/doctor", evaluate: alwaysLocalOnly},
 	{prefix: "/api/github-review", evaluate: evaluateGitHubReviewPolicy},
 	{prefix: "/api/notifications", evaluate: evaluateNotificationPolicy},
-	{prefix: "/api/extensions", evaluate: evaluateExtensionPolicy},
+	{prefix: "/api/apps", evaluate: evaluateAppsPolicy},
 	{prefix: "/api/cloudflare", evaluate: evaluateCloudflarePolicy},
 }
 
@@ -195,34 +195,36 @@ func evaluateCloudflarePolicy(r *http.Request) remoteAccessLevel {
 	return remoteAccessLocalOnly
 }
 
-var extensionRemoteRoutes = func() *http.ServeMux {
+var appsRemoteRoutes = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
-		"GET /api/extensions",
-		"GET /api/extensions/{id}/data",
-		"GET /api/extensions/{id}/content/{storeId}/{digest}",
-		"POST /api/extensions/{id}/sessions",
-		"DELETE /api/extensions/{id}/sessions/{session}",
-		"POST /api/extensions/{id}/sessions/{session}/rpc",
+		"GET /api/apps",
+		"GET /api/apps/{id}/data",
+		"GET /api/apps/{id}/icon/{storeId}/{digest}",
+		"POST /api/apps/{id}/sessions",
+		"POST /api/apps/{id}/sessions/{session}/renew",
+		"DELETE /api/apps/{id}/sessions/{session}",
+		"POST /api/apps/{id}/sessions/{session}/rpc",
 	} {
 		mux.Handle(pattern, remoteAccessAllowed)
 	}
 	for _, pattern := range []string{
-		"POST /api/extensions/install",
-		"PUT /api/extensions/{id}",
-		"DELETE /api/extensions/{id}",
-		"DELETE /api/extensions/{id}/data",
+		"POST /api/apps/inspect",
+		"POST /api/apps/install",
+		"PUT /api/apps/{id}",
+		"DELETE /api/apps/{id}",
+		"DELETE /api/apps/{id}/data",
 	} {
 		mux.Handle(pattern, remoteAccessLocalOnly)
 	}
 	return mux
 }()
 
-func evaluateExtensionPolicy(r *http.Request) remoteAccessLevel {
-	if r.URL.Path == "/api/extensions/install" {
+func evaluateAppsPolicy(r *http.Request) remoteAccessLevel {
+	if r.URL.Path == "/api/apps/install" || r.URL.Path == "/api/apps/inspect" {
 		return remoteAccessLocalOnly
 	}
-	return evaluateMuxPolicy(extensionRemoteRoutes, r)
+	return evaluateMuxPolicy(appsRemoteRoutes, r)
 }
 
 var notificationRemoteRoutes = func() *http.ServeMux {

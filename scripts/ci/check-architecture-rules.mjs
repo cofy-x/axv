@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import ts from 'typescript';
 
 const ALLOWED_MEMORY_SQLITE_FILES = new Set([
-  'apps/server/internal/extensions/store.go',
+  'apps/server/internal/apps/store.go',
 ]);
 
 const AXV_APP_ID_RE =

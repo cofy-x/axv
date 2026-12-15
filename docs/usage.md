@@ -21,14 +21,14 @@ Run `axv` to start or reopen the workstation; background services survive closin
 
 Follow [browser installation](startup.md#browser-installation) to open AXV in a standalone window. Browser tabs and installed windows may have separate browser recovery storage ([browser recovery](storage.md#browser-recovery)).
 
-- **Updates:** An open desktop never auto-reloads during an update. If a lazy app fails to load, use **Retry**, or export/save unsaved drafts (`.draft.txt` in VM Project Files, **Export draft** in extensions) before reloading manually.
+- **Updates:** An open desktop never auto-reloads during an update. If a lazy app fails to load, use **Retry**, or save/export unsaved drafts (`.draft.txt` in VM Project Files) before reloading manually.
 - **Auth / database changes:** Restore expired authorization and retry without losing drafts. If the desktop database changes, keep the old page open to recover unsaved work and open the replacement database separately.
 
-## Applications and extensions
+## Installed applications
 
-Open **Application Manager** from **Workspace → Applications** or **Welcome → More**. Built-ins keep their own launchers; installed extensions run in sandboxed HTML frames with private JSON storage only (no host files, commands, agents or VMs — see [Extensions API](api/extensions.md)).
+Open **Application Manager** from **Workspace → Applications** or **Welcome → More**. Built-ins keep their own launchers; installed web bundles run in opaque sandboxed frames with explicitly reviewed capabilities (private KV/blob storage, notifications, clipboard, optional domain-allowlisted HTTPS proxy — see [Installed applications API](api/apps.md)).
 
-- **Install & update (local host only):** Use **Add package** to install the bundled Checklist example or a reviewed JSON extension package (replacing an existing ID keeps its saved data and enable state). Authenticated remote owners can run installed extensions and use their private data.
+- **Install & update (local host only):** Use **Install app** to install the bundled Checklist example or a reviewed `.zip` app bundle (replacing an existing ID keeps its saved data and highlights any newly requested permissions). Authenticated remote owners can run installed apps and use their private data.
 - **Drafts, reload & conflicts:** Saving writes an explicit snapshot while newer typing remains dirty. Upgrading, disabling or uninstalling suspends the old frame without discarding your draft; **Reload** reconnects to the updated installation after choosing whether to keep or discard unsaved text. Saving over a newer server revision reports a conflict.
 - **Lifecycle:** **Show on desktop** controls per-browser launcher visibility independently of Dock pinning and enable state. **Uninstall** retains saved data for export or reinstall; **Delete data** is a separate irreversible confirmation available after uninstalling.
 

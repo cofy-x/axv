@@ -21,7 +21,7 @@ const ALLOWED_TEST_DIRS = new Set([
   'project-files',
   'github-review',
   'remote',
-  'extensions',
+  'apps',
 ]);
 
 export const MAX_GO_FILE_LINES = 600;
