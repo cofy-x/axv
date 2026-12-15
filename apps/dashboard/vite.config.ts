@@ -37,7 +37,15 @@ export default defineConfig({
             : dependencies.filter((dependency) => dependency !== filename),
     },
   },
-  resolve: { dedupe: ['react', 'react-dom'] },
+  resolve: {
+    dedupe: [
+      'react',
+      'react-dom',
+      '@codemirror/state',
+      '@codemirror/view',
+      '@codemirror/language',
+    ],
+  },
   server: {
     host: '127.0.0.1',
     port: Number(process.env.WEB_PORT || 0),
