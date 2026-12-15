@@ -191,12 +191,13 @@ test.describe('Apps platform', () => {
     baseURL,
   }) => {
     const server = createServer((req, res) => {
+      const safePath = req.url === '/hello' ? '/hello' : '/';
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'X-Frame-Options': 'DENY',
       });
       res.end(
-        `<!doctype html><html><body><h1 id="svc-title">Toy Server ${req.url}</h1><pre id="svc-origin"></pre><script>
+        `<!doctype html><html><body><h1 id="svc-title">Toy Server ${safePath}</h1><pre id="svc-origin"></pre><script>
           let parentBlocked = false;
           try { void window.parent.document.title; } catch { parentBlocked = true; }
           document.getElementById('svc-origin').textContent = JSON.stringify({

@@ -28,8 +28,26 @@ updates:
       - dependency-name: picomatch
       - dependency-name: prettier
     groups:
-      javascript:
+      js-runtime:
+        patterns:
+          - 'react*'
+          - '@codemirror/*'
+          - '@lezer/*'
+          - '@playwright/*'
+          - '@xterm/*'
+          - 'marked*'
+          - 'dompurify'
+        update-types: [minor, patch]
+      js-tooling:
         patterns: ['*']
+        exclude-patterns:
+          - 'react*'
+          - '@codemirror/*'
+          - '@lezer/*'
+          - '@playwright/*'
+          - '@xterm/*'
+          - 'marked*'
+          - 'dompurify'
         update-types: [minor, patch]
 
   - package-ecosystem: gomod
@@ -39,6 +57,15 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
+      # Modules whose embedded third-party assets are version-pinned in third_party/notices/manifest.json.
+      go-notices-reviewed:
+        patterns:
+          - 'golang.org/x/net'
+          - 'tailscale.com'
+        update-types: [minor, patch]
       go-modules:
         patterns: ['*']
+        exclude-patterns:
+          - 'golang.org/x/net'
+          - 'tailscale.com'
         update-types: [minor, patch]

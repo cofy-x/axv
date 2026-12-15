@@ -160,7 +160,14 @@ func (m *Manager) executeHTTPFetch(ctx context.Context, allowedDomains []string,
 	if len(bodyBytes) > 0 {
 		bodyReader = bytes.NewReader(bodyBytes)
 	}
-	httpReq, err := http.NewRequestWithContext(reqCtx, method, parsed.String(), bodyReader)
+	targetURL := &url.URL{
+		Scheme:   parsed.Scheme,
+		Host:     parsed.Host,
+		Path:     parsed.Path,
+		RawPath:  parsed.RawPath,
+		RawQuery: parsed.RawQuery,
+	}
+	httpReq, err := http.NewRequestWithContext(reqCtx, method, targetURL.String(), bodyReader)
 	if err != nil {
 		return HTTPFetchResponse{}, failure("invalid_app_rpc", "Invalid HTTP request URL.")
 	}

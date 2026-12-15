@@ -232,14 +232,32 @@ func writeBundleDir(bundlesRoot, digest string, files map[string][]byte) error {
 			_ = os.RemoveAll(tmpDir)
 		}
 	}()
+	// Confine all bundle extraction writes inside tmpDir via kernel-enforced os.Root
+	// so path traversal and symlink escape are impossible even if a caller skips validation.
+	root, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		return err
+	}
 	for rel, data := range files {
-		dest := filepath.Join(tmpDir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		clean, err := cleanRelativePath(rel)
+		if err != nil {
+			_ = root.Close()
 			return err
 		}
-		if err := os.WriteFile(dest, data, 0600); err != nil {
+		nativeRel := filepath.FromSlash(clean)
+		if parent := filepath.Dir(nativeRel); parent != "." {
+			if err := root.MkdirAll(parent, 0700); err != nil {
+				_ = root.Close()
+				return err
+			}
+		}
+		if err := root.WriteFile(nativeRel, data, 0600); err != nil {
+			_ = root.Close()
 			return err
 		}
+	}
+	if err := root.Close(); err != nil {
+		return err
 	}
 	if err := os.Rename(tmpDir, finalDir); err != nil {
 		if info, statErr := os.Stat(finalDir); statErr == nil && info.IsDir() {
@@ -256,17 +274,17 @@ func readBundleFile(bundlesRoot, digest, relPath string) ([]byte, string, error)
 	if err != nil {
 		return nil, "", failure("app_not_found", "Requested app asset was not found.")
 	}
-	baseDir := filepath.Join(bundlesRoot, digest)
-	fullPath := filepath.Join(baseDir, filepath.FromSlash(clean))
-	relCheck, err := filepath.Rel(baseDir, fullPath)
-	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+	root, err := os.OpenRoot(filepath.Join(bundlesRoot, digest))
+	if err != nil {
 		return nil, "", failure("app_not_found", "Requested app asset was not found.")
 	}
-	info, err := os.Lstat(fullPath)
+	defer root.Close()
+	nativeRel := filepath.FromSlash(clean)
+	info, err := root.Lstat(nativeRel)
 	if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, "", failure("app_not_found", "Requested app asset was not found.")
 	}
-	data, err := os.ReadFile(fullPath)
+	data, err := root.ReadFile(nativeRel)
 	if err != nil {
 		return nil, "", failure("app_not_found", "Requested app asset was not found.")
 	}
