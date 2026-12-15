@@ -21,6 +21,7 @@ const ExpectedGenerationHeader = "X-AXV-Expected-Generation"
 
 func (m *Manager) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/apps", m.guard(false, m.catalog))
+	mux.Handle("GET /api/apps/events", m.guard(false, m.events))
 	mux.Handle("POST /api/apps/inspect", m.guard(true, m.inspect))
 	mux.Handle("POST /api/apps/install", m.guard(true, m.install))
 	mux.Handle("POST /api/apps/services", m.guard(true, m.upsertService))
@@ -58,7 +59,7 @@ func (m *Manager) guard(localOnly bool, next http.HandlerFunc) http.Handler {
 			writeError(w, failure("app_forbidden", "Open this application operation from the authorized AXV desktop."))
 			return
 		}
-		if r.URL.Path != "/api/apps" {
+		if r.URL.Path != "/api/apps" && r.URL.Path != "/api/apps/events" {
 			expected := r.PathValue("storeId")
 			if expected == "" {
 				values := r.Header.Values(StoreHeader)
@@ -231,6 +232,13 @@ func (m *Manager) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
+	devReload := strings.TrimSpace(r.Header.Get(DevReloadHeader)) == "1"
+	m.publish(CatalogEvent{
+		AppID:      app.ID,
+		Generation: app.Generation,
+		Action:     "install",
+		AutoReload: devReload,
+	})
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
@@ -250,6 +258,7 @@ func (m *Manager) upsertService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
+	m.publish(CatalogEvent{AppID: app.ID, Generation: app.Generation, Action: "service"})
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
@@ -295,6 +304,7 @@ func (m *Manager) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
+	m.publish(CatalogEvent{AppID: app.ID, Generation: app.Generation, Action: "update"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]Record{"app": app})
 }
 
@@ -322,6 +332,7 @@ func (m *Manager) uninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.revokeBefore(app.ID, app.Generation)
+	m.publish(CatalogEvent{AppID: app.ID, Generation: app.Generation, Action: "uninstall"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]Record{"app": app})
 }
 
@@ -345,6 +356,7 @@ func (m *Manager) purgeData(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	m.publish(CatalogEvent{AppID: app.ID, Generation: app.Generation, Action: "purge"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]Record{"app": app})
 }
 

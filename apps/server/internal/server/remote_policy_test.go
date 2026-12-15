@@ -151,6 +151,7 @@ var remoteRouteInventory = map[string]remoteAccessLevel{
 	"POST /api/github-review/run":                                            remoteAccessAllowed,
 	"GET /api/github-review/vm-readiness":                                    remoteAccessAllowed,
 	"GET /api/apps":                                                          remoteAccessAllowed,
+	"GET /api/apps/events":                                                   remoteAccessAllowed,
 	"POST /api/apps/inspect":                                                 remoteAccessLocalOnly,
 	"POST /api/apps/install":                                                 remoteAccessLocalOnly,
 	"POST /api/apps/services":                                                remoteAccessLocalOnly,

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Starter App</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="head">
+        <img src="./icon.svg" alt="" width="28" height="28" />
+        <div>
+          <h1>Starter App</h1>
+          <p id="status" class="muted">Connecting…</p>
+        </div>
+      </header>
+      <section class="card">
+        <label class="field" for="note-input">
+          Saved note
+          <textarea
+            id="note-input"
+            rows="5"
+            placeholder="Type anything — saved automatically to AXV KV storage."
+          ></textarea>
+        </label>
+        <div class="actions">
+          <button id="save-btn" type="button">Save</button>
+          <button id="ping-btn" type="button">Notify</button>
+        </div>
+      </section>
+    </main>
+    <script src="./_axv/sdk.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

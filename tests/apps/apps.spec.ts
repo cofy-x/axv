@@ -10,7 +10,12 @@ import {
   openApplicationManager,
 } from '../helpers/apps-helpers';
 
-const TEST_IDS = ['local.checklist', 'local.multi-note', 'service.local-toy'];
+const TEST_IDS = [
+  'local.checklist',
+  'local.multi-note',
+  'local.dev-live',
+  'service.local-toy',
+];
 
 test.describe('Apps platform', () => {
   test.beforeEach(async ({ request, baseURL }) => {
@@ -115,16 +120,26 @@ test.describe('Apps platform', () => {
 
     // Open first window from Application Manager, then open a second independent window from its App menu.
     await row.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(
-      page.getByRole('region', { name: 'Multi Note', exact: true }),
-    ).toHaveCount(1);
+    const multiNoteWindows = page.locator(
+      'section.ns-window[aria-label="Multi Note"]',
+    );
+    await expect(multiNoteWindows).toHaveCount(1);
+    const firstWindowId = await multiNoteWindows
+      .first()
+      .getAttribute('data-window-id');
     await page.getByRole('button', { name: 'App', exact: true }).click();
     await page
       .getByRole('menuitem', { name: 'New Window', exact: true })
       .click();
+    // On mobile/touch viewports Nextstep hides inactive windows with aria-hidden,
+    // so assert both mounted windows, the Dock count, and active window switch.
+    await expect(multiNoteWindows).toHaveCount(2);
     await expect(
-      page.getByRole('region', { name: 'Multi Note', exact: true }),
-    ).toHaveCount(2);
+      page.getByRole('button', { name: 'Multi Note · 2 running windows' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('section.ns-window.is-active[aria-label="Multi Note"]'),
+    ).not.toHaveAttribute('data-window-id', firstWindowId ?? '');
 
     // Return to Application Manager via the App menu -> Application Manager…
     await page.getByRole('button', { name: 'App', exact: true }).click();
@@ -241,5 +256,64 @@ test.describe('Apps platform', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  test('auto-reloads an open bundle window when a dev-mode update arrives over SSE', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const v1 = buildTestAppZip({
+      'axv-app.json': JSON.stringify({
+        schemaVersion: 2,
+        apiVersion: 2,
+        id: 'local.dev-live',
+        title: 'Dev Live',
+        version: '0.1.0',
+        icon: 'document',
+      }),
+      'index.html':
+        '<!doctype html><html><body><p id="banner">build-1</p><script src="./_axv/sdk.js"></script><script type="module" src="./main.js"></script></body></html>',
+      'main.js': 'axv.ready.then(() => {});',
+    });
+
+    await installAppZip(request, baseURL!, v1, {}, undefined, true);
+    await page.goto('/');
+
+    const manager = await openApplicationManager(page);
+    const row = manager.locator('.applications-row', {
+      hasText: 'local.dev-live',
+    });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Open', exact: true }).click();
+
+    const appWindow = page.getByRole('region', {
+      name: 'Dev Live',
+      exact: true,
+    });
+    await expect(appWindow).toBeVisible();
+    await expect(
+      appWindow.frameLocator('iframe').locator('#banner'),
+    ).toHaveText('build-1');
+
+    // Push a dev-mode update (simulating `axv app dev`) and confirm automatic live reload.
+    const v2 = buildTestAppZip({
+      'axv-app.json': JSON.stringify({
+        schemaVersion: 2,
+        apiVersion: 2,
+        id: 'local.dev-live',
+        title: 'Dev Live',
+        version: '0.1.0',
+        icon: 'document',
+      }),
+      'index.html':
+        '<!doctype html><html><body><p id="banner">build-2</p><script src="./_axv/sdk.js"></script><script type="module" src="./main.js"></script></body></html>',
+      'main.js': 'axv.ready.then(() => {});',
+    });
+    await installAppZip(request, baseURL!, v2, {}, 1, true);
+
+    await expect(
+      appWindow.frameLocator('iframe').locator('#banner'),
+    ).toHaveText('build-2');
   });
 });

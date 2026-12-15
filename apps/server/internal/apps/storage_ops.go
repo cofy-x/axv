@@ -527,8 +527,12 @@ func (s *Store) PurgeData(ctx context.Context, id string, expectedGeneration int
 		if _, err := tx.ExecContext(ctx, "DELETE FROM app_blobs WHERE app_id=?", id); err != nil {
 			return err
 		}
-		app, _, err = s.readTxRecord(ctx, tx, id)
-		return err
+		if _, err := tx.ExecContext(ctx, "DELETE FROM app_records WHERE id=?", id); err != nil {
+			return err
+		}
+		current.DataBytes = 0
+		app = current
+		return nil
 	})
 	if err == nil {
 		_ = s.GC(ctx)

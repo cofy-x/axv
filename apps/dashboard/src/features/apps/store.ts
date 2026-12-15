@@ -9,14 +9,48 @@ export type DefinitionApplication = Pick<
 
 export interface AppsSnapshot extends AppCatalog {
   definitionApps: DefinitionApplication[];
+  devReload: Record<string, number>;
   loading: boolean;
   error?: string;
 }
 
-export function createAppsStore(read = appsApi.list) {
+interface CatalogEventPayload {
+  storeId?: string;
+  appId?: string;
+  generation?: number;
+  action?: string;
+  autoReload?: boolean;
+}
+
+export interface AppsEventStream {
+  addEventListener: (
+    type: string,
+    listener: (event: MessageEvent<string>) => void,
+  ) => void;
+  close: () => void;
+}
+
+function defaultOpenEvents(): AppsEventStream | null {
+  if (typeof globalThis.EventSource === 'undefined') return null;
+  return new globalThis.EventSource('/api/apps/events');
+}
+
+export function createAppsStore(
+  read = appsApi.list,
+  openEvents: () => AppsEventStream | null = read === appsApi.list
+    ? defaultOpenEvents
+    : () => null,
+) {
   const knownApps = new Map<string, DefinitionApplication>();
+  const devReload = new Map<string, number>();
   const catalog = new PollingStore<AppsSnapshot, AppCatalog>({
-    initial: { storeId: '', apps: [], definitionApps: [], loading: true },
+    initial: {
+      storeId: '',
+      apps: [],
+      definitionApps: [],
+      devReload: {},
+      loading: true,
+    },
     intervalMs: 15_000,
     timeoutMs: 15_000,
     read,
@@ -38,15 +72,48 @@ export function createAppsStore(read = appsApi.list) {
       const definitionApps = [...knownApps.values()].map((app) =>
         currentIds.has(app.id) ? app : { ...app, installed: false },
       );
-      return { ...data, definitionApps };
+      return {
+        ...data,
+        definitionApps,
+        devReload: Object.fromEntries(devReload),
+      };
     },
   });
 
   let subscribers = 0;
   let pending: Promise<void> | undefined;
+  let eventStream: AppsEventStream | null = null;
   const onFocus = () => {
     if (!catalog.getSnapshot().loading) catalog.refresh();
   };
+
+  function connectEvents() {
+    if (eventStream) return;
+    const stream = openEvents();
+    if (!stream) return;
+    eventStream = stream;
+    stream.addEventListener('catalog', (event) => {
+      try {
+        const payload = JSON.parse(event.data) as CatalogEventPayload;
+        if (
+          payload.autoReload &&
+          typeof payload.appId === 'string' &&
+          typeof payload.generation === 'number'
+        ) {
+          devReload.set(payload.appId, payload.generation);
+        }
+      } catch {
+        // Ignore malformed event payloads; still refresh catalog.
+      }
+      catalog.refresh();
+    });
+  }
+
+  function disconnectEvents() {
+    if (!eventStream) return;
+    eventStream.close();
+    eventStream = null;
+  }
 
   function refresh(force = false): Promise<void> {
     const inFlight =
@@ -71,12 +138,17 @@ export function createAppsStore(read = appsApi.list) {
     getSnapshot: catalog.getSnapshot,
     refresh,
     subscribe(listener: () => void) {
-      if (++subscribers === 1) globalThis.addEventListener?.('focus', onFocus);
+      if (++subscribers === 1) {
+        globalThis.addEventListener?.('focus', onFocus);
+        connectEvents();
+      }
       const unsubscribe = catalog.subscribe(listener);
       return () => {
         unsubscribe();
-        if (--subscribers === 0)
+        if (--subscribers === 0) {
           globalThis.removeEventListener?.('focus', onFocus);
+          disconnectEvents();
+        }
       };
     },
   };

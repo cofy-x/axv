@@ -23,6 +23,7 @@ func TestInvalidCommands(t *testing.T) {
 		{"remote", "unknown"}, {"remote", "status", "extra"}, {"remote", "status", "--unknown"},
 		{"remote", "tailscale", "unknown"}, {"remote", "tailscale", "status", "extra"},
 		{"remote", "cloudflare", "unknown"}, {"remote", "cloudflare", "status", "extra"}, {"remote", "cloudflare", "status", "--unknown"},
+		{"app", "unknown"}, {"app", "list", "extra"}, {"app", "install"}, {"app", "dev"}, {"app", "connect"},
 		{"cloudflare", "status"}, {"guest"},
 		{"serve", "--unknown"}, {"serve", "--version"}, {"serve", "--help", "--unknown"},
 		{"serve", "--addr"}, {"serve", "--data-dir"},
@@ -85,6 +86,8 @@ func TestInformationalCommandsHaveNoStorageSideEffects(t *testing.T) {
 		{[]string{"remote", "tailscale", "--help"}, "axv remote tailscale"},
 		{[]string{"remote", "cloudflare", "--help"}, "axv remote cloudflare"},
 		{[]string{"remote", "cloudflare", "status", "--help"}, "axv remote cloudflare status"},
+		{[]string{"app", "--help"}, "axv app"},
+		{[]string{"app", "dev", "--help"}, "axv app dev"},
 		{[]string{"version"}, appName + " test-version\n"},
 		{[]string{"--version"}, appName + " test-version\n"},
 	} {

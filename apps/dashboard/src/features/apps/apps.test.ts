@@ -127,6 +127,48 @@ describe('features/apps', () => {
     expect(store.getSnapshot().definitionApps[0]?.installed).toBe(false);
   });
 
+  it('refreshes immediately on SSE catalog events and records dev autoReload generations', async () => {
+    let gen = 1;
+    let onCatalog: ((event: MessageEvent<string>) => void) | undefined;
+    let closed = false;
+    const store = createAppsStore(
+      async () => ({
+        storeId: 'store-1',
+        apps: [{ ...sampleRecord, generation: gen }],
+      }),
+      () => ({
+        addEventListener: (type, listener) => {
+          if (type === 'catalog') onCatalog = listener;
+        },
+        close: () => {
+          closed = true;
+        },
+      }),
+    );
+
+    const unsubscribe = store.subscribe(() => {});
+    await store.refresh();
+    expect(store.getSnapshot().apps[0]?.generation).toBe(1);
+    expect(store.getSnapshot().devReload).toEqual({});
+
+    gen = 2;
+    onCatalog?.({
+      data: JSON.stringify({
+        storeId: 'store-1',
+        appId: sampleRecord.id,
+        generation: 2,
+        action: 'install',
+        autoReload: true,
+      }),
+    } as MessageEvent<string>);
+    await store.refresh(true);
+    expect(store.getSnapshot().apps[0]?.generation).toBe(2);
+    expect(store.getSnapshot().devReload[sampleRecord.id]).toBe(2);
+
+    unsubscribe();
+    expect(closed).toBe(true);
+  });
+
   it('handshakes over MessagePort v2 and routes KV, notifications, and window title RPCs', async () => {
     const rpcSpy = vi.fn(async (_store, _app, _sess, method: string) => {
       if (method === 'kv.get')
