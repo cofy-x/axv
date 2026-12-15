@@ -48,6 +48,7 @@ const MAX_PENDING_REQUESTS = 128;
 const MAX_NOTIFICATIONS_PER_MINUTE = 6;
 
 const reloadHandlers = new Map<string, () => void>();
+const externalUrlResolvers = new Map<string, () => string | undefined>();
 
 export function registerWindowReload(windowId: string, handler: () => void) {
   reloadHandlers.set(windowId, handler);
@@ -60,6 +61,25 @@ export function registerWindowReload(windowId: string, handler: () => void) {
 
 export function triggerWindowReload(windowId: string) {
   reloadHandlers.get(windowId)?.();
+}
+
+export function registerWindowExternalUrl(
+  windowId: string,
+  resolver: () => string | undefined,
+) {
+  externalUrlResolvers.set(windowId, resolver);
+  return () => {
+    if (externalUrlResolvers.get(windowId) === resolver) {
+      externalUrlResolvers.delete(windowId);
+    }
+  };
+}
+
+export function openWindowExternalUrl(windowId: string) {
+  const url = externalUrlResolvers.get(windowId)?.();
+  if (url) {
+    globalThis.open?.(url, '_blank', 'noopener,noreferrer');
+  }
 }
 
 function errorMessage(error: unknown): string {

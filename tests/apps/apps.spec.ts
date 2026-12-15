@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect } from '@playwright/test';
 import { test } from '../helpers/helpers';
 import {
@@ -8,7 +10,7 @@ import {
   openApplicationManager,
 } from '../helpers/apps-helpers';
 
-const TEST_IDS = ['local.checklist', 'local.multi-note'];
+const TEST_IDS = ['local.checklist', 'local.multi-note', 'service.local-toy'];
 
 test.describe('Apps platform', () => {
   test.beforeEach(async ({ request, baseURL }) => {
@@ -167,5 +169,77 @@ test.describe('Apps platform', () => {
     const updated = catalog.apps.find((a) => a.id === 'local.multi-note');
     expect(updated?.version).toBe('2.0.0');
     expect(updated?.generation).toBe(2);
+  });
+
+  test('connects a local loopback service app on an isolated .localhost origin and supports editing', async ({
+    page,
+    baseURL,
+  }) => {
+    const server = createServer((req, res) => {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Frame-Options': 'DENY',
+      });
+      res.end(
+        `<!doctype html><html><body><h1 id="svc-title">Toy Server ${req.url}</h1><pre id="svc-origin"></pre><script>
+          let parentBlocked = false;
+          try { void window.parent.document.title; } catch { parentBlocked = true; }
+          document.getElementById('svc-origin').textContent = JSON.stringify({
+            origin: window.origin,
+            parentBlocked,
+          });
+        </script></body></html>`,
+      );
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      await page.goto('/');
+      const manager = await openApplicationManager(page);
+      await manager
+        .locator('.applications-toolbar')
+        .getByRole('button', { name: 'Connect service', exact: true })
+        .click();
+
+      const panel = manager.locator('.applications-add-panel:not([hidden])');
+      await panel.getByLabel('Title', { exact: true }).fill('Local Toy');
+      await expect(panel.getByLabel('App ID', { exact: true })).toHaveValue(
+        'service.local-toy',
+      );
+      await panel
+        .getByLabel('Loopback port (1024–65535)', { exact: true })
+        .fill(String(port));
+      await panel.getByLabel('Path', { exact: true }).fill('/hello');
+      await panel
+        .getByRole('button', { name: 'Add service app', exact: true })
+        .click();
+
+      await expect(manager.getByText('Local Toy saved.')).toBeVisible();
+      const row = manager.locator('.applications-row', {
+        hasText: 'service.local-toy',
+      });
+      await expect(row).toContainText(`Local :${port}`);
+      await row.getByRole('button', { name: 'Open', exact: true }).click();
+
+      const svcWindow = page.getByRole('region', {
+        name: 'Local Toy',
+        exact: true,
+      });
+      await expect(svcWindow).toBeVisible();
+      const frame = svcWindow.frameLocator('iframe');
+      await expect(frame.locator('#svc-title')).toHaveText('Toy Server /hello');
+
+      const report = JSON.parse(
+        (await frame.locator('#svc-origin').textContent()) || '{}',
+      ) as { origin: string; parentBlocked: boolean };
+      expect(report.origin).toMatch(/^http:\/\/svc-[0-9a-f]+\.localhost:\d+$/);
+      expect(report.origin).not.toBe(new URL(baseURL!).origin);
+      expect(report.parentBlocked).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -66,3 +66,14 @@
   position: absolute;
   inset: 0;
 }
+
+.installed-service-state h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.installed-service-state p {
+  margin: 0 0 12px;
+  color: var(--ns-shadow);
+  font-size: 12px;
+}

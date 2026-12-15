@@ -15,8 +15,10 @@ Manages installed multi-file sandboxed web bundles, explicit capability grants, 
 | GET | `/api/apps` | Local/owner; `{ storeId, apps }` (includes uninstalled records with retained data) |
 | POST | `/api/apps/inspect` | Local; `application/zip` or `multipart/form-data` (`bundle`) → `{ summary, existing? }` |
 | POST | `/api/apps/install` | Local; `application/zip` (+ optional `X-AXV-App-Grants` / `X-AXV-Expected-Generation`) or `multipart/form-data` → `201`/`200 { app }` |
+| POST | `/api/apps/services` | Local; `{ id, title, description?, icon?, window?, service, expectedGeneration? }` → `201`/`200 { app }` (creates or updates a `local`, `vm`, or `url` service app) |
 | PUT | `/api/apps/:id` | Local; `{ enabled?, grants?, expectedGeneration }` → `{ app }` |
-| DELETE | `/api/apps/:id?generation=N` | Local; uninstalls (`installed: false, enabled: false`), retains KV/blob data and GCs unreferenced bundles |
+| DELETE | `/api/apps/:id?generation=N` | Local; uninstalls (`installed: false, enabled: false`), retains KV/blob data, stops active service proxies, and GCs unreferenced bundles |
+| POST | `/api/apps/:id/launch` | Local/owner; resolves a service app into `{ mode, embedUrl?, externalUrl?, localUrl?, reachable, note?, error? }` |
 | GET | `/api/apps/:id/data` | Local/owner; exports `{ appId, exportedAt, kv, blobs }` |
 | DELETE | `/api/apps/:id/data?generation=N` | Local; deletes all KV & blob data (uninstalled apps only) |
 | GET | `/api/apps/:id/icon/:storeId/:digest` | Local/owner; serves declared bundle icon (`PNG`/`SVG`/`WebP`) with sandbox CSP |
@@ -42,3 +44,12 @@ Manages installed multi-file sandboxed web bundles, explicit capability grants, 
   - `notifications.send` (attributed desktop notification toast after server grant check)
   - `clipboard.writeText`, `clipboard.readText` (active-window gated after server grant check)
   - `window.focus`, `window.setTitle`
+
+## Service applications
+
+- Service apps (`kind: "service"`) bind one of three targets via `POST /api/apps/services`:
+  - `local`: Host loopback HTTP/WebSocket service (`127.0.0.1:<port><path>`, port `1024–65535`) with optional `remoteUrl` HTTPS fallback.
+  - `vm`: VM project service (`projectId`, guest loopback port `1024–65535`, `path`) with optional published `remoteUrl` HTTPS fallback.
+  - `url`: External public HTTPS web app (`https://...`, rejecting private/loopback hosts and embedded credentials).
+- On the local desktop, `POST /api/apps/:id/launch` starts an ephemeral isolated `.localhost` loopback reverse proxy (`http://svc-<hex>.localhost:<ephemeralPort>`) for `local` and `vm` targets, enforcing exact Host/loopback verification, host-only cookies, and `frame-ancestors <desktopOrigin>`. Upgrading, disabling, uninstalling, or shutting down closes the proxy immediately.
+- On remote transports (Tailscale / Cloudflare), `local` and `vm` services never expose loopback listeners; they open their configured `remoteUrl` (`mode: "remote-fallback"`) or return `mode: "local-only"` with guidance.

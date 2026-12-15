@@ -1,6 +1,6 @@
 import type { AppDefinition, IconName } from '@cofy-x/axv-nextstep';
 import { deferWindow } from '../../shared/desktop/defer-window';
-import { triggerWindowReload } from './runtime';
+import { openWindowExternalUrl, triggerWindowReload } from './runtime';
 import type { DefinitionApplication } from './store';
 import { installedAppId } from './types';
 
@@ -33,6 +33,7 @@ export function createInstalledAppDefinitions(
   return apps.map((app) => {
     const desktopId = installedAppId(app.id);
     const isMulti = app.window?.mode === 'multi';
+    const isService = app.kind === 'service';
     return {
       id: desktopId,
       title: app.title,
@@ -69,6 +70,15 @@ export function createInstalledAppDefinitions(
               label: 'Reload',
               action: () => triggerWindowReload(win.id),
             },
+            ...(isService
+              ? [
+                  {
+                    id: 'open-external',
+                    label: 'Open in Browser',
+                    action: () => openWindowExternalUrl(win.id),
+                  },
+                ]
+              : []),
             ...(isMulti
               ? [
                   {

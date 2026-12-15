@@ -6,6 +6,8 @@ import type {
   AppRecord,
   AppSessionResponse,
   BundleInspection,
+  ServiceLaunchResult,
+  UpsertServiceInput,
 } from './types';
 
 export const APP_STORE_HEADER = 'X-AXV-Apps-Store';
@@ -65,6 +67,20 @@ export const appsApi = {
         ...patch,
         expectedGeneration: app.generation,
       }),
+    }),
+
+  upsertService: (storeId: string, input: UpsertServiceInput) =>
+    request<{ app: AppRecord }>('/apps/services', {
+      method: 'POST',
+      headers: storeHeaders(storeId),
+      body: JSON.stringify(input),
+    }),
+
+  launchService: (storeId: string, id: string) =>
+    request<ServiceLaunchResult>(`/apps/${encodeURIComponent(id)}/launch`, {
+      method: 'POST',
+      headers: storeHeaders(storeId),
+      body: '{}',
     }),
 
   uninstall: (storeId: string, app: Pick<AppRecord, 'id' | 'generation'>) =>

@@ -209,6 +209,7 @@ func TestAuthenticatedCloudflareContextSharesFeaturesAndRetainsLocalBoundaries(t
 		{http.MethodGet, "/api/compute/preparation/check", "preparation_forbidden"},
 		{http.MethodPost, "/api/apps/inspect", "app_forbidden"},
 		{http.MethodPost, "/api/apps/install", "app_forbidden"},
+		{http.MethodPost, "/api/apps/services", "app_forbidden"},
 		{http.MethodPut, "/api/apps/local.app", "app_forbidden"},
 		{http.MethodDelete, "/api/apps/local.app/data", "app_forbidden"},
 	} {

@@ -23,8 +23,10 @@ func (m *Manager) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/apps", m.guard(false, m.catalog))
 	mux.Handle("POST /api/apps/inspect", m.guard(true, m.inspect))
 	mux.Handle("POST /api/apps/install", m.guard(true, m.install))
+	mux.Handle("POST /api/apps/services", m.guard(true, m.upsertService))
 	mux.Handle("PUT /api/apps/{id}", m.guard(true, m.update))
 	mux.Handle("DELETE /api/apps/{id}", m.guard(true, m.uninstall))
+	mux.Handle("POST /api/apps/{id}/launch", m.guard(false, m.launch))
 	mux.Handle("GET /api/apps/{id}/data", m.guard(false, m.exportData))
 	mux.Handle("DELETE /api/apps/{id}/data", m.guard(true, m.purgeData))
 	mux.Handle("GET /api/apps/{id}/icon/{storeId}/{digest}", m.guard(false, m.icon))
@@ -91,7 +93,7 @@ func writeError(w http.ResponseWriter, err error) {
 			status = http.StatusTooManyRequests
 		case "storage_quota_exceeded":
 			status = http.StatusRequestEntityTooLarge
-		case "app_http_failed":
+		case "app_http_failed", "app_service_unavailable":
 			status = http.StatusBadGateway
 		default:
 			status = http.StatusBadRequest
@@ -234,6 +236,43 @@ func (m *Manager) install(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusCreated
 	}
 	httpx.WriteJSON(w, status, map[string]Record{"app": app})
+}
+
+func (m *Manager) upsertService(w http.ResponseWriter, r *http.Request) {
+	var input UpsertServiceInput
+	if err := readJSON(w, r, 32*1024, &input); err != nil {
+		writeError(w, err)
+		return
+	}
+	app, created, err := m.store.UpsertService(r.Context(), input)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	m.revokeBefore(app.ID, app.Generation)
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	httpx.WriteJSON(w, status, map[string]Record{"app": app})
+}
+
+func (m *Manager) launch(w http.ResponseWriter, r *http.Request) {
+	isLocal := httpaccess.LocalRequest(r, true)
+	desktopOrigin := r.Header.Get("Origin")
+	if desktopOrigin == "" {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		desktopOrigin = scheme + "://" + r.Host
+	}
+	res, err := m.launchService(r.Context(), r.PathValue("id"), isLocal, desktopOrigin)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, res)
 }
 
 func (m *Manager) update(w http.ResponseWriter, r *http.Request) {

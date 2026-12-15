@@ -33,22 +33,46 @@ type session struct {
 // Manager holds host-owned runtime sessions and separate read-only bundle tokens.
 // RPC session IDs are never passed into app iframes or persisted across restarts.
 type Manager struct {
-	store         *Store
-	mu            sync.Mutex
-	sessions      map[string]session
-	bundleTokens  map[string]string
-	now           func() time.Time
-	safeTransport *http.Transport
-	httpTransport http.RoundTripper // optional test override
+	store          *Store
+	mu             sync.Mutex
+	sessions       map[string]session
+	bundleTokens   map[string]string
+	serviceProxies map[string]*serviceProxy
+	closed         bool
+	now            func() time.Time
+	safeTransport  *http.Transport
+	httpTransport  http.RoundTripper // optional test override
+	vmResolver     VMServiceResolver
 }
 
 func New(store *Store) *Manager {
 	return &Manager{
-		store:         store,
-		sessions:      map[string]session{},
-		bundleTokens:  map[string]string{},
-		now:           time.Now,
-		safeTransport: newSafeHTTPTransport(),
+		store:          store,
+		sessions:       map[string]session{},
+		bundleTokens:   map[string]string{},
+		serviceProxies: map[string]*serviceProxy{},
+		now:            time.Now,
+		safeTransport:  newSafeHTTPTransport(),
+	}
+}
+
+func (m *Manager) SetVMResolver(resolver VMServiceResolver) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.vmResolver = resolver
+}
+
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	proxies := make([]*serviceProxy, 0, len(m.serviceProxies))
+	for id, p := range m.serviceProxies {
+		proxies = append(proxies, p)
+		delete(m.serviceProxies, id)
+	}
+	m.mu.Unlock()
+	for _, p := range proxies {
+		p.close()
 	}
 }
 
@@ -179,12 +203,20 @@ func (m *Manager) renewSession(ctx context.Context, id, sessionID string) (time.
 }
 
 func (m *Manager) revokeBefore(id string, generation int64) {
+	var oldProxy *serviceProxy
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for key, s := range m.sessions {
 		if s.app == id && s.generation < generation {
 			m.deleteSessionLocked(key)
 		}
+	}
+	if p := m.serviceProxies[id]; p != nil && p.generation < generation {
+		oldProxy = p
+		delete(m.serviceProxies, id)
+	}
+	m.mu.Unlock()
+	if oldProxy != nil {
+		oldProxy.close()
 	}
 }
 

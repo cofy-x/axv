@@ -28,6 +28,39 @@
 .applications-add-panel[hidden] + section {
   margin-top: 0;
 }
+.applications-service-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.applications-service-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.applications-service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.applications-service-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.applications-select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ns-shadow);
+}
+.applications-icon-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .applications-heading {
   display: flex;
   align-items: baseline;

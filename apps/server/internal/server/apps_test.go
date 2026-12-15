@@ -168,6 +168,8 @@ func TestRemoteAppRoutesAreExplicit(t *testing.T) {
 		{"DELETE", "/api/apps/local.app/sessions/key", true, false},
 		{"POST", "/api/apps/inspect", false, true},
 		{"POST", "/api/apps/install", false, true},
+		{"POST", "/api/apps/services", false, true},
+		{"POST", "/api/apps/local.app/launch", true, false},
 		{"PUT", "/api/apps/local.app", false, true},
 		{"DELETE", "/api/apps/local.app", false, true},
 		{"DELETE", "/api/apps/local.app/data", false, true},
