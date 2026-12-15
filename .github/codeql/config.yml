@@ -3,8 +3,10 @@ name: AXV security analysis
 queries:
   - uses: security-extended
 
-# These filters apply to interpreted languages. Go coverage is checked against
-# the files selected by the production build, rather than paths-ignore.
+# These filters apply to interpreted languages (JavaScript/TypeScript). Go
+# coverage is checked against the files selected by the production build, which
+# already excludes *_test.go files; ignore E2E test harnesses and local
+# verification scripts here so JS/TS alerts stay focused on shipping app code.
 paths-ignore:
   - '**/node_modules/**'
   - '**/dist/**'
@@ -12,3 +14,6 @@ paths-ignore:
   - 'coverage/**'
   - 'test-results/**'
   - 'playwright-report/**'
+  - 'tests/**'
+  - 'scripts/verify/**'
+  - 'scripts/lib/**'
