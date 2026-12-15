@@ -197,7 +197,7 @@ func (s *Store) validate(ctx context.Context, shared bool) error {
 	return err
 }
 
-const recordSelect = `SELECT r.id, r.kind, r.digest, r.manifest_json, r.grants_json, r.generation, r.enabled, r.installed, r.updated_at,
+const recordSelect = `SELECT r.id, r.kind, r.digest, r.manifest_json, r.grants_json, r.service_json, r.generation, r.enabled, r.installed, r.updated_at,
 (SELECT COALESCE(SUM(size_bytes), 0) FROM app_kv WHERE app_id = r.id) +
 (SELECT COALESCE(SUM(size_bytes), 0) FROM app_blobs WHERE app_id = r.id)
 FROM app_records r`
@@ -206,9 +206,9 @@ type scanner interface{ Scan(...any) error }
 
 func (s *Store) scanRecord(row scanner) (Record, Manifest, error) {
 	var r Record
-	var manifestRaw, grantsRaw []byte
+	var manifestRaw, grantsRaw, serviceRaw []byte
 	if err := row.Scan(
-		&r.ID, &r.Kind, &r.Digest, &manifestRaw, &grantsRaw,
+		&r.ID, &r.Kind, &r.Digest, &manifestRaw, &grantsRaw, &serviceRaw,
 		&r.Generation, &r.Enabled, &r.Installed, &r.UpdatedAt, &r.DataBytes,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -248,6 +248,17 @@ func (s *Store) scanRecord(row scanner) (Record, Manifest, error) {
 	r.Window = manifest.Window
 	r.Capabilities = manifest.Capabilities
 	r.Grants = grants
+	if r.Kind == KindService {
+		var svc ServiceConfig
+		if err := decodeJSON(serviceRaw, &svc); err != nil {
+			return r, Manifest{}, fmt.Errorf("invalid stored service config for %s: %w", r.ID, err)
+		}
+		svc, err = normalizeServiceConfig(svc)
+		if err != nil {
+			return r, Manifest{}, err
+		}
+		r.Service = &svc
+	}
 	return r, manifest, nil
 }
 

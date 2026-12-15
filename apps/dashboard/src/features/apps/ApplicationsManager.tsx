@@ -6,12 +6,13 @@ import { AddBundlePanel } from './AddBundlePanel';
 import type { StagedBundle } from './AddBundlePanel';
 import { BuiltinApplicationsSection } from './BuiltinApplicationsSection';
 import { InstalledAppsSection } from './InstalledAppsSection';
+import { ServiceAppPanel } from './ServiceAppPanel';
 import { appsApi } from './api';
 import { useApplicationCatalog } from './catalog';
 import { downloadJSON } from './package-utils';
 import { appsStore } from './store';
 import { installedAppId } from './types';
-import type { AppCapabilities, AppRecord } from './types';
+import type { AppCapabilities, AppRecord, UpsertServiceInput } from './types';
 
 function cloneCapabilities(caps: AppCapabilities): AppCapabilities {
   return {
@@ -31,7 +32,10 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   );
   const { builtins } = useApplicationCatalog();
   const panelId = useId();
+  const servicePanelId = useId();
   const [addPanelOpen, setAddPanelOpen] = useState(false);
+  const [servicePanelOpen, setServicePanelOpen] = useState(false);
+  const [editingService, setEditingService] = useState<AppRecord>();
   const [staged, setStaged] = useState<StagedBundle>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -53,6 +57,36 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   function hideAddPanel() {
     focusToggleButton();
     setAddPanelOpen(false);
+  }
+
+  function openBundlePanel() {
+    setServicePanelOpen(false);
+    setEditingService(undefined);
+    setAddPanelOpen((prev) => !prev);
+  }
+
+  function openServicePanel(app?: AppRecord) {
+    setAddPanelOpen(false);
+    setStaged(undefined);
+    setEditingService(app);
+    setServicePanelOpen(true);
+  }
+
+  function hideServicePanel() {
+    setServicePanelOpen(false);
+    setEditingService(undefined);
+  }
+
+  function saveService(input: UpsertServiceInput) {
+    void run(
+      editingService ? 'Saving service…' : 'Connecting service…',
+      async () => {
+        await appsApi.upsertService(snapshot.storeId, input);
+        hideServicePanel();
+      },
+      `${input.title} saved.`,
+      snapshot.storeId,
+    );
   }
 
   function desktopOption(appId: string, title: string) {
@@ -288,14 +322,26 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
           desktop.contextMenu(
             app.installed
               ? [
+                  ...(app.kind === 'service'
+                    ? [
+                        {
+                          label: 'Edit service…',
+                          action: () => openServicePanel(app),
+                        },
+                      ]
+                    : []),
                   {
                     label: app.enabled ? 'Disable' : 'Enable',
                     action: () => toggleEnabled(app, storeId),
                   },
-                  {
-                    label: 'Export saved data',
-                    action: () => exportData(app, storeId),
-                  },
+                  ...(app.kind === 'bundle'
+                    ? [
+                        {
+                          label: 'Export saved data',
+                          action: () => exportData(app, storeId),
+                        },
+                      ]
+                    : []),
                   { separator: true },
                   {
                     label: 'Uninstall',
@@ -329,15 +375,28 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   return (
     <div className="applications-app">
       <div className="app-toolbar applications-toolbar">
-        <Button
-          primary
-          id={`${panelId}-toggle`}
-          aria-expanded={addPanelOpen}
-          aria-controls={panelId}
-          onClick={() => setAddPanelOpen(!addPanelOpen)}
-        >
-          Install app
-        </Button>
+        <div className="applications-actions">
+          <Button
+            primary
+            id={`${panelId}-toggle`}
+            aria-expanded={addPanelOpen}
+            aria-controls={panelId}
+            onClick={openBundlePanel}
+          >
+            Install app
+          </Button>
+          <Button
+            aria-expanded={servicePanelOpen}
+            aria-controls={servicePanelId}
+            onClick={() =>
+              servicePanelOpen && !editingService
+                ? hideServicePanel()
+                : openServicePanel()
+            }
+          >
+            Connect service
+          </Button>
+        </div>
         <IconButton
           icon="refresh"
           label={loading ? 'Refreshing…' : 'Refresh'}
@@ -375,6 +434,14 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
           }
           onCancelReview={() => setStaged(undefined)}
           onInstall={install}
+        />
+        <ServiceAppPanel
+          panelId={servicePanelId}
+          open={servicePanelOpen}
+          disabled={disabled}
+          editing={editingService}
+          onClose={hideServicePanel}
+          onSave={saveService}
         />
         <InstalledAppsSection
           installed={installed}

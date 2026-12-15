@@ -106,25 +106,26 @@ type Manifest struct {
 }
 
 type Record struct {
-	ID           string       `json:"id"`
-	Kind         string       `json:"kind"`
-	Title        string       `json:"title"`
-	Description  string       `json:"description,omitempty"`
-	Version      string       `json:"version"`
-	APIVersion   int          `json:"apiVersion"`
-	Entry        string       `json:"entry,omitempty"`
-	Icon         string       `json:"icon,omitempty"`
-	HasIconFile  bool         `json:"hasIconFile,omitempty"`
-	IconURL      string       `json:"iconUrl,omitempty"`
-	Window       WindowConfig `json:"window"`
-	Capabilities Capabilities `json:"capabilities"`
-	Grants       Capabilities `json:"grants"`
-	Digest       string       `json:"digest,omitempty"`
-	Generation   int64        `json:"generation"`
-	Enabled      bool         `json:"enabled"`
-	Installed    bool         `json:"installed"`
-	DataBytes    int64        `json:"dataBytes"`
-	UpdatedAt    string       `json:"updatedAt"`
+	ID           string         `json:"id"`
+	Kind         string         `json:"kind"`
+	Title        string         `json:"title"`
+	Description  string         `json:"description,omitempty"`
+	Version      string         `json:"version"`
+	APIVersion   int            `json:"apiVersion"`
+	Entry        string         `json:"entry,omitempty"`
+	Icon         string         `json:"icon,omitempty"`
+	HasIconFile  bool           `json:"hasIconFile,omitempty"`
+	IconURL      string         `json:"iconUrl,omitempty"`
+	Window       WindowConfig   `json:"window"`
+	Capabilities Capabilities   `json:"capabilities"`
+	Grants       Capabilities   `json:"grants"`
+	Service      *ServiceConfig `json:"service,omitempty"`
+	Digest       string         `json:"digest,omitempty"`
+	Generation   int64          `json:"generation"`
+	Enabled      bool           `json:"enabled"`
+	Installed    bool           `json:"installed"`
+	DataBytes    int64          `json:"dataBytes"`
+	UpdatedAt    string         `json:"updatedAt"`
 }
 
 type Error struct{ Code, Message string }

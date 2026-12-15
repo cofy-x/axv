@@ -199,6 +199,7 @@ var appsRemoteRoutes = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
 		"GET /api/apps",
+		"POST /api/apps/{id}/launch",
 		"GET /api/apps/{id}/data",
 		"GET /api/apps/{id}/icon/{storeId}/{digest}",
 		"POST /api/apps/{id}/sessions",
@@ -211,6 +212,7 @@ var appsRemoteRoutes = func() *http.ServeMux {
 	for _, pattern := range []string{
 		"POST /api/apps/inspect",
 		"POST /api/apps/install",
+		"POST /api/apps/services",
 		"PUT /api/apps/{id}",
 		"DELETE /api/apps/{id}",
 		"DELETE /api/apps/{id}/data",
@@ -221,7 +223,7 @@ var appsRemoteRoutes = func() *http.ServeMux {
 }()
 
 func evaluateAppsPolicy(r *http.Request) remoteAccessLevel {
-	if r.URL.Path == "/api/apps/install" || r.URL.Path == "/api/apps/inspect" {
+	if r.URL.Path == "/api/apps/install" || r.URL.Path == "/api/apps/inspect" || r.URL.Path == "/api/apps/services" {
 		return remoteAccessLocalOnly
 	}
 	return evaluateMuxPolicy(appsRemoteRoutes, r)

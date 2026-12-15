@@ -12,6 +12,38 @@ export interface AppHTTPGrant {
   domains: string[];
 }
 
+export type ServiceTargetType = 'local' | 'vm' | 'url';
+
+export interface AppServiceConfig {
+  targetType: ServiceTargetType;
+  port?: number;
+  path?: string;
+  projectId?: string;
+  projectName?: string;
+  url?: string;
+  remoteUrl?: string;
+}
+
+export interface UpsertServiceInput {
+  id: string;
+  title: string;
+  description?: string;
+  icon?: IconName;
+  window?: Partial<AppWindowConfig>;
+  service: AppServiceConfig;
+  expectedGeneration?: number;
+}
+
+export interface ServiceLaunchResult {
+  mode: 'embed' | 'remote-fallback' | 'local-only' | 'unavailable';
+  embedUrl?: string;
+  externalUrl?: string;
+  localUrl?: string;
+  reachable: boolean;
+  note?: string;
+  error?: string;
+}
+
 export interface AppCapabilities {
   storage?: boolean;
   clipboard?: boolean;
@@ -47,6 +79,7 @@ export interface AppRecord {
   window: AppWindowConfig;
   capabilities: AppCapabilities;
   grants: AppCapabilities;
+  service?: AppServiceConfig;
   digest?: string;
   generation: number;
   enabled: boolean;

@@ -4,6 +4,7 @@ import { Button } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useApplicationCatalog } from './catalog';
 import { AppRuntime, registerWindowReload } from './runtime';
+import { ServiceAppWindow } from './ServiceAppWindow';
 import { appsStore } from './store';
 import { readHostTheme } from './theme-bridge';
 import { extractAppId } from './types';
@@ -22,6 +23,26 @@ export function AppWindow(props: AppWindowProps) {
         </p>
         <Button onClick={() => void appsStore.refresh()}>Retry</Button>
       </div>
+    );
+  }
+  const app = catalog.apps.find(
+    (candidate) => candidate.id === extractAppId(props.window.appId),
+  );
+  if (app?.kind === 'service') {
+    const unavailable = !app.installed
+      ? 'This service app is uninstalled.'
+      : !app.enabled
+        ? 'This service app is disabled. Enable it in Application Manager to continue.'
+        : '';
+    return (
+      <ServiceAppWindow
+        window={props.window}
+        desktop={props.desktop}
+        interactive={props.interactive === true}
+        storeId={catalog.storeId}
+        app={app}
+        unavailable={unavailable}
+      />
     );
   }
   return (

@@ -17,6 +17,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/publish"
 	"github.com/cofy-x/axv/apps/server/internal/codex"
 	codexhttp "github.com/cofy-x/axv/apps/server/internal/codex/httpapi"
+	computeclient "github.com/cofy-x/axv/apps/server/internal/compute/client"
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
 	"github.com/cofy-x/axv/apps/server/internal/config"
@@ -122,6 +123,18 @@ func openCoreServices(settings config.Config, options Options, computeGateway *c
 	}
 	lifecycle.add("", appsStore.Close, nil)
 	appsManager := apps.New(appsStore)
+	appsManager.SetVMResolver(func(ctx context.Context, projectID string, port int) (apps.VMServiceTarget, error) {
+		target, err := computeGateway.ResolveProjectPreview(ctx, projectID, port, computeclient.PreviewPolicy{
+			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+				http.Error(w, "The VM service is currently unavailable.", http.StatusServiceUnavailable)
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return vmPreviewTargetAdapter{target: target}, nil
+	})
+	lifecycle.addVoid(appsManager.Close)
 	terminals := terminal.New()
 	lifecycle.addVoid(terminals.Close)
 	lifecycle.addVoid(computeGateway.Close)
@@ -300,7 +313,7 @@ func newHandler(application http.Handler, terminals *terminal.Manager, codexAPI 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Origin-Agent-Cluster", "?1")
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; frame-src 'self'")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; frame-src 'self' http://*.localhost:* https:")
 		// Sandboxed extensions and independent preview ports have no direct
 		// API authority. Browser GETs may omit Origin, so reject both cross-site
 		// and same-site cross-origin Fetch Metadata before any API handler.
@@ -311,4 +324,20 @@ func newHandler(application http.Handler, terminals *terminal.Manager, codexAPI 
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+type vmPreviewTargetAdapter struct {
+	target computeclient.PreviewTarget
+}
+
+func (a vmPreviewTargetAdapter) Validate(ctx context.Context) error {
+	return a.target.Validate(ctx)
+}
+
+func (a vmPreviewTargetAdapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.target.Handler.ServeHTTP(w, r)
+}
+
+func (a vmPreviewTargetAdapter) Close() {
+	a.target.Close()
 }

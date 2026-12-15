@@ -19,6 +19,26 @@ interface InstalledAppsSectionProps {
   renderDesktopOption: (appId: string, title: string) => ReactNode;
 }
 
+function describeServiceTarget(app: AppRecord): string {
+  const svc = app.service;
+  if (!svc) return 'Service';
+  if (svc.targetType === 'local') {
+    return `127.0.0.1:${svc.port}${svc.path && svc.path !== '/' ? svc.path : ''}`;
+  }
+  if (svc.targetType === 'vm') {
+    return `VM ${svc.projectName || svc.projectId}:${svc.port}`;
+  }
+  return svc.url || 'HTTPS URL';
+}
+
+function serviceTypeBadge(app: AppRecord): string {
+  const svc = app.service;
+  if (!svc) return 'Service';
+  if (svc.targetType === 'local') return `Local :${svc.port}`;
+  if (svc.targetType === 'vm') return `VM :${svc.port}`;
+  return 'HTTPS URL';
+}
+
 export function InstalledAppsSection({
   installed,
   removed,
@@ -82,8 +102,11 @@ export function InstalledAppsSection({
                     <div className="applications-identity-text">
                       <h3>{app.title}</h3>
                       <p className="applications-meta">
-                        {app.id} · v{app.version}
-                        {app.dataBytes > 0
+                        {app.id}
+                        {app.kind === 'service'
+                          ? ` · ${describeServiceTarget(app)}`
+                          : ` · v${app.version}`}
+                        {app.kind === 'bundle' && app.dataBytes > 0
                           ? ` · ${formatBytes(app.dataBytes)} saved`
                           : ''}
                       </p>
@@ -119,11 +142,24 @@ export function InstalledAppsSection({
                     >
                       {app.enabled ? 'Enabled' : 'Disabled'}
                     </span>
-                    {summarizeCapabilities(app.grants).map((label) => (
-                      <span className="applications-pill" key={label}>
-                        {label}
-                      </span>
-                    ))}
+                    {app.kind === 'service' ? (
+                      <>
+                        <span className="applications-pill">
+                          {serviceTypeBadge(app)}
+                        </span>
+                        {app.service?.remoteUrl && (
+                          <span className="applications-pill">
+                            Remote HTTPS
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      summarizeCapabilities(app.grants).map((label) => (
+                        <span className="applications-pill" key={label}>
+                          {label}
+                        </span>
+                      ))
+                    )}
                   </span>
                   {renderDesktopOption(installedAppId(app.id), app.title)}
                 </div>

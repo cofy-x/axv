@@ -91,6 +91,23 @@ describe('features/apps', () => {
     expect(def.defaultSize).toEqual({ width: 520, height: 460 });
     expect(def.windowKey?.({ instance: 'w-2' })).toBe('w-2');
 
+    const serviceRecord: AppRecord = {
+      ...sampleRecord,
+      id: 'service.local-tool',
+      kind: 'service',
+      title: 'Local Tool',
+      iconUrl: undefined,
+      service: { targetType: 'local', port: 5173, path: '/' },
+    };
+    const [svcDef] = createInstalledAppDefinitions([serviceRecord]);
+    const svcMenu = svcDef.menu?.(
+      { id: 'w1' } as never,
+      { openApp: vi.fn() } as never,
+    );
+    expect(svcMenu?.[0]?.items.some((i) => i.id === 'open-external')).toBe(
+      true,
+    );
+
     const builtin = { id: 'applications' } as AppDefinition;
     expect(() => composeApplicationDefinitions([builtin], [builtin])).toThrow(
       /Duplicate application ID/,

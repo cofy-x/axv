@@ -44,7 +44,8 @@ export default defineConfig({
     strictPort: true,
     headers: {
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "frame-ancestors 'none'; frame-src 'self'",
+      'Content-Security-Policy':
+        "frame-ancestors 'none'; frame-src 'self' http://*.localhost:* https:",
     },
     proxy: {
       '/api': {
@@ -52,6 +53,11 @@ export default defineConfig({
           process.env.API_TARGET ||
           `http://127.0.0.1:${process.env.PORT || 3001}`,
         ws: true,
+      },
+      '/app-bundle': {
+        target:
+          process.env.API_TARGET ||
+          `http://127.0.0.1:${process.env.PORT || 3001}`,
       },
     },
   },
