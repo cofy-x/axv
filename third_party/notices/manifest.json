@@ -7,7 +7,7 @@
     "source": "https://github.com/bigskysoftware/htmx/tree/b82cf843e47e575dd8c2ad8fee547d8e2c3bb87f",
     "via": {
       "module": "tailscale.com",
-      "version": "v1.106.4"
+      "version": "v1.106.5"
     },
     "files": [
       {
@@ -17,8 +17,8 @@
       }
     ],
     "generatedSources": [
-      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.4/util/eventbus/fetch-htmx.go",
-      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.4/util/eventbus/assets/htmx.min.js.gz"
+      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.5/util/eventbus/fetch-htmx.go",
+      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.5/util/eventbus/assets/htmx.min.js.gz"
     ]
   },
   {
@@ -29,7 +29,7 @@
     "source": "https://github.com/bigskysoftware/htmx-extensions/tree/f3bb31edd5e287e2678f312103525e3ea5abdb01/src/ws",
     "via": {
       "module": "tailscale.com",
-      "version": "v1.106.4"
+      "version": "v1.106.5"
     },
     "files": [
       {
@@ -39,8 +39,8 @@
       }
     ],
     "generatedSources": [
-      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.4/util/eventbus/fetch-htmx.go",
-      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.4/util/eventbus/assets/htmx-websocket.min.js.gz"
+      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.5/util/eventbus/fetch-htmx.go",
+      "https://raw.githubusercontent.com/tailscale/tailscale/v1.106.5/util/eventbus/assets/htmx-websocket.min.js.gz"
     ]
   },
   {
@@ -51,7 +51,7 @@
     "source": "https://raw.githubusercontent.com/publicsuffix/list/d6c92f1bbb7433e5db7b8405c25d4035fb8ff376/public_suffix_list.dat",
     "via": {
       "module": "golang.org/x/net",
-      "version": "v0.64.0"
+      "version": "v0.65.0"
     },
     "files": [
       {
@@ -61,11 +61,11 @@
       }
     ],
     "generatedSources": [
-      "https://raw.githubusercontent.com/golang/net/v0.64.0/publicsuffix/gen.go",
-      "https://raw.githubusercontent.com/golang/net/v0.64.0/publicsuffix/table.go",
-      "https://raw.githubusercontent.com/golang/net/v0.64.0/publicsuffix/data/children",
-      "https://raw.githubusercontent.com/golang/net/v0.64.0/publicsuffix/data/nodes",
-      "https://raw.githubusercontent.com/golang/net/v0.64.0/publicsuffix/data/text"
+      "https://raw.githubusercontent.com/golang/net/v0.65.0/publicsuffix/gen.go",
+      "https://raw.githubusercontent.com/golang/net/v0.65.0/publicsuffix/table.go",
+      "https://raw.githubusercontent.com/golang/net/v0.65.0/publicsuffix/data/children",
+      "https://raw.githubusercontent.com/golang/net/v0.65.0/publicsuffix/data/nodes",
+      "https://raw.githubusercontent.com/golang/net/v0.65.0/publicsuffix/data/text"
     ]
   }
 ]
