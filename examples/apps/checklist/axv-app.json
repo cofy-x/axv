@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": 2,
+  "id": "local.checklist",
+  "title": "Checklist",
+  "description": "Personal task checklist with instant KV persistence and completion alerts.",
+  "version": "2.0.0",
+  "entry": "index.html",
+  "icon": "checklist",
+  "iconFile": "icon.svg",
+  "window": {
+    "mode": "single",
+    "defaultWidth": 520,
+    "defaultHeight": 460,
+    "minWidth": 300,
+    "minHeight": 260
+  },
+  "capabilities": {
+    "storage": true,
+    "notifications": true
+  }
+}

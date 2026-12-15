@@ -85,7 +85,7 @@ Use **Virtual Machines** for the application/window title, **VMs** for compact l
 ## Work notification and extension boundaries
 
 - **Work notifications:** Optional Web Push and Pocket Alert adapters report minimal observed status and link back to authenticated original work. Observation never approves requests or controls execution; browser permission remains browser/OS-owned ([Notifications API](api/notifications.md)).
-- **Application extensibility:** Built-ins remain compiled React features; installed extensions run in an opaque sandboxed Web runtime with private application data only and cannot override built-in IDs. Future resource capabilities must pass through existing feature owners with exact identities ([Extensions API](api/extensions.md)).
+- **Application extensibility:** Built-ins remain compiled React features; installed web bundles run in an opaque sandboxed runtime with explicit user-granted capabilities (KV/blob storage, theme sync, clipboard, desktop notifications, domain-allowlisted HTTPS proxy) and cannot override built-in IDs. Future workstation resource capabilities must pass through existing feature owners with exact identities ([Installed applications API](api/apps.md)).
 
 ## Decisions still open
 

@@ -248,7 +248,7 @@ export function QuickSwitcher({
                     onMouseEnter={() => setSelectedIndex(index)}
                     onClick={item.onSelect}
                   >
-                    <PixelIcon name={item.icon} size={18} />
+                    <PixelIcon name={item.icon} src={item.iconSrc} size={18} />
                     <span className="quick-switcher-item-body">
                       <span className="quick-switcher-item-title">
                         {item.title}

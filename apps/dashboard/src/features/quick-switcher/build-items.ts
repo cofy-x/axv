@@ -127,6 +127,7 @@ export function buildQuickSwitcherItems({
       badge: stateLabel,
       keywords: `${win.appId} ${app?.title || ''} ${wsLabel} window`,
       icon: app?.icon || 'workspace',
+      iconSrc: app?.iconSrc,
       onSelect: () => {
         desktop.focusWindow(win.id);
         onClose();
@@ -236,6 +237,7 @@ export function buildQuickSwitcherItems({
       badge: 'App',
       keywords: app.id,
       icon: app.icon,
+      iconSrc: app.iconSrc,
       onSelect: () => {
         if (app.launch) void app.launch(desktop);
         else desktop.openApp(app.id);

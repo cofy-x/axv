@@ -91,7 +91,7 @@ export function DesktopCanvas({ icons, gestures, inert }: DesktopCanvasProps) {
               });
             }}
           >
-            <PixelIcon name={icon.icon} />
+            <PixelIcon name={icon.icon} src={icon.iconSrc} />
             <span className="ns-desktop-icon-label">{icon.label}</span>
             {icon.status && (
               <span className={`ns-desktop-icon-status is-${icon.status.tone}`}>

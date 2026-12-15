@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/cofy-x/axv/apps/server/internal/apps"
 	cfhttpapi "github.com/cofy-x/axv/apps/server/internal/cloudflare/httpapi"
 	cfmanagement "github.com/cofy-x/axv/apps/server/internal/cloudflare/management"
 	"github.com/cofy-x/axv/apps/server/internal/cloudflare/publish"
@@ -19,7 +20,6 @@ import (
 	computegateway "github.com/cofy-x/axv/apps/server/internal/compute/gateway"
 	"github.com/cofy-x/axv/apps/server/internal/compute/preview"
 	"github.com/cofy-x/axv/apps/server/internal/config"
-	"github.com/cofy-x/axv/apps/server/internal/extensions"
 	"github.com/cofy-x/axv/apps/server/internal/githubreview"
 	githubreviewhttp "github.com/cofy-x/axv/apps/server/internal/githubreview/httpapi"
 	hostdirhttp "github.com/cofy-x/axv/apps/server/internal/hostdir/httpapi"
@@ -97,17 +97,17 @@ func RunContext(ctx context.Context, settings config.Config, computeGateway *com
 		return err
 	}
 	lifecycle.add("", listener.Close, nil)
-	store, extensionManager, terminals, codexSessions, codexAPI, err := openCoreServices(settings, options, computeGateway, &lifecycle, logger)
+	store, appsManager, terminals, codexSessions, codexAPI, err := openCoreServices(settings, options, computeGateway, &lifecycle, logger)
 	if err != nil {
 		return err
 	}
-	application := registerDesktopApplications(ctx, settings, computeGateway, options, store, extensionManager, codexSessions, &lifecycle, logger)
+	application := registerDesktopApplications(ctx, settings, computeGateway, options, store, appsManager, codexSessions, &lifecycle, logger)
 	handler := newHandler(application, terminals, codexAPI)
 	wireRemoteTransports(ctx, settings, options, application, handler, computeGateway, &lifecycle, logger)
 	return serveDesktop(ctx, listener, settings, options, handler, terminals, codexSessions, codexAPI)
 }
 
-func openCoreServices(settings config.Config, options Options, computeGateway *computegateway.Gateway, lifecycle *lifecycleStack, logger *diagnostics.Logger) (*storage.Store, *extensions.Manager, *terminal.Manager, *codex.Manager, *codexhttp.Handler, error) {
+func openCoreServices(settings config.Config, options Options, computeGateway *computegateway.Gateway, lifecycle *lifecycleStack, logger *diagnostics.Logger) (*storage.Store, *apps.Manager, *terminal.Manager, *codex.Manager, *codexhttp.Handler, error) {
 	if err := os.MkdirAll(settings.DataDir, 0700); err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
@@ -116,12 +116,12 @@ func openCoreServices(settings config.Config, options Options, computeGateway *c
 		return nil, nil, nil, nil, nil, err
 	}
 	lifecycle.add("", store.Close, nil)
-	extensionStore, err := extensions.OpenShared(store.DB())
+	appsStore, err := apps.OpenShared(store.DB(), filepath.Join(settings.DataDir, "apps"))
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	lifecycle.add("", extensionStore.Close, nil)
-	extensionManager := extensions.New(extensionStore)
+	lifecycle.add("", appsStore.Close, nil)
+	appsManager := apps.New(appsStore)
 	terminals := terminal.New()
 	lifecycle.addVoid(terminals.Close)
 	lifecycle.addVoid(computeGateway.Close)
@@ -143,10 +143,10 @@ func openCoreServices(settings config.Config, options Options, computeGateway *c
 		codexSessions.Close()
 		codexAPI.Close()
 	})
-	return store, extensionManager, terminals, codexSessions, codexAPI, nil
+	return store, appsManager, terminals, codexSessions, codexAPI, nil
 }
 
-func registerDesktopApplications(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options, store *storage.Store, extensionManager *extensions.Manager, codexSessions *codex.Manager, lifecycle *lifecycleStack, logger *diagnostics.Logger) *http.ServeMux {
+func registerDesktopApplications(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options, store *storage.Store, appsManager *apps.Manager, codexSessions *codex.Manager, lifecycle *lifecycleStack, logger *diagnostics.Logger) *http.ServeMux {
 	application := http.NewServeMux()
 	reviewVMTargets, registryErr := githubreview.LoadReviewVMConfig(options.ReviewVM.ConfigPath)
 	reviewErr := registryErr
@@ -181,7 +181,7 @@ func registerDesktopApplications(ctx context.Context, settings config.Config, co
 	previews := preview.New(ctx, preview.GatewayResolver(computeGateway))
 	lifecycle.addVoid(previews.Close)
 	previews.Register(application)
-	extensionManager.Register(application)
+	appsManager.Register(application)
 	projectfileshttp.Register(application, store)
 	if options.InstanceID != "" {
 		application.HandleFunc("GET /api/runtime", func(w http.ResponseWriter, r *http.Request) {

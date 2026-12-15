@@ -258,7 +258,11 @@ export function Desktop(props: DesktopProps) {
                         }
                         onClick={() => api.focusWindow(win.id)}
                       >
-                        <PixelIcon name={app.icon} size={24} />
+                        <PixelIcon
+                          name={app.icon}
+                          src={app.iconSrc}
+                          size={24}
+                        />
                         <span>{win.title}</span>
                         {detail && <small>{detail}</small>}
                       </Button>
@@ -313,7 +317,11 @@ export function Desktop(props: DesktopProps) {
                   onClick={() => api.focusWindow(win.id)}
                 >
                   <span className="ns-miniwindow-caption">{win.title}</span>
-                  <PixelIcon name={app?.icon ?? 'document'} size={28} />
+                  <PixelIcon
+                    name={app?.icon ?? 'document'}
+                    src={app?.iconSrc}
+                    size={28}
+                  />
                   <span className="ns-miniwindow-app">{app?.title}</span>
                 </button>
               );

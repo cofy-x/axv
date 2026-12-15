@@ -265,7 +265,7 @@ export function Dock({ props, layout, api, setLayout, compact }: DockProps) {
                   openAppMenu(app, event.currentTarget);
                 }}
               >
-                <PixelIcon name={app.icon} size={34} />
+                <PixelIcon name={app.icon} src={app.iconSrc} size={34} />
                 {running && (
                   <span className="ns-dock-running" aria-hidden="true" />
                 )}

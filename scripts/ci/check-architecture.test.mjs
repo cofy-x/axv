@@ -485,7 +485,7 @@ describe('check-architecture', () => {
 
       const violations = checkArchitecture(dir);
       expect(violations).toEqual([
-        'tests/misc: unexpected tests subdirectory (allowed: helpers, desktop, terminal, codex, machines, project-files, github-review, remote, extensions)',
+        'tests/misc: unexpected tests subdirectory (allowed: helpers, desktop, terminal, codex, machines, project-files, github-review, remote, apps)',
         'tests/stray.spec.ts: place test specs and helpers under a tests/<domain>/ subdirectory',
       ]);
     });
@@ -499,7 +499,7 @@ describe('check-architecture', () => {
         recursive: true,
       });
       mkdirSync(join(dir, 'apps/server/internal/foo'), { recursive: true });
-      mkdirSync(join(dir, 'apps/server/internal/extensions'), {
+      mkdirSync(join(dir, 'apps/server/internal/apps'), {
         recursive: true,
       });
       mkdirSync(join(dir, 'packages/nextstep/src'), { recursive: true });
@@ -546,8 +546,8 @@ describe('check-architecture', () => {
         ].join('\n'),
       );
       writeFileSync(
-        join(dir, 'apps/server/internal/extensions/store.go'),
-        'package extensions\nfunc mem() { _, _ = sql.Open("sqlite", ":memory:") }\n',
+        join(dir, 'apps/server/internal/apps/store.go'),
+        'package apps\nfunc mem() { _, _ = sql.Open("sqlite", ":memory:") }\n',
       );
       writeFileSync(
         join(dir, 'packages/nextstep/src/Shell.tsx'),
@@ -582,9 +582,7 @@ describe('check-architecture', () => {
       expect(
         violations.some((v) => v.includes('sqlitemigrate.OpenSingleWriter')),
       ).toBe(true);
-      expect(violations.some((v) => v.includes('extensions/store.go'))).toBe(
-        false,
-      );
+      expect(violations.some((v) => v.includes('apps/store.go'))).toBe(false);
       expect(violations.some((v) => v.includes('httpx.DecodeJSON'))).toBe(true);
       expect(violations.some((v) => v.includes('hard-coded AXV app IDs'))).toBe(
         true,

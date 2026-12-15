@@ -19,6 +19,7 @@ export interface QuickSwitcherItem {
   badge?: string;
   keywords?: string;
   icon: IconName;
+  iconSrc?: string;
   onSelect: () => void;
 }
 

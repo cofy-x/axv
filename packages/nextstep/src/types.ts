@@ -188,6 +188,8 @@ export interface AppDefinition {
   id: string;
   title: string;
   icon: IconName;
+  /** Optional safe image URL rendered via <img> instead of the built-in vector icon. */
+  iconSrc?: string;
   /** Keep saved application references while preventing unavailable code from running. */
   unavailable?: string;
   /** Whether application launchers can create a window; explicit openApp calls remain available. Defaults to true. */
@@ -214,6 +216,7 @@ export interface DesktopIcon {
   id: string;
   label: string;
   icon: IconName;
+  iconSrc?: string;
   appId?: string;
   /** A pure application launcher, independent of resource icons opening the same application. */
   applicationLauncher?: boolean;

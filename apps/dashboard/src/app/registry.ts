@@ -12,7 +12,7 @@ import {
   notificationsApp,
   notificationWorkApp,
 } from '../features/notifications/definition';
-import { applicationsApp } from '../features/extensions/definition';
+import { applicationsApp } from '../features/apps/definition';
 import {
   createCodexApp,
   codexEnvironmentApp,

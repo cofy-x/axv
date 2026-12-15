@@ -85,3 +85,37 @@ func AllowRequest(r *http.Request, requireOrigin bool) bool {
 	}
 	return len(origins) == 1 && origins[0] == grant.origin
 }
+
+// AllowOpaqueAssetRequest verifies local or authenticated remote transport
+// authority for read-only static bundle assets loaded by opaque sandboxed frames.
+// It returns the verified canonical origin of the desktop listener so callers can
+// construct strict CSP directives without trusting forwarded headers.
+func AllowOpaqueAssetRequest(r *http.Request) (string, bool) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return "", false
+	}
+	var origin string
+	if grant, ok := r.Context().Value(authenticatedRemoteKey{}).(authenticatedRemote); ok {
+		if r.Context().Err() != nil || (!grant.tunnel && r.TLS == nil) || r.TLS != grant.tls || r.RemoteAddr != grant.peer || r.Host != grant.host {
+			return "", false
+		}
+		origin = grant.origin
+	} else {
+		if !LocalPeerHost(r) {
+			return "", false
+		}
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		origin = scheme + "://" + r.Host
+	}
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return origin, true
+	}
+	if len(origins) == 1 && (origins[0] == origin || origins[0] == "null") {
+		return origin, true
+	}
+	return "", false
+}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { IconName } from './types';
 
@@ -509,14 +509,32 @@ const BUILTIN_ICONS: Partial<Record<IconName, PixelIconRenderer>> = {
 /** Original 32-cell object drawings with single-cell outlines and bevel highlights. */
 export function PixelIcon({
   name,
+  src,
   size = 32,
   className = '',
 }: {
   name: IconName;
+  src?: string;
   size?: number;
   className?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string>();
   const customIcons = useContext(IconRegistryContext);
+  if (src && failedSrc !== src) {
+    return (
+      <img
+        className={`ns-pixel-icon ns-pixel-icon-image ${className}`}
+        src={src}
+        width={size}
+        height={size}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{ objectFit: 'contain' }}
+        onError={() => setFailedSrc(src)}
+      />
+    );
+  }
   const renderer = Object.hasOwn(customIcons, name)
     ? customIcons[name]
     : Object.hasOwn(BUILTIN_ICONS, name)

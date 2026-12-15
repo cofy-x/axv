@@ -206,16 +206,16 @@ func TestInitialSchemaContainsOnlyCurrentDesktopModel(t *testing.T) {
 		t.Fatalf("expected WAL for the accepted baseline, got %q: %v", journalMode, err)
 	}
 	tables := map[string][]string{
-		"settings":           {"key", "value"},
-		"layouts":            {"client_id", "value"},
-		"projects":           {"id", "kind", "name", "root_path", "root_identity", "created_at"},
-		"codex_sessions":     {"id", "project_path", "title", "archived_at", "metadata_revision", "created_at", "conversation_id", "history_home", "latest_run_id"},
-		"codex_runs":         {"id", "session_id", "request_id", "previous_run_id", "request_cols", "request_rows", "status", "created_at", "ended_at", "reason", "tmux_session", "tmux_socket"},
-		"codex_projects":     {"path", "last_used_at"},
-		"extension_identity": {"singleton", "store_id"},
-		"extension_code":     {"digest", "package_json"},
-		"extension_apps":     {"id", "digest", "generation", "enabled", "installed"},
-		"extension_data":     {"app_id", "value", "revision"},
+		"settings":       {"key", "value"},
+		"layouts":        {"client_id", "value"},
+		"projects":       {"id", "kind", "name", "root_path", "root_identity", "created_at"},
+		"codex_sessions": {"id", "project_path", "title", "archived_at", "metadata_revision", "created_at", "conversation_id", "history_home", "latest_run_id"},
+		"codex_runs":     {"id", "session_id", "request_id", "previous_run_id", "request_cols", "request_rows", "status", "created_at", "ended_at", "reason", "tmux_session", "tmux_socket"},
+		"codex_projects": {"path", "last_used_at"},
+		"app_identity":   {"singleton", "store_id"},
+		"app_records":    {"id", "kind", "digest", "manifest_json", "grants_json", "service_json", "generation", "enabled", "installed", "created_at", "updated_at"},
+		"app_kv":         {"app_id", "key", "value", "size_bytes", "revision", "updated_at"},
+		"app_blobs":      {"app_id", "key", "sha256", "content_type", "size_bytes", "revision", "updated_at"},
 	}
 	var count int
 	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table'").Scan(&count); err != nil || count != len(tables) {
@@ -257,6 +257,7 @@ func TestIncompatibleDatabaseFormatIsRejectedWithoutChanges(t *testing.T) {
 	}{
 		{"unmarked version one", 1, 0},
 		{"previous virtual-file baseline", 1, 0x41585634},
+		{"previous extension baseline", 1, 0x41585637},
 		{"other format version one", 1, 1234},
 		{"other format unversioned", 0, 1234},
 	} {
