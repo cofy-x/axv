@@ -14,4 +14,4 @@ AXV's guest service source is MIT licensed (`LICENSE`). `build-info.json` binds 
 | `source-review.json` | Exact source package names, versions, and related binary packages |
 | `SHA256SUMS` | Checksums of the retained OS materials |
 
-Ubuntu package copyright and license files also remain in the image under `/usr/share/doc`. Keep this directory with the image bundle; see [docs/releasing.md](https://github.com/cofy-x/axv/blob/main/docs/releasing.md) for source companions and native acceptance.
+Ubuntu package copyright and license files also remain in the image under `/usr/share/doc`. Keep this directory with the image bundle; see [docs/releasing.md](https://github.com/cofy-x/axv/blob/main/docs/releasing.md) for release verification and native acceptance.

@@ -55,7 +55,7 @@ Verify `licenses/manifest.json` against [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_
 ## Review and publish
 
 1. Confirm the tag is unused, CI passed on `SOURCE_SHA`, release immutability is enabled, and provenance + checksums pass (for apps, also test [archive installation](startup.md#install-a-release-archive) in an isolated `AXV_HOME`).
-2. Tag `SOURCE_SHA` and run [`.github/workflows/release-draft.yml`](../.github/workflows/release-draft.yml) to stage the draft:
+2. Tag `SOURCE_SHA` and run [`.github/workflows/release-draft.yml`](../.github/workflows/release-draft.yml) to stage a private draft (fast CDN download for local acceptance; pass `-f publish=true` to publish directly after acceptance):
 
 ```sh
 TAG="v$VERSION"
@@ -65,7 +65,7 @@ gh workflow run release-draft.yml --repo cofy-x/axv --ref main \
   -f run_id="$CANDIDATE_RUN_ID" -f version="$VERSION"
 ```
 
-3. Upload any source companions (`< 2 GiB` per file) and release notes (`gh release upload` / `gh release edit`), verify `isDraft=true`, `isPrerelease=true`, tag peel to `SOURCE_SHA`, and exact asset sizes/digests:
+3. Update release notes (`gh release edit`) and verify tag peel to `SOURCE_SHA` plus asset sizes/digests:
 
 ```sh
 git ls-remote origin "refs/tags/$TAG^{}"
@@ -85,7 +85,7 @@ Smoke-test public [application installation](startup.md#installation-and-updates
 
 ## VM image publication
 
-Guest images have independent versions and releases ([image recipes](../images/guest/README.md#bundle-outputs-and-immutability)). [`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds `firecracker-amd64` or `lima-arm64`, packages via `scripts/release/package-guest-release.mjs` (`axv_guest_<version>_<provider>_<arch>.{tar.gz,ext4|qcow2}`, `candidate.json`, `SHA256SUMS`, `provenance.json`), and attests the four core assets.
+Guest images have independent versions and releases ([image recipes](../images/guest/README.md#bundle-outputs-and-immutability)). [`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds `firecracker-amd64` or `lima-arm64` (with pinned default Ubuntu 24.04 minimal arm64 inputs), packages via `scripts/release/package-guest-release.mjs` (`axv_guest_<version>_<provider>_<arch>.{tar.gz,ext4|qcow2}`, `candidate.json`, `SHA256SUMS`, `provenance.json`), and attests the four core assets.
 
 For local packaging (add `--local` for uncommitted changes):
 
@@ -97,7 +97,7 @@ VERSION='<unused-guest-version>' node scripts/release/package-guest-release.mjs 
 
 Follow [Review and publish](#review-and-publish) and complete these image checks before publishing:
 
-1. Verify build metadata, declared capabilities, guest executable digest, and bundled Go/OS notices + required source companions (`os-distribution/source-review.json`).
+1. Verify build metadata, declared capabilities, guest executable digest, and bundled Go/OS notices (`os-distribution/SHA256SUMS`).
 2. Inspect the disk image for cleared machine IDs and SSH host keys, with no AXV config, tokens, SSH client keys, or task state.
 3. Run native acceptance against the exact candidate image and verified app binary ([Linux Firecracker](acceptance.md#linux-firecracker) or [macOS Lima](acceptance.md#macos-lima)).
 4. After publication, verify Lima official picker discovery ([VM setup](vm-platform.md#environment-preparation)) or Firecracker [manual bundle install](startup.md#linux-guest-bundle-installation); update `apps/server/internal/compute/artifacts/firecracker.go` when changing the Linux installer default.

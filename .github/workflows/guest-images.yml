@@ -22,10 +22,12 @@ on:
       cloud_image_url:
         description: For lima-arm64, reviewed HTTPS URL of Ubuntu 24.04 arm64 minimal/server cloud image
         required: false
+        default: 'https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/ubuntu-24.04-minimal-cloudimg-arm64.img'
         type: string
       cloud_image_sha256:
         description: For lima-arm64, reviewed 64-char SHA-256 of the cloud image
         required: false
+        default: '7796da5675bf13d2a9b7308b51b655433c4d405b5740994c75bab60ecb72b200'
         type: string
 
 permissions:

@@ -48,4 +48,4 @@ Bundle manifests declare `version`, digest-derived `id`/`name`, `provider`, `arc
 - `axv-guest` runs as `axv` (UID 1000) authenticated by per-machine tokens over Firecracker vsock (port **1024**) or Lima's private Unix relay.
 - Guest Terminals bind `(hostId, machineId, bootId, terminalId)`, survive browser disconnect, replay a bounded tail on reattach, and end only on explicit End, VM shutdown, or guest-service restart.
 - Local SSH runs a dedicated loopback OpenSSH server (`127.0.0.1:22222`, public-key `axv` only; no root/password/agent-forwarding/X11) tunneled over framed `sshstream` via the private host socket—excluded from browser gateways and remote transports.
-- Download mirrors (`compute/artifacts`) apply digest-keyed URLs before plan freeze; `compute/ubuntusources` owns explicit guest APT deb822 maintenance (never run on Start).
+- Download mirrors (`compute/artifacts`) apply digest-keyed URLs before plan freeze; `compute/ubuntu_sources.go` owns explicit guest APT deb822 maintenance (never run on Start).

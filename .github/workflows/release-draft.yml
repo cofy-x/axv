@@ -11,6 +11,11 @@ on:
         description: Candidate version without the leading v
         required: true
         type: string
+      publish:
+        description: Publish immediately as a prerelease instead of leaving as a draft
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -31,6 +36,7 @@ jobs:
     env:
       RUN_ID: ${{ inputs.run_id }}
       VERSION: ${{ inputs.version }}
+      PUBLISH: ${{ inputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,5 +100,8 @@ jobs:
           printf 'Source commit %s. [Candidate run %s](%s/%s/actions/runs/%s), artifact %s. Build provenance verified.\n' \
             "$source" "$RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN_ID" "$artifact_id" > "$notes"
           cd dist/publish || exit 1
-          gh release create "$tag" "${assets[@]}" SHA256SUMS provenance.json \
-            --verify-tag --draft --prerelease --latest=false --title "$title" --notes-file "$notes"
+          release_flags=(--verify-tag --prerelease --latest=false --title "$title" --notes-file "$notes")
+          if [[ "$PUBLISH" != "true" ]]; then
+            release_flags+=(--draft)
+          fi
+          gh release create "$tag" "${assets[@]}" SHA256SUMS provenance.json "${release_flags[@]}"
