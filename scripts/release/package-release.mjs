@@ -1,5 +1,12 @@
 import { constants } from 'node:fs';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256File } from '../lib/file-sha256.mjs';
@@ -12,7 +19,6 @@ import {
   root,
 } from '../lib/lib.mjs';
 import { releaseVersionError } from './release-version.mjs';
-import { writeReleaseNotices } from './release-notices.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
 
 export async function validateReleaseVersion(version) {
@@ -200,10 +206,9 @@ async function packageRelease(version) {
     validateReleaseBuildReceipt(receipt, version, sha256);
   }
   await copyFile(join(root, 'LICENSE'), join(directory, 'LICENSE'));
-  await mkdir(join(directory, 'licenses'));
-  const inventory = await writeReleaseNotices(
-    join(directory, 'licenses'),
-    buildInfo,
+  await copyFile(
+    join(root, 'THIRD_PARTY_NOTICES.md'),
+    join(directory, 'THIRD_PARTY_NOTICES.md'),
   );
   await writeFile(
     join(directory, 'build-info.json'),
@@ -221,7 +226,7 @@ async function packageRelease(version) {
   await writeFile(
     join(directory, 'README.txt'),
     [
-      `AXV ${version} — ${target.label} release candidate`,
+      `AXV ${version} — ${target.label} release`,
       '',
       'Run ./axv version, then ./axv (or ./axv daemon start) to launch your workstation.',
       'Run ./axv doctor to check prerequisites and ./axv setup to configure VM hosting.',
@@ -231,7 +236,7 @@ async function packageRelease(version) {
       'Availability and limitations: https://github.com/cofy-x/axv#project-status',
       'Security reports: https://github.com/cofy-x/axv/security/advisories/new',
       '',
-      'AXV source: MIT (LICENSE). Third-party terms: THIRD_PARTY_NOTICES.md and licenses/.',
+      'AXV source: MIT (LICENSE). Third-party terms: THIRD_PARTY_NOTICES.md.',
       'build-info.json records the source revision and build settings.',
       '',
     ].join('\n'),
@@ -245,30 +250,32 @@ async function packageRelease(version) {
     temporary.directory,
     name,
   ]);
-  // Notice collection also reads module sources. Refuse publication if it or
-  // another writer changed the checkout during assembly.
-  validateReleaseSource(buildInfo, await readReleaseSource());
-  const digest = await sha256File(join(temporary.directory, archive));
-  const outputRoot = join(root, 'dist', 'release');
-  await mkdir(outputRoot, { recursive: true });
-  const output = join(outputRoot, version);
-  await mkdir(output);
+  const output = join(root, 'dist', 'release', version);
+  await mkdir(output, { recursive: true });
+  const destination = join(output, archive);
   try {
     await copyFile(
       join(temporary.directory, archive),
-      join(output, archive),
+      destination,
       constants.COPYFILE_EXCL,
     );
-    await writeFile(join(output, 'SHA256SUMS'), `${digest}  ${archive}\n`, {
-      flag: 'wx',
-    });
+    const archives = (await readdir(output))
+      .filter(
+        (entry) =>
+          entry.startsWith(`axv_${version}_`) && entry.endsWith('.tar.gz'),
+      )
+      .sort();
+    const lines = await Promise.all(
+      archives.map(
+        async (entry) => `${await sha256File(join(output, entry))}  ${entry}\n`,
+      ),
+    );
+    await writeFile(join(output, 'SHA256SUMS'), lines.join(''));
   } catch (error) {
-    await rm(output, { recursive: true, force: true });
+    await rm(destination, { force: true });
     throw error;
   }
-  console.log(
-    `Packaged ${join(output, archive)} with ${inventory.length} dependency notices.`,
-  );
+  console.log(`Packaged ${destination}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

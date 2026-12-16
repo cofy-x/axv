@@ -1,5 +1,13 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  access,
+  cp,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { sha256File } from '../lib/file-sha256.mjs';
@@ -54,23 +62,29 @@ try {
       'VERSION must start with a letter or digit and contain only letters, digits, dots, underscores, pluses, or hyphens.',
     );
   }
-  await command(
-    process.execPath,
-    [join(root, 'node_modules/vite/bin/vite.js'), 'build'],
-    {
-      cwd: join(root, 'apps/dashboard'),
-      ownProcessGroup: true,
-      env: {
-        ...process.env,
-        AXV_BUNDLE_REPORT:
-          process.env.AXV_BUNDLE_REPORT ||
-          join(temporary.root, 'dashboard-bundle.json'),
-      },
-    },
-  );
   const destination = join(root, 'apps/server/internal/webui/dist');
-  await rm(destination, { recursive: true, force: true });
-  await cp(join(root, 'apps/dashboard/dist'), destination, { recursive: true });
+  if (process.env.AXV_SKIP_DASHBOARD_BUILD === '1') {
+    await access(join(destination, 'index.html'));
+  } else {
+    await command(
+      process.execPath,
+      [join(root, 'node_modules/vite/bin/vite.js'), 'build'],
+      {
+        cwd: join(root, 'apps/dashboard'),
+        ownProcessGroup: true,
+        env: {
+          ...process.env,
+          AXV_BUNDLE_REPORT:
+            process.env.AXV_BUNDLE_REPORT ||
+            join(temporary.root, 'dashboard-bundle.json'),
+        },
+      },
+    );
+    await rm(destination, { recursive: true, force: true });
+    await cp(join(root, 'apps/dashboard/dist'), destination, {
+      recursive: true,
+    });
+  }
   await mkdir(join(root, 'dist'), { recursive: true });
 
   const output = await mkdtemp(join(root, 'dist', '.axv-build-'));

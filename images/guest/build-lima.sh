@@ -187,7 +187,6 @@ EOF
   install -d -m 0755 "${mnt}/tmp/axv-build"
   install -m 0755 "$ubuntu_sources" "${mnt}/tmp/axv-build/configure-package-sources"
   install -m 0755 "${image_dir}/build/install-base.sh" "${mnt}/tmp/axv-build/install-base.sh"
-  install -m 0755 "${image_dir}/build/package-inventory.py" "${mnt}/tmp/axv-build/package-inventory.py"
 
   chroot "$mnt" /usr/bin/env -i \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \

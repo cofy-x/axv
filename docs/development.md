@@ -60,7 +60,7 @@ make test-vm-ui E2E_ARGS="--output=.data/test/vm-ui-results"
 
 ### Dependency updates and patches
 
-- **Dependabot (`.github/dependabot.yml`):** Weekly grouped PRs for Actions (keep full commit SHAs), pnpm (`js-tooling`, `js-runtime`), and Go (`go-modules`, `go-notices-reviewed`). Coordinate Go, Node, and pnpm upgrades across version files, manifests, `Makefile`, `go.work`, and lockfiles.
+- **Dependabot (`.github/dependabot.yml`):** Weekly grouped PRs for Actions (keep full commit SHAs), pnpm (`js-tooling`, `js-runtime`), and Go (`go-modules`). Coordinate Go, Node, and pnpm upgrades across version files, manifests, `Makefile`, `go.work`, and lockfiles.
 - **xterm.js 6.0.0 patch (`pnpm-workspace.yaml`):** Fixes empty alternate-screen buffer resize bug ([attribution](../THIRD_PARTY_NOTICES.md#application-distributions), regression test in `xterm-buffer.test.ts`). Remove patch once fixed upstream while keeping the regression test.
 
 ## Test isolation and diagnostics

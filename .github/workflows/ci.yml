@@ -80,16 +80,16 @@ jobs:
           for script in images/guest/build/install-base.sh images/guest/rootfs/bin/prepare-guest.sh; do
             sh -n "$script"
           done
-          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/build/package-inventory.py images/guest/rootfs/bin/prepare-tasks.py
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/rootfs/bin/prepare-tasks.py
           shellcheck -x -P SCRIPTDIR \
             images/guest/build-firecracker.sh \
             images/guest/build-lima.sh \
             images/guest/lib/common.sh \
             images/guest/build/install-base.sh \
             images/guest/rootfs/bin/prepare-guest.sh
-      - name: Test guest inventory and recipe contracts
+      - name: Test guest recipe contracts
         if: needs.changes.outputs.guest_scripts == 'true'
-        run: pnpm exec vitest run scripts/verify/guest-os-inventory.test.mjs scripts/verify/guest-container.test.mjs scripts/verify/guest-recipes.test.mjs
+        run: pnpm exec vitest run scripts/verify/guest-container.test.mjs scripts/verify/guest-recipes.test.mjs
 
   verification:
     name: Linux verification
@@ -127,7 +127,7 @@ jobs:
           for script in images/guest/build/install-base.sh images/guest/rootfs/bin/prepare-guest.sh; do
             sh -n "$script"
           done
-          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/build/package-inventory.py images/guest/rootfs/bin/prepare-tasks.py
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/rootfs/bin/prepare-tasks.py
           shellcheck -x -P SCRIPTDIR \
             images/guest/build-firecracker.sh \
             images/guest/build-lima.sh \

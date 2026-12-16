@@ -9,7 +9,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { captureCommand, root } from '../lib/lib.mjs';
 
@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 describe.skipIf(process.platform === 'win32')('guest image recipes', () => {
-  test('all cross-repository assets referenced by lib/common.sh exist', async () => {
+  test('all cross-repository assets and templates referenced by guest recipes exist', async () => {
     const commonScript = join(root, 'images/guest/lib/common.sh');
     const result = await captureCommand('bash', [
       '-euo',
@@ -58,10 +58,7 @@ describe.skipIf(process.platform === 'win32')('guest image recipes', () => {
       'images/guest/build/install-base.sh',
       'images/guest/rootfs/bin/prepare-guest.sh',
     ];
-    const pythonScripts = [
-      'images/guest/build/package-inventory.py',
-      'images/guest/rootfs/bin/prepare-tasks.py',
-    ];
+    const pythonScripts = ['images/guest/rootfs/bin/prepare-tasks.py'];
 
     for (const relPath of [...bashScripts, ...posixScripts, ...pythonScripts]) {
       const info = await stat(join(root, relPath));
@@ -105,7 +102,6 @@ describe.skipIf(process.platform === 'win32')('guest image recipes', () => {
     expect(dockerfile).not.toContain(
       '/usr/local/lib/axv/configure-package-sources',
     );
-    expect(dockerfile).not.toContain('/usr/local/lib/axv/package-inventory');
 
     const limaBuilder = await readFile(
       join(root, 'images/guest/build-lima.sh'),
@@ -116,7 +112,13 @@ describe.skipIf(process.platform === 'win32')('guest image recipes', () => {
     expect(limaBuilder).not.toContain(
       '/usr/local/lib/axv/configure-package-sources',
     );
-    expect(limaBuilder).not.toContain('/usr/local/lib/axv/package-inventory');
+
+    const installBase = await readFile(
+      join(root, 'images/guest/build/install-base.sh'),
+      'utf8',
+    );
+    expect(installBase).toContain('os-packages.tsv');
+    expect(installBase).toContain('os-release');
   });
 
   test('prepare-tasks.py initializes once and refuses corrupted or foreign state', async () => {
@@ -192,86 +194,5 @@ describe.skipIf(process.platform === 'win32')('guest image recipes', () => {
         expect(second.code, `${scenario} must fail`).not.toBe(0);
       }
     }
-  });
-
-  test('package-inventory.py collects OS review inputs and refuses overwrite', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'axv-pkg-inv-'));
-    directories.push(base);
-
-    const fakeBin = join(base, 'bin');
-    const output = join(base, 'usr/share/doc/axv-guest');
-    for (const dir of [
-      'bin',
-      'etc/apt/sources.list.d',
-      'var/lib/apt/lists/partial',
-      'usr/share/doc/fixture',
-      'usr/share/doc/axv-guest',
-      'usr/share/common-licenses',
-    ]) {
-      await mkdir(join(base, dir), { recursive: true });
-    }
-
-    await writeFile(
-      join(fakeBin, 'dpkg-query'),
-      `#!/bin/sh
-printf 'ii \\tfixture\\t1.0-1\\tamd64\\tfixture-src\\t1.0-1\\n'
-`,
-      { mode: 0o755 },
-    );
-    await writeFile(
-      join(base, 'etc/os-release'),
-      'ID=ubuntu\nVERSION_ID="24.04"\n',
-    );
-    await writeFile(
-      join(base, 'etc/apt/sources.list.d/ubuntu.sources'),
-      'Types: deb\nURIs: https://archive.ubuntu.com/ubuntu/\nSuites: noble\nComponents: main\n',
-    );
-    await writeFile(
-      join(base, 'var/lib/apt/lists/archive_InRelease'),
-      'signed\n',
-    );
-    await writeFile(
-      join(base, 'usr/share/doc/fixture/copyright'),
-      'MIT License\n',
-    );
-    await writeFile(
-      join(base, 'usr/share/common-licenses/GPL-3'),
-      'GPLv3 text\n',
-    );
-
-    const script = join(root, 'images/guest/build/package-inventory.py');
-    const env = {
-      ...process.env,
-      DPKG_ROOT: base,
-      PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
-    };
-
-    const first = await captureCommand('python3', [script, output], {
-      allowFailure: true,
-      env,
-    });
-    expect(first.code, first.stderr).toBe(0);
-
-    const review = JSON.parse(
-      await readFile(
-        join(output, 'os-distribution/source-review.json'),
-        'utf8',
-      ),
-    );
-    expect(review.sourcePackages).toEqual([
-      {
-        package: 'fixture-src',
-        version: '1.0-1',
-        binaryPackages: ['fixture'],
-        reviewStatus: 'pending',
-      },
-    ]);
-
-    const second = await captureCommand('python3', [script, output], {
-      allowFailure: true,
-      env,
-    });
-    expect(second.code).toBe(1);
-    expect(second.stderr).toContain('Refusing to overwrite');
   });
 });

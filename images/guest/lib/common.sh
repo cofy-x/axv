@@ -106,10 +106,32 @@ build_guest_artifacts() {
       --guest "$binary_out" \
       --output "$manifest_out"
 
-    node scripts/release/guest-release-notices.mjs \
-      --guest "$binary_out" \
-      --manifest "$manifest_out" \
-      --output "$distribution_out"
+    mkdir -p -- "$distribution_out"
+    cp -- "${repo_dir}/LICENSE" "${distribution_out}/LICENSE"
+    cp -- "${repo_dir}/images/guest/templates/THIRD_PARTY_NOTICES.md" "${distribution_out}/THIRD_PARTY_NOTICES.md"
+
+    local binary_sha256
+    binary_sha256=$(sha256sum "$binary_out" | awk '{print $1}')
+    go version -m -json "$binary_out" \
+      | BINARY_SHA256="$binary_sha256" \
+        MANIFEST_PATH="$manifest_out" \
+        OUTPUT_PATH="${distribution_out}/build-info.json" \
+        node -e '
+          const fs = require("node:fs");
+          const image = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
+          const build = JSON.parse(fs.readFileSync(0, "utf8"));
+          const sha256 = process.env.BINARY_SHA256;
+          if (image.guest?.binarySHA256 !== sha256) {
+            throw new Error("Guest binary digest does not match image.json.");
+          }
+          const info = {
+            repository: "https://github.com/cofy-x/axv",
+            image,
+            binary: { path: "/usr/local/bin/axv-guest", sha256 },
+            build,
+          };
+          fs.writeFileSync(process.env.OUTPUT_PATH, JSON.stringify(info, null, 2) + "\n");
+        '
   )
 }
 

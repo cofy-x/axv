@@ -115,6 +115,19 @@ setup_axv_account_and_dirs() {
   install -d -m 0755 /usr/share/doc/axv-guest
 }
 
+record_os_inventory() {
+  output_dir=/usr/share/doc/axv-guest
+  install -d -m 0755 "$output_dir"
+  {
+    printf 'Status\tBinary-Package\tVersion\tArchitecture\tSource-Package\tSource-Version\n'
+    LC_ALL=C dpkg-query --show \
+      --showformat='${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' \
+      | LC_ALL=C sort
+  } > "${output_dir}/os-packages.tsv"
+  cp /etc/os-release "${output_dir}/os-release"
+  chmod 0644 "${output_dir}/os-packages.tsv" "${output_dir}/os-release"
+}
+
 reset_machine_identity() {
   rm -rf /var/lib/apt/lists/*
   truncate -s 0 /etc/machine-id
@@ -144,11 +157,7 @@ main() {
   configure_package_sources
   install_packages "$@"
   setup_axv_account_and_dirs
-
-  # Capture APT sources, index digests, dpkg status, and OS notices before
-  # clearing /var/lib/apt/lists.
-  python3 "${SCRIPT_DIR}/package-inventory.py" /usr/share/doc/axv-guest
-
+  record_os_inventory
   reset_machine_identity
 }
 

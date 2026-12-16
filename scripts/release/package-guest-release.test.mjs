@@ -62,16 +62,6 @@ async function fixture() {
     ['distribution/axv-guest/THIRD_PARTY_NOTICES.md', 'fixture notices'],
     ['distribution/axv-guest/os-packages.tsv', 'fixture packages'],
     ['distribution/axv-guest/os-release', 'ID=ubuntu\n'],
-    ['distribution/axv-guest/os-distribution/apt-sources.json', '[]\n'],
-    ['distribution/axv-guest/os-distribution/apt-indexes.json', '[]\n'],
-    ['distribution/axv-guest/os-distribution/notices.json', '[]\n'],
-    ['distribution/axv-guest/os-distribution/source-review.json', '{}\n'],
-    ['distribution/axv-guest/os-distribution/SHA256SUMS', 'fixture sums\n'],
-    ['distribution/axv-guest/licenses/manifest.json', '[]\n'],
-    [
-      'distribution/axv-guest/licenses/go/github.com%2Fexample%2Fmodule@v1.0.0/LICENSE',
-      'fixture upstream license',
-    ],
     [
       'distribution/axv-guest/build-info.json',
       json({
@@ -224,15 +214,15 @@ test('guest packaging verifies every distribution file and rootfs metadata', asy
 });
 
 test.each([
-  'apt-sources.json',
-  'apt-indexes.json',
-  'notices.json',
-  'source-review.json',
-  'SHA256SUMS',
-])('guest packaging requires OS distribution material %s', async (material) => {
+  'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
+  'build-info.json',
+  'os-packages.tsv',
+  'os-release',
+])('guest packaging requires distribution material %s', async (material) => {
   const { directory, sums } = await fixture();
   try {
-    const path = `distribution/axv-guest/os-distribution/${material}`;
+    const path = `distribution/axv-guest/${material}`;
     await rm(join(directory, path));
     await writeFile(
       join(directory, 'SHA256SUMS'),
@@ -242,7 +232,7 @@ test.each([
         .join('\n'),
     );
     await expect(verifyGuestBundle(directory)).rejects.toThrow(
-      `Missing guest distribution material: os-distribution/${material}`,
+      `Missing guest distribution material: ${material}`,
     );
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -303,7 +293,7 @@ test('only explicitly local candidates accept dirty sources and archives retain 
     const listing = (
       await captureCommand('tar', ['-tzf', join(output, candidate.archive)])
     ).stdout;
-    expect(listing).toContain('distribution/axv-guest/licenses/manifest.json');
+    expect(listing).toContain('distribution/axv-guest/os-packages.tsv');
     expect(listing).toContain('manifest.json');
   } finally {
     await rm(directory, { recursive: true, force: true });

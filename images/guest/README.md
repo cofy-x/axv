@@ -17,7 +17,7 @@ Authoritative references:
 | `build-firecracker.sh` | Host builder | Builds a `2047 MiB` ext4 Firecracker bundle via Docker |
 | `build-lima.sh` | Host builder | Builds a compressed qcow2 Lima bundle via offline loop-mount chroot |
 | `lib/common.sh` | Host builder | Shared validation, temp workspace, Go build, manifest, notices, and checksum helpers |
-| `build/` | Build-time only | `Dockerfile`, `install-base.sh`, and `package-inventory.py` (staged under `/tmp/axv-build` and removed before finalizing the image) |
+| `build/` | Build-time only | `Dockerfile` and `install-base.sh` (staged under `/tmp/axv-build` and removed before finalizing the image) |
 | `rootfs/bin/` | Guest runtime | `/usr/local/lib/axv/prepare-guest` (Firecracker) and `/usr/local/lib/axv/prepare-tasks` (shared) |
 | `rootfs/systemd/` | Guest runtime | Systemd units for Firecracker (`axv-guest-firecracker.service`, `axv-prepare.service`), Lima (`axv-guest-lima.service`), and private SSH (`axv-ssh.service`) |
 | `templates/` | Release artifact | `THIRD_PARTY_NOTICES.md` copied into `/usr/share/doc/axv-guest/` |
@@ -87,7 +87,7 @@ Each completed bundle directory contains:
 | `root.ext4` or `root.qcow2` | Immutable root filesystem with cleared `/etc/machine-id` (zero-byte regular file) and no SSH host keys or per-machine AXV state |
 | `manifest.json` | Provider, architecture, rootfs digest, and guest capability metadata |
 | `base-image.txt` / `base-image.sha256` | Pinned base OCI reference (Firecracker) or base cloud-image SHA-256 (Lima) |
-| `distribution/axv-guest/` | Exported copy of `/usr/share/doc/axv-guest/`: `LICENSE`, [THIRD_PARTY_NOTICES.md](templates/THIRD_PARTY_NOTICES.md), `build-info.json`, Go `licenses/`, `os-packages.tsv`, `os-release`, and `os-distribution/` (with its own `SHA256SUMS`) |
+| `distribution/axv-guest/` | Exported copy of `/usr/share/doc/axv-guest/`: `LICENSE`, [THIRD_PARTY_NOTICES.md](templates/THIRD_PARTY_NOTICES.md), `build-info.json`, `os-packages.tsv`, and `os-release` |
 | `SHA256SUMS` | Top-level checksums covering the disk, manifest, base identity, and exported distribution files (`sha256sum --check SHA256SUMS`) |
 
 Invariants enforced at build time:

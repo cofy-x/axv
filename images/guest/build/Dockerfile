@@ -11,12 +11,10 @@ ARG AXV_GUEST_PACKAGE_SOURCE=preserve
 # the same RUN layer so no build tooling leaks into the exported rootfs.
 COPY build/configure-package-sources /tmp/axv-build/configure-package-sources
 COPY build/install-base.sh /tmp/axv-build/install-base.sh
-COPY build/package-inventory.py /tmp/axv-build/package-inventory.py
 
 RUN chmod 0755 \
       /tmp/axv-build/configure-package-sources \
       /tmp/axv-build/install-base.sh \
-      /tmp/axv-build/package-inventory.py \
     && AXV_GUEST_PACKAGE_SOURCE="$AXV_GUEST_PACKAGE_SOURCE" \
       sh /tmp/axv-build/install-base.sh firecracker \
     && rm -rf /tmp/axv-build \

@@ -23,10 +23,8 @@ updates:
       - dependency-name: node
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
-      # Version-pinned by pnpm-workspace.yaml patchedDependencies; update manually with their patches.
+      # Version-pinned by pnpm-workspace.yaml patchedDependencies; update manually with its patch.
       - dependency-name: '@xterm/xterm'
-      - dependency-name: picomatch
-      - dependency-name: prettier
     groups:
       js-runtime:
         patterns:
@@ -57,15 +55,6 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      # Modules whose embedded third-party assets are version-pinned in third_party/notices/manifest.json.
-      go-notices-reviewed:
-        patterns:
-          - 'golang.org/x/net'
-          - 'tailscale.com'
-        update-types: [minor, patch]
       go-modules:
         patterns: ['*']
-        exclude-patterns:
-          - 'golang.org/x/net'
-          - 'tailscale.com'
         update-types: [minor, patch]

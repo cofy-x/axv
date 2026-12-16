@@ -34,7 +34,6 @@ describe('classifyChanges', () => {
     const result = classifyChanges([
       '.github/workflows/guest-images.yml',
       '.github/workflows/release.yml',
-      '.github/workflows/release-draft.yml',
       'images/guest/build-lima.sh',
       'images/guest/README.md',
     ]);
@@ -127,7 +126,6 @@ describe('classifyChanges', () => {
     'lib/common.sh',
     'build/Dockerfile',
     'build/install-base.sh',
-    'build/package-inventory.py',
     'rootfs/bin/prepare-guest.sh',
     'rootfs/bin/prepare-tasks.py',
     'rootfs/systemd/axv-guest-firecracker.service',

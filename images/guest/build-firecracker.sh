@@ -52,7 +52,6 @@ stage_docker_context() {
   cp "${image_dir}/build/Dockerfile" "${context_dir}/Dockerfile"
   cp "$ubuntu_sources" "${context_dir}/build/configure-package-sources"
   cp "${image_dir}/build/install-base.sh" "${context_dir}/build/install-base.sh"
-  cp "${image_dir}/build/package-inventory.py" "${context_dir}/build/package-inventory.py"
 
   cp "${image_dir}/rootfs/bin/prepare-guest.sh" "${context_dir}/runtime/prepare-guest"
   cp "$ssh_provision" "${context_dir}/runtime/prepare-ssh"

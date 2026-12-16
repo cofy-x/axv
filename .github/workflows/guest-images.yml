@@ -1,18 +1,21 @@
-name: Guest image candidate
+name: Guest image release
 
 on:
+  push:
+    tags:
+      - 'v*-guest.*'
   workflow_dispatch:
     inputs:
       target:
         description: Guest target to build
         required: true
-        default: firecracker-amd64
+        default: lima-arm64
         type: choice
         options:
-          - firecracker-amd64
           - lima-arm64
+          - firecracker-amd64
       version:
-        description: Candidate version matching package.json, for example 0.1.0-guest.3
+        description: Guest version matching package.json (e.g. 0.1.0-guest.7)
         required: true
         type: string
       base_image:
@@ -29,22 +32,27 @@ on:
         required: false
         default: '7796da5675bf13d2a9b7308b51b655433c4d405b5740994c75bab60ecb72b200'
         type: string
+      publish:
+        description: Publish immediately as prerelease instead of staging a draft
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: guest-candidate-${{ github.ref }}
+  group: guest-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   firecracker:
-    name: Firecracker amd64 candidate
+    name: Firecracker amd64 guest
     if: github.repository == 'cofy-x/axv' && github.ref == 'refs/heads/main' && inputs.target == 'firecracker-amd64'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
     env:
@@ -63,20 +71,19 @@ jobs:
         with:
           go-version-file: .go-version
           cache-dependency-path: apps/server/go.sum
-      - name: Validate version and reviewed input
+      - name: Validate version and base image digest
         run: |
           node scripts/release/package-release.mjs --check-version
           [[ "$BASE_IMAGE" =~ ^ubuntu:24\.04@sha256:[a-f0-9]{64}$ ]]
-      - name: Build and verify complete enhanced bundle
+      - name: Build and package Firecracker amd64 bundle
         run: |
           mkdir -p dist
           sudo env "PATH=$PATH" "BASE_IMAGE=$BASE_IMAGE" GOTOOLCHAIN=local \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
             bash images/guest/build-firecracker.sh "$GITHUB_WORKSPACE/dist/guest-bundle"
-          sudo env "PATH=$PATH" "VERSION=$VERSION" GOTOOLCHAIN=local \
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
-            node scripts/release/package-guest-release.mjs --bundle "$GITHUB_WORKSPACE/dist/guest-bundle"
-      - name: Attest the final Guest distribution files
+          sudo chmod -R a+rX "$GITHUB_WORKSPACE/dist/guest-bundle"
+          node scripts/release/package-guest-release.mjs --bundle "$GITHUB_WORKSPACE/dist/guest-bundle"
+      - name: Attest Firecracker guest release assets
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -86,34 +93,44 @@ jobs:
             dist/guest-release/${{ inputs.version }}/firecracker_amd64/candidate.json
             dist/guest-release/${{ inputs.version }}/firecracker_amd64/SHA256SUMS
           create-storage-record: false
-      - name: Retain and verify the original build provenance
+      - name: Stage or publish GitHub Release
         env:
+          TAG: v${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish == true }}
           ATTESTATION_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          sudo install -m 0644 -- "$ATTESTATION_BUNDLE" "dist/guest-release/$VERSION/firecracker_amd64/provenance.json"
-          node scripts/release/verify-release-provenance.mjs --kind guest --version "$VERSION" \
-            --source "$GITHUB_SHA" --directory "dist/guest-release/$VERSION/firecracker_amd64"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: axv-guest-${{ inputs.version }}-firecracker-amd64-candidate
-          path: dist/guest-release/${{ inputs.version }}/firecracker_amd64/
-          if-no-files-found: error
-          retention-days: 14
+          dir="dist/guest-release/$VERSION/firecracker_amd64"
+          cp -- "$ATTESTATION_BUNDLE" "$dir/provenance.json"
+          flags=(--prerelease --latest=false --title "AXV Guest $VERSION (firecracker-amd64)" --generate-notes)
+          if [[ -n "$(git ls-remote origin "refs/tags/$TAG")" ]]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          if [[ "$PUBLISH" != "true" ]]; then
+            flags+=(--draft)
+          fi
+          cd "$dir"
+          gh release create "$TAG" \
+            "axv_guest_${VERSION}_firecracker_amd64.tar.gz" \
+            "axv_guest_${VERSION}_firecracker_amd64.ext4" \
+            candidate.json SHA256SUMS provenance.json \
+            "${flags[@]}"
 
   lima:
-    name: Lima arm64 candidate
-    if: github.repository == 'cofy-x/axv' && github.ref == 'refs/heads/main' && inputs.target == 'lima-arm64'
+    name: Lima arm64 guest
+    if: github.repository == 'cofy-x/axv' && (github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && inputs.target == 'lima-arm64'))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
     env:
-      VERSION: ${{ inputs.version }}
-      CLOUD_IMAGE_URL: ${{ inputs.cloud_image_url }}
-      CLOUD_IMAGE_SHA256: ${{ inputs.cloud_image_sha256 }}
+      CLOUD_IMAGE_URL: ${{ inputs.cloud_image_url || 'https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/ubuntu-24.04-minimal-cloudimg-arm64.img' }}
+      CLOUD_IMAGE_SHA256: ${{ inputs.cloud_image_sha256 || '7796da5675bf13d2a9b7308b51b655433c4d405b5740994c75bab60ecb72b200' }}
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,11 +144,20 @@ jobs:
         with:
           go-version-file: .go-version
           cache-dependency-path: apps/server/go.sum
-      - name: Validate version and reviewed cloud image inputs
+      - name: Resolve and validate version and base cloud image
+        id: meta
+        shell: bash
         run: |
-          node scripts/release/package-release.mjs --check-version
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="${{ inputs.version }}"
+          fi
+          VERSION="$version" node scripts/release/package-release.mjs --check-version
           [[ "$CLOUD_IMAGE_URL" =~ ^https://[^[:space:]]+$ ]]
           [[ "$CLOUD_IMAGE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - name: Install Lima image builder prerequisites
         run: |
           node scripts/ci/ci-ubuntu-mirrors.mjs /etc/apt/apt-mirrors.txt "$RUNNER_TEMP/axv-apt-mirrors.txt"
@@ -143,7 +169,9 @@ jobs:
           done
           sudo apt-get update
           sudo apt-get install --yes qemu-utils cloud-guest-utils
-      - name: Download and build complete enhanced Lima arm64 bundle
+      - name: Download, build, and package Lima arm64 bundle
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           mkdir -p "$RUNNER_TEMP/cloud" dist
           curl --fail --location --proto '=https' --proto-redir '=https' \
@@ -151,30 +179,41 @@ jobs:
           sudo env "PATH=$PATH" "CLOUD_IMAGE_SHA256=$CLOUD_IMAGE_SHA256" GOTOOLCHAIN=local \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
             bash images/guest/build-lima.sh "$RUNNER_TEMP/cloud/base.img" "$GITHUB_WORKSPACE/dist/lima-bundle"
-          sudo env "PATH=$PATH" "VERSION=$VERSION" GOTOOLCHAIN=local \
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
-            node scripts/release/package-guest-release.mjs --bundle "$GITHUB_WORKSPACE/dist/lima-bundle"
-      - name: Attest the final Lima Guest distribution files
+          sudo chmod -R a+rX "$GITHUB_WORKSPACE/dist/lima-bundle"
+          node scripts/release/package-guest-release.mjs --bundle "$GITHUB_WORKSPACE/dist/lima-bundle"
+      - name: Attest Lima guest release assets
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/guest-release/${{ inputs.version }}/lima_arm64/axv_guest_${{ inputs.version }}_lima_arm64.tar.gz
-            dist/guest-release/${{ inputs.version }}/lima_arm64/axv_guest_${{ inputs.version }}_lima_arm64.qcow2
-            dist/guest-release/${{ inputs.version }}/lima_arm64/candidate.json
-            dist/guest-release/${{ inputs.version }}/lima_arm64/SHA256SUMS
+            dist/guest-release/${{ steps.meta.outputs.version }}/lima_arm64/axv_guest_${{ steps.meta.outputs.version }}_lima_arm64.tar.gz
+            dist/guest-release/${{ steps.meta.outputs.version }}/lima_arm64/axv_guest_${{ steps.meta.outputs.version }}_lima_arm64.qcow2
+            dist/guest-release/${{ steps.meta.outputs.version }}/lima_arm64/candidate.json
+            dist/guest-release/${{ steps.meta.outputs.version }}/lima_arm64/SHA256SUMS
           create-storage-record: false
-      - name: Retain and verify the original build provenance
+      - name: Stage or publish GitHub Release
         env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PUBLISH: ${{ inputs.publish == true }}
           ATTESTATION_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          sudo install -m 0644 -- "$ATTESTATION_BUNDLE" "dist/guest-release/$VERSION/lima_arm64/provenance.json"
-          node scripts/release/verify-release-provenance.mjs --kind guest --provider lima --arch arm64 \
-            --version "$VERSION" --source "$GITHUB_SHA" --directory "dist/guest-release/$VERSION/lima_arm64"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: axv-guest-${{ inputs.version }}-lima-arm64-candidate
-          path: dist/guest-release/${{ inputs.version }}/lima_arm64/
-          if-no-files-found: error
-          retention-days: 14
+          dir="dist/guest-release/$VERSION/lima_arm64"
+          cp -- "$ATTESTATION_BUNDLE" "$dir/provenance.json"
+          flags=(--prerelease --latest=false --title "AXV Guest $VERSION (lima-arm64)" --generate-notes)
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]] || [[ -n "$(git ls-remote origin "refs/tags/$TAG")" ]]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          if [[ "$PUBLISH" != "true" ]]; then
+            flags+=(--draft)
+          fi
+          cd "$dir"
+          gh release create "$TAG" \
+            "axv_guest_${VERSION}_lima_arm64.tar.gz" \
+            "axv_guest_${VERSION}_lima_arm64.qcow2" \
+            candidate.json SHA256SUMS provenance.json \
+            "${flags[@]}"

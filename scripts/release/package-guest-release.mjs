@@ -16,13 +16,50 @@ import { fileURLToPath } from 'node:url';
 import { sha256File } from '../lib/file-sha256.mjs';
 import { captureCommand, exitAfterCleanup, go, root } from '../lib/lib.mjs';
 import { readRegularFile } from '../lib/regular-file.mjs';
-import { validateGuestBuild } from './guest-release-notices.mjs';
 import {
   readReleaseSource,
   validateReleaseSource,
   validateReleaseVersion,
 } from './package-release.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
+
+export function validateGuestBuild(build, image, digest, expectedGo) {
+  if (!Array.isArray(build?.Settings))
+    throw new Error('Guest build metadata must include its build settings.');
+  const keys = new Set();
+  for (const entry of build.Settings ?? []) {
+    if (
+      typeof entry?.Key !== 'string' ||
+      typeof entry.Value !== 'string' ||
+      keys.has(entry.Key)
+    )
+      throw new Error(
+        'Guest build settings must have unique string keys and values.',
+      );
+    keys.add(entry.Key);
+  }
+  const settings = Object.fromEntries(
+    (build.Settings ?? []).map(({ Key, Value }) => [Key, Value]),
+  );
+  if (
+    !['lima', 'firecracker'].includes(image.provider) ||
+    !['amd64', 'arm64'].includes(image.arch) ||
+    image.guest?.binarySHA256 !== digest
+  )
+    throw new Error(
+      'The image manifest must identify this guest binary and target.',
+    );
+  if (
+    build.Path !== 'github.com/cofy-x/axv/apps/server/cmd/guest' ||
+    build.GoVersion !== expectedGo ||
+    settings.GOOS !== 'linux' ||
+    settings.GOARCH !== image.arch ||
+    settings.CGO_ENABLED !== '0'
+  )
+    throw new Error(
+      'Build the matching Linux guest with pinned Go and CGO_ENABLED=0.',
+    );
+}
 
 function safePath(path) {
   return (
@@ -127,7 +164,7 @@ export async function verifyGuestBundle(directory) {
       '--check-bundle',
       join(directory, 'manifest.json'),
     ],
-    { timeout: 300_000, env: { ...process.env, GOTOOLCHAIN: 'local' } },
+    { timeout: 300_000 },
   );
   if (!isDeepStrictEqual(JSON.parse(validated.stdout), image))
     throw new Error('Bundle manifest changed during contract validation.');
@@ -148,12 +185,6 @@ export async function verifyGuestBundle(directory) {
     'build-info.json',
     'os-packages.tsv',
     'os-release',
-    'licenses/manifest.json',
-    'os-distribution/apt-sources.json',
-    'os-distribution/apt-indexes.json',
-    'os-distribution/notices.json',
-    'os-distribution/source-review.json',
-    'os-distribution/SHA256SUMS',
   ];
   for (const path of required)
     if (!sums.has(`distribution/axv-guest/${path}`))
