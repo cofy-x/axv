@@ -29,7 +29,6 @@ try {
   const env = {
     ...process.env,
     CGO_ENABLED: '0',
-    GOTOOLCHAIN: 'local',
     GOWORK: 'off',
   };
   // An inherited GOVERSION would override the scanner's actual Go detection.

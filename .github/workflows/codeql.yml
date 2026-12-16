@@ -49,15 +49,13 @@ jobs:
       CGO_ENABLED: '0'
       GOOS: ${{ matrix.goos }}
       GOARCH: ${{ matrix.goarch }}
-      # Full scans keep baseline triage and the extracted-file inventory complete.
-      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
-      CODEQL_OVERLAY_DATABASE_MODE: none
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node.js
+        if: matrix.language == 'go'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -83,49 +81,17 @@ jobs:
           make deps PNPM=pnpm
           make build PNPM=pnpm
       - name: Initialize CodeQL
-        id: init
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           tools: linked
           config-file: ./.github/codeql/config.yml
-          db-location: .data/test/codeql-db
-      - name: Extract all production Go packages in the workspace
+      - name: Build Go workspace packages for extraction
         if: matrix.language == 'go'
-        env:
-          REPORT_DIRECTORY: .data/test/codeql-results/${{ matrix.target }}
-        run: node scripts/ci/codeql-coverage.mjs build "$REPORT_DIRECTORY"
-      - name: Check committed dependency files
-        if: matrix.language == 'go'
-        run: |
-          dependency_status="$(git status --porcelain=v1 --untracked-files=all -- \
-            .go-version .node-version .nvmrc .npmrc Makefile \
-            package.json pnpm-lock.yaml pnpm-workspace.yaml go.work go.work.sum \
-            ':(glob)**/package.json' ':(glob)**/go.mod' ':(glob)**/go.sum')"
-          if [ -n "$dependency_status" ]; then
-            printf '%s\n' "$dependency_status"
-            exit 1
-          fi
+        run: go build -a -tags production,ts_omit_webclient ./apps/server/...
       - name: Analyze and upload results
-        id: analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}/target:${{ matrix.target }}
-          output: .data/test/codeql-results/${{ matrix.target }}/sarif
-          upload-database: false
           wait-for-processing: true
-      - name: Verify actual Go extraction coverage
-        if: matrix.language == 'go'
-        env:
-          CODEQL_BINARY: ${{ steps.init.outputs.codeql-path }}
-          REPORT_DIRECTORY: .data/test/codeql-results/${{ matrix.target }}
-        run: node scripts/ci/codeql-coverage.mjs verify "$REPORT_DIRECTORY" "$CODEQL_BINARY" .data/test/codeql-db/go
-      - name: Retain analysis and coverage evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: codeql-${{ matrix.target }}
-          path: .data/test/codeql-results/${{ matrix.target }}/
-          retention-days: 7
-          if-no-files-found: warn

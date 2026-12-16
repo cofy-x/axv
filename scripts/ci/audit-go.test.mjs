@@ -103,6 +103,7 @@ else if (args[0] === 'install') {
       PATH: `${poison}${delimiter}${process.env.PATH || ''}`,
       GOBIN: join(directory, 'unrelated-installation'),
       GOVERSION: 'go1.99.0',
+      GOTOOLCHAIN: 'local',
       CGO_ENABLED: '1',
       AXV_TEST_TMPDIR: join(directory, 'temporary'),
     },

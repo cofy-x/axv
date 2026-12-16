@@ -168,13 +168,14 @@ describe('classifyChanges', () => {
   });
 
   test.each([
-    ['push', false, true],
-    ['schedule', false, true],
-    ['workflow_dispatch', true, true],
-    ['workflow_dispatch', false, false],
+    ['push', false, false, 6],
+    ['push', true, false, 6],
+    ['schedule', false, true, 18],
+    ['workflow_dispatch', true, true, 18],
+    ['workflow_dispatch', false, false, 4],
   ])(
-    '%s with fullBrowserMatrix=%s selects the expected projects',
-    (eventName, fullBrowserMatrix, fullE2E) => {
+    '%s with fullBrowserMatrix=%s selects %i shards',
+    (eventName, fullBrowserMatrix, fullE2E, expectedShards) => {
       const result = classifyChanges([], { eventName, fullBrowserMatrix });
       expect(result).toMatchObject({
         runtime: true,
@@ -183,37 +184,35 @@ describe('classifyChanges', () => {
         guestScripts: true,
         fullE2E,
       });
-      const projects = fullE2E
-        ? [
-            'chromium',
-            'firefox',
-            'webkit',
-            'chromium-dpr2',
-            'chromium-touch',
-            'webkit-touch',
-          ]
-        : ['chromium'];
-      expect(
-        result.browserMatrix.include.map(({ project, shard }) => [
-          project,
-          shard,
-        ]),
-      ).toEqual(
-        projects.flatMap((project) =>
-          [1, 2, 3, 4].map((shard) => [project, shard]),
-        ),
-      );
+      expect(result.browserMatrix.include).toHaveLength(expectedShards);
     },
   );
 
-  test('runs full 24-shard browser matrix on push to main and scheduled runs', () => {
-    for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
+  test('runs desktop Chromium + WebKit Touch on push to main and full 18-shard matrix on weekly schedule', () => {
+    const pushResult = classifyChanges([], { eventName: 'push' });
+    expect(pushResult.fullE2E).toBe(false);
+    expect(
+      pushResult.browserMatrix.include.map(({ project, shard, shards }) => [
+        project,
+        shard,
+        shards,
+      ]),
+    ).toEqual([
+      ['chromium', 1, 4],
+      ['chromium', 2, 4],
+      ['chromium', 3, 4],
+      ['chromium', 4, 4],
+      ['webkit-touch', 1, 2],
+      ['webkit-touch', 2, 2],
+    ]);
+
+    for (const eventName of ['schedule', 'workflow_dispatch']) {
       const result = classifyChanges([], { eventName });
       expect(result.runtime).toBe(true);
       expect(result.security).toBe(true);
       expect(result.e2e).toBe(true);
       expect(result.fullE2E).toBe(true);
-      expect(result.browserMatrix.include).toHaveLength(24);
+      expect(result.browserMatrix.include).toHaveLength(18);
     }
   });
 

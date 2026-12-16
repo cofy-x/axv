@@ -14,23 +14,30 @@ import (
 //go:embed provision.sh
 var provisionScript string
 
+func writeProvisionFixture(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "provision.sh")
+	if err := os.WriteFile(path, []byte(provisionScript), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestAccountRepairOnlyRestoresOwnedLockedPassword(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("a POSIX shell is not installed")
 	}
-	// Run the actual repair entry point with an isolated directory and fake
-	// account utilities. No host credentials or services are accessed.
-	prefix, _, ok := strings.Cut(provisionScript, "\ncommand -v ssh-keygen")
-	if !ok {
-		t.Fatal("account repair boundary is missing")
-	}
-	prefix = strings.Replace(prefix, "ssh_dir=/etc/ssh/axv", "ssh_dir=$AXV_TEST_SSH_DIR", 1)
-	script := `
+	provisionPath := writeProvisionFixture(t)
+	harness := `
+set -eu
 id() { case "$*" in '-u') echo 0;; '-u axv') echo 1000;; *) return 1;; esac; }
 stat() { case "$2" in '%u') echo 0;; '%a') echo 755;; *) return 1;; esac; }
 getent() { [ "$*" = 'shadow axv' ] || return 1; printf 'axv:%s:1:0:99999:7:::\n' "$AXV_TEST_PASSWORD"; }
 usermod() { [ "$#" -eq 3 ] && [ "$1" = --password ] && [ "$2" = '*NP*' ] && [ "$3" = axv ] || return 1; printf repaired > "$AXV_TEST_REPAIRED"; }
-` + prefix + "\nexit 99\n"
+AXV_PROVISION_LIB_ONLY=1 . "$1"
+shift
+run_provision "$@"
+`
 	for _, tc := range []struct {
 		name, password string
 		repair         bool
@@ -69,9 +76,8 @@ usermod() { [ "$#" -eq 3 ] && [ "$1" = --password ] && [ "$2" = '*NP*' ] && [ "$
 				}
 			}
 			marker := filepath.Join(dir, "repaired")
-			cmd := exec.Command("sh", "-s", "--", "vm-test", "--repair-account")
-			cmd.Stdin = strings.NewReader(script)
-			cmd.Env = append(os.Environ(), "AXV_TEST_SSH_DIR="+dir, "AXV_TEST_PASSWORD="+tc.password, "AXV_TEST_REPAIRED="+marker)
+			cmd := exec.Command("sh", "-c", harness, "--", provisionPath, dir, "vm-test", "--repair-account")
+			cmd.Env = append(os.Environ(), "AXV_TEST_PASSWORD="+tc.password, "AXV_TEST_REPAIRED="+marker)
 			output, err := cmd.CombinedOutput()
 			if (err != nil) != (tc.invalid != "") {
 				t.Fatalf("repair error = %v, invalid = %q, output = %s", err, tc.invalid, output)
@@ -91,25 +97,17 @@ func TestProvisionedHostKeyCommentsDoNotChangeItsPersistentIdentity(t *testing.T
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("a POSIX shell is not installed")
 	}
-	// Exercise the actual provisioning block with temporary files. Only Linux
-	// root ownership checks are substituted; key generation, parsing, matching
-	// and preservation all run through the production shell and ssh-keygen.
-	_, block, ok := strings.Cut(provisionScript, "\nkey=$ssh_dir/ssh_host_ed25519_key\n")
-	if !ok {
-		t.Fatal("host-key provisioning block is missing")
-	}
-	block, _, ok = strings.Cut(block, "\nclients=")
-	if !ok {
-		t.Fatal("host-key provisioning boundary is missing")
-	}
-	script := "set -eu\nssh_dir=$1\nkey=$ssh_dir/ssh_host_ed25519_key\n" +
-		"stat() { [ \"$1\" = -c ] && [ \"$2\" = %u ]; printf '0\\n'; }\n" +
-		"chown() { :; }\n" + block
+	provisionPath := writeProvisionFixture(t)
+	harness := `
+set -eu
+stat() { [ "$1" = -c ] && [ "$2" = %u ]; printf '0\n'; }
+chown() { :; }
+AXV_PROVISION_LIB_ONLY=1 . "$1"
+provision_host_key "$2"
+`
 	dir := t.TempDir()
 	run := func() ([]byte, error) {
-		cmd := exec.Command("sh", "-s", "--", dir)
-		cmd.Stdin = strings.NewReader(script)
-		return cmd.CombinedOutput()
+		return exec.Command("sh", "-c", harness, "--", provisionPath, dir).CombinedOutput()
 	}
 	if output, err := run(); err != nil {
 		t.Fatalf("first provision: %v: %s", err, output)

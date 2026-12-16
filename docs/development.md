@@ -24,7 +24,7 @@ make build
 - `make build` embeds the production dashboard into `dist/axv` using tags `production,ts_omit_webclient` (excluding Tailscale's separate webclient). `make build-go` builds `dist/server-dev` without embedded assets.
 - `make install` runs `deps`, `build`, and atomic install into `~/.local/bin` (`BINDIR` / `GOBIN` override).
 - `VERSION` defaults to `git describe --tags --always --dirty` (fallback `dev`). Pass the same `VERSION` when running `make smoke-production`.
-- **Bundle budgets:** Production builds enforce JS startup budgets (`scripts/build/dashboard-bundle-budget.json`) and emit `dashboard-bundle.json` under the test root. Startup omits JS dependency preloads (keeping CSS preloads) so failed preloads cannot stick in WebKit across retries. Measure performance with `node scripts/build/measure-dashboard.mjs --samples 3` (`--conditions mobile` for mobile).
+- **Bundle budgets:** Production builds enforce JS startup budgets (`scripts/build/dashboard-bundle-budget.json`) and emit `dashboard-bundle.json` under the test root. Startup omits JS dependency preloads (keeping CSS preloads) so failed preloads cannot stick in WebKit across retries.
 
 ## Verification
 
@@ -54,9 +54,9 @@ make test-vm-ui E2E_ARGS="--output=.data/test/vm-ui-results"
 
 ## CI, CodeQL, and dependency maintenance
 
-- **GitHub CI (`.github/workflows/ci.yml`):** Uses `scripts/ci/ci-changes.mjs` to skip runtime/E2E jobs on doc-only PRs. PRs run `checks` (format, docs, arch, Go/Vitest, build, smoke, macOS arm64 cross-build, security) and 4 Chromium E2E shards; `main` pushes and daily runs execute all 6 browser/touch/DPR Playwright projects × 4 shards.
+- **GitHub CI (`.github/workflows/ci.yml`):** Uses `scripts/ci/ci-changes.mjs` to skip runtime/E2E jobs on doc-only PRs. PRs run `checks` (format, docs, arch, Go/Vitest, build, smoke, macOS arm64 cross-build, security) and 4 Chromium E2E shards; `main` pushes run Chromium (4 shards) + WebKit Touch (2 shards); weekly scheduled and manual full runs execute all 6 browser/touch/DPR Playwright projects.
 - **Security audits:** Run locally with `make security` (`pnpm audit` + pinned `govulncheck -test -tags production,ts_omit_webclient ./...` with `CGO_ENABLED=0`).
-- **CodeQL (`.github/workflows/codeql.yml`):** Single advanced setup (`security-extended`, full analysis on `main` pushes and weekly) covering `go-linux`, `go-darwin`, `javascript-typescript`, and `actions`, verified for Go file coverage by `scripts/ci/codeql-coverage.mjs`.
+- **CodeQL (`.github/workflows/codeql.yml`):** Advanced setup (`security-extended`, on `main` pushes and weekly) covering `go-linux`, `go-darwin`, `javascript-typescript`, and `actions`.
 
 ### Dependency updates and patches
 

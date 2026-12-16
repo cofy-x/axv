@@ -54,7 +54,9 @@ const NON_BROWSER_SERVER_PREFIXES = [
   'apps/server/internal/daemon/',
 ];
 
-const BROWSER_SHARDS = 4;
+const DESKTOP_SHARDS = 4;
+const FOCUSED_SHARDS = 2;
+const MAIN_PUSH_PROJECTS = new Set(['chromium', 'webkit-touch']);
 
 export function isNonRuntimePath(file) {
   if (ROOT_DOC_FILES.has(file) || NON_RUNTIME_EXACT.has(file)) return true;
@@ -86,17 +88,21 @@ export function isE2EPath(file) {
   return false;
 }
 
-export function buildBrowserMatrix(enabled, full) {
+export function buildBrowserMatrix(enabled, mode) {
   if (!enabled) return { include: [] };
+  const resolvedMode =
+    mode === true ? 'full' : mode === false ? 'pr' : mode || 'pr';
   const include = [];
-  for (const { name, use } of browserProjects) {
-    if (!full && name !== 'chromium') continue;
-    for (let shard = 1; shard <= BROWSER_SHARDS; shard++) {
+  for (const { name, use, testMatch } of browserProjects) {
+    if (resolvedMode === 'pr' && name !== 'chromium') continue;
+    if (resolvedMode === 'main' && !MAIN_PUSH_PROJECTS.has(name)) continue;
+    const shards = testMatch ? FOCUSED_SHARDS : DESKTOP_SHARDS;
+    for (let shard = 1; shard <= shards; shard++) {
       include.push({
         project: name,
         browser: use.browserName,
         shard,
-        shards: BROWSER_SHARDS,
+        shards,
       });
     }
   }
@@ -117,14 +123,16 @@ export function classifyChanges(
 
   if (eventName !== 'pull_request') {
     const fullE2E =
-      eventName !== 'workflow_dispatch' || fullBrowserMatrix !== false;
+      eventName === 'schedule' ||
+      (eventName === 'workflow_dispatch' && fullBrowserMatrix !== false);
+    const matrixMode = fullE2E ? 'full' : eventName === 'push' ? 'main' : 'pr';
     return {
       runtime: true,
       security: true,
       e2e: true,
       fullE2E,
       guestScripts: true,
-      browserMatrix: buildBrowserMatrix(true, fullE2E),
+      browserMatrix: buildBrowserMatrix(true, matrixMode),
     };
   }
 
@@ -136,7 +144,7 @@ export function classifyChanges(
       e2e: true,
       fullE2E: false,
       guestScripts: true,
-      browserMatrix: buildBrowserMatrix(true, false),
+      browserMatrix: buildBrowserMatrix(true, 'pr'),
     };
   }
 
@@ -151,7 +159,7 @@ export function classifyChanges(
     e2e,
     fullE2E,
     guestScripts,
-    browserMatrix: buildBrowserMatrix(e2e, fullE2E),
+    browserMatrix: buildBrowserMatrix(e2e, 'pr'),
   };
 }
 

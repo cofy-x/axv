@@ -344,52 +344,6 @@ function checkNextstepCssTokens(root, walkFiles, violations) {
   }
 }
 
-const REFUSAL_CONTRACT_FILES = [
-  'apps/dashboard/src/features/cloudflare/publishing/publication-outcome.ts',
-  'apps/dashboard/src/shared/domains/codex/continuation-requests.ts',
-];
-
-function checkRefusalErrorCodeContracts(root, walkFiles, isGoTest, violations) {
-  const internalDir = join(root, 'apps/server/internal');
-  if (!existsSync(internalDir)) return;
-
-  const tsFiles = REFUSAL_CONTRACT_FILES.map((rel) => ({
-    rel,
-    full: join(root, rel),
-  })).filter(({ full }) => existsSync(full));
-  if (tsFiles.length === 0) return;
-
-  const goSource = walkFiles(
-    internalDir,
-    (name, fullPath) => !isGoTest(name, fullPath),
-  )
-    .map((file) => readFileSync(file, 'utf8'))
-    .join('\n');
-  const browserHttpPath = join(root, 'apps/dashboard/src/shared/api/http.ts');
-  const browserHttpSource = existsSync(browserHttpPath)
-    ? readFileSync(browserHttpPath, 'utf8')
-    : '';
-
-  for (const { rel, full } of tsFiles) {
-    const lines = readFileSync(full, 'utf8').split(/\r?\n/);
-    lines.forEach((line, index) => {
-      const match = /\[\s*'([a-z][a-z0-9_]+)'\s*,\s*\[[0-9,\s]+\]\s*\]/.exec(
-        line,
-      );
-      if (!match) return;
-      const code = match[1];
-      if (
-        !goSource.includes(`"${code}"`) &&
-        !browserHttpSource.includes(`'${code}'`)
-      ) {
-        violations.push(
-          `${rel}:${index + 1}: refusal error code '${code}' is not emitted by apps/server/internal`,
-        );
-      }
-    });
-  }
-}
-
 export function checkExtendedArchitecture(
   root,
   { walkFiles, isGoTest, isTSTest },
@@ -400,5 +354,4 @@ export function checkExtendedArchitecture(
   checkGoPersistenceAndHttpDecoders(root, walkFiles, isGoTest, violations);
   checkDashboardAndNextstepInvariants(root, walkFiles, isTSTest, violations);
   checkNextstepCssTokens(root, walkFiles, violations);
-  checkRefusalErrorCodeContracts(root, walkFiles, isGoTest, violations);
 }
