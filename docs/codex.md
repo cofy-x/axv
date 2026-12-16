@@ -1,78 +1,40 @@
-# Host Codex architecture
+# Codex architecture
 
-This reference owns Codex provider integration, process/run ownership, reconciliation, activity journals and terminal attachments. See [Host Codex API](api/host-codex.md) for routes/limits, [usage](usage.md#codex) for user actions, [startup](startup.md#host-agent-defaults) for proxy/tmux defaults, and [architecture](architecture.md#codex-attachment-and-process-lifetime) for surface lifetimes.
-
-## Implementation map
-
-| Change | Start here |
-| --- | --- |
-| Dashboard manager and Host/VM session list | [`CodexManager.tsx`](../apps/dashboard/src/features/codex/manager/CodexManager.tsx), [`session-list.ts`](../apps/dashboard/src/features/codex/manager/session-list.ts), [`VMNewSessionPanel.tsx`](../apps/dashboard/src/features/codex/manager/VMNewSessionPanel.tsx), [`vm-api.ts`](../apps/dashboard/src/shared/domains/codex/vm-api.ts) |
-| Dashboard windows, continuation & terminal | [`definition.ts`](../apps/dashboard/src/features/codex/definition.ts), [`codex-continuation.tsx`](../apps/dashboard/src/shared/desktop/codex-continuation.tsx), [`session.ts`](../apps/dashboard/src/features/codex/session.ts) |
-| HTTP & WebSocket adapter | [`codex/httpapi`](../apps/server/internal/codex/httpapi) |
-| Zero-credential host VM LLM proxy | [`codex/vmproxy`](../apps/server/internal/codex/vmproxy), [`vmproxy_linux.go`](../apps/server/internal/compute/provider/firecracker/vmproxy_linux.go) |
-| Guest-embedded Codex service | [`guest/internal/codex`](../apps/server/internal/guest/internal/codex/codex.go), [`codex_proxy_linux.go`](../apps/server/internal/guest/internal/codex/codex_proxy_linux.go) |
-| Service queries, lifecycle & attachments | [`manager.go`](../apps/server/internal/codex/manager.go), [`lifecycle.go`](../apps/server/internal/codex/lifecycle.go), [`attachment.go`](../apps/server/internal/codex/attachment.go) |
-| Reconciliation, history & coordination | [`runtime.go`](../apps/server/internal/codex/runtime.go), [`history.go`](../apps/server/internal/codex/history.go), [`manager.go`](../apps/server/internal/codex/manager.go) |
-| Independent runner, bridge & activity | [`codex/runner`](../apps/server/internal/codex/runner): `bridge.go`, `protocol.go`, `run_unix.go`, `ownership_unix.go`, `activity.go`, `activity_events_unix.go` |
-| Notification source | [`notification_events.go`](../apps/server/internal/codex/notification_events.go) |
-| Private tmux backend | [`codex/internal/tmux`](../apps/server/internal/codex/internal/tmux) |
-| Persistence | [`codex_runs.go`](../apps/server/internal/storage/codex_runs.go), [`codex_metadata.go`](../apps/server/internal/storage/codex_metadata.go), [`codex.go`](../apps/server/internal/storage/codex.go) |
-
-Start regression work with [`codex_runs_test.go`](../apps/server/internal/storage/codex_runs_test.go), [`bridge_test.go`](../apps/server/internal/codex/runner/bridge_test.go), service tests beside the changed file, and [`codex-history.spec.ts`](../tests/codex/codex-history.spec.ts).
+Owns Host and In-VM Codex lifecycle, runner/protocol invariants, zero-credential VM proxying, activity journals, and terminal attachments. See [usage](usage.md#codex) for user flows and [startup](startup.md#host-agent-defaults) for proxy/tmux defaults.
 
 ## Ownership and identity
 
 ```mermaid
 flowchart TB
-    UI["features/codex"] <-->|HTTP / WebSocket| API["codex/httpapi"]
-    API <-->|Go ops / lease| Service["internal/codex"]
-    Service <--> DB["internal/storage (axv.sqlite)"]
-    Service -->|launch target| Runner
-    Service --> Backend["codex/internal/tmux"]
-    Backend <-->|PTY / tmux attach| TUI
-    Service -.->|read private state| Runner
-    subgraph Run["Independent tmux run"]
-        Runner["internal/codex/runner"] -.->|owns| TUI["Official TUI --remote"]
-        Runner -.->|hosts| Bridge["Private Unix WS bridge"]
-        Runner -.->|owns| Provider["Official app-server"]
-        TUI <--> Bridge
-        Bridge <-->|stdio protocol| Provider
-    end
+    UI["Dashboard (features/codex)"] <-->|HTTP / WS| HostAPI["Host codex/httpapi"]
+    UI <-->|Compute gateway| GuestAPI["Guest codex/httpapi"]
+    HostAPI <--> HostMgr["internal/codex + axv.sqlite"]
+    HostMgr -->|tmux + PTY| Runner["codex/runner → app-server + TUI"]
+    GuestAPI <--> GuestMgr["axv-guest embedded codex + tmux"]
+    GuestMgr -.->|vsock 1025 (no secrets in VM)| VMProxy["Host codex/vmproxy → Upstream LLM"]
 ```
 
-- **Package boundaries:** `internal/codex` owns transport-agnostic Go operations and receives resolved [`Options`](../apps/server/internal/codex/manager.go) from composition. `codex/httpapi` owns access checks, strict JSON decoding and WS framing. `codex/internal/tmux` accepts explicit targets without importing storage/config. `codex/runner` owns the independent process and official provider protocol without importing manager/storage (invoked directly by the CLI). Shared host directory browsing stays in [`hostdir`](../apps/server/internal/hostdir).
-- **Separate identities:** A **Conversation** binds one provider UUID and host directory; each **Run** records its own ID, tmux target and socket. Attach, End, input, resize and scroll address that exact `(sessionId, runId)` pair — old windows never retarget to newer runs.
-- **Process lifetime:** Runners survive browser disconnects and desktop shutdown and reap only their own children. There is no generic multi-provider abstraction; Codex identity and protocol stay provider-specific.
+- **Separate identities:** A **Conversation** binds one provider UUID and working directory; each **Run** records its own ID, tmux target, and socket. Attach, End, input, resize, and scroll address that exact `(sessionId, runId)`—old windows never retarget to newer runs.
+- **Process survival:** Runners survive browser disconnects and desktop shutdown and reap only their own children. There is no generic multi-provider abstraction; protocol handling stays Codex-specific.
+- **Package boundaries:** `internal/codex` is transport-agnostic; `codex/httpapi` owns access/JSON/WS framing; `codex/runner` runs independently without importing manager or storage.
 
-## Runner, provider protocol, and activity
+## Host runner, protocol, and activity
 
-1. **Reserve before launch:** Service validates canonical project + `requestId`, commits conversation/starting run/capacity reservation, then launches the recorded tmux target (matching retries recover that reservation).
-2. **Bridge & readiness:** Runner starts official `app-server` and `TUI --remote` over a private Unix WebSocket bridge under `AXV_HOME/run/codex` (short path verified before launch, never relocated to `/tmp`). Starting runs accept attachments immediately for trust/sign-in.
-3. **Structured identity only:** Bridge captures provider UUID from `thread/start`, persists the empty thread via `thread/name/set`, and publishes private ready state. Reconciliation binds provider identity from durable proof only — never from terminal scraping or history scans. Managed TUI cannot create, fork or switch threads.
-4. **Private ownership lock & exit proof:** An AXV-owned conversation lock stays held until the runner stops/reaps TUI + `app-server`, cleans its socket and publishes private `exit.json`. End and explicit continuation wait for lock release before completing or reserving a new run.
+1. **Reserve before launch:** Validate canonical project + `requestId`, commit conversation/run/capacity reservation, then launch the tmux target (matching retries recover the reservation).
+2. **Bridge & structured identity:** Runner launches official `app-server` and `TUI --remote` over a private Unix WebSocket bridge under `AXV_HOME/run/codex` (short path verified; never `/tmp`). Provider UUID comes strictly from `thread/start` + `thread/name/set`—never from terminal scraping or history scans. Managed TUI cannot create, fork, or switch threads.
+3. **Ownership lock & exit proof:** A conversation lock stays held until the runner reaps TUI + `app-server`, removes its socket, and writes `exit.json`. End and continuation wait for lock release.
+4. **Provider activity & notifications:** `runner/activity.go` observes `app-server` events without answering approvals, atomically publishes content-free `activity.json` (no prompts/commands/transcripts), and appends bounded `activity-events.json` (512 events / 512 KiB per run) so notifications survive desktop downtime. Failed/interrupted dismissals persist per `(runId, eventId)`.
 
-### Provider activity
+## In-VM Codex and zero-credential proxy
 
-- [`runner/activity.go`](../apps/server/internal/codex/runner/activity.go) observes official `app-server` events for the bound thread/turn (turn lifecycle, thread flags, pending approvals/input and MCP elicitations) without answering approvals or changing forwarding.
-- Runner atomically publishes content-free `activity.json` (no prompts, commands, approval bodies or transcripts) and appends to [`activity-events.json`](../apps/server/internal/codex/runner/activity_events_unix.go) (bounded to **512 events / 512 KiB per run**) so notifications survive desktop downtime. Publication failures write unavailable markers and expose explicit gaps rather than silently resetting journals.
-- [`notification_events.go`](../apps/server/internal/codex/notification_events.go) scans all recorded runs (including archived/superseded) with exact `(databaseId, sessionId, runId, threadId, turnId, eventId)` identities; nonterminal tails require live-run confirmation.
-- Failed/interrupted alert dismissals persist per `(runId, eventId)` in private `activity-review.json` under the run gate; normal completion requires no dismissal.
+- When a guest image declares the `codex` capability, `axv-guest` embeds `internal/codex` on the VM root disk (`~/.local/share/axv/codex/codex.sqlite`, tmux, `~/.codex` history), confined to `/projects`.
+- New VM Codex sessions default to full-auto sandbox mode inside the isolated VM.
+- **Zero-credential host proxy (`codex/vmproxy`):** Real API keys (`AXV_VM_CODEX_API_KEY` / `OPENAI_API_KEY`) and host ChatGPT OAuth tokens (`~/.codex/auth.json`) remain strictly on the host—never written to VM disks, env vars, or logs. Firecracker guests reach the host proxy over vsock port **1025** using a placeholder token (`axv-vm-proxy`). VMs may alternatively authenticate locally on their root disk.
+- Official Linux Codex packages are cached once per architecture in the host [shared download cache](startup.md#shared-download-cache) and synced/installed into VMs with digest verification.
 
-## tmux routing, continuation, and concurrency
+## tmux routing, continuation, and attachments
 
-### tmux routing and environment
-
-- Uses the default tmux server unless `AXV_TMUX_SOCKET` selects another; session names combine database/data-dir identity with run ID, and recorded routing survives later config changes.
-- Only owned sessions/windows are modified: never touch global tmux options/env, unrelated sessions or `kill-server`. Runtime env arrives via stdin, never secret-bearing CLI arguments.
-
-### Continuation, reconciliation, and concurrency
-
-- **Continuation:** Only explicit user confirmation verifies original project + exact provider thread in the stored `historyHome` (ignoring a changed service `CODEX_HOME`) and reserves a new run with `expectedRunId`. Reads, reload, reconnect and restart never auto-continue. [`CodexResumeRequests`](../apps/dashboard/src/shared/domains/codex/continuation-requests.ts) keeps each view’s in-flight request and original run identity available for an explicit retry after an uncertain response.
-- **Reconciliation:** Reads fresh durable state under the per-run gate. Inspection failure reports uncertainty, never `ended`/`lost`. For closed panes lacking tmux exit status (e.g. older tmux utmp races), a validated `exit.json` after lock release establishes final status. Cleanup must remove the owned tmux session before persisting final status.
-- **Concurrency:** Per-run gate serializes reconciliation/End; input uses a separate gate. Manager mutex covers admission/leases only (never slow host commands). Metadata edits (`title`/`archived`) never probe tmux; recent host projects update transactionally only on a run's first confirmed `starting → running` transition.
-
-## Terminal attachments
-
-- Frontend owns xterm, queues, coalesced resizing, scroll controls and bounded reconnect backoff (revalidating `(sessionId, runId)` on transient disconnects and `attach_failed`; stopping on final state or access denial).
-- `PrepareAttachment` validates and reserves capacity before upgrade; `Open` starts the PTY client after upgrade and waits for tmux client registration before sending `ready` (ordering initial resize behind client setup). `Close` releases capacity only after forwarding workers drain.
-- Uses `--no-alt-screen` for tmux history; fresh input/reattach exits copy mode; scrolling sends scroll commands rather than composer keys. Clipboard follows [shared clipboard input](desktop.md#clipboard-input). PTY startup failures log stage/cause to sanitized private diagnostics without exposing native errors to browsers.
+- **tmux isolation:** Uses the default tmux server unless `AXV_TMUX_SOCKET` is set; session names combine database/data-dir identity with run ID. Never touch global tmux options, unrelated sessions, or `kill-server`. Runtime env passes via stdin, never secret-bearing argv.
+- **Explicit continuation:** Only explicit user confirmation verifies the original project + provider thread in the recorded `historyHome` and reserves a new run with `expectedRunId`. Reads, reload, reconnect, and restart never auto-continue.
+- **Reconciliation & concurrency:** Per-run gates serialize reconciliation/End (input uses a separate gate); manager mutex covers admission/leases only. Inspection failure reports uncertainty, never `ended`/`lost`. Cleanup removes the owned tmux session before persisting final status.
+- **Terminal attachments:** Reserve capacity before WS upgrade, order initial resize after tmux client registration, use `--no-alt-screen` for tmux history, bound reconnect backoff, and share [clipboard input](desktop.md#host-terminal-and-clipboard).

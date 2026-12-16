@@ -1,6 +1,6 @@
 # Installed applications API
 
-Manages installed multi-file sandboxed web bundles, explicit capability grants, private KV/blob storage, and auto-renewing runtime sessions, owned by [`internal/apps`](../../apps/server/internal/apps) (shared `axv.sqlite` tables with an independent store UUID plus disk-backed bundles/blobs under `AXV_HOME/data/apps/`) and [`features/apps`](../../apps/dashboard/src/features/apps). See [installed application storage](../storage.md#installed-application-storage) and [desktop host integration](../desktop.md#installed-applications).
+Manages installed multi-file sandboxed web bundles, explicit capability grants, private KV/blob storage, and auto-renewing runtime sessions, owned by `apps/server/internal/apps` and `apps/dashboard/src/features/apps`. See [installed application storage](../storage.md#installed-application-storage) and [desktop host integration](../desktop.md#lazy-loading-and-installed-apps).
 
 ## Access
 

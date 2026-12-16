@@ -1,64 +1,45 @@
 # Documentation map
 
-Find the single document that owns the fact you are changing. [AGENTS.md](../AGENTS.md) holds the repository layout and verification entry points, and [project status](../README.md#project-status) records current availability.
+Each fact has one owner; code and tests establish exact fields, routes, and error codes while docs own **how to use** and **cross-cutting invariants**. See [AGENTS.md](../AGENTS.md) for repo layout and verification commands, and [Project status](../README.md#project-status) for platform availability.
 
 ## Read by task
 
-| Task | Start here | Add when affected |
-| --- | --- | --- |
-| Applications, windows, menus, workspaces or layout | [Desktop implementation map](desktop.md#implementation-map) | [Desktop state API](api/desktop.md) for serialized state |
-| Installed applications, bundles, sandbox sessions or private KV/blob data | [Installed applications API](api/apps.md) | [Desktop architecture](desktop.md#installed-applications); [installed app storage](storage.md#installed-application-storage) |
-| Host project browsing and registration | [Project root access](storage.md#project-root-access) | [Host project files API](api/project-files.md) |
-| Host shells or project terminals | [Terminal ownership](desktop.md#terminal-sessions) | [Host Terminal API](api/host-terminal.md) |
-| Shared host directory selection | [Host directories API](api/host-directories.md) | The consuming Terminal, Codex or Project Files reference |
-| Codex conversations and runs | [Codex implementation map](codex.md#implementation-map) | [Host Codex API](api/host-codex.md) |
-| VMs, volumes, images or guest execution | [VM implementation map](vm-platform.md#implementation-map) | [Compute API](api/compute.md), [Guest API](api/guest.md), [VM CLI](startup.md#vm-command-line) or [image recipes](../images/guest/README.md) |
-| VM projects, retained-volume bindings or guest project files | [VM projects](vm-platform.md#vm-projects) | [Compute project API](api/compute.md#vm-projects), [guest file enforcement](api/guest.md#project-file-protocol), [VM project CLI](startup.md#vm-project-files) |
-| VM project creation, Git cloning or initialization recovery | [Project initialization](vm-platform.md#project-initialization) | [Compute initialization API](api/compute.md#vm-project-initialization), [VM project CLI](startup.md#vm-project-initialization) |
-| VM project GitHub association, PRs or commit checks | [GitHub project review](vm-platform.md#github-project-review) | [Compute GitHub contract](api/compute.md#github-project-review), [guest read protocol](api/guest.md#github-project-reads), [usage](usage.md#github-project-review) |
-| Automatic GitHub PR discovery, Codex review and local candidate comments | [GitHub Review API](api/github-review.md) | [Dedicated review VM recipe](../recipes/github-review/README.md), [usage](usage.md#github-review), [lifecycle](startup.md#daily-commands) |
-| Offline project backups, restoration or explicit copy binding | [Project backups](vm-platform.md#project-volume-backups) | [Compute backup API](api/compute.md#vm-project-backups), [guest file enforcement](api/guest.md#project-file-protocol) |
-| VM development-service previews or their remote controls | [Development previews](api/project-previews.md) | [VM architecture](vm-platform.md#development-previews), [access boundaries](api/README.md#access-and-identity-boundaries) |
-| Persistent VM project tasks, logs, cancellation or recovery | [Task ownership](vm-platform.md#persistent-project-tasks) | [Compute task API](api/compute.md#vm-project-tasks), [guest execution](api/guest.md#project-task-protocol), [task CLI](startup.md#vm-project-tasks), [guest credentials](usage.md#credentials-for-project-tasks) |
-| Optional development-application email or Redis recipes | [Resend recipe](../recipes/resend/README.md) or [Upstash recipe](../recipes/upstash/README.md) | [Guest credentials](usage.md#credentials-for-project-tasks), [task CLI](startup.md#vm-project-tasks) |
-| Installation, uninstallation, configuration, startup or supervision | [Startup](startup.md) | [Runtime identity API](api/desktop.md#runtime-health-and-bootstrap) |
-| Work notifications, event intake, browser push or Pocket Alert | [Notifications API](api/notifications.md) | [Codex producer](codex.md#provider-activity), [task producer](api/compute.md#vm-project-tasks), [usage](usage.md#work-notifications) |
-| Private remote access (Tailscale) or Cloudflare Access / publishing | [Remote access setup](remote-access.md) | [Tailscale API](api/tailscale.md), [Cloudflare API](api/cloudflare.md), [access boundaries](api/README.md#access-and-identity-boundaries) |
-| Shared editors, rendering, filesystem primitives, diagnostics or downloads | [Shared infrastructure](architecture.md#shared-infrastructure) | The consuming feature reference |
-| Build tooling, automated tests, CI or CodeQL | [Development](development.md) | [Acceptance](acceptance.md) for physical-device, native-VM or live-provider checks |
-| Release preparation, provenance or third-party notices | [Releasing](releasing.md) | [Third-party notices](../THIRD_PARTY_NOTICES.md), [acceptance](acceptance.md#linux-firecracker), [image recipes](../images/guest/README.md) |
-| Product decisions or capability claims | [Product direction](product.md) and [project status](../README.md#project-status) | The affected usage or implementation reference |
-| User actions and session behavior | [Using AXV](usage.md) | [Startup](startup.md) for installation and CLI workflows |
+### Using & extending AXV
 
-Contribution, support, conduct and vulnerability-reporting paths are linked from [README](../README.md#contributing-and-support).
+| I want to… | Read |
+| --- | --- |
+| Install, configure, update, or use `axv` / `axv vm` / `axv app` CLIs | [Startup](startup.md) |
+| Use the desktop, Codex (Host & VM), VMs, Project Files, GitHub Review, or notifications | [Using AXV](usage.md) |
+| Set up Tailscale HTTPS, Cloudflare Access, or VM service publishing | [Remote access](remote-access.md) |
+| Build a sandboxed v2 bundle app or connect a Service App | [Apps API](api/apps.md) · [App starter](../examples/apps/starter/README.md) |
+| Use optional dev recipes (GitHub Review VM, Resend, Upstash) | [GitHub Review](../recipes/github-review/README.md) · [Resend](../recipes/resend/README.md) · [Upstash](../recipes/upstash/README.md) |
+
+### Architecture, invariants & operations (contributors & agents)
+
+| Area | Start here |
+| --- | --- |
+| Product boundaries, non-goals, and open decisions | [Product direction](product.md) |
+| System overview, module layering, and process/terminal lifetimes | [Architecture](architecture.md) |
+| HTTP/WS access boundaries, Tailscale/Cloudflare auth, notifications, and GitHub Review invariants | [API & security boundaries](api/README.md) |
+| SQLite/JSON store baselines, migrations, browser recovery, and host project confinement | [Storage](storage.md) |
+| Nextstep shell boundary, windows, layout persistence, Host Terminal, and UI/design rules | [Desktop & design](desktop.md) |
+| Host & in-VM Codex runner, zero-credential LLM proxy, activity, and continuation | [Codex](codex.md) |
+| Compute layering, preparation, Firecracker/Lima, firewall, VM projects, tasks, backups, and previews | [VM platform](vm-platform.md) |
+| Host↔Guest wire protocol v3 (exec, terminals, project files, tasks, GitHub reads, Codex, SSH) | [Guest execution API](api/guest.md) |
+| Local dev, production builds, bundle budgets, CI, CodeQL, patches, and test isolation | [Development](development.md) |
+| Manual physical-device, live-provider, and native-VM acceptance checklists | [Acceptance](acceptance.md) |
+| Application and Guest image releases, provenance, and notices | [Releasing](releasing.md) · [Guest images](../images/guest/README.md) · [Notices](../THIRD_PARTY_NOTICES.md) |
 
 ## Content ownership
 
-Each fact has one owner. Other pages link to the owner rather than copying.
-
-| Owner | Keep here |
+| Owner | Responsibility |
 | --- | --- |
-| [Project README](../README.md) | Product overview, platform/validation status and quickstart |
-| [AGENTS.md](../AGENTS.md) | Repository layout and verification commands |
-| [This map](README.md) | Task index and content ownership |
-| [Product direction](product.md) | Identity, established direction, boundaries and open decisions |
-| [Architecture overview](architecture.md) | Component dependencies, identity boundaries, cross-service lifetimes and shared infrastructure |
-| [Architecture governance](architecture-governance.md) | Branch audit inventory, refactoring decisions, verification and optimization queue |
-| [Desktop architecture](desktop.md) | Application registration, lazy loading, mounted windows, menus, layout persistence and Host Terminal |
-| [Desktop storage](storage.md) | Desktop/extension database baselines, migration runner, browser recovery identity and host project roots |
-| [Host Codex architecture](codex.md) | Provider integration, process/run ownership, VM work context, reconciliation and activity journals |
-| [VM architecture](vm-platform.md) | Host/guest ownership, preparation, durable compute state, providers, VM projects and persistent tasks |
-| [API reference](api/README.md) | Routes, fields, protocol limits, errors, access checks and caller retry obligations |
-| [Startup](startup.md) | Installation, uninstallation, daily/VM CLI workflows, configuration precedence, paths, cache and Linux/macOS VM setup |
-| [Remote access](remote-access.md) | Tailscale and Cloudflare Access setup, tunnel/publishing configuration and CLI commands |
-| [Usage](usage.md) | Visible UI actions, confirmations and user-facing outcomes |
-| [Design](design.md) | Visual language, interaction, focus, copy and narrow-screen accessibility |
-| [Development](development.md) | Local dev, production builds, bundle budgets, verification matrix, CI, CodeQL, dependency patches and test isolation |
-| [Acceptance](acceptance.md) | Manual physical-device, browser-install, Web Push, live-provider and native-VM acceptance runbooks |
-| [Releasing](releasing.md) | Version selection, multi-platform/Guest candidate builds, provenance verification and publication |
-| [Image recipes](../images/guest/README.md) | Guest image-building inputs, prerequisites, package sources and commands |
-| [Recipes](../recipes/github-review/README.md) | Dedicated GitHub Review VM ([GitHub Review](../recipes/github-review/README.md)), optional dev email ([Resend](../recipes/resend/README.md)) and Redis ([Upstash](../recipes/upstash/README.md)) |
-| [Third-party notices](../THIRD_PARTY_NOTICES.md) | Distribution boundaries, upstream sources and retained license notices |
+| [README](../README.md) | Product overview, quickstart, and platform status |
+| [Startup](startup.md) · [Usage](usage.md) · [Remote access](remote-access.md) | Operator and end-user workflows |
+| [Apps API](api/apps.md) · [Guest API](api/guest.md) | Public App SDK/manifest and cross-image Guest v3 wire contracts |
+| [Architecture](architecture.md) · [API boundaries](api/README.md) · [Storage](storage.md) | Cross-cutting boundaries, security, lifetimes, and store formats |
+| [Desktop](desktop.md) · [Codex](codex.md) · [VM platform](vm-platform.md) · [Product](product.md) | Domain invariants and product direction |
+| [Development](development.md) · [Acceptance](acceptance.md) · [Releasing](releasing.md) | Build/CI, manual acceptance, and release procedures |
 | [Community docs](../CONTRIBUTING.md) | [Contributing](../CONTRIBUTING.md), [Support](../SUPPORT.md), [Code of Conduct](../CODE_OF_CONDUCT.md), [Security](../SECURITY.md) |
 
-Manifests and lockfiles declare toolchain versions; code and tests establish current behavior. Run `make format-check check-docs` after editing Markdown.
+Run `make format-check check-docs check-arch` after editing Markdown.
