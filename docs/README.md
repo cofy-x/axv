@@ -38,7 +38,7 @@ Each fact has one owner. Other pages link to the owner rather than copying.
 
 | Owner | Keep here |
 | --- | --- |
-| [Project README](../README.md) | Product overview, platform/validation status, pinned toolchain summary and quickstart |
+| [Project README](../README.md) | Product overview, platform/validation status and quickstart |
 | [AGENTS.md](../AGENTS.md) | Repository layout and verification commands |
 | [This map](README.md) | Task index and content ownership |
 | [Product direction](product.md) | Identity, established direction, boundaries and open decisions |

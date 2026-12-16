@@ -12,7 +12,7 @@ AXV runs as the invoking OS user (including root) with no user switching or cros
 
 **Installer script (macOS / Linux):** `curl -fsSL https://raw.githubusercontent.com/cofy-x/axv/main/scripts/install.sh | sh` (verifies SHA-256 before atomic install into `~/.local/bin`).
 
-**Build from source:** `make install && axv` ([pinned toolchain](../README.md#install-and-use)). `make install` embeds the Web UI, strips the binary, and installs to `~/.local/bin` (`BINDIR` / `GOBIN` and `VERSION` override) without creating profiles or services.
+**Build from source:** `make install && axv` ([source build](../README.md#build-from-source)). `make install` embeds the Web UI, strips the binary, and installs to `~/.local/bin` (`BINDIR` / `GOBIN` and `VERSION` override) without creating profiles or services.
 
 **Apply an update:** Live services capture immutable copies under `AXV_HOME/bin`; running Codex sessions keep their binary and identity.
 

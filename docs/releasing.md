@@ -23,7 +23,7 @@ VERSION='<candidate-version>' AXV_SMOKE_BINARY='/absolute/extracted/axv' make sm
 - [`scripts/release/package-release.mjs`](../scripts/release/package-release.mjs) also supports local native packaging (including macOS amd64).
 - [`scripts/release/render-homebrew-formula.mjs`](../scripts/release/render-homebrew-formula.mjs) renders a multi-platform Homebrew Formula from published checksums.
 
-For local native packaging with the [pinned toolchain](../README.md#install-and-use):
+For local native packaging:
 
 ```sh
 axv_candidate_version='<unused-application-version>'

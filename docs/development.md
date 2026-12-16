@@ -1,6 +1,6 @@
 # Development and verification
 
-Use the [pinned toolchain](../README.md#install-and-use) and follow [AGENTS.md](../AGENTS.md). The [documentation map](README.md) routes feature context; this guide owns local development, builds, automated verification, CI/CodeQL, dependency patches and test isolation. Manual device, native-VM and real-provider acceptance procedures belong to [acceptance](acceptance.md).
+Use the pinned toolchains ([`.go-version`](../.go-version), [`.node-version`](../.node-version), [`package.json`](../package.json)) and follow [AGENTS.md](../AGENTS.md). The [documentation map](README.md) routes feature context; this guide owns local development, builds, automated verification, CI/CodeQL, dependency patches and test isolation. Manual device, native-VM and real-provider acceptance procedures belong to [acceptance](acceptance.md).
 
 ## Local development
 

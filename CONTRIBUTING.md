@@ -10,7 +10,7 @@ Follow [AGENTS.md](AGENTS.md), then use the [documentation map](docs/README.md#r
 
 ## Develop and verify
 
-Use the [pinned toolchain and development setup](README.md#start-developing). The [development guide](docs/development.md) owns build commands, the required [verification matrix](docs/development.md#verification), and [test isolation](docs/development.md#test-isolation-and-diagnostics).
+Follow the [development setup](README.md#start-developing). The [development guide](docs/development.md) owns build commands, the required [verification matrix](docs/development.md#verification), and [test isolation](docs/development.md#test-isolation-and-diagnostics).
 
 Run the checks for the change's category and summarize the commands and results in the pull request. Report unavailable checks and failures explicitly. Add or update regression coverage when behavior needs it; a small reversible change does not need a new test solely to repeat its implementation. Update facts in their [owning document](docs/README.md#content-ownership) and link to the owner elsewhere.
 
