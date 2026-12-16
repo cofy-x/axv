@@ -71,18 +71,25 @@ jobs:
           install-deps: pnpm
       - name: Check formatting and documentation links
         run: make format-check check-docs check-arch PNPM=pnpm
-      - name: Check guest shell scripts
+      - name: Check guest scripts and Python syntax
         if: needs.changes.outputs.guest_scripts == 'true'
         run: |
-          for script in images/guest/build-lima.sh images/guest/build-rootfs.sh; do
+          for script in images/guest/build-firecracker.sh images/guest/build-lima.sh images/guest/lib/common.sh; do
             bash -n "$script"
           done
-          for script in images/guest/install-base.sh images/guest/package-inventory.sh images/guest/prepare-guest.sh; do
+          for script in images/guest/build/install-base.sh images/guest/rootfs/bin/prepare-guest.sh; do
             sh -n "$script"
           done
-      - name: Test guest inventory and container recipes
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/build/package-inventory.py images/guest/rootfs/bin/prepare-tasks.py
+          shellcheck -x -P SCRIPTDIR \
+            images/guest/build-firecracker.sh \
+            images/guest/build-lima.sh \
+            images/guest/lib/common.sh \
+            images/guest/build/install-base.sh \
+            images/guest/rootfs/bin/prepare-guest.sh
+      - name: Test guest inventory and recipe contracts
         if: needs.changes.outputs.guest_scripts == 'true'
-        run: pnpm exec vitest run scripts/verify/guest-os-inventory.test.mjs scripts/verify/guest-container.test.mjs
+        run: pnpm exec vitest run scripts/verify/guest-os-inventory.test.mjs scripts/verify/guest-container.test.mjs scripts/verify/guest-recipes.test.mjs
 
   verification:
     name: Linux verification
@@ -111,15 +118,22 @@ jobs:
             printf '%s\n' "$dependency_status"
             exit 1
           fi
-      - name: Check guest shell scripts
+      - name: Check guest scripts and Python syntax
         if: needs.changes.outputs.guest_scripts == 'true'
         run: |
-          for script in images/guest/build-lima.sh images/guest/build-rootfs.sh; do
+          for script in images/guest/build-firecracker.sh images/guest/build-lima.sh images/guest/lib/common.sh; do
             bash -n "$script"
           done
-          for script in images/guest/install-base.sh images/guest/package-inventory.sh images/guest/prepare-guest.sh; do
+          for script in images/guest/build/install-base.sh images/guest/rootfs/bin/prepare-guest.sh; do
             sh -n "$script"
           done
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP:-/tmp}/axv-pycache" python3 -m py_compile images/guest/build/package-inventory.py images/guest/rootfs/bin/prepare-tasks.py
+          shellcheck -x -P SCRIPTDIR \
+            images/guest/build-firecracker.sh \
+            images/guest/build-lima.sh \
+            images/guest/lib/common.sh \
+            images/guest/build/install-base.sh \
+            images/guest/rootfs/bin/prepare-guest.sh
       - name: Check formatting, docs, unit tests, types, lint and production build
         run: make format-check check-docs check-arch test typecheck lint build PNPM=pnpm
       - name: Check production behavior

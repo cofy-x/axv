@@ -70,7 +70,7 @@ jobs:
           mkdir -p dist
           sudo env "PATH=$PATH" "BASE_IMAGE=$BASE_IMAGE" GOTOOLCHAIN=local \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
-            bash images/guest/build-rootfs.sh "$GITHUB_WORKSPACE/dist/guest-bundle"
+            bash images/guest/build-firecracker.sh "$GITHUB_WORKSPACE/dist/guest-bundle"
           sudo env "PATH=$PATH" "VERSION=$VERSION" GOTOOLCHAIN=local \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
             node scripts/release/package-guest-release.mjs --bundle "$GITHUB_WORKSPACE/dist/guest-bundle"

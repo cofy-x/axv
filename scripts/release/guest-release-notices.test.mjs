@@ -440,8 +440,8 @@ Description: Fixture residual package
 `,
       );
       await captureCommand(
-        'sh',
-        [join(root, 'images/guest/package-inventory.sh'), output],
+        'python3',
+        [join(root, 'images/guest/build/package-inventory.py'), output],
         {
           env: {
             ...process.env,

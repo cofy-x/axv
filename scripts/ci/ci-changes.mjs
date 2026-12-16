@@ -112,7 +112,8 @@ export function classifyChanges(
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   const guestScripts = normalized.some(
-    (file) => file.startsWith('images/guest/') && file.endsWith('.sh'),
+    (file) =>
+      file.startsWith('images/guest/') && file !== 'images/guest/README.md',
   );
 
   if (eventName !== 'pull_request') {

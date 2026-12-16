@@ -121,23 +121,42 @@ describe('classifyChanges', () => {
     expect(result.browserMatrix.include).toHaveLength(4);
   });
 
-  test.each(['prepare-guest.sh', 'package-inventory.sh', 'build-rootfs.sh'])(
-    'checks guest-only %s in the lightweight job',
-    (script) => {
-      expect(classifyChanges([`images/guest/${script}`])).toEqual({
-        runtime: false,
-        security: false,
-        e2e: false,
-        fullE2E: false,
-        guestScripts: true,
-        browserMatrix: { include: [] },
-      });
-    },
-  );
+  test.each([
+    'build-firecracker.sh',
+    'build-lima.sh',
+    'lib/common.sh',
+    'build/Dockerfile',
+    'build/install-base.sh',
+    'build/package-inventory.py',
+    'rootfs/bin/prepare-guest.sh',
+    'rootfs/bin/prepare-tasks.py',
+    'rootfs/systemd/axv-guest-firecracker.service',
+    'templates/THIRD_PARTY_NOTICES.md',
+  ])('checks guest-only %s in the lightweight job', (asset) => {
+    expect(classifyChanges([`images/guest/${asset}`])).toEqual({
+      runtime: false,
+      security: false,
+      e2e: false,
+      fullE2E: false,
+      guestScripts: true,
+      browserMatrix: { include: [] },
+    });
+  });
+
+  test('does not trigger guest script checks for images/guest/README.md alone', () => {
+    expect(classifyChanges(['images/guest/README.md'])).toEqual({
+      runtime: false,
+      security: false,
+      e2e: false,
+      fullE2E: false,
+      guestScripts: false,
+      browserMatrix: { include: [] },
+    });
+  });
 
   test('checks guest scripts alongside runtime changes in Linux verification', () => {
     const result = classifyChanges([
-      'images/guest/build-rootfs.sh',
+      'images/guest/build-firecracker.sh',
       'apps/server/internal/server/server.go',
     ]);
     expect(result).toMatchObject({

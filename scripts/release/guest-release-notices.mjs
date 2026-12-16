@@ -72,7 +72,7 @@ export async function writeGuestReleaseNotices({ guest, manifest, output }) {
     );
     await copyFile(join(root, 'LICENSE'), join(output, 'LICENSE'));
     await copyFile(
-      join(root, 'images/guest/THIRD_PARTY_NOTICES.md'),
+      join(root, 'images/guest/templates/THIRD_PARTY_NOTICES.md'),
       join(output, 'THIRD_PARTY_NOTICES.md'),
     );
     await writeFile(

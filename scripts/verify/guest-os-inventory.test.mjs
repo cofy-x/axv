@@ -105,8 +105,8 @@ Description: Fixture package
     distribution: join(output, 'os-distribution'),
     async collect(extra = {}) {
       return captureCommand(
-        'sh',
-        [join(root, 'images/guest/package-inventory.sh'), output],
+        'python3',
+        [join(root, 'images/guest/build/package-inventory.py'), output],
         {
           allowFailure: true,
           env: { ...env, ...extra },

@@ -85,7 +85,7 @@ Smoke-test public [application installation](startup.md#installation-and-updates
 
 ## VM image publication
 
-Guest images have independent versions and releases ([image recipes](../images/guest/README.md#per-machine-initialization-and-release-work)). [`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds `firecracker-amd64` or `lima-arm64`, packages via `scripts/release/package-guest-release.mjs` (`axv_guest_<version>_<provider>_<arch>.{tar.gz,ext4|qcow2}`, `candidate.json`, `SHA256SUMS`, `provenance.json`), and attests the four core assets.
+Guest images have independent versions and releases ([image recipes](../images/guest/README.md#bundle-outputs-and-immutability)). [`.github/workflows/guest-images.yml`](../.github/workflows/guest-images.yml) builds `firecracker-amd64` or `lima-arm64`, packages via `scripts/release/package-guest-release.mjs` (`axv_guest_<version>_<provider>_<arch>.{tar.gz,ext4|qcow2}`, `candidate.json`, `SHA256SUMS`, `provenance.json`), and attests the four core assets.
 
 For local packaging (add `--local` for uncommitted changes):
 

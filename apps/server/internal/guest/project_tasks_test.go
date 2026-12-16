@@ -514,10 +514,15 @@ func TestTaskImageProvisioningPreservesEstablishedState(t *testing.T) {
 	if err != nil {
 		t.Skip("image provisioning fixture requires Python 3")
 	}
-	source, err := os.ReadFile("../../../../images/guest/prepare-tasks.py")
+	script, err := filepath.Abs("../../../../images/guest/rootfs/bin/prepare-tasks.py")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(script); err != nil {
+		t.Fatal(err)
+	}
+	uid := strconv.Itoa(os.Geteuid())
+	gid := strconv.Itoa(os.Getegid())
 	for _, change := range []string{"unchanged", "missing", "wrong-machine", "missing-owner", "symlink"} {
 		t.Run(change, func(t *testing.T) {
 			base := t.TempDir()
@@ -536,24 +541,20 @@ func TestTaskImageProvisioningPreservesEstablishedState(t *testing.T) {
 			if err := os.WriteFile(config, []byte(`{"machineId":"vm-fixture"}`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			// Relocate only owned fixture paths and owner IDs. The same production
-			// first-use, durability and refusal logic runs under the test identity.
-			code := strings.ReplaceAll(string(source), "Path('/var/lib/axv')", "Path("+strconv.Quote(parent)+")")
-			code = strings.ReplaceAll(code, "Path('/etc/axv/guest.json')", "Path("+strconv.Quote(config)+")")
-			uid := strconv.Itoa(os.Geteuid())
-			code = strings.ReplaceAll(code, "os.geteuid() != 0", "os.geteuid() != "+uid)
-			code = strings.ReplaceAll(code, "require(parent, 0,", "require(parent, "+uid+",")
-			code = strings.ReplaceAll(code, "require(root, 1000,", "require(root, "+uid+",")
-			code = strings.ReplaceAll(code, "require(marker, 0,", "require(marker, "+uid+",")
-			code = strings.ReplaceAll(code, "require(root / 'state.json', 1000,", "require(root / 'state.json', "+uid+",")
-			code = strings.ReplaceAll(code, "0o600, 1000)", "0o600, "+uid+")")
-			code = strings.ReplaceAll(code, "0o644, 0)", "0o644, "+uid+")")
-			code = strings.ReplaceAll(code, "owner, owner)", "owner, "+strconv.Itoa(os.Getegid())+")")
-			script := filepath.Join(base, "prepare-tasks.py")
-			if err := os.WriteFile(script, []byte(code), 0600); err != nil {
-				t.Fatal(err)
+			runProvision := func() ([]byte, error) {
+				return exec.Command(
+					python,
+					script,
+					"--state-dir", parent,
+					"--config", config,
+					"--root-uid", uid,
+					"--root-gid", gid,
+					"--axv-uid", uid,
+					"--axv-gid", gid,
+					"--allow-non-root",
+				).CombinedOutput()
 			}
-			if output, err := exec.Command(python, script).CombinedOutput(); err != nil {
+			if output, err := runProvision(); err != nil {
 				t.Fatalf("first initialization: %v: %s", err, output)
 			}
 			journal := filepath.Join(root, "state.json")
@@ -582,7 +583,7 @@ func TestTaskImageProvisioningPreservesEstablishedState(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			output, err := exec.Command(python, script).CombinedOutput()
+			output, err := runProvision()
 			if change == "unchanged" {
 				if err != nil {
 					t.Fatalf("repeat initialization: %v: %s", err, output)

@@ -1,60 +1,97 @@
 # AXV guest images
 
-These explicit recipes install dependencies and prebuilt services into immutable Linux images. They run separately from application startup and do not establish a published or native-validated release. See [project status](../../README.md#project-status) for release/validation status and [setup policy](../../docs/startup.md#first-time-macos-setup) for default image selection.
+Explicit recipes for building immutable Linux guest images for **Firecracker** (`ext4`) and **Lima** (`qcow2`). Image builds run on a dedicated native Linux builder separately from AXV application startup; `axv` never mutates or updates an existing guest image on VM start.
 
-Both provider formats share `install-base.sh`, the unprivileged `axv` account (UID/GID 1000), `/projects`, the guest service, dedicated SSH/task helpers and the [`guest/image`](../../apps/server/internal/guest/image) manifest contract. Each recipe passes its provider explicitly to the installer. Common dependencies include systemd, filesystem tools, Python with virtual-environment support, Bash, Git, curl and OpenSSH. Only Lima installs socat for its host-to-guest Unix-socket bridge; Firecracker uses its native guest transport. The image owns `/usr/share/axv/image.json`, `/usr/local/bin/axv-guest`, `/usr/local/lib/axv/prepare-ssh`, `/usr/local/lib/axv/prepare-tasks` and service units.
+Authoritative references:
 
-The installed manifest includes provider, architecture and a `guest` object with `imageVersion`, `protocolVersion`, `capabilities` and an optional integrity digest of its own guest executable. That digest never has to match the current AXV application. Bundle `manifest.json` adds an immutable image ID/name and rootfs filename/SHA-256. Builder IDs include the platform and rootfs digest, so different builds cannot reuse a fixed image identity. Ordinary custom Linux bundles may omit `guest`, retaining basic VM management. [VM architecture](../../docs/vm-platform.md#image-and-capability-contract) owns capability and runtime-handshake behavior. Project-file access requires an explicit image rebuild/import with `project-files`; selecting the old compatible image does not add that feature, and Start never replaces its guest binary.
+- Image capability contract & runtime handshake: [VM platform](../../docs/vm-platform.md#image-and-capability-contract)
+- Guest protocol, project files, and cgroup task enforcement: [Guest API](../../docs/api/guest.md)
+- Default image selection, mirrors, and Linux bundle installation: [Startup](../../docs/startup.md)
+- Release packaging, provenance, and publication: [Releasing](../../docs/releasing.md#vm-image-publication)
+- Native acceptance checklists and platform status: [Acceptance](../../docs/acceptance.md) · [Project status](../../README.md#project-status)
 
-Persistent project tasks similarly require an explicit rebuilt/imported image declaring `project-tasks`. The service units delegate `cpu`, `memory` and `pids` controllers and place the supervisor in `DelegateSubgroup=supervisor` (systemd **254+**, provided by the Ubuntu 24.04 base). The Linux guest kernel must support unified cgroup v2, those controllers, `cgroup.kill` and atomic `clone3` placement into a cgroup. Startup probes actual support rather than promising it from image metadata. [Guest task enforcement](../../docs/api/guest.md#project-task-protocol) owns task state, limits and unsupported-system behavior.
+## Layout
 
-## Lima cloud disk
+| Path | Lifecycle | Purpose |
+| --- | --- | --- |
+| `build-firecracker.sh` | Host builder | Builds a `2047 MiB` ext4 Firecracker bundle via Docker |
+| `build-lima.sh` | Host builder | Builds a compressed qcow2 Lima bundle via offline loop-mount chroot |
+| `lib/common.sh` | Host builder | Shared validation, temp workspace, Go build, manifest, notices, and checksum helpers |
+| `build/` | Build-time only | `Dockerfile`, `install-base.sh`, and `package-inventory.py` (staged under `/tmp/axv-build` and removed before finalizing the image) |
+| `rootfs/bin/` | Guest runtime | `/usr/local/lib/axv/prepare-guest` (Firecracker) and `/usr/local/lib/axv/prepare-tasks` (shared) |
+| `rootfs/systemd/` | Guest runtime | Systemd units for Firecracker (`axv-guest-firecracker.service`, `axv-prepare.service`), Lima (`axv-guest-lima.service`), and private SSH (`axv-ssh.service`) |
+| `templates/` | Release artifact | `THIRD_PARTY_NOTICES.md` copied into `/usr/share/doc/axv-guest/` |
 
-Use a dedicated native Linux builder as **root** with the pinned Go and Node.js toolchains, `qemu-img`, and standard Linux loop-mount/chroot utilities (`losetup`, `blkid`, `mount`, `chroot`). The builder reports a missing tool before changing the image. Frontend dependencies are not required. Select a reviewed native Ubuntu base with the shared CLI cache, then build a separate disk:
+Shared scripts owned by `apps/server` and bundled at build time:
+
+- [`apps/server/internal/compute/ubuntu_configure.sh`](../../apps/server/internal/compute/ubuntu_configure.sh) — build-time APT source configuration (removed from image after install)
+- [`apps/server/internal/guest/internal/access/provision.sh`](../../apps/server/internal/guest/internal/access/provision.sh) — installed as `/usr/local/lib/axv/prepare-ssh`
+
+## Prerequisites and environment
+
+Run both builders as **root** on a native Linux (`amd64` or `arm64`) host with the pinned Go and Node.js toolchains (`.go-version`, `.node-version`). Frontend dependencies are not required.
+
+| Target | Required host tools |
+| --- | --- |
+| Firecracker | `docker`, `go`, `node`, `mkfs.ext4`, `tar`, `truncate`, `sha256sum` |
+| Lima | `qemu-img`, `losetup`, `blkid`, `growpart`, `e2fsck`, `resize2fs`, `mount`, `umount`, `mountpoint`, `chroot`, `install`, `go`, `node`, `sha256sum` |
+
+| Variable | Applies to | Default | Description |
+| --- | --- | --- | --- |
+| `BASE_IMAGE` | Firecracker | _(required)_ | Pinned native `ubuntu:24.04@sha256:<64-hex>` OCI digest |
+| `CLOUD_IMAGE_SHA256` | Lima | _(required)_ | Reviewed 64-char SHA-256 of the base Ubuntu cloud image |
+| `AXV_GUEST_PACKAGE_SOURCE` | Both | `preserve` | `preserve`, `official`, or `aliyun` (see [Package source selection](#package-source-selection)) |
+| `AXV_IMAGE_BUILD_TMPDIR` | Both | `${TMPDIR:-/tmp}` | Parent directory for private build scratch workspaces (removed on exit) |
+
+## Build Firecracker image
+
+```sh
+sudo env "PATH=$PATH" \
+  BASE_IMAGE=ubuntu:24.04@sha256:<reviewed-native-image-digest> \
+  bash images/guest/build-firecracker.sh /absolute/new-firecracker-bundle
+```
+
+- Pins Docker to the builder's native platform (`linux/amd64` or `linux/arm64`) with `--no-cache` and rejects platform mismatches before export.
+- Creates a fresh **2047 MiB** ext4 image to stay under GitHub's 2 GiB release asset limit; never truncate an existing ext4 image to shrink it. VM creation expands each machine's private copy to the requested GiB size.
+- Supply and verify a compatible Firecracker kernel separately. On supported Linux hosts, [`axv host install-service`](../../docs/startup.md#linux-privilege-boundary) provisions the pinned guest image and kernel; see [manual bundle installation](../../docs/startup.md#linux-guest-bundle-installation) for custom bundles.
+
+## Build Lima image
+
+Fetch a reviewed native Ubuntu cloud base (`ubuntu-arm64` or `ubuntu-amd64`), then build into a new bundle directory without modifying the input disk:
 
 ```sh
 axv cache fetch ubuntu-arm64 --output /absolute/build-input/base.img
-sudo env "PATH=$PATH" CLOUD_IMAGE_SHA256=<reviewed-base-sha256> bash images/guest/build-lima.sh \
-  /absolute/build-input/base.img /absolute/new-lima-bundle
+sudo env "PATH=$PATH" \
+  CLOUD_IMAGE_SHA256=<reviewed-base-sha256> \
+  bash images/guest/build-lima.sh /absolute/build-input/base.img /absolute/new-lima-bundle
 ```
 
-Use `ubuntu-amd64` on an amd64 builder. The recipe verifies the supplied base digest, converts a private copy to raw, loop-mounts its root filesystem to install the common dependencies and AXV services in a native chroot, cleans cloud-init identity, restores `/etc/resolv.conf`, and emits a compressed `root.qcow2` plus `manifest.json`. It never changes the input base. Package installation uses the builder's network; this is an explicit build action, not VM Start.
-
-Select the finished bundle explicitly with `axv setup --image-source bundle --image-bundle /absolute/new-lima-bundle/manifest.json`.
-
-## Firecracker root filesystem
-
-Use a dedicated native Linux builder with Docker, the pinned Go and Node.js toolchains, ext4 utilities and a separately verified Ubuntu OCI image digest. The recipe pins the container platform to the native guest architecture and rejects a mismatched image before export. Run as **root** so the exported root filesystem retains its file ownership:
+Select the finished bundle explicitly with:
 
 ```sh
-BASE_IMAGE=ubuntu:24.04@sha256:<reviewed-native-image-digest> \
-  bash images/guest/build-rootfs.sh /absolute/new-firecracker-bundle
+axv setup --image-source bundle --image-bundle /absolute/new-lima-bundle/manifest.json
 ```
-
-The recipe creates a fresh **2047 MiB** ext4 root (`2146435072` bytes) with the common dependencies, guest/SSH services and seed initializer. This leaves 1 MiB below GitHub's strict 2 GiB per-asset limit for the separately distributed raw disk. It reduces only the base filesystem's capacity; VM creation still expands its private root disk to the requested whole-GiB allocation. Rebuild from a clean base when changing this size, then repeat exact-bundle acceptance, including free-space admission and real dependency installation/build/tests. Never truncate an existing ext4 image to fit an upload limit.
-
-The recipe removes only its own temporary container, image tag and build directory. Supply and verify a compatible kernel separately in the administrator's host configuration; this recipe does not fetch one. Project-file access requires kernel `CONFIG_FHANDLE` and ext4 export-handle support; [guest file enforcement](../../docs/api/guest.md#project-file-protocol) owns the identity mechanism and unsupported-system behavior. Run the separate [Linux native acceptance](../../docs/acceptance.md#linux-firecracker) against the completed bundle; [project status](../../README.md#project-status) owns validated platforms and release availability. On supported Linux hosts, [`axv host install-service`](../../docs/startup.md#linux-privilege-boundary) provisions the pinned Guest image and matching kernel. For a specific release, follow the [manual bundle installation](../../docs/startup.md#linux-guest-bundle-installation).
-
-## Per-machine initialization and release work
-
-Both recipes retain distribution materials at `/usr/share/doc/axv-guest` inside the image and export the same directory as `distribution/axv-guest/` beside the disk and manifest. `SHA256SUMS` covers the disk, manifest, base identity record and exported materials. Inspect it from the bundle directory with `sha256sum --check SHA256SUMS`.
-
-The [guest collector](../../scripts/release/guest-release-notices.mjs) reads the executable without running it, checks the pinned toolchain and manifest target/digest, and retains AXV's MIT license plus original Go notices. Linked modules must match the current server module graph; their downloaded sources are verified before copying notices. `build-info.json` preserves the binary digest and VCS metadata, including dirty or absent settings for local builds.
-
-The common installer records the image's dpkg database in `os-packages.tsv`, including package states, binary/source versions and architecture, plus its `os-release`. `os-distribution/` exports the APT source configuration, installation-time index identities, original OS notices and an inventory of exact source package versions. The collector creates a new snapshot and refuses existing OS records, including dangling links; a failed retry cannot replace an earlier snapshot. Verify its nested `SHA256SUMS` from that directory as well as the bundle manifest. The exported [guest third-party notice](THIRD_PARTY_NOTICES.md) describes the license notices and source inventory.
-
-Images contain generic files, with machine IDs and global SSH host keys cleared. The common installer rejects an input containing AXV machine configuration, dedicated SSH identity or authorized client profiles; use a clean base instead of repackaging a used VM. Lima's runtime initializer writes machine configuration and initializes dedicated SSH identity using the preinstalled helper. Firecracker's seed initializer mounts the project and read-only seed disks, copies its private configuration and initializes SSH identity. Tokens, machine IDs and SSH host keys never belong in a distributed image. Start does not install packages, replace the guest binary or update an existing image.
-
-The image contains an empty axv-owned mode-0700 `/var/lib/axv/tasks` under a root-owned parent. The narrowly scoped root `ExecStartPre` helper binds that store to the configured machine on first service start, synchronizes its initial journal and publishes root-owned `/var/lib/axv/tasks.owner`. Subsequent starts verify the established owner and files; missing data, conflicting ownership or preexisting unknown state fails without seeding a replacement. Used task stores are also rejected as image-build inputs. The execution service remains unprivileged and receives no additional sudo command.
-
-Build scratch files and helper executables stay in `.data/test/image-build-*` and are removed by the recipe's trap. Output bundles are explicit caller-selected directories; downloaded bases remain in the shared cache. Built/private bundles are not automatically added there.
-
-Keep the exported materials with the disk and store generated disks and bases outside the repository. Use the complete bundle for a [manual Linux installation](../../docs/startup.md#linux-guest-bundle-installation) and follow the [Guest release procedure](../../docs/releasing.md#vm-image-publication) for publication. Collect provenance and distribution materials for any separately supplied kernel.
 
 ## Package source selection
 
-Both builders accept `AXV_GUEST_PACKAGE_SOURCE=preserve|official|aliyun`; unset defaults to preserve, retaining the input's software sources. An explicit selection runs the shared [Ubuntu source script](../../apps/server/internal/compute/ubuntu_configure.sh) on the private build target before dependency installation. [Source policy](../../docs/startup.md#download-mirrors-and-guest-package-sources) owns supported releases/layouts, URLs, signing checks, backups and recovery.
+Set `AXV_GUEST_PACKAGE_SOURCE=preserve|official|aliyun` (unset defaults to `preserve`). When set to `official` or `aliyun`, `install-base.sh` bootstraps `ca-certificates` and `python3` if absent from the base image, applies the shared [Ubuntu source script](../../apps/server/internal/compute/ubuntu_configure.sh), refreshes APT indexes with `--error-on=any`, upgrades installed base packages, and installs declared dependencies before capturing the final OS package inventory.
 
-If a minimal input lacks TLS trust roots or Python 3, the builder first installs `ca-certificates` and `python3` from that input's existing signature-verified APT sources, then selects the HTTPS mirror. This bootstrap is an explicit build dependency step. Source selection itself invokes no package manager; the builder subsequently refreshes indexes with `apt-get update --error-on=any`, upgrades installed base packages with `apt-get upgrade --with-new-pkgs --no-install-recommends`, and installs its declared dependencies before recording the final inventory. Index errors, including transient download failures, abort the build. The upgrade can add required dependencies but does not remove packages; review any packages held back by APT before release. Firecracker builds disable Docker layer reuse so each explicit build refreshes APT inputs. Input disks and shared cached bases remain unchanged. A pinned base digest identifies the starting image; the final package versions also depend on the selected signed repositories at build time and require review for each exact candidate.
+[Source policy](../../docs/startup.md#download-mirrors-and-guest-package-sources) owns supported Ubuntu releases, mirror URLs, signing checks, and running-VM maintenance (`axv vm package-source`).
 
-The source configuration follows [Ubuntu's APT/deb822 contract](https://ubuntu.com/server/docs/how-to/software/package-management/) and the published [Aliyun Ubuntu Ports](https://developer.aliyun.com/mirror/ubuntu-ports/) and [Ubuntu](https://developer.aliyun.com/mirror/ubuntu/) repositories. Aliyun is opt-in. Artifact download mirrors are a separate digest-keyed host configuration; no cloud-image or Lima availability is inferred from these APT repositories. Existing running Lima VMs use the explicit [maintenance command](../../docs/startup.md#download-mirrors-and-guest-package-sources); Start never runs the source script.
+## Bundle outputs and immutability
+
+Each completed bundle directory contains:
+
+| Output | Contents |
+| --- | --- |
+| `root.ext4` or `root.qcow2` | Immutable root filesystem with cleared `/etc/machine-id` (zero-byte regular file) and no SSH host keys or per-machine AXV state |
+| `manifest.json` | Provider, architecture, rootfs digest, and guest capability metadata |
+| `base-image.txt` / `base-image.sha256` | Pinned base OCI reference (Firecracker) or base cloud-image SHA-256 (Lima) |
+| `distribution/axv-guest/` | Exported copy of `/usr/share/doc/axv-guest/`: `LICENSE`, [THIRD_PARTY_NOTICES.md](templates/THIRD_PARTY_NOTICES.md), `build-info.json`, Go `licenses/`, `os-packages.tsv`, `os-release`, and `os-distribution/` (with its own `SHA256SUMS`) |
+| `SHA256SUMS` | Top-level checksums covering the disk, manifest, base identity, and exported distribution files (`sha256sum --check SHA256SUMS`) |
+
+Invariants enforced at build time:
+
+- **Clean base only:** `install-base.sh` refuses any input already containing `/etc/axv/guest.json`, `/etc/ssh/axv`, `/var/lib/axv-ssh`, `/var/lib/axv`, or a conflicting `axv` UID/GID (must be `1000`).
+- **No build-tool leakage:** Only runtime binaries (`/usr/local/bin/axv-guest`), helpers (`/usr/local/lib/axv/prepare-{ssh,tasks}` plus `prepare-guest` on Firecracker), `/usr/share/axv/image.json`, `/usr/share/doc/axv-guest`, and systemd units are installed into the image.
+- **Keep bundles outside the repository** and follow [VM image publication](../../docs/releasing.md#vm-image-publication) before releasing any candidate.
