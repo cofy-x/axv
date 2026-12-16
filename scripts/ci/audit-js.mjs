@@ -1,8 +1,6 @@
-import { captureCommand, dispose, root } from '../lib/lib.mjs';
+import { captureCommand, dispose } from '../lib/lib.mjs';
 import { initializeTestTemp } from '../lib/test-temp.mjs';
-import { verifyGlobPatches } from './verify-glob-patches.mjs';
 
-const advisoryId = 'GHSA-fc5q-39xc-vjpf';
 const levels = ['info', 'low', 'moderate', 'high', 'critical'];
 const blockingLevels = levels.slice(1);
 const record = (value) =>
@@ -34,38 +32,10 @@ function blockingAdvisories({ stdout, stderr, code }) {
   return blocking;
 }
 
-export async function assessAudit(result, verify) {
+export async function assessAudit(result) {
   const blocking = blockingAdvisories(result);
-  if (!blocking.length) return;
-
-  const [advisory] = blocking;
-  if (
-    blocking.length !== 1 ||
-    advisory.github_advisory_id !== advisoryId ||
-    advisory.module_name !== 'picomatch' ||
-    advisory.severity !== 'high' ||
-    advisory.vulnerable_versions !== '<=4.0.7' ||
-    advisory.patched_versions !== null ||
-    !Array.isArray(advisory.findings) ||
-    !advisory.findings.length ||
-    advisory.findings.some(
-      (finding) =>
-        finding?.version !== '4.0.7' ||
-        finding.dev !== true ||
-        finding.bundled !== false ||
-        finding.optional !== false ||
-        !Array.isArray(finding.paths) ||
-        !finding.paths.length ||
-        finding.paths.some((path) => typeof path !== 'string'),
-    )
-  )
+  if (blocking.length)
     throw new Error('Unresolved JavaScript dependency advisories.');
-
-  const paths = [
-    ...new Set(advisory.findings.flatMap((finding) => finding.paths)),
-  ];
-  const evidence = await verify(paths);
-  return { advisoryId, ...evidence };
 }
 
 if (import.meta.main) {
@@ -91,24 +61,10 @@ if (import.meta.main) {
       [...args, 'audit', '--audit-level=low', '--json'],
       { allowFailure: true },
     );
-    // Keep the registry result visible even when an installed patch is proven.
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
-    const verified = await assessAudit(result, async (paths) => {
-      const { stdout } = await captureCommand(pnpm, [
-        ...args,
-        'list',
-        '--recursive',
-        '--depth=-1',
-        '--json',
-      ]);
-      return verifyGlobPatches(root, JSON.parse(stdout), paths);
-    });
-    if (verified)
-      console.log(
-        `${verified.advisoryId}: locally mitigated. Verified both patch digests, ${verified.paths} dependency paths, ${verified.copies} distinct picomatch installations, and the bundled Prettier matcher.`,
-      );
-    else console.log('No blocking JavaScript dependency advisories.');
+    await assessAudit(result);
+    console.log('No blocking JavaScript dependency advisories.');
     await shutdown(0);
   } catch (error) {
     if (!stopping) console.error(error);
