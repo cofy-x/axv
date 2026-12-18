@@ -61,12 +61,12 @@ make test-vm-ui E2E_ARGS="--output=.data/test/vm-ui-results"
 ### Dependency updates and patches
 
 - **Dependabot (`.github/dependabot.yml`):** Weekly grouped PRs for Actions (keep full commit SHAs), pnpm (`js-tooling`, `js-runtime`), and Go (`go-modules`). Coordinate Go, Node, and pnpm upgrades across version files, manifests, `Makefile`, `go.work`, and lockfiles.
-- **xterm.js 6.0.0 patch (`pnpm-workspace.yaml`):** Fixes empty alternate-screen buffer resize bug ([attribution](../THIRD_PARTY_NOTICES.md#application-distributions), regression test in `xterm-buffer.test.ts`). Remove patch once fixed upstream while keeping the regression test.
+- **xterm.js patch:** The patch for the version pinned in [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) fixes a bug when resizing an empty alternate-screen buffer ([attribution](../THIRD_PARTY_NOTICES.md#application-distributions)). Once the pinned version includes the upstream fix, remove the patch and keep the regression test in `xterm-buffer.test.ts`.
 
 ## Test isolation and diagnostics
 
 - Tests write executables, fixtures, profiles, and temp files under `.data/test` (`AXV_TEST_TMPDIR` overrides; `0700`, `TMPDIR`/`GOTMPDIR` scoped per run). Never put test artifacts in `/tmp` or `/var`.
 - Run Go tests via `make test-go` or `node scripts/ci/test-go.mjs`. Run unprivileged desktop tests and privileged Linux VM/network checks under separate test roots and compiler caches.
 - Browser/smoke tests require `tmux` and use deterministic Codex/shell fixtures (`scripts/lib/{codex,shell}-fixture.mjs`)—no real Codex CLI or login needed.
-- `tests/helpers/runtime-errors.ts` fails E2E tests on uncaught `error`/`unhandledrejection`; `scripts/ci/test-e2e-diagnostics.mjs` dumps the last 64 KiB of `daemon.log` and Codex pane state on E2E failure.
+- E2E tests fail on uncaught browser errors (`error`) and unhandled promise rejections (`unhandledrejection`). On failure, check the diagnostics for the last 64 KiB of `daemon.log` and the Codex pane state.
 - Ordinary test launchers clear `AXV_ARTIFACT_MIRRORS` and isolate the download cache; dev and native acceptance honor user cache/mirror settings ([image recipes](../images/guest/README.md)).

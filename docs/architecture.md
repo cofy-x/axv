@@ -53,5 +53,5 @@ Desktop shutdown closes browser connections and Host Terminal shells, while inde
 
 - **Startup independence:** Desktop readiness never waits on VM probes or remote transport login. `app/launch` captures an immutable launch snapshot (`launchId`, allowlisted env, pinned binary copies in `AXV_HOME/bin`) separate from mutable compute/remote config and per-process `instanceId`.
 - **Foreground vs daemon:** Background supervision uses macOS `launchd` or Linux systemd user units. Foreground shutdown stops only the host child that invocation started.
-- **Browser polling:** Shared polling primitives (`shared/api/polling-store.ts`, `polling-task.ts`, `useVisiblePoller.ts`) coalesce overlapping refreshes, pause off-screen when configured, and guard against stale late replies (`isCurrent`).
+- **Browser polling:** Shared polling primitives coalesce overlapping refreshes, pause off-screen when configured, and use `isCurrent` to ignore stale responses.
 - **Transport authority:** `platform/httpaccess` enforces loopback/Host/Origin rules; Tailscale (`tailnet/access`) and Cloudflare (`cloudflare/access`) inject verified owner authority without trusting forwarded headers or turning remote clients into local users. See [access boundaries](api/README.md#access-and-identity-boundaries).
