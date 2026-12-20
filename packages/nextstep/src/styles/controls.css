@@ -5,7 +5,7 @@
   gap: 5px;
   min-width: 64px;
   min-height: var(--ns-control-height);
-  padding: 3px 12px;
+  padding: 3px var(--ns-button-padding);
   border: 1px solid var(--ns-text);
   background: var(--ns-face);
   box-shadow:
@@ -23,11 +23,12 @@
   box-shadow:
     inset 1px 1px var(--ns-shadow),
     inset -1px -1px var(--ns-light);
-  padding: 4px 11px 2px 13px;
+  padding: 4px calc(var(--ns-button-padding) - 1px) 2px
+    calc(var(--ns-button-padding) + 1px);
 }
 .ns-button.ns-default {
   border: 2px solid var(--ns-text);
-  padding: 2px 11px;
+  padding: 2px calc(var(--ns-button-padding) - 1px);
   box-shadow:
     inset 1px 1px var(--ns-white),
     inset -1px -1px var(--ns-shadow),
@@ -36,7 +37,7 @@
 }
 .ns-button.ns-default:active:not(:disabled),
 .ns-button.ns-default[aria-pressed='true'] {
-  padding: 3px 10px 1px 12px;
+  padding: 3px calc(var(--ns-button-padding) - 2px) 1px var(--ns-button-padding);
 }
 .ns-button:disabled {
   color: var(--ns-text-disabled);
@@ -307,7 +308,11 @@ details[open] > .ns-disclosure::after {
   color: var(--ns-white);
 }
 .is-mobile .ns-desktop-status {
-  gap: 6px;
+  gap: 4px;
+  padding-right: 5px;
+}
+.is-mobile .ns-workspace-switcher > button {
+  width: clamp(24px, 7vw, 30px);
 }
 .is-mobile .ns-connection {
   font-size: 9px;

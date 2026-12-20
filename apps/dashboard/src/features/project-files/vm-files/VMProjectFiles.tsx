@@ -1,6 +1,8 @@
 import '../project-files.css';
+import { useEffect } from 'react';
 import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import { preloadCodeEditor } from '../../../shared/code-editor';
 import { VMProjectToolPanes } from './VMProjectToolPanes';
 import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectFilesPane } from './VMProjectFilesPane';
@@ -71,6 +73,10 @@ export function VMProjectFiles({
     persist,
     compositionChanged,
   } = controller;
+
+  useEffect(() => {
+    if (section === 'files' && file) preloadCodeEditor(file);
+  }, [section, file]);
 
   const menuTitle = `${project?.name || 'VM project'} · ${id.slice(0, 8)}`;
   const downloadAction = editor &&
@@ -277,20 +283,19 @@ export function VMProjectFiles({
         </Tabs>
       </div>
       <StatusBar>
-        {feedback?.kind === 'automatic'
-          ? feedback.message
-          : file || folder || 'Project root'}
-        {dirty ? ' · Unsaved changes' : ''}
-        {sync.currentNotice?.kind === 'changed' ? ' · Changed in VM' : ''}
-        {pendingRecovery || blockedRecovery ? ' · Draft recovery' : ''}
-        {binding ? (
-          <span title={binding.machineId}>
-            {' '}
-            · VM {binding.machineId.slice(0, 8)}
-          </span>
-        ) : (
-          ' · VM unavailable'
-        )}
+        <span>
+          {feedback?.kind === 'automatic'
+            ? feedback.message
+            : file || folder || 'Project root'}
+          {dirty ? ' · Unsaved changes' : ''}
+          {sync.currentNotice?.kind === 'changed' ? ' · Changed in VM' : ''}
+          {pendingRecovery || blockedRecovery ? ' · Draft recovery' : ''}
+        </span>
+        <span title={binding?.machineId}>
+          {binding
+            ? `VM ${binding.machineId.replace(/^vm-/, '').slice(0, 8)}`
+            : 'VM unavailable'}
+        </span>
       </StatusBar>
     </div>
   );

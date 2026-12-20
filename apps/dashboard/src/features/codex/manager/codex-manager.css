@@ -1,5 +1,6 @@
 .codex-manager {
   --codex-manager-inset: 12px;
+  container: codex-manager / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -282,10 +283,14 @@
 .codex-session-heading .ns-button-group {
   flex-wrap: wrap;
 }
+.codex-session-filters .ns-button {
+  min-width: 46px;
+}
 .codex-activity-summary {
-  margin: 8px 0 6px;
-  font-size: 12px;
-  font-weight: bold;
+  margin: 0;
+  color: var(--ns-text-subtle);
+  font-size: var(--ns-font-size-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .codex-activity {
   display: inline-flex;
@@ -300,9 +305,10 @@
   line-height: 1.4;
 }
 .codex-activity.is-warning {
-  padding: 3px 6px;
-  border: 1px solid var(--ns-text);
-  background: var(--ns-light);
+  padding: 2px 5px;
+  border: 1px solid var(--axv-warn-fg);
+  background: var(--axv-warn-bg);
+  color: #523600;
   font-weight: bold;
 }
 .codex-activity.is-warning > .codex-activity-marker {
@@ -310,8 +316,8 @@
   place-items: center;
   width: 15px;
   height: 15px;
-  background: var(--ns-text);
-  color: var(--ns-light);
+  background: var(--axv-warn-fg);
+  color: var(--ns-white);
 }
 .codex-activity.is-stale {
   padding: 3px 6px;
@@ -347,15 +353,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--ns-shadow);
 }
 .codex-session-summary {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   flex: 1;
-  gap: 3px;
+  gap: 3px 12px;
   min-width: 180px;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -367,9 +373,36 @@
   gap: 4px 8px;
   min-width: 0;
 }
+.codex-session-summary > :not(.codex-activity) {
+  grid-column: 1;
+}
+.codex-session-summary > .codex-activity {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.codex-session-summary .codex-activity[data-activity-state='working']::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--axv-success-accent);
+  border: 1px solid var(--axv-success-fg);
+}
+.codex-session-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  color: var(--ns-text-subtle);
+}
+.codex-session-location .codex-target-badge {
+  max-width: 100%;
+  white-space: normal;
+}
 .codex-session-header > strong {
   min-width: 0;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .codex-session-reference {
   white-space: nowrap;
@@ -379,6 +412,9 @@
 }
 .codex-session-summary > span {
   font-size: var(--ns-font-size-secondary);
+}
+.codex-session-actions [data-session-primary-action] {
+  min-width: 80px;
 }
 .codex-session-actions {
   display: flex;
@@ -391,4 +427,24 @@
   justify-content: space-between;
   gap: 5px 12px;
   flex-shrink: 0;
+}
+
+@container codex-manager (max-width: 520px) {
+  .codex-session-summary {
+    display: flex;
+    flex-direction: column;
+    min-width: min(150px, 100%);
+  }
+  .codex-session-summary > .codex-activity {
+    align-self: flex-start;
+  }
+  .codex-session-actions [data-session-primary-action] {
+    min-width: 68px;
+  }
+  .codex-session-actions [data-session-primary-action],
+  .codex-manager-toolbar > .ns-button,
+  .codex-session-filters .ns-button {
+    font-size: var(--ns-font-size-secondary);
+    --ns-button-padding: 7px;
+  }
 }

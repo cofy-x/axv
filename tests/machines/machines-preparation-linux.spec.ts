@@ -600,10 +600,16 @@ test(
     await diagnostics.getByRole('button', { name: 'Close' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     const versionRows = advisory.locator('.machines-service-versions > div');
-    const firstVersion = await versionRows.nth(0).boundingBox();
-    const secondVersion = await versionRows.nth(1).boundingBox();
-    expect(firstVersion && secondVersion).toBeTruthy();
-    expect(secondVersion!.y).toBeGreaterThan(firstVersion!.y);
+    // The desktop resizes its windows after the viewport resize event.
+    await expect
+      .poll(() =>
+        versionRows.evaluateAll(
+          ([service, desktop]) =>
+            desktop.getBoundingClientRect().top -
+            service.getBoundingClientRect().top,
+        ),
+      )
+      .toBeGreaterThan(0);
     const summary = advisory.locator('summary');
     const content = advisory.locator('.machines-service-advisory-content');
     await expect

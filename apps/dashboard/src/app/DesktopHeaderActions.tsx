@@ -38,7 +38,12 @@ export function DesktopHeaderActions({
           }}
         >
           <span className="desktop-attention-dot" aria-hidden="true" />
-          <span>{attention.summary.label}</span>
+          <span className="desktop-attention-label">
+            {attention.summary.label}
+          </span>
+          <span className="desktop-attention-count">
+            {attention.items.length}
+          </span>
         </button>
       )}
       <button

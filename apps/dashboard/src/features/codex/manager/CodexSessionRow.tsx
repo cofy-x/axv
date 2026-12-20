@@ -85,6 +85,17 @@ export function CodexSessionRow({
       <div className="codex-session-summary">
         <div className="codex-session-header">
           <strong>{sessionTitle(session)}</strong>
+          {duplicateTitle && (
+            <code
+              className="codex-session-reference"
+              data-testid="codex-run-id"
+              title={session.runId}
+            >
+              Run {session.runId.slice(0, 8)}
+            </code>
+          )}
+        </div>
+        <span className="codex-session-location">
           {vmSession ? (
             <span
               className="codex-target-badge codex-target-badge--vm"
@@ -100,20 +111,6 @@ export function CodexSessionRow({
               Host
             </span>
           ) : null}
-          {duplicateTitle && (
-            <code
-              className="codex-session-reference"
-              data-testid="codex-run-id"
-              title={session.runId}
-            >
-              Run {session.runId.slice(0, 8)}
-            </code>
-          )}
-          {showActivity && (
-            <CodexActivity activity={session.activity} stale={!!sessionError} />
-          )}
-        </div>
-        <span>
           <span data-testid="codex-session-project" title={session.projectPath}>
             {projectName(session.projectPath)}
             {session.archivedAt && filter === 'attention' && ' · Archived'}
@@ -122,6 +119,9 @@ export function CodexSessionRow({
             ? ' · Ending…'
             : session.status !== 'running' && ` · Run ${session.status}`}
         </span>
+        {showActivity && (
+          <CodexActivity activity={session.activity} stale={!!sessionError} />
+        )}
         {showActivity && session.activity?.reason && (
           <span>{session.activity.reason}</span>
         )}

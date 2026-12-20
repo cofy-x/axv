@@ -16,46 +16,17 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import {
-  bracketMatching,
-  defaultHighlightStyle,
-  LanguageDescription,
-  syntaxHighlighting,
-} from '@codemirror/language';
-import { languages } from './languages';
+import { bracketMatching } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
-import type { Extension } from '@codemirror/state';
 import { Button } from '@cofy-x/axv-nextstep';
+import { languageFor } from './languages';
+import { editorTheme } from './theme';
 import { PlainCodeEditor } from './PlainCodeEditor';
 import { sourceDocument, sourceText } from './source';
 import { externalSnapshot } from './external';
 import type { CodeEditorProps } from './types';
 
-const theme = EditorView.theme({
-  '&': {
-    height: '100%',
-    color: 'var(--ns-text)',
-    backgroundColor: '#fff',
-    fontSize: '13px',
-  },
-  '&.cm-focused': { outline: '2px solid #205a8a', outlineOffset: '-2px' },
-  '.cm-scroller': {
-    fontFamily: 'var(--ns-mono)',
-    lineHeight: '1.5',
-    overflow: 'auto',
-  },
-  '.cm-content': { padding: '6px 0', caretColor: 'var(--ns-text)' },
-  '.cm-line': { padding: '0 8px' },
-  '.cm-gutters': {
-    backgroundColor: '#f1f1ed',
-    color: '#666',
-    borderRight: '1px solid #ccc',
-  },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px', minWidth: '3ch' },
-  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: '#f5f3e9' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection':
-    { backgroundColor: '#c4d8eb' },
-});
+const plainText = [] as const;
 
 function access(props: CodeEditorProps) {
   return [
@@ -90,13 +61,10 @@ export default function HighlightedCodeEditor(props: CodeEditorProps) {
     reset: () => void;
     sync: (editor: EditorView) => void;
   } | null>(null);
-  const loadedLanguage = useRef<{
-    filename: string;
-    extension: Extension;
-  } | null>(null);
   const createState = useRef<
     ((text: string, filename: string, documentId: string) => EditorState) | null
   >(null);
+  const [loadingLanguage, setLoadingLanguage] = useState('');
   const [languageError, setLanguageError] = useState('');
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -206,15 +174,10 @@ export default function HighlightedCodeEditor(props: CodeEditorProps) {
           highlightActiveLine(),
           highlightActiveLineGutter(),
           bracketMatching(),
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           EditorView.lineWrapping,
-          theme,
+          editorTheme,
           search({ top: true }),
-          language.current.of(
-            loadedLanguage.current?.filename === name
-              ? loadedLanguage.current.extension
-              : [],
-          ),
+          language.current.of(languageFor(name)?.support ?? plainText),
           permissions.current.of(access(latest.current)),
           EditorView.domEventObservers({
             compositionstart: () => reportComposition(true, owner),
@@ -369,36 +332,42 @@ export default function HighlightedCodeEditor(props: CodeEditorProps) {
     const editor = view.current;
     if (!editor) return;
     let cancelled = false;
-    const description = LanguageDescription.matchFilename(languages, filename);
-    loadedLanguage.current = null;
-    editor.dispatch({ effects: language.current.reconfigure([]) });
+    const description = languageFor(filename);
     setLanguageError('');
-    if (description) {
-      void description
-        .load()
-        .then((extension) => {
-          if (
-            cancelled ||
-            view.current !== editor ||
-            latest.current.filename !== filename
-          )
-            return;
-          loadedLanguage.current = { filename, extension };
-          editor.dispatch({ effects: language.current.reconfigure(extension) });
-        })
-        .catch(() => {
-          if (
-            !cancelled &&
-            view.current === editor &&
-            latest.current.filename === filename
-          )
-            setLanguageError(
-              `${description.name} highlighting unavailable. Text remains available.`,
-            );
-        });
-    }
+    setLoadingLanguage('');
+    // A preloaded grammar can finish between state construction and this effect.
+    const extension = description?.support ?? plainText;
+    if (language.current.get(editor.state) !== extension)
+      editor.dispatch({ effects: language.current.reconfigure(extension) });
+    if (!description || description.support) return;
+
+    // Keep the document usable while a cold grammar loads. Only announce slow
+    // requests, so a cached file switch never moves the editor.
+    const timer = setTimeout(() => setLoadingLanguage(description.name), 300);
+    void description
+      .load()
+      .then((extension) => {
+        if (
+          cancelled ||
+          view.current !== editor ||
+          latest.current.filename !== filename
+        )
+          return;
+        editor.dispatch({ effects: language.current.reconfigure(extension) });
+      })
+      .catch(() => {
+        if (!cancelled)
+          setLanguageError(
+            `${description.name} highlighting unavailable. Text remains available.`,
+          );
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (!cancelled) setLoadingLanguage('');
+      });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [filename, retry]);
 
@@ -417,6 +386,11 @@ export default function HighlightedCodeEditor(props: CodeEditorProps) {
         </div>
       )}
       <div ref={mount} className="code-editor-surface" />
+      {loadingLanguage && (
+        <div className="code-editor-pending" role="status">
+          Loading {loadingLanguage} highlighting…
+        </div>
+      )}
     </div>
   );
 }

@@ -73,7 +73,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
+  container: ns-header-actions / inline-size;
 }
 .ns-workspace-menu-button > img {
   display: block;

@@ -98,6 +98,19 @@ export function CodexSessionListSection({
               <span aria-hidden="true">{attentionCount}</span>
             </Button>
           )}
+          {(!sessionsLoaded || workingCount > 0) && (
+            <p
+              className="codex-activity-summary"
+              role="status"
+              data-testid="codex-activity-summary"
+            >
+              {sessionsLoaded
+                ? `${workingCount} working${sessionError ? ' · Outdated' : ''}`
+                : sessionError
+                  ? 'Session activity unavailable'
+                  : 'Loading session activity…'}
+            </p>
+          )}
         </div>
         <div className="codex-session-filters">
           {showVMControls && (
@@ -132,19 +145,6 @@ export function CodexSessionListSection({
           </ButtonGroup>
         </div>
       </div>
-      {(!sessionsLoaded || workingCount > 0) && (
-        <p
-          className="codex-activity-summary"
-          role="status"
-          data-testid="codex-activity-summary"
-        >
-          {sessionsLoaded
-            ? `${workingCount} working${sessionError ? ' · Outdated' : ''}`
-            : sessionError
-              ? 'Session activity unavailable'
-              : 'Loading session activity…'}
-        </p>
-      )}
       {filter === 'attention' && (
         <p className="codex-note">Includes archived.</p>
       )}

@@ -195,6 +195,25 @@ test('Top-bar attention pill opens filtered Quick Switcher for multiple items an
   await expect(pill).toBeVisible();
   await expect(pill).toContainText('2 attention');
 
+  const header = page.locator('.ns-desktop-status');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() =>
+        header.evaluate((bar) => {
+          const buttons = bar.querySelectorAll('button');
+          const last = buttons[buttons.length - 1]!.getBoundingClientRect();
+          const status = bar
+            .querySelector('[role=status]')!
+            .getBoundingClientRect();
+          return (
+            bar.scrollWidth <= bar.clientWidth && last.right <= status.left
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await pill.click();
   const switcher = page.getByTestId('quick-switcher');
   await expect(switcher).toBeVisible();

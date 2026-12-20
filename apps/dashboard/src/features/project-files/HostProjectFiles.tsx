@@ -88,7 +88,7 @@ export function HostProjectFiles({
   useEffect(() => {
     if (!file) return;
     if (showMarkdown) void loadMarkdown();
-    else preloadCodeEditor();
+    else preloadCodeEditor(file);
   }, [file, showMarkdown]);
 
   useEffect(() => {
@@ -160,7 +160,7 @@ export function HostProjectFiles({
 
   return (
     <div className="project-browser">
-      <div className="app-toolbar project-browser-toolbar">
+      <div className="app-toolbar host-project-toolbar">
         <div
           className="project-browser-navigation"
           role="group"
@@ -178,6 +178,36 @@ export function HostProjectFiles({
             onClick={() => setRefresh((value) => value + 1)}
           />
         </div>
+        <details className="project-location">
+          <summary className="ns-disclosure" title={folder || 'Project root'}>
+            <strong>Host</strong>
+            <PixelIcon name="folder" size={16} />
+            <span>{folder || 'Project root'}</span>
+            <span className="visually-hidden">Project details</span>
+          </summary>
+          <dl className="info-list">
+            {listing.data && (
+              <>
+                <dt>Project name</dt>
+                <dd>{listing.data.project.name}</dd>
+              </>
+            )}
+            <dt>Project directory</dt>
+            <dd>
+              <code>
+                {listing.data?.project.rootPath || 'Loading project…'}
+              </code>
+            </dd>
+            <dt>Current folder</dt>
+            <dd>
+              <code>{folder || 'Project root'}</code>
+            </dd>
+            <dt>Registered project</dt>
+            <dd>
+              <code>{id}</code>
+            </dd>
+          </dl>
+        </details>
         <div
           className="project-browser-actions"
           role="group"
@@ -220,31 +250,6 @@ export function HostProjectFiles({
           />
         </div>
       </div>
-      <details className="project-location">
-        <summary title={folder || 'Project root'}>
-          <strong>Host · {folder || 'Project root'}</strong> · Details
-        </summary>
-        <dl className="info-list">
-          {listing.data && (
-            <>
-              <dt>Project name</dt>
-              <dd>{listing.data.project.name}</dd>
-            </>
-          )}
-          <dt>Project directory</dt>
-          <dd>
-            <code>{listing.data?.project.rootPath || 'Loading project…'}</code>
-          </dd>
-          <dt>Current folder</dt>
-          <dd>
-            <code>{folder || 'Project root'}</code>
-          </dd>
-          <dt>Registered project</dt>
-          <dd>
-            <code>{id}</code>
-          </dd>
-        </dl>
-      </details>
       {(error || listing.error) && (
         <p className="project-error" role="alert">
           {error || listing.error}
@@ -325,27 +330,30 @@ export function HostProjectFiles({
           </div>
         </nav>
         <section
-          className={`project-preview${selected && !showMarkdown ? ' project-code-preview' : ''}`}
+          className={`project-preview host-project-preview${selected && !showMarkdown ? ' project-code-preview' : ''}`}
           aria-label="Project file preview"
           ref={preview}
           tabIndex={0}
         >
-          <Button
-            className="project-back"
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              returnToDirectory.current = true;
-              desktop.updateWindowState(window.id, { reading: false });
-            }}
-          >
-            Back
-          </Button>
           {!file ? (
             <p>Select a file to preview. Originals stay in the host folder.</p>
           ) : (
             <>
-              <div className="project-preview-heading">
-                <code>{file}</code>
+              <div
+                className={`project-preview-heading${markdown ? '' : ' project-source-heading'}`}
+              >
+                <IconButton
+                  icon="back"
+                  label="Back"
+                  title="Back to files"
+                  className="project-back"
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    returnToDirectory.current = true;
+                    desktop.updateWindowState(window.id, { reading: false });
+                  }}
+                />
+                <code title={file}>{file.split('/').at(-1)}</code>
                 {markdown && (
                   <Button onClick={() => setRaw((value) => !value)}>
                     {raw ? 'Preview' : 'Source'}
@@ -384,9 +392,11 @@ export function HostProjectFiles({
           )}
         </section>
       </div>
-      <StatusBar>
-        {file || folder || 'Project root'}
-        {selected && ` · ${selected.size.toLocaleString()} bytes`}
+      <StatusBar className="host-project-status">
+        <span title={file || folder}>{file || folder || 'Project root'}</span>
+        {selected && (
+          <span>Read-only · {selected.size.toLocaleString()} bytes</span>
+        )}
       </StatusBar>
     </div>
   );

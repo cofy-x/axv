@@ -8,6 +8,7 @@
   background: white;
 }
 .code-editor-surface {
+  container: code-editor / inline-size;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -15,12 +16,21 @@
 .code-editor-loading {
   padding: 8px;
 }
+.code-editor-pending {
+  padding: 5px 8px;
+  border-top: 1px solid var(--ns-border-subtle);
+  background: var(--ns-light);
+  font-size: var(--ns-font-size-secondary);
+}
 .code-editor-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ns-border);
+  font-size: var(--ns-font-size-secondary);
+  background: var(--axv-warn-bg);
 }
 .code-editor-plain > p {
   margin: 6px;
@@ -33,34 +43,79 @@
   font: 13px/1.5 var(--ns-mono);
 }
 .code-editor .cm-panels {
+  max-height: 65%;
+  overflow: auto;
   color: var(--ns-text);
-  background: var(--ns-face);
+  background: var(--ns-surface-muted);
 }
 .code-editor .cm-panel.cm-search {
-  padding: 6px;
-  font: 12px var(--ns-font);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px calc(var(--ns-control-height) + 12px) 6px 6px;
+  font: var(--ns-font-size-secondary) var(--ns-font);
 }
-.code-editor .cm-textfield,
-.code-editor .cm-button {
-  box-sizing: border-box;
-  min-height: var(--ns-control-height);
+.code-editor .cm-panel.cm-search :is(input, button, label) {
+  margin: 0;
   font: inherit;
-  border-radius: 0;
 }
-.code-editor .cm-textfield {
-  max-width: 100%;
+.code-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ns-control-height);
+  padding-inline: 3px;
+}
+.code-editor .cm-panel.cm-search label input {
+  accent-color: var(--ns-focus-ring);
+  margin-right: 4px;
+}
+.code-editor .cm-search br {
+  flex-basis: 100%;
+}
+.code-editor .cm-search .cm-textfield {
+  box-sizing: border-box;
+  flex: 1 1 110px;
+  width: 0;
+  min-width: 80px;
+  min-height: var(--ns-control-height);
+  padding: 3px 6px;
   color: var(--ns-text);
-  background: white;
+  background: var(--ns-white);
+  border: 1px solid var(--ns-shadow);
+  border-radius: 0;
+  box-shadow: inset 1px 1px var(--ns-mid);
 }
-.code-editor .cm-button {
+.code-editor .cm-search button,
+.code-editor .cm-panel.cm-search [name='close'] {
+  min-height: var(--ns-control-height);
+  padding: 3px 8px;
   color: var(--ns-text);
   background: var(--ns-face);
-  border: 1px solid var(--ns-shadow);
-  box-shadow:
-    inset 1px 1px var(--ns-light),
-    inset -1px -1px var(--ns-shadow);
+  border: 1px solid var(--ns-text);
+  border-radius: 0;
+  box-shadow: var(--ns-raised);
+  text-transform: capitalize;
+}
+.code-editor .cm-panel.cm-search [name='close'] {
+  top: 6px;
+  right: 6px;
+  width: var(--ns-control-height);
+  padding: 0;
+  font-size: 18px;
+}
+.code-editor .cm-panel.cm-search button:hover {
+  background: var(--ns-border-subtle);
+}
+.code-editor .cm-panel.cm-search button:active {
+  box-shadow: var(--ns-recessed);
 }
 .code-editor .cm-panels :focus-visible {
-  outline: 2px solid #205a8a;
+  outline: 2px solid var(--ns-focus-ring);
   outline-offset: 1px;
+}
+@container code-editor (max-width: 550px) {
+  .code-editor .cm-search .cm-textfield {
+    flex-basis: calc(100% - 160px);
+  }
 }

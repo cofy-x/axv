@@ -193,7 +193,7 @@
   line-height: 1.5;
 }
 .machines-empty-status {
-  padding: 12px 9px;
+  padding: 12px var(--machines-inset);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -207,11 +207,6 @@
 .machines-empty-status p {
   margin: 4px 0 0;
   font-size: 12px;
-}
-@media (max-width: 599px) {
-  .machines-empty-status {
-    padding-inline: 7px;
-  }
 }
 .machines-table {
   table-layout: fixed;

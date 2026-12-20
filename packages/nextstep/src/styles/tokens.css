@@ -22,6 +22,7 @@
   --ns-raised: inset 1px 1px #fff, inset -1px -1px #555;
   --ns-recessed: inset 1px 1px #555, inset -1px -1px #eee;
   --ns-control-height: 28px;
+  --ns-button-padding: 12px;
   --ns-titlebar-height: 25px;
   --ns-font-size-body: 13px;
   --ns-font-size-secondary: 12px;

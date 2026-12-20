@@ -87,6 +87,9 @@
   outline: 2px solid #a8cce9;
   outline-offset: -2px;
 }
+.desktop-attention-count {
+  display: none;
+}
 .desktop-attention-dot {
   width: 6px;
   height: 6px;
@@ -141,9 +144,18 @@
     min-height: 24px;
     padding: 0 8px;
   }
-  .desktop-attention-trigger {
-    max-width: 140px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+@container ns-header-actions (max-width: 155px) {
+  .desktop-attention-trigger,
+  .desktop-quick-switcher-trigger {
+    padding-inline: 4px;
+  }
+}
+@container ns-header-actions (max-width: 132px) {
+  .desktop-attention-label {
+    display: none;
+  }
+  .desktop-attention-count {
+    display: inline;
   }
 }

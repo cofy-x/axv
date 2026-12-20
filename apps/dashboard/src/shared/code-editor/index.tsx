@@ -10,8 +10,13 @@ const loadEditor = () =>
   })));
 const Editor = lazy(loadEditor);
 
-export function preloadCodeEditor() {
+export function preloadCodeEditor(filename: string) {
   void loadEditor();
+  // Fetch only the selected grammar during the file read. The mounted
+  // editor handles failures and offers Retry.
+  void import('./languages')
+    .then(({ languageFor }) => languageFor(filename)?.load())
+    .catch(() => {});
 }
 
 export function CodeEditor(props: CodeEditorProps) {

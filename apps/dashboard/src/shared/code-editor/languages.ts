@@ -11,7 +11,7 @@ function legacy(parser: StreamParser<unknown>) {
 
 // Curated language set covering common workstation code and config files
 // without bundling 130+ legacy grammar chunks into the embedded UI.
-export const languages: readonly LanguageDescription[] = [
+const languages: readonly LanguageDescription[] = [
   LanguageDescription.of({
     name: 'TypeScript',
     alias: ['ts'],
@@ -155,3 +155,11 @@ export const languages: readonly LanguageDescription[] = [
       ),
   }),
 ];
+
+export function languageFor(path: string) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return (
+    LanguageDescription.matchFilename(languages, name) ??
+    LanguageDescription.matchFilename(languages, name.toLowerCase())
+  );
+}

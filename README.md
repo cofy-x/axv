@@ -6,7 +6,7 @@
 
 AXV is a self-hosted browser desktop inspired by NEXTSTEP and Window Maker. Run it on your own Mac or Linux machine to manage coding-agent sessions, development VMs, project files, local PR reviews, terminals, and custom apps in one workspace.
 
-![AXV browser desktop showing Virtual Machines, Host and VM Codex sessions, and Project Files](docs/assets/desktop-overview.png)
+![AXV desktop showing virtual machines, host and VM Codex sessions, and syntax-highlighted Go code in Project Files](docs/assets/desktop-overview.png)
 
 ## Features
 

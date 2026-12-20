@@ -1,4 +1,6 @@
 .machines-app {
+  --machines-inset: 12px;
+  container: machines / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -9,19 +11,23 @@
 
 .machines-toolbar {
   flex-wrap: wrap;
-  padding-block: 5px;
+  padding: 7px var(--machines-inset);
   min-height: 34px;
   gap: 6px 10px;
 }
 .machines-toolbar .machines-tabs {
   padding: 0;
+  min-width: 0;
+}
+.machines-tabs .ns-button-group {
+  flex-wrap: wrap;
 }
 .machines-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  padding: 6px 10px;
+  padding: 6px var(--machines-inset);
   background: color-mix(in srgb, var(--ns-face), var(--ns-light) 16%);
   border-bottom: 1px solid color-mix(in srgb, var(--ns-shadow), transparent 25%);
 }
@@ -32,13 +38,22 @@
 }
 .machines-filter > .ns-field-label:first-child {
   flex: 1 1 200px;
-  max-width: 360px;
   min-width: 150px;
 }
 .machines-filter .ns-field {
   flex: 1;
   width: 100%;
   min-width: 0;
+}
+@container machines (max-width: 470px) {
+  .machines-tabs .ns-button {
+    font-size: var(--ns-font-size-secondary);
+    min-width: 42px;
+    --ns-button-padding: 6px;
+  }
+  .machines-filter > .ns-field-label:first-child {
+    flex-basis: 150px;
+  }
 }
 .machines-warning {
   border-left: 3px solid var(--ns-shadow);

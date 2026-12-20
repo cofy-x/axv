@@ -82,6 +82,28 @@ function renderDocumentIcon(
   );
 }
 
+// Draw the small file-list glyphs on whole pixels. Scaling the 32-cell
+// originals down loses their outlines and merges adjacent strokes.
+const SMALL_ICONS: Partial<Record<IconName, PixelIconRenderer>> = {
+  document: () => (
+    <g>
+      <path fill="#777" d="M6 4h14l8 8v20H6z" />
+      <path fill="#383e42" d="M4 2h16l6 6v22H4z" />
+      <path fill="#fff" d="M6 4h12v6h6v18H6z" />
+      <path fill="#a5b1b7" d="M20 4l4 4h-4z" />
+      <path fill="#687b88" d="M10 12h10v2H10zM10 16h10v2H10zM10 20h6v2h-6z" />
+    </g>
+  ),
+  folder: () => (
+    <g>
+      <path fill="#463f30" d="M2 6h12l2 2h14v20H2z" />
+      <path fill="#ebd99f" d="M4 8h8l2 2h14v16H4z" />
+      <path fill="#a28a56" d="M4 12h24v2H4zM4 24h24v2H4z" />
+      <path fill="#fff5cf" d="M4 14h24v2H6v8H4z" />
+    </g>
+  ),
+};
+
 const BUILTIN_ICONS: Partial<Record<IconName, PixelIconRenderer>> = {
   companion: (common) => (
     <g {...common}>
@@ -537,9 +559,11 @@ export function PixelIcon({
   }
   const renderer = Object.hasOwn(customIcons, name)
     ? customIcons[name]
-    : Object.hasOwn(BUILTIN_ICONS, name)
-      ? BUILTIN_ICONS[name]
-      : undefined;
+    : size === 16 && Object.hasOwn(SMALL_ICONS, name)
+      ? SMALL_ICONS[name]
+      : Object.hasOwn(BUILTIN_ICONS, name)
+        ? BUILTIN_ICONS[name]
+        : undefined;
   return (
     <svg
       className={`ns-pixel-icon ${className}`}

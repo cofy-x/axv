@@ -14,6 +14,7 @@ import {
 import { openCodexManager, test as codexTest } from '../helpers/codex-helpers';
 import {
   codeEditor,
+  copyEditorText,
   expectEditorText,
   replaceEditorText,
 } from '../helpers/code-editor-helpers';
@@ -100,6 +101,8 @@ async function restoreProjectPreview(
   page: Page,
   request: APIRequestContext,
   kind: 'host' | 'vm',
+  path = 'app.py',
+  content = 'print("focus")\n',
 ) {
   const project = {
     id: 'loading-focus-project',
@@ -123,10 +126,9 @@ async function restoreProjectPreview(
     bootId: 'loading-focus-boot',
     instanceId: 'loading-focus-instance',
   };
-  const content = 'print("focus")\n';
   const entry = {
-    name: 'app.py',
-    path: 'app.py',
+    name: path.split('/').at(-1)!,
+    path,
     kind: 'file',
     size: content.length,
     modifiedAt: project.createdAt,
@@ -485,7 +487,7 @@ for (const kind of ['host', 'vm'] as const) {
   }
 }
 
-test('restoring host source loads the editor during the read and defers Markdown', async ({
+test('restoring host source preloads Go, stays readable during highlighting and defers Markdown', async ({
   page,
   request,
 }) => {
@@ -494,6 +496,8 @@ test('restoring host source loads the editor during the read and defers Markdown
     page,
     request,
     'host',
+    'cmd/server/main.go',
+    'package main\n\nimport "net/http"\n\nfunc main() {}\n',
   );
   const chunks = await bundleChunks();
   const editorAsset = chunks.find((chunk) =>
@@ -503,6 +507,13 @@ test('restoring host source loads the editor during the read and defers Markdown
     ),
   );
   expect(editorAsset).toBeDefined();
+  const goAsset = chunks.find((chunk) =>
+    chunk.modules.some((module) => module.id.includes('/@codemirror/lang-go/')),
+  );
+  expect(goAsset).toBeDefined();
+  const grammar = moduleGate();
+  const goPath = routeAsset(`/${goAsset!.fileName}`);
+  await page.route(goPath, grammar.handler);
   const markdownAssets = chunks.filter((chunk) =>
     chunk.modules.some(
       (module) =>
@@ -532,13 +543,45 @@ test('restoring host source loads the editor during the read and defers Markdown
     await expect
       .poll(() => requested.has(`/${editorAsset!.fileName}`))
       .toBe(true);
+    await expect.poll(grammar.requests).toBeGreaterThan(0);
     release();
-    await expectEditorText(codeEditor(window, 'Project file source'), content);
+    const source = codeEditor(window, 'Project file source');
+    const pending = window.getByText('Loading Go highlighting…');
+    await expect(pending).toBeVisible();
+    await expectEditorText(source, content);
+    expect(await copyEditorText(source)).toBe(content);
+    grammar.release();
+    await expect(pending).toBeHidden();
+    await expect(source).toBeFocused();
+    await expect(source).toHaveAttribute('aria-readonly', 'true');
+    await expect
+      .poll(() =>
+        source.evaluate((editor) => {
+          const colors = new Set([getComputedStyle(editor).color]);
+          for (const span of editor.querySelectorAll('span')) {
+            if (
+              span.textContent === 'package' ||
+              span.textContent === '"net/http"'
+            )
+              colors.add(getComputedStyle(span).color);
+          }
+          return colors.size;
+        }),
+      )
+      .toBe(3);
+    const keyword = source.getByText('package', { exact: true });
+    const { ink, selectedInk } = await keyword.evaluate((span) => ({
+      ink: getComputedStyle(span).color,
+      selectedInk: getComputedStyle(span, '::selection').color,
+    }));
+    expect(selectedInk).toBe(ink);
     expect(
       markdownAssets.filter((asset) => requested.has(`/${asset.fileName}`)),
     ).toEqual([]);
   } finally {
     release();
+    grammar.release();
+    await page.unroute(goPath, grammar.handler);
     await page.unroute(match, handler);
   }
 });

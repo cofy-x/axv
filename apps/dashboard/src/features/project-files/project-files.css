@@ -17,7 +17,18 @@
   .project-back {
     display: inline-flex;
   }
-  .project-preview:not(.vm-project-editor) {
-    padding: 8px;
+  .project-source-heading {
+    display: flex;
+  }
+  .host-project-toolbar .info-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .vm-project-browser
+    .project-browser-actions
+    > .ns-button:not(.ns-icon-button) {
+    min-width: 0;
+    --ns-button-padding: 7px;
+    font-size: var(--ns-font-size-secondary);
   }
 }

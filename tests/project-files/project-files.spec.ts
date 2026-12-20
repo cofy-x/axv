@@ -738,6 +738,15 @@ test('host project paths preserve trailing spaces through registration and the f
       hasTouch,
     );
     expect(project.rootPath).toBe(exact);
+    const details = browser.locator('details.project-location');
+    const summary = details.locator('summary');
+    const directory = details.locator('code').first();
+    await expect(directory).toBeHidden();
+    await summary.press('Enter');
+    await expect(directory).toBeVisible();
+    expect(await directory.textContent()).toBe(exact);
+    await summary.press('Enter');
+    await expect(directory).toBeHidden();
     await choose(browser.getByRole('button', { name: /^Close / }), hasTouch);
 
     const launcher = page.locator('[data-window-id="project-files:projects"]');

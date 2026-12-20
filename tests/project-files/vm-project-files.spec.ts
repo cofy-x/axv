@@ -212,6 +212,24 @@ test('narrow VM project Back returns focus to the selected file', async ({
   const text = await openProject(page);
   await editVMFile(browser(page));
   await replaceEditorText(text, 'Keep the selected file draft');
+  await page.setViewportSize({ width: 320, height: 736 });
+  const toolbar = browser(page).locator('.project-browser-toolbar');
+  await expect
+    .poll(() =>
+      toolbar.evaluate((bar) => {
+        const [actions, navigation] = Array.from(bar.children, (child) =>
+          child.getBoundingClientRect(),
+        );
+        return (
+          navigation.bottom <= actions.bottom + 1 &&
+          bar.scrollWidth <= bar.clientWidth
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(browser(page).locator('.ns-status')).toContainText(
+    'Unsaved changes',
+  );
   await browser(page)
     .getByRole('button', { name: 'Back', exact: true })
     .click();

@@ -245,18 +245,22 @@ export function MachinesGridView({
               >
                 <PixelIcon name="virtual-machine" size={38} />
                 <div className="machines-tile-meta">
-                  <strong>{machine.spec.name}</strong>
-                  <span
-                    className="machines-tile-status"
-                    data-status={tileStatus}
-                  >
-                    {tileTransition || humanize(machine.status)}
+                  <span className="machines-tile-heading">
+                    <strong>{machine.spec.name}</strong>
+                    <span
+                      className="machines-tile-status"
+                      data-status={tileStatus}
+                    >
+                      {tileTransition || humanize(machine.status)}
+                    </span>
                   </span>
                   <span className="machines-tile-specs">
-                    {machine.spec.resources.cpus} CPU ·{' '}
-                    {machine.spec.resources.memoryMiB} MiB ·{' '}
-                    {machine.spec.projectGiB} GiB ·{' '}
-                    {humanize(machine.spec.provider)}
+                    {humanize(machine.spec.provider)} ·{' '}
+                    {machine.spec.resources.cpus} CPU
+                  </span>
+                  <span className="machines-tile-specs">
+                    {machine.spec.resources.memoryMiB} MiB RAM ·{' '}
+                    {machine.spec.projectGiB} GiB project
                   </span>
                 </div>
               </button>
