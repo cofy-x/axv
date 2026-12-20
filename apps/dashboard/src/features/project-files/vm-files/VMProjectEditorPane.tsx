@@ -100,11 +100,8 @@ export function VMProjectEditorPane({
         <p>
           Could not open <code>{file}</code>.
         </p>
-      ) : (
-        <p>
-          Select a file to read inside the VM. Choose Edit to make manual
-          changes; saving checks the version you opened.
-        </p>
+      ) : pendingRecovery || blockedRecovery ? null : (
+        <p>Select a file to preview it.</p>
       )}
     </section>
   );

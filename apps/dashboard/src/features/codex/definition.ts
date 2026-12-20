@@ -47,6 +47,7 @@ export function createCodexApp(commands: WindowCommands): AppDefinition {
     defaultSize: { width: 820, height: 580 },
     minSize: { width: 360, height: 320 },
     menu: (window, desktop) => {
+      const isVM = window.params.target === 'vm';
       const isRun = !!(window.params.sessionId && window.params.runId);
       const command = bindWindowCommandMenu(commands, window.id, {
         includeId: true,
@@ -89,7 +90,9 @@ export function createCodexApp(commands: WindowCommands): AppDefinition {
               {
                 id: 'session',
                 label: 'Session',
-                items: codexSessionMenu(commands, window.id),
+                items: codexSessionMenu(commands, window.id, isVM, (error) =>
+                  reportError(desktop, error),
+                ),
               },
               {
                 id: 'project',
@@ -97,7 +100,7 @@ export function createCodexApp(commands: WindowCommands): AppDefinition {
                 items: (
                   [
                     ['Project Files', 'codex:project-files'],
-                    ['Host Terminal', 'codex:terminal'],
+                    [isVM ? 'VM Terminal' : 'Host Terminal', 'codex:terminal'],
                   ] as const
                 ).map(([label, id]) =>
                   command(label, id, (error) => reportError(desktop, error)),

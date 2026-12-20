@@ -22,6 +22,8 @@ export function codexEditMenu(
 export function codexSessionMenu(
   commands: WindowCommands,
   windowId: string,
+  isVM: boolean,
+  onError: (error: unknown) => Promise<void>,
 ): MenuItem[] {
   const archived = commands.canExecute(windowId, 'codex:unarchive');
   const command = bindWindowCommandMenu(commands, windowId, {
@@ -37,7 +39,7 @@ export function codexSessionMenu(
       archived ? 'Unarchive' : 'Archive',
       archived ? 'codex:unarchive' : 'codex:archive',
     ),
-    command('Host Terminal', 'codex:terminal'),
+    command(isVM ? 'VM Terminal' : 'Host Terminal', 'codex:terminal', onError),
     { separator: true },
     command('Details', 'codex:details'),
     command('Clear', 'codex:clear'),
@@ -51,29 +53,24 @@ export function codexSessionMenu(
 export function codexMoreMenu(
   commands: WindowCommands,
   windowId: string,
-  actions: {
-    projectFiles: () => void;
-    projectFilesAvailable: boolean;
-  },
+  isVM: boolean,
+  onError: (error: unknown) => Promise<void>,
 ): MenuItem[] {
-  const sessionItems = codexSessionMenu(commands, windowId);
+  const command = bindWindowCommandMenu(commands, windowId);
+  const sessionItems = codexSessionMenu(commands, windowId, isVM, onError);
   const management = sessionItems.filter((item) =>
     [
       'codex:rename',
       'codex:archive',
       'codex:unarchive',
-      'codex:terminal',
       'codex:details',
     ].includes(item.id || ''),
   );
   return [
     ...codexEditMenu(commands, windowId),
     { separator: true },
-    {
-      label: 'Project Files',
-      disabled: !actions.projectFilesAvailable,
-      action: actions.projectFiles,
-    },
+    command('Project Files', 'codex:project-files', onError),
+    ...sessionItems.filter((item) => item.id === 'codex:terminal'),
     { separator: true },
     ...management,
     { separator: true },

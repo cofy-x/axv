@@ -539,12 +539,15 @@ test('a visible file keeps observing while its VM Inspector window owns focus', 
     'Two visible desktop windows exercise independent focus.',
   );
   const state = await fixture(page);
+  await page.route('**/api/compute/operations', (route) =>
+    route.fulfill({ json: { operations: [] } }),
+  );
   const text = await openProject(page);
   await browser(page)
     .getByRole('button', { name: 'VM Inspector', exact: true })
     .click();
   const inspector = page.getByRole('region', {
-    name: `${project.name} — Inspector`,
+    name: 'Project VM — Inspector',
     exact: true,
   });
   await expect(inspector).toBeVisible();

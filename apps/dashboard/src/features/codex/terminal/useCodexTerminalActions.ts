@@ -11,14 +11,16 @@ import {
   sessionCanContinue,
   sessionKey,
 } from '../../../shared/domains/codex/api';
-import { machinesApi } from '../../../shared/domains/machines/api';
-import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
+import {
+  openFolderFiles,
+  openFolderTerminal,
+} from '../../../shared/desktop/vm-project-navigation';
+import type { VMFolder } from '../../../shared/desktop/vm-project-navigation';
 import { projectsAPI } from '../../../shared/domains/projects/api';
 import {
   openCodexSession,
   openHostProject,
   openTerminalWindow,
-  openVMProjectsLauncher,
 } from '../../../shared/desktop/app-launchers';
 import {
   canReviewActivity,
@@ -38,6 +40,7 @@ import { terminalConnectionLabel } from './CodexTerminalFooter';
 export interface UseCodexTerminalActionsOptions {
   desktop: DesktopAPI;
   isVM: boolean;
+  vmFolder?: VMFolder;
   vmHostId: string;
   vmMachineId: string;
   vmMachineName: string;
@@ -62,6 +65,7 @@ export interface UseCodexTerminalActionsOptions {
 export function useCodexTerminalActions({
   desktop,
   isVM,
+  vmFolder,
   vmHostId,
   vmMachineId,
   vmMachineName,
@@ -342,40 +346,27 @@ export function useCodexTerminalActions({
     const session = connection.current?.getSnapshot().session;
     if (!session) return false;
     if (isVM) {
-      const directory = session.projectPath.replace(/^\/projects\/?/, '');
-      const created = await machinesApi.createTerminal(
-        vmMachineId,
-        crypto.randomUUID(),
-        vmHostId,
-        directory || undefined,
-      );
-      openGuestTerminal(
-        desktop,
-        {
-          id: vmMachineId,
-          hostId: vmHostId,
-          spec: { name: vmMachineName },
-        },
-        created,
-      );
+      if (!vmFolder) return false;
+      await openFolderTerminal(desktop, vmFolder);
       return true;
     }
     openTerminalWindow(desktop, session.projectPath);
     return true;
-  }, [connection, desktop, isVM, vmHostId, vmMachineId, vmMachineName]);
+  }, [connection, desktop, isVM, vmFolder]);
 
   const projectFiles = useCallback(async () => {
     const session = connection.current?.getSnapshot().session;
     if (!session) return false;
     if (isVM) {
-      openVMProjectsLauncher(desktop, { location: 'vm' });
+      if (!vmFolder) return false;
+      await openFolderFiles(desktop, vmFolder);
       return true;
     }
     const { project } = await projectsAPI.register(session.projectPath);
     desktopDatabase.assertUnchanged();
     openHostProject(desktop, { projectId: project.id, title: project.name });
     return true;
-  }, [connection, desktop, isVM]);
+  }, [connection, desktop, isVM, vmFolder]);
 
   const scroll = useCallback(
     (lines: number) => {

@@ -1,7 +1,8 @@
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI, MenuItem } from '@cofy-x/axv-nextstep';
 import type { WindowCommands } from '../../../shared/desktop/window-commands';
-import { runCommand } from '../../../shared/desktop/dialogs';
+import { VMProjectSwitch } from '../../../shared/desktop/VMProjectSwitch';
+import { reportError } from '../../../shared/desktop/dialogs';
 import {
   isVMSession,
   projectName,
@@ -42,7 +43,6 @@ export interface CodexTerminalToolbarProps {
   onContinue: () => void;
   onOpenRunning: () => void;
   onReview: (button: HTMLButtonElement) => void;
-  onProjectFiles: () => Promise<boolean>;
 }
 
 function sessionSwitchLabel(session: CodexSessionRecord, attention: boolean) {
@@ -114,8 +114,15 @@ export function CodexTerminalToolbar({
   onContinue,
   onOpenRunning,
   onReview,
-  onProjectFiles,
 }: CodexTerminalToolbarProps) {
+  const onError = (error: unknown) => reportError(desktop, error);
+
+  function switchProject(command: 'codex:terminal' | 'codex:project-files') {
+    return state.session
+      ? () => void commands.execute(windowId, command).catch(onError)
+      : undefined;
+  }
+
   const showActivity = shouldShowSessionActivity(state.session);
   // The footer reports normal completion. Preserve distinct transport errors and feedback.
   const message =
@@ -128,6 +135,13 @@ export function CodexTerminalToolbar({
     <>
       <div className="app-toolbar terminal-toolbar codex-primary-toolbar">
         <div className="codex-toolbar-actions">
+          {isVM && (
+            <VMProjectSwitch
+              current="codex"
+              files={switchProject('codex:project-files')}
+              terminal={switchProject('codex:terminal')}
+            />
+          )}
           <Button onClick={() => desktop.openApp('codex')}>Sessions</Button>
           {switcher.all.length > 0 && (
             <Button
@@ -209,13 +223,7 @@ export function CodexTerminalToolbar({
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               desktop.contextMenu(
-                codexMoreMenu(commands, windowId, {
-                  projectFiles: () =>
-                    void runCommand(desktop, async () => {
-                      await onProjectFiles();
-                    }),
-                  projectFilesAvailable: !!state.session,
-                }),
+                codexMoreMenu(commands, windowId, isVM, onError),
                 { x: rect.left, y: rect.bottom },
                 { title: 'Codex' },
               );
@@ -247,6 +255,7 @@ export function CodexTerminalToolbar({
         </div>
       )}
       {state.session &&
+        (state.session.status === 'ended' || !state.session.reason) &&
         !sessionCanEnd(state.session) &&
         state.session.continuation.state === 'unavailable' && (
           <div className="terminal-message" role="status">

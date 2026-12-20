@@ -1,0 +1,45 @@
+.vm-project-switch {
+  flex-shrink: 0;
+  --ns-button-padding: 8px;
+}
+.vm-project-switch > .ns-button {
+  min-width: 0;
+  font-size: var(--ns-font-size-secondary);
+}
+.vm-project-switch > .ns-button[aria-pressed='true']:disabled {
+  color: var(--ns-white);
+}
+.terminal-app:has(.vm-project-switch) {
+  container-name: terminal;
+  container-type: inline-size;
+}
+@container project-files (max-width: 649px) {
+  .vm-project-switch {
+    --ns-button-padding: 7px;
+  }
+  .vm-project-switch span {
+    display: none;
+  }
+}
+@container terminal (max-width: 430px) {
+  .shell-toolbar:has(.vm-project-switch) .toolbar-caption {
+    visibility: hidden;
+  }
+  .terminal-toolbar.shell-toolbar:has(.vm-project-switch) {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@container terminal (max-width: 739px) {
+  .codex-primary-toolbar .vm-project-switch span {
+    display: none;
+  }
+}
+@container terminal (max-width: 609px) {
+  .vm-project-switch {
+    --ns-button-padding: 7px;
+  }
+  .vm-project-switch span {
+    display: none;
+  }
+}

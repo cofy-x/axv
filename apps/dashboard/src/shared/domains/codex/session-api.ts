@@ -17,6 +17,10 @@ export function tagVMSession(
 ): CodexSessionRecord {
   return {
     ...session,
+    // Older guest images and saved runs describe their own CLI as the host CLI.
+    ...(session.reason && {
+      reason: session.reason.replace('the host CLI', 'the VM CLI'),
+    }),
     target: 'vm',
     hostId: target.hostId,
     machineId: target.machineId,

@@ -77,12 +77,15 @@ export function openTerminalWindow(desktop: DesktopAPI, projectPath?: string) {
 export function openCodexSession(
   desktop: DesktopAPI,
   session: CodexSessionRecord,
+  scope?: { volumeId?: string; bootId?: string },
 ) {
   return openCodexSessionTarget(desktop, {
     sessionId: session.id,
     runId: session.runId,
     ...(isVMSession(session)
       ? {
+          volumeId: scope?.volumeId,
+          bootId: scope?.bootId,
           hostId: session.hostId!,
           machineId: session.machineId!,
           machineName: session.machineName || session.machineId!,
@@ -100,6 +103,8 @@ export function openCodexSessionTarget(
     hostId?: string;
     machineId?: string;
     machineName?: string;
+    volumeId?: string;
+    bootId?: string;
     title?: string;
   },
 ) {
@@ -111,6 +116,8 @@ export function openCodexSessionTarget(
           sessionId: target.sessionId,
           runId: target.runId,
           target: 'vm',
+          ...(target.volumeId && { volumeId: target.volumeId }),
+          ...(target.bootId && { bootId: target.bootId }),
           hostId: target.hostId!,
           machineId: target.machineId!,
           machineName: target.machineName || target.machineId!,
@@ -129,14 +136,16 @@ export function openCodexNewVMSession(
     projectPath?: string;
   },
 ) {
-  return desktop.openApp('codex', {
-    ...(target.hostId ? { newVmHostId: target.hostId } : {}),
+  const id = desktop.openApp('codex');
+  // The manager is a singleton. Its original window params don't change on reopen.
+  desktop.updateWindowState(id, {
+    newVmRequest: crypto.randomUUID(),
+    newVmHostId: target.hostId,
     newVmMachineId: target.machineId,
-    ...(target.projectId ? { newVmProjectId: target.projectId } : {}),
-    ...(target.projectPath !== undefined
-      ? { newVmProjectPath: target.projectPath }
-      : {}),
+    newVmProjectId: target.projectId,
+    newVmProjectPath: target.projectPath,
   });
+  return id;
 }
 
 export function openCodexEnvironment(desktop: DesktopAPI) {

@@ -1,5 +1,11 @@
 import '../machines.css';
-import { useCallback, useEffect, useRef } from 'react';
+import { VMProjectSwitch } from '../../../shared/desktop/VMProjectSwitch';
+import {
+  openFolderFiles,
+  openFolderCodex,
+  useVMFolderWindow,
+} from '../../../shared/desktop/vm-project-navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
@@ -79,6 +85,31 @@ export function GuestTerminalApp({
     createSession,
   });
 
+  const { projectPath, machineName, volumeId } = window.params;
+  const folder =
+    projectPath && hostId && machineId
+      ? { hostId, machineId, machineName, projectPath, volumeId, bootId }
+      : undefined;
+  useVMFolderWindow(
+    desktop,
+    window.id,
+    state.phase === 'connected' ? folder : undefined,
+  );
+  const [opening, setOpening] = useState(false);
+  const switchTo = async (app: 'files' | 'codex') => {
+    if (!folder || opening) return;
+    setOpening(true);
+    setFeedback('');
+    try {
+      if (app === 'files') await openFolderFiles(desktop, folder);
+      else await openFolderCodex(desktop, folder);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOpening(false);
+    }
+  };
+
   const details = useCallback(async () => {
     await desktop.dialog({
       title: 'Guest Terminal Details',
@@ -88,7 +119,7 @@ export function GuestTerminalApp({
             <dt>Execution target</dt>
             <dd>{window.title}</dd>
             <dt>Initial directory</dt>
-            <dd>VM project volume</dd>
+            <dd>{projectPath || 'VM project volume'}</dd>
             <dt>VM</dt>
             <dd>
               <code>{machineId || 'Unavailable'}</code>
@@ -111,9 +142,8 @@ export function GuestTerminalApp({
             </dd>
           </dl>
           <p>
-            Runs in this VM on its project volume. Closing this window detaches
-            the shell. End Session stops the shell and its jobs; stopping the VM
-            also ends the shell. Reconnect returns to this same guest terminal.
+            Close to detach and reconnect later. End Session or stopping the VM
+            stops the shell and its jobs.
           </p>
         </div>
       ),
@@ -125,6 +155,7 @@ export function GuestTerminalApp({
   }, [
     desktop,
     window.title,
+    projectPath,
     machineId,
     hostId,
     bootId,
@@ -234,8 +265,21 @@ export function GuestTerminalApp({
       data-session-id={window.id}
     >
       <div className="app-toolbar terminal-toolbar shell-toolbar">
-        <PixelIcon name="guest-terminal" size={16} />
-        <span className="toolbar-caption">Guest shell</span>
+        {folder ? (
+          <VMProjectSwitch
+            current="terminal"
+            files={opening ? undefined : () => void switchTo('files')}
+            codex={opening || !live ? undefined : () => void switchTo('codex')}
+          />
+        ) : (
+          <PixelIcon name="guest-terminal" size={16} />
+        )}
+        <span
+          className="toolbar-caption"
+          title={projectPath ? 'Initial directory · ' + projectPath : undefined}
+        >
+          {projectPath ? <code>{projectPath}</code> : 'Guest shell'}
+        </span>
         {!live && <Button onClick={() => void reconnect()}>Reconnect</Button>}
         <IconButton
           icon="copy"

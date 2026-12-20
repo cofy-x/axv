@@ -15,9 +15,20 @@ it.each(['host', 'vm'] as const)(
   async (kind) => {
     const vm = kind === 'vm';
     const api = codexSessions(vm ? target : null);
-    const raw = { id: 's/1', runId: 'r/1', target: 'host' };
+    const raw = {
+      id: 's/1',
+      runId: 'r/1',
+      target: 'host',
+      reason: 'Check the host CLI.',
+    };
     const expected = vm
-      ? { ...raw, ...target, target: 'vm', fullAuto: true }
+      ? {
+          ...raw,
+          ...target,
+          target: 'vm',
+          fullAuto: true,
+          reason: 'Check the VM CLI.',
+        }
       : raw;
     const fetch = vi
       .spyOn(globalThis, 'fetch')

@@ -15,6 +15,7 @@ import {
   openCodexSession,
   openGitHubReviewTarget,
 } from '../../../shared/desktop/app-launchers';
+import { useVMFolderWindow } from '../../../shared/desktop/vm-project-navigation';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
 import { useTerminalPaste } from '../../../shared/terminal/use-terminal-paste';
 import {
@@ -23,6 +24,7 @@ import {
 } from '../../../shared/terminal/MobileTerminalKeybar';
 import {
   sessionCanEnd,
+  sessionIsLive,
   sessionKey,
   sessionWindowTitle,
 } from '../../../shared/domains/codex/api';
@@ -83,6 +85,7 @@ export function CodexTerminal({
   const [ctrlActive, setCtrlActive] = useState(false);
   const ctrlActiveRef = useRef(false);
   ctrlActiveRef.current = ctrlActive;
+  const lastComposer = useRef<HTMLTextAreaElement | null>(null);
   const reviewFocus = useRef<HTMLButtonElement | null>(null);
 
   const {
@@ -122,9 +125,12 @@ export function CodexTerminal({
       interactiveRef.current &&
       mayFocus() &&
       (newlyActive || document.activeElement === document.body)
-    )
-      terminal.current?.focus();
-    else if (!active) terminal.current?.blur();
+    ) {
+      const composer = lastComposer.current;
+      if (composer?.isConnected && composer.getClientRects().length)
+        composer.focus({ preventScroll: true });
+      else terminal.current?.focus();
+    } else if (!active) terminal.current?.blur();
   }, [active, interactive, mayFocus]);
 
   useEffect(() => {
@@ -232,7 +238,34 @@ export function CodexTerminal({
     }
   }, [state.phase, activityState]);
 
+  const projectPath = state.session?.projectPath;
+  const { volumeId, bootId } = window.params;
+  const vmFolder = useMemo(
+    () =>
+      isVM && projectPath
+        ? {
+            hostId: vmHostId,
+            machineId: vmMachineId,
+            machineName: vmMachineName,
+            projectPath,
+            volumeId,
+            bootId,
+          }
+        : undefined,
+    [isVM, vmHostId, vmMachineId, vmMachineName, projectPath, volumeId, bootId],
+  );
+  useVMFolderWindow(
+    desktop,
+    window.id,
+    state.phase === 'connected' &&
+      state.session &&
+      sessionIsLive(state.session) &&
+      !state.session.archivedAt
+      ? vmFolder
+      : undefined,
+  );
   const actions = useCodexTerminalActions({
+    vmFolder,
     desktop,
     isVM,
     vmHostId,
@@ -313,6 +346,9 @@ export function CodexTerminal({
       data-session-id={id}
       data-run-id={runId}
       onFocusCapture={(event) => {
+        if (screen.current?.contains(event.target)) lastComposer.current = null;
+        else if (event.target instanceof HTMLTextAreaElement)
+          lastComposer.current = event.target;
         if (reviewFocus.current && !reviewFocus.current.contains(event.target))
           reviewFocus.current = null;
       }}
@@ -345,7 +381,6 @@ export function CodexTerminal({
         onContinue={() => void actions.continueSession()}
         onOpenRunning={() => void actions.openRunning()}
         onReview={(button) => void actions.review(button)}
-        onProjectFiles={actions.projectFiles}
       />
       <div
         className="terminal-screen codex-terminal-screen"
