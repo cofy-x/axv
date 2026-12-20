@@ -106,6 +106,9 @@
 .app-empty-state > div {
   min-width: 0;
 }
+.app-empty-state > svg {
+  flex: none;
+}
 .app-empty-state strong {
   display: block;
   font-size: var(--ns-font-size-body);
@@ -170,18 +173,6 @@ p.fine-print {
   font-size: var(--ns-font-size-secondary);
   color: var(--ns-shadow);
   margin: 3px 0 0;
-}
-.codex-session-details {
-  font-size: var(--ns-font-size-secondary);
-  line-height: 1.45;
-}
-.codex-session-details code {
-  font: var(--ns-font-size-secondary) var(--ns-mono);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.codex-session-details > p {
-  margin: 12px 0 0;
 }
 @media (max-width: 599px) {
   .app-toolbar {

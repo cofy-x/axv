@@ -314,6 +314,7 @@ export function DialogOverlay({
 }) {
   const [value, setValue] = useState(options.input?.value ?? '');
   const ref = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const buttons = options.buttons ?? [
     { label: 'Cancel', value: 'cancel', cancel: true },
     { label: 'OK', value: 'ok', default: true },
@@ -348,6 +349,7 @@ export function DialogOverlay({
         className={`ns-dialog${options.size === 'wide' ? ' is-wide' : ''}`}
         onKeyDown={(event) => {
           event.stopPropagation();
+          if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             finish(buttons.find((button) => button.cancel));
@@ -366,6 +368,12 @@ export function DialogOverlay({
                 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
               ) ?? [],
             );
+            // Keep long messages keyboard-scrollable without adding a tab stop to short dialogs.
+            if (
+              body.current &&
+              body.current.scrollHeight > body.current.clientHeight
+            )
+              focusable.unshift(body.current);
             const current = focusable.indexOf(
               document.activeElement as HTMLElement,
             );
@@ -378,7 +386,7 @@ export function DialogOverlay({
         }}
       >
         <div className="ns-dialog-header">{options.title}</div>
-        <div className="ns-dialog-main">
+        <div ref={body} tabIndex={-1} className="ns-dialog-main">
           {options.showIcon !== false && <PixelIcon name="info" />}
           <div className="ns-dialog-copy">
             {options.message && (

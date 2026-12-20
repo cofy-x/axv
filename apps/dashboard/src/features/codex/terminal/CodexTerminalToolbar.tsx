@@ -15,6 +15,7 @@ import { CodexActivity } from '../CodexActivity';
 import {
   activityLabel,
   canReviewActivity,
+  shouldShowSessionActivity,
 } from '../../../shared/domains/codex/activity';
 import { codexMoreMenu } from '../menus';
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
@@ -115,6 +116,14 @@ export function CodexTerminalToolbar({
   onReview,
   onProjectFiles,
 }: CodexTerminalToolbarProps) {
+  const showActivity = shouldShowSessionActivity(state.session);
+  // The footer reports normal completion. Preserve distinct transport errors and feedback.
+  const message =
+    state.phase === 'ended' &&
+    state.session?.status === 'ended' &&
+    state.message === state.session.reason
+      ? undefined
+      : state.message;
   return (
     <>
       <div className="app-toolbar terminal-toolbar codex-primary-toolbar">
@@ -176,20 +185,22 @@ export function CodexTerminalToolbar({
           {state.session?.archivedAt && (
             <span className="codex-archived-label">Archived</span>
           )}
-          <div className="codex-terminal-activity">
-            <CodexActivity
-              activity={state.session?.activity}
-              stale={!!metadataError}
-            />
-            {canReviewActivity(state.session?.activity) && (
-              <Button
-                disabled={reviewing}
-                onClick={(event) => onReview(event.currentTarget)}
-              >
-                {reviewing ? 'Dismissing…' : 'Dismiss alert'}
-              </Button>
-            )}
-          </div>
+          {showActivity && (
+            <div className="codex-terminal-activity">
+              <CodexActivity
+                activity={state.session?.activity}
+                stale={!!metadataError}
+              />
+              {canReviewActivity(state.session?.activity) && (
+                <Button
+                  disabled={reviewing}
+                  onClick={(event) => onReview(event.currentTarget)}
+                >
+                  {reviewing ? 'Dismissing…' : 'Dismiss alert'}
+                </Button>
+              )}
+            </div>
+          )}
           <IconButton
             icon="more"
             label="More Codex actions"
@@ -212,12 +223,12 @@ export function CodexTerminalToolbar({
           />
         </div>
       </div>
-      {state.session?.activity?.reason && (
+      {showActivity && state.session?.activity?.reason && (
         <div className="terminal-message" role="status">
           {state.session.activity.reason}
         </div>
       )}
-      {(state.message || feedback || metadataError) && (
+      {(message || feedback || metadataError) && (
         <div
           className="terminal-message"
           role={
@@ -228,13 +239,11 @@ export function CodexTerminalToolbar({
               : 'alert'
           }
         >
-          {[
-            ...new Set(
-              [state.message, feedback, metadataError].filter(Boolean),
+          {[...new Set([message, feedback, metadataError].filter(Boolean))].map(
+            (message) => (
+              <div key={message}>{message}</div>
             ),
-          ].map((message) => (
-            <div key={message}>{message}</div>
-          ))}
+          )}
         </div>
       )}
       {state.session &&

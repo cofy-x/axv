@@ -1,3 +1,4 @@
+import './details.css';
 import { useState } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
@@ -33,29 +34,9 @@ function SessionDetails({
   };
   return (
     <div className="codex-session-details">
-      <dl className="info-list">
+      <dl className="info-list codex-run-summary">
         <dt>Name</dt>
         <dd>{sessionTitle(session)}</dd>
-        <dt>List</dt>
-        <dd>{session.archivedAt ? 'Archived' : 'Unarchived'}</dd>
-        <dt>Activity</dt>
-        <dd>{activityLabel(session.activity)}</dd>
-        {terminal && (
-          <>
-            <dt>Terminal</dt>
-            <dd>{terminal.connection}</dd>
-            <dt>Terminal size</dt>
-            <dd>
-              {terminal.cols} × {terminal.rows}
-            </dd>
-          </>
-        )}
-        {session.activity?.updatedAt && (
-          <>
-            <dt>Last activity</dt>
-            <dd>{new Date(session.activity.updatedAt).toLocaleString()}</dd>
-          </>
-        )}
         <dt>Target</dt>
         <dd>
           {isVMSession(session)
@@ -66,14 +47,36 @@ function SessionDetails({
         <dd>
           <code>{session.projectPath}</code>
         </dd>
-        <dt>Run</dt>
-        <dd>
-          <code>{session.runId}</code>
-        </dd>
-        <dt>Conversation</dt>
-        <dd>
-          <code>{session.conversationId || 'Not identified'}</code>
-        </dd>
+        <dt>Activity</dt>
+        <dd>{activityLabel(session.activity)}</dd>
+        {session.activity?.updatedAt && (
+          <>
+            <dt>Last activity</dt>
+            <dd>{new Date(session.activity.updatedAt).toLocaleString()}</dd>
+          </>
+        )}
+        <dt>Run status</dt>
+        <dd>{session.status}</dd>
+        <dt>Run started</dt>
+        <dd>{new Date(session.createdAt).toLocaleString()}</dd>
+        {session.endedAt && (
+          <>
+            <dt>Run ended</dt>
+            <dd>{new Date(session.endedAt).toLocaleString()}</dd>
+          </>
+        )}
+        <dt>List</dt>
+        <dd>{session.archivedAt ? 'Archived' : 'Unarchived'}</dd>
+        {terminal && (
+          <>
+            <dt>Terminal</dt>
+            <dd>{terminal.connection}</dd>
+            <dt>Terminal size</dt>
+            <dd>
+              {terminal.cols} × {terminal.rows}
+            </dd>
+          </>
+        )}
         <dt>Continuation</dt>
         <dd>
           {session.continuation.reason ||
@@ -82,6 +85,32 @@ function SessionDetails({
               active: 'This conversation has an active run.',
               unavailable: 'Saved history is unavailable.',
             }[session.continuation.state]}
+        </dd>
+      </dl>
+      {session.reason && <p>{session.reason}</p>}
+      {session.activity?.reason && <p>{session.activity.reason}</p>}
+      {session.attachCommand && (
+        <div className="codex-attach-command">
+          <div>
+            <strong>Attach command</strong>
+            <IconButton
+              icon="copy"
+              label="Copy Command"
+              onClick={() => void copy()}
+            />
+          </div>
+          <code>{session.attachCommand}</code>
+          {feedback && <p role={copyFailed ? 'alert' : 'status'}>{feedback}</p>}
+        </div>
+      )}
+      <dl className="info-list">
+        <dt>Run</dt>
+        <dd>
+          <code>{session.runId}</code>
+        </dd>
+        <dt>Conversation</dt>
+        <dd>
+          <code>{session.conversationId || 'Not identified'}</code>
         </dd>
         <dt>tmux session</dt>
         <dd>
@@ -95,39 +124,12 @@ function SessionDetails({
             'Default server'
           )}
         </dd>
-        <dt>Run status</dt>
-        <dd>{session.status}</dd>
-        <dt>Run started</dt>
-        <dd>{new Date(session.createdAt).toLocaleString()}</dd>
-        {session.endedAt && (
-          <>
-            <dt>Run ended</dt>
-            <dd>{new Date(session.endedAt).toLocaleString()}</dd>
-          </>
-        )}
       </dl>
-      {session.attachCommand && (
-        <>
-          <p className="codex-attach-command">
-            <strong>Attach command</strong>
-            <code>{session.attachCommand}</code>
-          </p>
-          <IconButton
-            icon="copy"
-            label="Copy Command"
-            onClick={() => void copy()}
-          />
-          {feedback && <p role={copyFailed ? 'alert' : 'status'}>{feedback}</p>}
-        </>
-      )}
-      {session.reason && <p>{session.reason}</p>}
-      {session.activity?.reason && <p>{session.activity.reason}</p>}
       <p>
-        Closing a Codex run window only detaches. End Session stops its run.
-        Continue starts a new run with saved history. Archiving does not stop
-        runs.
+        Closing the window detaches this run. End Session stops it. Archiving
+        keeps the run intact. Use Continue to start a run with saved history or
+        New Session to start a different conversation.
       </p>
-      <p>Choose New Session for a different conversation.</p>
     </div>
   );
 }
@@ -140,6 +142,8 @@ export async function showSessionDetails(
   const vmSession = isVMSession(session);
   const answer = await desktop.dialog({
     title: 'Codex Session Details',
+    size: 'wide',
+    showIcon: false,
     message: <SessionDetails session={session} terminal={terminal} />,
     buttons: [
       ...(vmSession ? [] : [{ label: 'Host Terminal', value: 'terminal' }]),

@@ -27,14 +27,6 @@
 .codex-archived-label {
   font-weight: bold;
 }
-.codex-attach-command code {
-  display: block;
-  margin: 5px 0 8px;
-  padding: 6px;
-  background: var(--ns-light);
-  box-shadow: var(--ns-recessed);
-  user-select: text;
-}
 .codex-terminal-screen {
   touch-action: none;
 }

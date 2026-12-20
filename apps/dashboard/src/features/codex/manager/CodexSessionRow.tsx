@@ -14,6 +14,7 @@ import { CodexActivity } from '../CodexActivity';
 import {
   canReviewActivity,
   hasActivityAction,
+  shouldShowSessionActivity,
 } from '../../../shared/domains/codex/activity';
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
 import { showSessionDetails } from '../details';
@@ -68,8 +69,7 @@ export function CodexSessionRow({
   const key = sessionKey(session);
   const vmSession = isVMSession(session);
   const ended = session.status === 'ended';
-  const showActivity =
-    !ended || (session.activity && session.activity.state !== 'unknown');
+  const showActivity = shouldShowSessionActivity(session);
   const shouldContinue = !!pendingRequestId || sessionCanContinue(session);
   const canContinue =
     !!pendingRequestId ||

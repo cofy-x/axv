@@ -21,6 +21,15 @@ export function activityLabel(activity?: CodexActivity) {
   return labels[activity?.state || 'unknown'];
 }
 
+/** An ended run can still have a real result or an alert awaiting review. */
+export function shouldShowSessionActivity(session?: CodexSessionRecord) {
+  return (
+    !!session &&
+    (session.status !== 'ended' ||
+      (session.activity?.state ?? 'unknown') !== 'unknown')
+  );
+}
+
 export function canReviewActivity(activity?: CodexActivity) {
   return (
     !!activity?.eventId &&

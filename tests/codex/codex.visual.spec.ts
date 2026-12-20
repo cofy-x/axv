@@ -75,7 +75,13 @@ for (const viewport of [
     await codexSessionAction(page, window, 'Rename');
     const rename = page.getByRole('dialog', { name: 'Rename Codex Session' });
     const name = 'Review project updates and next steps ✓';
-    await rename.getByLabel('Session name', { exact: true }).fill(name);
+    const sessionName = rename.getByLabel('Session name', { exact: true });
+    await sessionName.fill(name);
+    await sessionName.dispatchEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+    });
+    await expect(sessionName).toBeFocused();
     await expect(
       rename.getByRole('button', { name: 'Rename', exact: true }),
     ).toBeInViewport();
@@ -149,6 +155,11 @@ for (const viewport of [
     await expect(more).toBeFocused();
     await codexSessionAction(page, window, 'Details');
     const details = page.getByRole('dialog', { name: 'Codex Session Details' });
+    const title = details.getByText('Codex Session Details', { exact: true });
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(details.getByText('Name', { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
     await expect(
       details.getByRole('button', { name: 'Copy Command', exact: true }),
     ).toBeInViewport();
@@ -159,6 +170,24 @@ for (const viewport of [
       }),
     ).toBeInViewport();
     await capture('codex-session-details');
+    if (viewport.width === 390) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const close = details.getByRole('button', { name: 'Close', exact: true });
+      await close.focus();
+      await close.press('Tab');
+      const body = details.locator('.ns-dialog-main');
+      await expect(body).toBeFocused();
+      await body.press('PageDown');
+      await expect
+        .poll(() => body.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0);
+      await expect(title).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width: 568, height: 320 });
+      await expect(title).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize(viewport);
+    }
     await details
       .getByRole('button', { name: 'Host Terminal', exact: true })
       .click();
@@ -285,6 +314,10 @@ for (const viewport of [
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(viewport.width);
+    await expect(window.getByTestId('codex-activity')).toHaveCount(0);
+    await expect(
+      window.getByText('Session ended.', { exact: true }),
+    ).toHaveCount(0);
     await capture('codex-ended-run');
     await continueButton.click();
     const continuation = page.getByRole('dialog', {

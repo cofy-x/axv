@@ -192,6 +192,8 @@
   background: #0004;
 }
 .ns-dialog {
+  display: flex;
+  flex-direction: column;
   width: 430px;
   max-width: 100%;
   max-height: calc(100% - 12px);
@@ -218,6 +220,7 @@
   }
 }
 .ns-dialog-header {
+  flex: none;
   padding: 5px 8px;
   background: var(--ns-text);
   color: var(--ns-white);
@@ -228,9 +231,15 @@
 }
 .ns-dialog-main {
   display: flex;
+  min-height: 64px;
+  overflow: auto;
+  overscroll-behavior: contain;
   gap: 16px;
   padding: 24px 22px 16px;
   align-items: flex-start;
+}
+.ns-dialog-main:focus-visible {
+  outline-offset: -3px;
 }
 .ns-dialog-copy {
   flex: 1;
@@ -242,6 +251,7 @@
 }
 .ns-dialog-actions {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   gap: 12px;
   padding: 8px 20px 20px;

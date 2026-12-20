@@ -1,0 +1,42 @@
+.codex-session-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-size: var(--ns-font-size-secondary);
+  line-height: 1.45;
+}
+.codex-session-details code {
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.codex-session-details p {
+  margin: 0;
+}
+.codex-session-details .info-list {
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 5px 10px;
+}
+.codex-run-summary {
+  padding: 10px 12px;
+  background: var(--ns-surface-muted);
+  box-shadow: var(--ns-recessed);
+}
+.codex-attach-command > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.codex-attach-command code {
+  display: block;
+  padding: 8px 10px;
+  background: var(--ns-light);
+  box-shadow: var(--ns-recessed);
+  line-height: 1.4;
+}
+.codex-session-details > p:last-child {
+  padding-top: 10px;
+  border-top: 1px solid var(--ns-mid);
+  color: var(--ns-text-subtle);
+}
