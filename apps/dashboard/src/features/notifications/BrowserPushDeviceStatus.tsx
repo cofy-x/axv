@@ -1,5 +1,12 @@
 import type { useBrowserPushSubscription } from './useBrowserPushSubscription';
 
+const permissionLabels = {
+  default: 'Not decided',
+  denied: 'Blocked',
+  granted: 'Allowed',
+  unsupported: 'Unavailable',
+};
+
 export function BrowserPushDeviceStatus({
   permission,
   browserSubscribed,
@@ -18,9 +25,9 @@ export function BrowserPushDeviceStatus({
 >) {
   return (
     <>
-      <dl className="info-list">
+      <dl className="info-list notification-device-status">
         <dt>Browser permission</dt>
-        <dd>{permission}</dd>
+        <dd>{permissionLabels[permission]}</dd>
         <dt>Browser subscription</dt>
         <dd>
           {browserSubscribed

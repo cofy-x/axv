@@ -51,21 +51,41 @@
   gap: 5px 8px;
   margin-top: 3px;
 }
-.github-review-scan-toggle,
-.github-review-schedule-fields {
+.github-review-scan-toggle {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.github-review-scan-toggle > .github-review-global-meta {
+  padding: 2px 7px;
+  background: var(--ns-surface-muted);
+  box-shadow: var(--ns-recessed);
 }
 .github-review-schedule-fields {
-  gap: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px 20px;
+  margin-top: 12px;
 }
 .github-review-app .github-review-schedule-fields .ns-field-label {
-  margin-block: 2px;
+  margin: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
-.github-review-saved-budget {
-  margin-block: 4px 0;
+.github-review-schedule-fields .ns-field {
+  width: 78px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.github-review-global-block .github-review-saved-budget {
+  margin: 12px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ns-mid);
+  font-variant-numeric: tabular-nums;
 }
 @container (max-width: 500px) {
   .github-review-provider-list {

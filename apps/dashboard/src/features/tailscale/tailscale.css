@@ -5,6 +5,7 @@
   min-height: 0;
 }
 .tailscale-content {
+  container: tailscale / inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -101,12 +102,12 @@
 .tailscale-step {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
+  gap: 6px;
+  padding: 5px 6px;
   border: 1px solid var(--ns-mid);
   background: var(--ns-light);
-  color: var(--ns-shadow);
-  font-size: 11px;
+  color: var(--ns-text-secondary);
+  font-size: var(--ns-font-size-secondary);
 }
 .tailscale-step.is-done {
   border-color: var(--axv-success-accent);
@@ -120,7 +121,24 @@
   box-shadow: var(--ns-recessed);
 }
 .tailscale-step-marker {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1px solid var(--ns-mid);
+  font-size: 11px;
   font-weight: bold;
+}
+.tailscale-step.is-active .tailscale-step-marker {
+  color: var(--ns-white);
+  background: var(--ns-text-dark);
+  border-color: var(--ns-text-dark);
+}
+.tailscale-step.is-done .tailscale-step-marker {
+  color: var(--ns-white);
+  background: var(--axv-success-strong);
+  border-color: var(--axv-success-strong);
 }
 .tailscale-summary > p {
   margin: 0 0 8px;
@@ -219,9 +237,14 @@
 .tailscale-help p {
   margin: 6px 0 0;
 }
-@media (max-width: 599px) {
+@container tailscale (max-width: 320px) {
   .tailscale-steps {
-    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .tailscale-step {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
   }
   .tailscale-content .info-list {
     grid-template-columns: auto minmax(0, 1fr);

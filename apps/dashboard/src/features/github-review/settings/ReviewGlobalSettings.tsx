@@ -59,7 +59,6 @@ function ReviewConnectionRow({
           !connection.connected &&
           connection.available && (
             <Button
-              primary
               aria-label={`Connect ${label}`}
               disabled={disabled}
               onClick={onConnect}

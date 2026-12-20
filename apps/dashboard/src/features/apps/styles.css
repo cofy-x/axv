@@ -1,4 +1,5 @@
 .applications-app {
+  container: applications / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -71,8 +72,8 @@
 .applications-heading > span,
 .applications-count,
 .applications-meta {
-  color: var(--ns-shadow);
-  font-size: 11px;
+  color: var(--ns-text-subtle);
+  font-size: var(--ns-font-size-secondary);
 }
 .applications-count {
   padding: 2px 7px;
@@ -138,29 +139,12 @@
 .applications-review .applications-actions {
   margin-top: 12px;
 }
-.applications-empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 14px;
+.applications-section > .app-empty-state {
   margin-top: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--ns-mid);
-  background: var(--ns-light);
-  box-shadow: var(--ns-recessed);
 }
-.applications-empty-body {
-  flex: 1;
-  min-width: 180px;
-}
-.applications-empty-title {
-  margin: 0 !important;
-  font-size: 12px;
-  font-weight: bold;
-  color: var(--ns-text);
-}
-.applications-empty .applications-meta {
+.applications-section > .app-empty-state p {
+  max-width: none;
   margin: 4px 0 0;
 }
 .applications-list {
@@ -226,7 +210,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  color: var(--ns-shadow);
+  color: var(--ns-text-subtle);
   font-size: 11px;
 }
 .applications-pill {
@@ -276,15 +260,10 @@
 }
 .applications-search-input {
   width: 170px;
-  max-width: 100%;
-  min-height: 26px;
-  padding: 3px 8px;
-  border: 1px solid var(--ns-mid);
-  background: var(--ns-light);
-  color: var(--ns-text);
-  box-shadow: var(--ns-recessed);
-  font: inherit;
-  font-size: 11px;
+  font-size: var(--ns-font-size-secondary);
+}
+.applications-search-input::-webkit-search-cancel-button {
+  display: none;
 }
 .applications-group {
   margin-top: 14px;
@@ -297,13 +276,13 @@
 }
 .applications-group-head h3 {
   margin: 0;
-  color: var(--ns-shadow);
+  color: var(--ns-text-subtle);
   font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .applications-group-head span {
-  color: var(--ns-shadow);
+  color: var(--ns-text-subtle);
   font-size: 11px;
 }
 .applications-builtin {
@@ -352,13 +331,13 @@
 .applications-app > .ns-status {
   flex-shrink: 0;
 }
-@media (max-width: 599px) {
+@container applications (max-width: 540px) {
   .applications-content {
     padding: 11px;
   }
   .applications-add-panel,
   .applications-review,
-  .applications-empty,
+  .applications-section > .app-empty-state,
   .applications-row {
     padding: 10px;
   }

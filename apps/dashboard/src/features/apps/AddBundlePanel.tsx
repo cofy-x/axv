@@ -84,8 +84,8 @@ export function AddBundlePanel({
         <Button onClick={onClose}>Close</Button>
       </div>
       <p className="applications-meta">
-        Upload a `.zip` bundle containing <code>axv-app.json</code> and static
-        web assets (ESM, CSS, WASM, icons).
+        Upload a ZIP bundle containing <code>axv-app.json</code> and static web
+        assets (ESM, CSS, WASM, icons).
       </p>
       <Field
         label="App bundle (.zip)"

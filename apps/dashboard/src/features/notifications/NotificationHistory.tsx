@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { IconButton } from '@cofy-x/axv-nextstep';
+import { IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { NotificationDetails } from './NotificationDetails';
@@ -157,7 +157,18 @@ export function NotificationHistory({
           </p>
         )}
         {!snapshot && !resource.error && <p role="status">Loading history…</p>}
-        {snapshot?.events.length === 0 && <p>No notifications recorded.</p>}
+        {snapshot?.events.length === 0 && (
+          <div className="app-empty-state">
+            <PixelIcon name="notification-bell" size={32} />
+            <div>
+              <strong>No notifications recorded.</strong>
+              <p>
+                Alerts from agents, tasks and GitHub reviews appear here with
+                their delivery status.
+              </p>
+            </div>
+          </div>
+        )}
         {!!snapshot?.events.length && (
           <ul
             className="notification-history"

@@ -9,6 +9,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  padding-top: 5px;
 }
 .notifications-app .ns-tab-panel {
   display: flex;
@@ -181,10 +182,12 @@
   overflow-wrap: anywhere;
 }
 
+.notifications-content .notification-device-status {
+  padding: 10px 12px;
+  box-shadow: var(--ns-recessed);
+  background: var(--ns-surface-muted);
+  font-size: var(--ns-font-size-secondary);
+}
 .notification-browser-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  padding-block: 4px;
-  background: var(--ns-face);
+  margin-top: 12px;
 }

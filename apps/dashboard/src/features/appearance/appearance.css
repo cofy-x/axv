@@ -29,9 +29,11 @@
 .wallpaper-swatch {
   flex: 1;
   min-width: 0;
-  border: 1px solid transparent;
+  border: 1px solid var(--ns-shadow);
   padding: 3px;
-  background: transparent;
+  color: var(--ns-text);
+  background: var(--ns-surface-raised);
+  box-shadow: var(--ns-raised);
   font: inherit;
   font-size: var(--ns-font-size-secondary);
   cursor: default;
@@ -40,15 +42,20 @@
   display: block;
   height: 55px;
   width: 100%;
-  border: 1px solid #262626;
-  box-shadow:
-    inset 1px 1px #999,
-    1px 1px #fff;
+  border: 1px solid var(--ns-text-dark);
+  box-shadow: inset 1px 1px var(--ns-border);
   margin-bottom: 5px;
 }
+.wallpaper-swatch[aria-pressed='false']:hover:enabled:not(:active) {
+  background: var(--ns-surface-muted);
+}
+.wallpaper-swatch:active:not(:disabled),
 .wallpaper-swatch[aria-pressed='true'] {
   border-color: var(--ns-text);
-  box-shadow: inset 1px 1px var(--ns-shadow);
+  color: var(--ns-white);
+  background: var(--ns-text-dark);
+  box-shadow: var(--ns-recessed);
+  font-weight: bold;
 }
 .wallpaper-swatch:focus-visible {
   outline-offset: 2px;
@@ -80,7 +87,7 @@
   margin: 0;
 }
 .preferences-row > .ns-button {
-  flex-shrink: 0;
+  flex: 0 0 126px;
 }
 
 .preferences-status:empty {

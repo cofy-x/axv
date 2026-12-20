@@ -10,8 +10,6 @@ interface InstalledAppsSectionProps {
   loading: boolean;
   snapshotError: string;
   disabled: boolean;
-  addPanelOpen: boolean;
-  onOpenAddPanel: () => void;
   onOpenApplication: (app: AppRecord) => void;
   onToggleEnabled: (app: AppRecord) => void;
   onExportData: (app: AppRecord) => void;
@@ -45,8 +43,6 @@ export function InstalledAppsSection({
   loading,
   snapshotError,
   disabled,
-  addPanelOpen,
-  onOpenAddPanel,
   onOpenApplication,
   onToggleEnabled,
   onExportData,
@@ -72,21 +68,15 @@ export function InstalledAppsSection({
             Installed applications are unavailable until the catalog refreshes.
           </p>
         ) : installed.length === 0 ? (
-          <div className="applications-empty">
-            <div className="applications-empty-body">
-              <p className="applications-empty-title">No apps installed yet</p>
-              <p className="applications-meta">
-                Install a `.zip` app bundle or try the built-in Checklist
+          <div className="app-empty-state">
+            <PixelIcon name="applications" size={32} />
+            <div>
+              <strong>No apps installed yet</strong>
+              <p>
+                Use Install app to add a ZIP bundle or try the Checklist
                 example.
               </p>
             </div>
-            {!addPanelOpen && (
-              <div className="applications-actions">
-                <Button disabled={disabled} onClick={onOpenAddPanel}>
-                  Install app
-                </Button>
-              </div>
-            )}
           </div>
         ) : (
           <ul className="applications-list">

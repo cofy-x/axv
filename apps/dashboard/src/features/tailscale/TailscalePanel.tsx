@@ -36,9 +36,9 @@ function connectionSteps(
   const httpsStatus: StepStatus =
     state === 'ready' ? 'done' : state === 'needs-https' ? 'active' : 'pending';
   return [
-    { id: 'enable', label: '1. Enable', status: enableStatus },
-    { id: 'signin', label: '2. Sign in', status: signInStatus },
-    { id: 'https', label: '3. HTTPS', status: httpsStatus },
+    { id: 'enable', label: 'Enable', status: enableStatus },
+    { id: 'signin', label: 'Sign in', status: signInStatus },
+    { id: 'https', label: 'HTTPS', status: httpsStatus },
   ];
 }
 
@@ -178,15 +178,18 @@ export function TailscaleDetails({
         </div>
         {steps.length > 0 && (
           <ol className="tailscale-steps" aria-label="Setup progress">
-            {steps.map((step) => (
+            {steps.map((step, index) => (
               <li
                 key={step.id}
                 className={`tailscale-step is-${step.status}`}
                 aria-current={step.status === 'active' ? 'step' : undefined}
               >
                 <span className="tailscale-step-marker" aria-hidden="true">
-                  {step.status === 'done' ? '✓' : '·'}
+                  {step.status === 'done' ? '✓' : index + 1}
                 </span>
+                {step.status === 'done' && (
+                  <span className="visually-hidden">Completed</span>
+                )}
                 <span>{step.label}</span>
               </li>
             ))}

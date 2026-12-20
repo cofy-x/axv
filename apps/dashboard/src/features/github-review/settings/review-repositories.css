@@ -12,6 +12,10 @@
   margin: 0;
 }
 
+.github-review-repository-list > .github-review-detail {
+  margin: 0;
+}
+
 .github-review-repository-list > ul {
   margin: 0;
   padding: 0;

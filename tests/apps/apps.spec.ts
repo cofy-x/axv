@@ -26,6 +26,31 @@ test.describe('Apps platform', () => {
     await cleanupApps(request, baseURL!, TEST_IDS);
   });
 
+  test('empty app lists keep one install action and return focus after clearing the filter', async ({
+    page,
+  }) => {
+    const manager = await openApplicationManager(page);
+    await expect(manager.getByText('No apps installed yet')).toBeVisible();
+    await expect(
+      manager.getByRole('button', { name: 'Install app', exact: true }),
+    ).toHaveCount(1);
+    const filter = manager.getByRole('searchbox', {
+      name: 'Filter built-in applications',
+    });
+    const clear = manager.getByRole('button', { name: 'Clear filter' });
+    await expect(clear).toBeDisabled();
+    await filter.fill('nonexistent-builtin');
+    await expect(
+      manager.getByText(/No built-in applications match/),
+    ).toBeVisible();
+    await clear.click();
+    await expect(filter).toHaveValue('');
+    await expect(filter).toBeFocused();
+    await expect(
+      manager.getByRole('button', { name: 'Open Codex', exact: true }),
+    ).toBeVisible();
+  });
+
   test('installs the multi-file Checklist bundle, persists KV across reload, shows notifications, and manages lifecycle', async ({
     page,
   }) => {

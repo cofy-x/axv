@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
 import { describeBuiltin, groupBuiltins } from './package-utils';
@@ -23,6 +23,7 @@ export function BuiltinApplicationsSection({
   renderDesktopOption,
 }: BuiltinApplicationsSectionProps) {
   const [filter, setFilter] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const grouped = useMemo(() => groupBuiltins(builtins), [builtins]);
   const query = filter.trim().toLowerCase();
 
@@ -97,29 +98,35 @@ export function BuiltinApplicationsSection({
         </div>
         <div className="applications-search">
           <input
+            ref={search}
             type="search"
-            className="ns-field-input applications-search-input"
+            className="ns-field applications-search-input"
             aria-label="Filter built-in applications"
             placeholder="Filter apps…"
             value={filter}
             onChange={(event) => setFilter(event.currentTarget.value)}
           />
-          {filter && <Button onClick={() => setFilter('')}>Clear</Button>}
+          <Button
+            disabled={!filter}
+            aria-label="Clear filter"
+            onClick={() => {
+              setFilter('');
+              search.current?.focus();
+            }}
+          >
+            Clear
+          </Button>
         </div>
       </div>
 
       {!hasMatches ? (
-        <div className="applications-empty">
-          <div className="applications-empty-body">
-            <p className="applications-empty-title">
+        <div className="app-empty-state" role="status">
+          <PixelIcon name="info" size={32} />
+          <div>
+            <strong>
               No built-in applications match &ldquo;{filter.trim()}&rdquo;
-            </p>
-            <p className="applications-meta">
-              Try searching by app name or capability.
-            </p>
-          </div>
-          <div className="applications-actions">
-            <Button onClick={() => setFilter('')}>Clear filter</Button>
+            </strong>
+            <p>Try searching by app name or capability.</p>
           </div>
         </div>
       ) : (

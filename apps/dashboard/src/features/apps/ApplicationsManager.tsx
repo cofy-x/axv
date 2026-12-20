@@ -449,8 +449,6 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
           loading={loading}
           snapshotError={snapshot.error ?? ''}
           disabled={disabled}
-          addPanelOpen={addPanelOpen}
-          onOpenAddPanel={() => setAddPanelOpen(true)}
           onOpenApplication={openApplication}
           onToggleEnabled={(app) => toggleEnabled(app, snapshot.storeId)}
           onExportData={(app) => exportData(app, snapshot.storeId)}

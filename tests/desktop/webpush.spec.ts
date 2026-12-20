@@ -447,8 +447,9 @@ test('denied permission does not prepare keys or register a worker', async ({
     touch,
   );
   await expect(
-    browserPanel(page).getByText('denied', { exact: true }),
+    browserPanel(page).getByText('Blocked', { exact: true }),
   ).toBeVisible();
+  expect((await browserState(page)).permission).toBe('denied');
   expect(state.writes).toEqual([]);
   expect((await browserState(page)).registers).toBe(0);
 });
