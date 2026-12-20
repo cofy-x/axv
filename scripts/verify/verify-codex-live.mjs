@@ -198,22 +198,17 @@ for (const signal of ['SIGINT', 'SIGTERM'])
 
 async function openSession(page) {
   await page.goto(server.base);
-  // Launcher availability is discovered asynchronously. Menus capture their
-  // items when opened, so wait for discovery before opening Applications.
-  await expect(
-    page.getByRole('group', { name: 'Desktop icons' }).getByRole('button', {
-      name: 'Codex',
-      exact: true,
-      includeHidden: true,
-    }),
-  ).toHaveCount(1);
+  // Desktop shortcuts and Dock pins are optional. Use the application menu.
   await page
     .getByRole('button', { name: 'Workspace menu', exact: true })
     .click();
   await page
     .getByRole('menuitem', { name: 'Applications', exact: true })
     .click();
-  await page.getByRole('menuitem', { name: 'Codex', exact: true }).click();
+  await page
+    .getByRole('menu', { name: 'Applications', exact: true })
+    .getByRole('menuitem', { name: 'Codex', exact: true })
+    .click();
   const sessions = page
     .locator('.ns-window.is-active[data-app-id="codex"]')
     .getByRole('button', { name: 'Sessions', exact: true });
@@ -280,13 +275,27 @@ async function requestModel(window, prompt, expected) {
   ).toHaveCount(0);
 }
 
-async function identifiedRun() {
+async function identifiedRun(window) {
+  let skippedUpdate = false;
   await expect
     .poll(
       async () => {
         ({ session } = await json(
           `/host/codex/sessions/${session.id}/runs/${session.runId}`,
         ));
+        if (session.status === 'starting' && !skippedUpdate) {
+          // An optional CLI update prompt blocks conversation creation. Skip
+          // it for this process only. Never confirm trust or permission prompts.
+          const screen = await window
+            .locator('.xterm-accessibility-tree')
+            .innerText();
+          if (/Update available/i.test(screen) && /esc\s+skip/i.test(screen)) {
+            await window
+              .getByLabel('Codex terminal input', { exact: true })
+              .press('Escape');
+            skippedUpdate = true;
+          }
+        }
         return session.status === 'running' && !!session.conversationId;
       },
       {
@@ -326,7 +335,7 @@ try {
   });
   const page = await context.newPage();
   let window = await openSession(page);
-  await identifiedRun();
+  await identifiedRun(window);
   const conversationId = session.conversationId;
   const token = randomUUID().replaceAll('-', '').slice(0, 8);
   await requestModel(
@@ -411,7 +420,7 @@ try {
   ]);
   assert.notEqual(restoredRuntime, runtime);
   window = await openSession(page);
-  await identifiedRun();
+  await identifiedRun(window);
   assert.notEqual(session.activity?.eventId, completedActivity.eventId);
   assert.notEqual(session.activity?.turnId, completedActivity.turnId);
   await requestModel(
