@@ -8,10 +8,18 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { IconButton } from '@cofy-x/axv-nextstep';
+import {
+  Button,
+  ButtonGroup,
+  IconButton,
+  PixelIcon,
+} from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useSharedDesktopAttention } from '../../shared/desktop/DesktopAttentionContext';
-import { openCodexSession } from '../../shared/desktop/app-launchers';
+import {
+  openCodexSession,
+  openNotificationHistory,
+} from '../../shared/desktop/app-launchers';
 import { useDraftNamespace } from '../../shared/drafts/context';
 import { sessionKey } from '../../shared/domains/codex/api';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
@@ -158,7 +166,36 @@ export function WelcomeWorkspace({
     if (resumeRequests.pending(key)) pendingContinueKeys.add(key);
   }
 
-  if (!hasContent) return null;
+  const filters = [
+    { id: 'all', label: 'All', count: 0, empty: '' },
+    {
+      id: 'alerts',
+      label: 'Alerts',
+      count: attentionItems.length,
+      empty: 'No pending approvals, alerts, or PR reviews right now.',
+    },
+    {
+      id: 'codex',
+      label: 'Codex',
+      count: codexCount,
+      empty: 'No active or recent Codex sessions.',
+    },
+    {
+      id: 'vms',
+      label: 'VMs',
+      count: compute.machines.length,
+      empty: 'No virtual machines.',
+    },
+    {
+      id: 'projects',
+      label: 'Projects',
+      count: totalProjects,
+      empty: 'No projects.',
+    },
+  ] as const;
+  const emptyFocus = filters.find(
+    (tab) => tab.id === focusTab && tab.count === 0,
+  )?.empty;
 
   async function openTerminal(machine: Machine) {
     if (openingTerminalId) return;
@@ -229,7 +266,7 @@ export function WelcomeWorkspace({
   return (
     <section className="welcome-workspace" aria-label="Workspace overview">
       <div className="welcome-workspace-header">
-        <div>
+        <div className="welcome-workspace-title">
           <h2>Workspace</h2>
           {summaryParts.length > 0 && (
             <span className="welcome-workspace-summary">
@@ -237,6 +274,7 @@ export function WelcomeWorkspace({
             </span>
           )}
         </div>
+        <Button onClick={() => openNotificationHistory(desktop)}>Inbox</Button>
         <IconButton
           icon="refresh"
           label="Refresh workspace"
@@ -255,54 +293,41 @@ export function WelcomeWorkspace({
         </p>
       )}
 
-      <nav
-        className="welcome-mobile-focus"
-        aria-label="Mobile workspace focus"
-        data-testid="welcome-mobile-focus"
-      >
-        {(
-          [
-            { id: 'all', label: 'All', count: 0 },
-            {
-              id: 'alerts',
-              label: 'Alerts',
-              count: attentionItems.length,
-            },
-            {
-              id: 'codex',
-              label: 'Codex',
-              count: codexCount,
-            },
-            { id: 'vms', label: 'VMs', count: compute.machines.length },
-            { id: 'projects', label: 'Projects', count: totalProjects },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`welcome-focus-tab${focusTab === tab.id ? ' is-active' : ''}${tab.id === 'alerts' && tab.count > 0 ? ' is-attention' : ''}`}
-            aria-pressed={focusTab === tab.id}
-            data-focus-tab={tab.id}
-            onClick={() => dispatch({ type: 'setFocusTab', tab: tab.id })}
-          >
-            <span>{tab.label}</span>
-            {tab.count > 0 && (
-              <span className="welcome-focus-count">{tab.count}</span>
-            )}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="welcome-focus-tab"
-          onClick={() => desktop.openApp('notifications')}
-        >
-          Inbox
-        </button>
-      </nav>
+      {!hasContent ? (
+        <div className="app-empty-state">
+          <PixelIcon name="workspace" size={32} />
+          <div>
+            <strong>Recent work</strong>
+            <p>
+              Your VMs, projects and Codex sessions appear here. Use <b>Jump</b>{' '}
+              in the top bar to find an app or switch windows.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <ButtonGroup label="Filter workspace" className="welcome-focus">
+          {filters.map((tab) => (
+            <Button
+              key={tab.id}
+              className={
+                tab.id === 'alerts' && tab.count > 0 ? 'is-attention' : ''
+              }
+              aria-pressed={focusTab === tab.id}
+              data-focus-tab={tab.id}
+              onClick={() => dispatch({ type: 'setFocusTab', tab: tab.id })}
+            >
+              <span>{tab.label}</span>
+              {tab.count > 0 && (
+                <span className="welcome-focus-count">{tab.count}</span>
+              )}
+            </Button>
+          ))}
+        </ButtonGroup>
+      )}
 
-      {focusTab === 'alerts' && attentionItems.length === 0 && (
+      {hasContent && emptyFocus && (
         <p className="welcome-focus-empty" role="status">
-          No pending approvals, alerts, or PR reviews right now.
+          {emptyFocus}
         </p>
       )}
 

@@ -180,7 +180,7 @@ test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects wi
   await page.goto('/');
 
   const welcome = page.locator('[data-app-id="welcome"]');
-  const focusBar = welcome.getByTestId('welcome-mobile-focus');
+  const focusBar = welcome.getByRole('group', { name: 'Filter workspace' });
   await expect(focusBar).toBeVisible();
   await expect(
     focusBar.locator('[data-focus-tab="alerts"] .welcome-focus-count'),
@@ -205,6 +205,24 @@ test('Mobile Focus Mode filters Host & VM alerts, sessions, VMs, and projects wi
     welcome.getByRole('region', { name: 'Recent projects' }),
   ).toContainText('mobile-app');
 
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(focusBar).toBeVisible();
+  await expect(focusBar.locator('[data-focus-tab="projects"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await focusBar.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(actionRegion).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(focusBar).toBeVisible();
+  expect(
+    await focusBar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+  ).toBe(true);
+  await expect(focusBar.locator('[data-focus-tab="projects"]')).toBeInViewport({
+    ratio: 1,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
   await focusBar.locator('[data-focus-tab="alerts"]').click();
   await expect(actionRegion).toContainText('Fix mobile build');
   await expect(actionRegion).toContainText('example/service #88');

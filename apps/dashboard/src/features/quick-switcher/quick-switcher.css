@@ -27,6 +27,9 @@
   color: #f0f0f0;
   border-bottom: 1px solid var(--ns-shadow);
 }
+.quick-switcher-header .ns-button {
+  align-self: stretch;
+}
 .quick-switcher-input {
   flex: 1;
   min-width: 0;
@@ -38,7 +41,7 @@
   font: 13px var(--ns-font);
 }
 .quick-switcher-input:focus {
-  outline: 2px solid #2763a5;
+  outline: 2px solid var(--ns-focus-ring);
   outline-offset: -1px;
 }
 .quick-switcher-filter-bar {
@@ -59,31 +62,32 @@
   list-style: none;
   margin: 0;
   padding: 4px;
+  background: var(--ns-surface-raised);
+  box-shadow: var(--ns-recessed);
 }
 .quick-switcher-group-header {
-  padding: 6px 8px 3px;
-  font-size: 10px;
+  padding: 5px 8px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #4f4f4f;
+  color: var(--ns-text-secondary);
 }
 .quick-switcher-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border: 0;
   background: transparent;
   color: var(--ns-text);
   text-align: left;
   cursor: pointer;
-  font: 12px var(--ns-font);
+  font: var(--ns-font-size-body)/1.3 var(--ns-font);
 }
-.quick-switcher-item.is-selected,
-.quick-switcher-item:hover {
-  background: #272727;
+.quick-switcher-item.is-selected {
+  background: var(--ns-text-dark);
   color: var(--ns-white);
 }
 .quick-switcher-item-body {
@@ -99,28 +103,28 @@
   text-overflow: ellipsis;
 }
 .quick-switcher-item-subtitle {
-  font-size: 11px;
+  font-size: var(--ns-font-size-secondary);
   color: var(--ns-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.quick-switcher-item.is-selected .quick-switcher-item-subtitle,
-.quick-switcher-item:hover .quick-switcher-item-subtitle {
-  color: #d6d6d6;
+.quick-switcher-item.is-selected .quick-switcher-item-subtitle {
+  color: var(--ns-surface-muted);
 }
 .quick-switcher-badge {
   flex: none;
+  min-width: 52px;
+  text-align: center;
   padding: 1px 6px;
   border: 1px solid var(--ns-shadow);
   background: var(--ns-light);
   color: var(--ns-text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.4;
 }
-.quick-switcher-item.is-selected .quick-switcher-badge,
-.quick-switcher-item:hover .quick-switcher-badge {
+.quick-switcher-item.is-selected .quick-switcher-badge {
   border-color: var(--ns-mid);
   background: #3d3d3d;
   color: var(--ns-white);
@@ -140,4 +144,17 @@
   background: #d4d4d4;
   font-size: 11px;
   color: var(--ns-text-subtle);
+}
+@media (max-width: 380px) {
+  .quick-switcher-footer > :last-child {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .quick-switcher-input {
+    font-size: 16px;
+  }
+  .quick-switcher-footer {
+    display: none;
+  }
 }

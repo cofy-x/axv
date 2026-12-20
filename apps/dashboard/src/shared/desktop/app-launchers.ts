@@ -27,6 +27,14 @@ export function openNotificationSettings(desktop: DesktopAPI) {
   desktop.updateWindowState(id, { notificationTab: 'settings' });
 }
 
+export function openNotificationHistory(desktop: DesktopAPI) {
+  const id = desktop.openApp('notifications');
+  desktop.updateWindowState(id, {
+    notificationTab: 'history',
+    notificationReference: undefined,
+  });
+}
+
 export interface CloudflarePublishTarget {
   binding: VMProjectBinding;
   port: number;

@@ -6,6 +6,7 @@ import {
   openGitHubReviewTarget,
   openHostProject,
   openMachineInspector,
+  openNotificationHistory,
   openVMProject,
 } from '../../shared/desktop/app-launchers';
 import {
@@ -119,11 +120,7 @@ export function buildQuickSwitcherItems({
       id: `window:${win.id}`,
       group: 'Open windows',
       title: win.title,
-      subtitle:
-        desktop.workspaces.length > 1 ||
-        win.workspaceId !== desktop.currentWorkspaceId
-          ? `${wsLabel} · ${stateLabel}`
-          : `${app?.title || win.appId} · ${stateLabel}`,
+      subtitle: wsLabel,
       badge: stateLabel,
       keywords: `${win.appId} ${app?.title || ''} ${wsLabel} window`,
       icon: app?.icon || 'workspace',
@@ -195,7 +192,7 @@ export function buildQuickSwitcherItems({
       id: `vm-project:${project.id}`,
       group: 'Projects',
       title: project.name,
-      subtitle: `VM · /projects/${project.root}`,
+      subtitle: project.root ? `/projects/${project.root}` : '/projects',
       badge: 'VM Project',
       keywords: `${project.root} vm project`,
       icon: 'project',
@@ -216,7 +213,7 @@ export function buildQuickSwitcherItems({
       id: `host-project:${project.id}`,
       group: 'Projects',
       title: label,
-      subtitle: `Host · ${project.rootPath}`,
+      subtitle: project.rootPath,
       badge: 'Host Project',
       keywords: `${project.rootPath} host project`,
       icon: 'folder',
@@ -308,7 +305,7 @@ export function buildQuickSwitcherItems({
       keywords: 'notifications web push alert',
       icon: 'notification-bell',
       onSelect: () => {
-        desktop.openApp('notifications');
+        openNotificationHistory(desktop);
         onClose();
       },
     },

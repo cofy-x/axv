@@ -8,7 +8,7 @@ Run `axv` to start or reopen the workstation; background services survive closin
 
 - **Workspaces & windows:** Switch across four workspaces (`Alt+1–4`), jump to open/minimized windows via **Window Overview**, or search sessions, VMs, projects, and apps with **Quick Switcher** (`Cmd/Ctrl+K`; `Cmd+K` / `Ctrl+Shift+K` inside terminals). Folding, minimizing, and switching workspaces preserve drafts and scroll positions without moving host or VM execution.
 - **Shortcuts:** `Ctrl+F6` cycles windows, `Alt+1–4` switches workspaces, `F10` opens the Workspace menu, `Shift+F10` opens a Dock tile menu.
-- **Welcome & Preferences:** **Welcome** launches pinned apps and displays active sessions, attention alerts, recent VMs, and projects (plus a mobile focus bar on narrow screens). **Preferences** groups Wallpaper, Desktop grid/clock, Remote access, and Notifications.
+- In **Welcome**, launch a work app, open the notification **Inbox**, or filter recent work by **Alerts**, **Codex**, **VMs**, or **Projects**. Choose **All** to clear the filter. **Preferences** groups Wallpaper, Desktop grid and clock, Remote access, and Notifications.
 
 ### Installed window and updates
 

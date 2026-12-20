@@ -1,6 +1,13 @@
 import { hostCodexSessions } from '../../shared/domains/codex/session-api';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PixelIcon } from '@cofy-x/axv-nextstep';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Button, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { DesktopAttentionItem } from '../../shared/desktop/attention';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
@@ -52,12 +59,25 @@ export function QuickSwitcher({
   const [vmProjects, setVMProjects] = useState<VMProject[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const listId = useId();
+
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    const input = inputRef.current;
+    input?.focus();
+    return () => {
+      if (
+        opener instanceof HTMLElement &&
+        input?.closest('[role="dialog"]')?.contains(document.activeElement)
+      )
+        opener.focus({ preventScroll: true });
+    };
+  }, []);
 
   const compute = computeStore.getDesktopSnapshot();
   const hostId = compute.info?.configured ? compute.info.hostId || '' : '';
 
   useEffect(() => {
-    inputRef.current?.focus();
     const controller = new AbortController();
     void Promise.allSettled([
       hostCodexSessions.list(controller.signal),
@@ -153,7 +173,10 @@ export function QuickSwitcher({
       className="quick-switcher-backdrop"
       data-testid="quick-switcher"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          event.preventDefault();
+          onClose();
+        }
       }}
     >
       <div
@@ -162,20 +185,35 @@ export function QuickSwitcher({
         aria-modal="true"
         aria-label="Quick Switcher"
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();
             onClose();
+          } else if (event.key === 'Tab') {
+            const controls = Array.from(
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                'input, button:not([tabindex="-1"])',
+              ),
+            );
+            const current = controls.indexOf(event.target as HTMLElement);
+            const next =
+              (current + (event.shiftKey ? -1 : 1) + controls.length) %
+              controls.length;
+            event.preventDefault();
+            controls[next]?.focus();
+          } else if (event.target !== inputRef.current) {
+            return;
           } else if (event.key === 'ArrowDown') {
             event.preventDefault();
-            setSelectedIndex((index) =>
-              filtered.length ? (index + 1) % filtered.length : 0,
+            setSelectedIndex(
+              filtered.length ? (clampedIndex + 1) % filtered.length : 0,
             );
           } else if (event.key === 'ArrowUp') {
             event.preventDefault();
-            setSelectedIndex((index) =>
+            setSelectedIndex(
               filtered.length
-                ? (index - 1 + filtered.length) % filtered.length
+                ? (clampedIndex - 1 + filtered.length) % filtered.length
                 : 0,
             );
           } else if (event.key === 'Enter' && filtered[clampedIndex]) {
@@ -189,8 +227,12 @@ export function QuickSwitcher({
             ref={inputRef}
             type="search"
             className="quick-switcher-input"
-            placeholder="Jump to attention, window, Codex session, VM, project, or app…"
+            placeholder="Search workspace…"
             aria-label="Search workspace"
+            aria-controls={listId}
+            aria-activedescendant={
+              filtered.length ? `${listId}-${clampedIndex}` : undefined
+            }
             value={query}
             onChange={(event) => {
               const value = event.target.value;
@@ -199,6 +241,7 @@ export function QuickSwitcher({
               setSelectedIndex(0);
             }}
           />
+          <Button onClick={onClose}>Close</Button>
         </div>
         {showingAttentionOnly && (
           <div className="quick-switcher-filter-bar" role="status">
@@ -218,6 +261,7 @@ export function QuickSwitcher({
         )}
         <ul
           ref={listRef}
+          id={listId}
           className="quick-switcher-list"
           role="listbox"
           aria-label="Quick Switcher results"
@@ -233,7 +277,7 @@ export function QuickSwitcher({
               const selected = index === clampedIndex;
               const prevGroup = index > 0 ? filtered[index - 1]!.group : null;
               return (
-                <li key={item.id} role="option" aria-selected={selected}>
+                <li key={item.id} role="presentation">
                   {item.group !== prevGroup && (
                     <div
                       className="quick-switcher-group-header"
@@ -244,11 +288,16 @@ export function QuickSwitcher({
                   )}
                   <button
                     type="button"
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={selected}
+                    tabIndex={-1}
                     className={`quick-switcher-item${selected ? ' is-selected' : ''}`}
-                    onMouseEnter={() => setSelectedIndex(index)}
+                    onMouseMove={() => setSelectedIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={item.onSelect}
                   >
-                    <PixelIcon name={item.icon} src={item.iconSrc} size={18} />
+                    <PixelIcon name={item.icon} src={item.iconSrc} size={24} />
                     <span className="quick-switcher-item-body">
                       <span className="quick-switcher-item-title">
                         {item.title}

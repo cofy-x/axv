@@ -48,6 +48,44 @@ test('Quick Switcher opens via Ctrl+K, filters items, and launches apps', async 
   await expect(page.locator('[data-app-id="project-files"]')).toBeVisible();
 });
 
+test('Quick Switcher keeps one highlighted option and keyboard focus inside the dialog', async ({
+  page,
+}) => {
+  const trigger = page.getByRole('button', { name: 'Quick Switcher' });
+  await trigger.focus();
+  await trigger.press('Enter');
+  const panel = page.getByRole('dialog', { name: 'Quick Switcher' });
+  const search = panel.getByRole('searchbox');
+  await expect(search).toBeFocused();
+  const options = panel.getByRole('option');
+  const first = options.first();
+  const second = options.nth(1);
+  await expect(first).toHaveAccessibleName(/Welcome Workspace 1 Active$/);
+  await first.hover();
+  await search.press('ArrowDown');
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    (await second.getAttribute('id'))!,
+  );
+  expect(
+    await first.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).not.toBe(
+    await second.evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
+  await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(search).toBeFocused();
+  await search.fill('no-such-workspace-window');
+  await expect(search).not.toHaveAttribute('aria-activedescendant', /.+/);
+  await search.press('Tab');
+  const close = panel.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  await close.press('Tab');
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
 test('Quick Switcher preserves Ctrl+K for terminal shell and opens via Ctrl+Shift+K', async ({
   page,
 }) => {
@@ -224,7 +262,9 @@ test('Top-bar attention pill opens filtered Quick Switcher for multiple items an
   await expect(switcher).toContainText('example/service #88');
   await expect(switcher).not.toContainText('Open windows');
 
-  await switcher.getByRole('button', { name: 'Show all' }).click();
+  const showAll = switcher.getByRole('button', { name: 'Show all' });
+  await showAll.focus();
+  await showAll.press('Enter');
   await expect(switcher).toContainText('Open windows');
   await switcher
     .getByRole('searchbox', { name: 'Search workspace' })

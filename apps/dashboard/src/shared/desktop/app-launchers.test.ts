@@ -11,6 +11,7 @@ import {
   openGitHubReviewPullRequest,
   openGitHubReviewTarget,
   openMachineInspector,
+  openNotificationHistory,
   openNotificationSettings,
   openRemoteAccessPreferences,
   openTerminalWindow,
@@ -47,6 +48,16 @@ describe('shared desktop app launchers', () => {
     expect(openApp).toHaveBeenCalledWith('notifications');
     expect(updateWindowState).toHaveBeenCalledWith('win-1', {
       notificationTab: 'settings',
+    });
+  });
+
+  it('returns the inbox to history even when a notification was open', () => {
+    const { desktop, openApp, updateWindowState } = makeDesktop();
+    openNotificationHistory(desktop);
+    expect(openApp).toHaveBeenCalledWith('notifications');
+    expect(updateWindowState).toHaveBeenCalledWith('win-1', {
+      notificationTab: 'history',
+      notificationReference: undefined,
     });
   });
 

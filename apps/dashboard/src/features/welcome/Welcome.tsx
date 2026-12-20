@@ -39,21 +39,21 @@ export function Welcome({ desktop, window, visible }: AppWindowProps) {
               app: 'machines',
               icon: 'virtual-machines' as const,
               name: 'Virtual Machines',
-              text: 'Create and manage development VMs.',
+              text: 'Create and manage VMs.',
               open: () => desktop.openApp('machines'),
             },
             {
               app: 'project-files',
               icon: 'project' as const,
               name: 'Project Files',
-              text: 'Browse host and VM project files.',
+              text: 'Browse host and VM files.',
               open: () => desktop.openApp('project-files'),
             },
             {
               app: 'terminal',
               icon: 'terminal' as const,
               name: 'Terminal',
-              text: 'Open a shell on the AXV host.',
+              text: 'Open a shell on the host.',
               open: () => desktop.launchApp('terminal'),
             },
           ].map((link) => (
@@ -64,7 +64,7 @@ export function Welcome({ desktop, window, visible }: AppWindowProps) {
               aria-describedby={`${linkDescriptions}-${link.app}`}
               onClick={link.open}
             >
-              <PixelIcon name={link.icon} size={40} />
+              <PixelIcon name={link.icon} size={32} />
               <span>
                 <strong>{link.name}</strong>
                 <small id={`${linkDescriptions}-${link.app}`}>

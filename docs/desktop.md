@@ -21,7 +21,7 @@ Owns Nextstep/Dashboard integration, window and layout persistence, Host Termina
 - **Menus & Dock:** Top-bar **Workspace** menu owns desktop commands; application menus render only when the active window supplies visible groups and capture `(windowId, resource)` on open. Dock separates touch scrolling from drag-reorder and prevents double-tap bleed-through.
 - **Geometry & icons:** `desktopLayoutMode` handles wide/compact/short-height layouts, half-screen tiling, and work-area insets without mutating saved normal bounds. Wide and compact layouts store independent icon positions. VM icons bind `(hostId, machineId)` and keep last-known state on offline errors.
 - **Serialized persistence:** `useLayoutPersistence` writes per-browser layouts via a debounced serialized queue (256 KiB cap), halts on `409 database_changed` or unknown layout versions without discarding drafts, and renders unavailable placeholders for missing app definitions.
-- **Quick Switcher & mobile focus:** `QuickSwitcher` (`Cmd/Ctrl+K` outside terminals; `Cmd+K` / `Ctrl+Shift+K` inside terminals) lazy-loads without eager startup fetches. Narrow viewports (`< 600 px`) expose a mobile focus bar inside `WelcomeWorkspace` while keeping `packages/nextstep` generic.
+- **Quick Switcher and workspace filters.** `QuickSwitcher` loads on demand with `Cmd/Ctrl+K` outside terminals and `Cmd+K` or `Ctrl+Shift+K` inside terminals. `WelcomeWorkspace` keeps its filters accessible at every window width when recent work is available.
 
 ## Host Terminal and clipboard
 
