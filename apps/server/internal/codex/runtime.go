@@ -293,7 +293,7 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 			}
 			return m.store.UpdateCodexRun(ctx, session.RunID, status, reason)
 		}
-		return session, failure(Unavailable, "session_unavailable", "The tmux session could not be inspected. Check tmux on the host and try again.")
+		return session, failure(Unavailable, "session_unavailable", "The tmux session could not be inspected. Check tmux and try again.")
 	}
 	fields := strings.Split(output, "\t")
 	if len(fields) != 3 || fields[0] != session.TmuxSession || fields[1] != "0" {
@@ -315,9 +315,9 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 		}
 		status, reason := "ended", "Codex exited."
 		if exit != "0" || signal != "" {
-			status, reason = "failed", "Codex exited unexpectedly. Check the host CLI before continuing its saved conversation."
+			status, reason = "failed", "Codex exited unexpectedly. Check the Codex CLI and sign-in status."
 			if exit != "" {
-				reason = "Codex exited with status " + exit + ". Check the host CLI before continuing its saved conversation."
+				reason = "Codex exited with status " + exit + ". Check the Codex CLI and sign-in status."
 			}
 		}
 		// Do not finalize metadata until the dead pane is removed. If cleanup
@@ -331,7 +331,7 @@ func (m *Manager) reconcileLocked(ctx context.Context, session storage.CodexSess
 		if _, err := m.sessionTmux(ctx, path, session, "kill-session", "-t", target(session)); err != nil {
 			return session, failure(Unavailable, "session_cleanup_failed", "The Codex runner failed and cleanup could not be completed. Choose End Session to retry.")
 		}
-		return m.store.UpdateCodexRun(ctx, session.RunID, "failed", "Codex could not continue the verified conversation. Check its saved history and the host CLI; no replacement conversation was started.")
+		return m.store.UpdateCodexRun(ctx, session.RunID, "failed", "Codex could not continue the verified conversation. Check its saved history and the Codex CLI. No replacement conversation was started.")
 	}
 	if session.Status == "starting" {
 		ready, err := m.sessionTmux(ctx, path, session, "show-option", "-qv", "-t", session.TmuxSession, tmux.ReadyOption)

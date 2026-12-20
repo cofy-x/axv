@@ -1,5 +1,5 @@
 import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   Dispatch,
   MutableRefObject,
@@ -310,9 +310,22 @@ export function useVMProjectFileSync({
     [registerFileGuard, persist, savingRef, latest, inputPending],
   );
 
+  const wasInteractive = useRef(interactive);
   useEffect(() => {
+    const returning = interactive && !wasInteractive.current;
+    wasInteractive.current = interactive;
     if (!interactive) {
       editorInput.current?.blur();
+      return;
+    }
+    if (
+      returning &&
+      isReading &&
+      latest.current.manualFile === file &&
+      !latest.current.blockedRecovery &&
+      canTransferWindowFocus(preview.current)
+    ) {
+      editorInput.current?.focus();
       return;
     }
     if (
@@ -335,6 +348,7 @@ export function useVMProjectFileSync({
     interactive,
     file,
     isReading,
+    latest,
     editorInput,
     directory,
     preview,

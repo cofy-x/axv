@@ -59,6 +59,7 @@ export function useVMNewSession({
   desktop,
   machines,
   initialMachineId,
+  initialHostId,
   initialProjectId,
   initialProjectPath,
   onStarted,
@@ -66,6 +67,7 @@ export function useVMNewSession({
   desktop: DesktopAPI;
   machines: Machine[];
   initialMachineId?: string;
+  initialHostId?: string;
   initialProjectId?: string;
   initialProjectPath?: string;
   onStarted: (session: CodexSessionRecord) => void;
@@ -77,16 +79,28 @@ export function useVMNewSession({
       ),
     [machines],
   );
-  const [selectedId, setSelectedId] = useState(
-    () =>
-      runningMachines.find((m) => m.id === initialMachineId)?.id ||
-      runningMachines[0]?.id ||
-      '',
+  const [choice, setChoice] = useState<{
+    machineId: string;
+    hostId?: string;
+  } | null>(
+    initialMachineId
+      ? { machineId: initialMachineId, hostId: initialHostId }
+      : null,
   );
   const selected =
-    runningMachines.find((m) => m.id === selectedId) ||
-    runningMachines[0] ||
-    null;
+    (choice
+      ? runningMachines.find(
+          (m) =>
+            m.id === choice.machineId &&
+            (!choice.hostId || choice.hostId === m.hostId),
+        )
+      : runningMachines[0]) || null;
+  const selectMachine = (id: string) => {
+    const machine = runningMachines.find((m) => m.id === id);
+    if (!machine) return;
+    setChoice({ machineId: id, hostId: machine.hostId });
+    setProjectPath('');
+  };
   const hasCodexCap = !!selected?.guestCapabilities?.includes('codex');
   const selectedKey = vmSelectionKey(selected);
   const selectedRef = useRef(selected);
@@ -114,22 +128,20 @@ export function useVMNewSession({
 
   useEffect(() => {
     if (
-      initialMachineId &&
-      runningMachines.some((m) => m.id === initialMachineId)
-    ) {
-      setSelectedId(initialMachineId);
-    }
-  }, [initialMachineId, runningMachines]);
-
-  useEffect(() => {
-    if (initialProjectPath !== undefined) setProjectPath(initialProjectPath);
-  }, [initialProjectPath]);
-
-  useEffect(() => {
-    if (!initialProjectId || initialProjectPath) return;
+      !initialProjectId ||
+      initialProjectPath ||
+      selected?.id !== initialMachineId
+    )
+      return;
     const matched = projects.find((project) => project.id === initialProjectId);
     if (matched) setProjectPath(matched.root);
-  }, [initialProjectId, initialProjectPath, projects]);
+  }, [
+    initialMachineId,
+    initialProjectId,
+    initialProjectPath,
+    projects,
+    selected?.id,
+  ]);
 
   const loadVMDetails = useCallback(
     async (
@@ -342,7 +354,13 @@ export function useVMNewSession({
     vmInfo && !vmInfo.ready && vmInfo.hostBinaryAvailable,
   );
   const canStart = Boolean(
-    hasCodexCap && selected && (vmInfo?.ready || canAutoSync),
+    hasCodexCap &&
+    selected &&
+    loadedKey === selectedKey &&
+    !syncing &&
+    !installing &&
+    !requestingInstall &&
+    (vmInfo?.ready || canAutoSync),
   );
 
   const startVMSession = async () => {
@@ -385,10 +403,10 @@ export function useVMNewSession({
         ? 'Zero-credential Host OAuth Proxy (no tokens in VM)'
         : 'Zero-credential Host API Proxy (no keys in VM)'
       : vmInfo?.authMode === 'oauth'
-        ? 'VM OAuth signed in (~/.codex/auth.json)'
+        ? 'Signed in on VM · OAuth'
         : vmInfo?.authMode === 'api_key'
           ? 'VM API key configured'
-          : 'Sign in required — sign in to Codex on host, run codex login in VM Terminal, or set AXV_VM_CODEX_API_KEY';
+          : 'Run codex login in the VM, then re-check.';
 
   const cliSourceSuffix =
     vmInfo?.codexSource === 'tools_disk'
@@ -412,7 +430,7 @@ export function useVMNewSession({
     projects,
     projectPath,
     setProjectPath,
-    setSelectedId,
+    selectMachine,
     installing,
     requestingInstall,
     syncing,

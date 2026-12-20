@@ -162,7 +162,7 @@ func (m *Manager) Resume(ctx context.Context, id string, request ResumeInput) (S
 	env, _ := m.environment(ctx, filepath.Dir(info.CodexPath))
 	if err = m.verifyHistory(ctx, info.CodexPath, session.ProjectPath, session.HistoryHome, env, session.ConversationID); err != nil {
 		if errors.Is(err, runner.ErrUnavailable) {
-			return Session{}, failure(Unavailable, "codex_unavailable", "Codex could not verify the saved conversation. Check the host CLI and try again.")
+			return Session{}, failure(Unavailable, "codex_unavailable", "Codex could not verify the saved conversation. Check the Codex CLI and try again.")
 		}
 		return Session{}, failure(Conflict, "history_unavailable", "The original Codex conversation could not be verified in its saved history. No replacement conversation was started.")
 	}
@@ -206,7 +206,7 @@ func (m *Manager) launch(ctx context.Context, info Info, in storage.CodexRunInpu
 	err = m.start(startContext, info, session, in.Cols, in.Rows)
 	stopStart()
 	if err != nil {
-		reason := "Codex could not start. Check the host CLI and tmux installation."
+		reason := "Codex could not start. Check the Codex CLI and tmux installation."
 		var unavailable *Error
 		if errors.As(err, &unavailable) {
 			reason = unavailable.Message

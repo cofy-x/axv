@@ -19,6 +19,8 @@ interface OpenVMProjectMoreMenuOptions {
     binding: VMProjectBinding | null,
     generation: number,
   ) => boolean;
+  opening: boolean;
+  onNewSession: (app: 'terminal' | 'codex') => void;
   onCreate: (kind: 'file' | 'folder') => void;
   onDownloadDraft: (
     binding: VMProjectBinding | null,
@@ -43,6 +45,8 @@ export function openVMProjectMoreMenu({
   blockedRecovery,
   isMounted,
   ownsLocation,
+  opening,
+  onNewSession,
   onCreate,
   onDownloadDraft,
   onReconnect,
@@ -54,6 +58,14 @@ export function openVMProjectMoreMenu({
         disabled: unavailable || saving || composing || !interactive,
         action: () => {
           if (ownsLocation(target, generation)) onCreate(kind);
+        },
+      })),
+      ...(['terminal', 'codex'] as const).map((app) => ({
+        label: app === 'terminal' ? 'New Terminal' : 'New Codex Session',
+        disabled:
+          unavailable || opening || !target || !interactive || composing,
+        action: () => {
+          if (ownsLocation(target, generation)) onNewSession(app);
         },
       })),
       { separator: true },

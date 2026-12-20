@@ -1,5 +1,5 @@
 import { desktopDatabase } from '../../api/desktop';
-import { hasActivityAction, sessionKey } from './api';
+import { hasActivityAction, sessionCanEnd, sessionKey } from './api';
 import type { CodexActivity, CodexSessionRecord } from './api';
 import { codexTargetAPI } from './session-api';
 import { mergeSessionMetadata } from './metadata';
@@ -25,7 +25,7 @@ export function activityLabel(activity?: CodexActivity) {
 export function shouldShowSessionActivity(session?: CodexSessionRecord) {
   return (
     !!session &&
-    (session.status !== 'ended' ||
+    (sessionCanEnd(session) ||
       (session.activity?.state ?? 'unknown') !== 'unknown')
   );
 }

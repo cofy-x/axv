@@ -10,6 +10,7 @@ interface VMNewSessionPanelProps {
   desktop: DesktopAPI;
   machines: Machine[];
   initialMachineId?: string;
+  initialHostId?: string;
   initialProjectId?: string;
   initialProjectPath?: string;
   onClose: () => void;
@@ -20,6 +21,7 @@ export function VMNewSessionPanel({
   desktop,
   machines,
   initialMachineId,
+  initialHostId,
   initialProjectId,
   initialProjectPath,
   onClose,
@@ -38,7 +40,7 @@ export function VMNewSessionPanel({
     projects,
     projectPath,
     setProjectPath,
-    setSelectedId,
+    selectMachine,
     installing,
     requestingInstall,
     syncing,
@@ -59,6 +61,7 @@ export function VMNewSessionPanel({
     desktop,
     machines,
     initialMachineId,
+    initialHostId,
     initialProjectId,
     initialProjectPath,
     onStarted,
@@ -96,11 +99,15 @@ export function VMNewSessionPanel({
               label="Target VM"
               value={selected?.id || ''}
               onChange={(event) => {
-                setSelectedId(event.target.value);
-                setProjectPath('');
+                selectMachine(event.target.value);
               }}
               disabled={starting}
             >
+              {!selected && (
+                <option value="" disabled>
+                  VM unavailable · Choose a VM
+                </option>
+              )}
               {runningMachines.map((machine) => (
                 <option key={machine.id} value={machine.id}>
                   {machine.spec.name || machine.id}
@@ -111,9 +118,17 @@ export function VMNewSessionPanel({
               label="VM Project"
               value={projectPath}
               onChange={(event) => setProjectPath(event.target.value)}
-              disabled={starting || initialLoading}
+              disabled={starting || initialLoading || !selected}
             >
               <option value="">/projects (workspace root)</option>
+              {projectPath &&
+                !projects.some((project) => project.root === projectPath) && (
+                  <option value={projectPath}>
+                    {projectPath.startsWith('/')
+                      ? projectPath
+                      : '/projects/' + projectPath}
+                  </option>
+                )}
               {projects.map((project) => (
                 <option key={project.id} value={project.root}>
                   {project.name} (/projects/{project.root})
@@ -197,9 +212,7 @@ export function VMNewSessionPanel({
                     disabled={openingTerminal}
                     onClick={() => void openVMTerminalForSignIn()}
                   >
-                    {openingTerminal
-                      ? 'Opening…'
-                      : 'Open VM Terminal to Sign In'}
+                    {openingTerminal ? 'Opening…' : 'VM Terminal'}
                   </Button>
                 )}
               </div>
@@ -220,7 +233,16 @@ export function VMNewSessionPanel({
               Cancel
             </Button>
             {hasCodexCap && selected && (
-              <Button disabled={loadingInfo || starting} onClick={recheckVM}>
+              <Button
+                disabled={
+                  loadingInfo ||
+                  starting ||
+                  syncing ||
+                  installing ||
+                  requestingInstall
+                }
+                onClick={recheckVM}
+              >
                 {loadingInfo && loadedKey === selectedKey
                   ? 'Checking…'
                   : 'Re-check VM'}

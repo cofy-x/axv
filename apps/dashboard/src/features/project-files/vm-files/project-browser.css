@@ -85,18 +85,18 @@
   overflow: auto;
 }
 /* Keep the summary between the controls and let long paths use the full row. */
-.host-project-toolbar .project-location {
+.project-browser .project-location {
   display: contents;
 }
-.host-project-toolbar .project-location:not([open])::details-content {
+.project-browser .project-location:not([open])::details-content {
   display: none;
 }
-.host-project-toolbar .project-location::details-content,
-.host-project-toolbar .info-list {
+.project-browser .project-location::details-content,
+.project-browser .project-location .info-list {
   grid-column: 1 / -1;
   grid-row: 2;
 }
-.host-project-toolbar .ns-disclosure {
+.project-browser .ns-disclosure {
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
@@ -108,11 +108,11 @@
   padding: 0 calc(var(--ns-disclosure-indicator-size) + 4px) 0 8px;
   box-shadow: var(--ns-recessed);
 }
-.host-project-toolbar .ns-disclosure > strong {
+.project-browser .ns-disclosure > strong {
   padding-right: 8px;
   border-right: 1px solid var(--ns-border-subtle);
 }
-.host-project-toolbar .ns-disclosure > span:first-of-type,
+.project-browser .ns-disclosure > span:first-of-type,
 .host-project-status > span:first-child {
   overflow: hidden;
   white-space: pre;
@@ -213,21 +213,64 @@
   flex-shrink: 0;
 }
 .vm-project-browser > .app-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   padding: 5px 8px;
   min-height: 32px;
+  max-height: 45%;
+  overflow: auto;
   gap: 6px;
 }
 .vm-project-browser .project-browser-actions {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  margin-left: 0;
+  grid-column: 3;
+  grid-row: 1;
 }
 .vm-project-browser .project-browser-navigation {
-  align-self: flex-end;
+  grid-column: 4;
+  grid-row: 1;
 }
-.vm-project-browser > .ns-status > span:first-child {
-  overflow-wrap: anywhere;
+.vm-project-browser .ns-disclosure > span:first-of-type {
+  font-family: var(--ns-mono);
+  text-align: left;
+}
+.vm-project-browser > .ns-status > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vm-project-browser > .ns-status > span:last-child {
+  max-width: 42%;
+}
+@container project-files (max-width: 559px) {
+  .vm-project-browser > .app-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .vm-project-browser .project-browser-actions {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+  .vm-project-browser .vm-project-switch {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+  .vm-project-browser .ns-disclosure {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .vm-project-browser .project-browser-navigation {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .vm-project-browser .project-location::details-content,
+  .vm-project-browser .project-location .info-list {
+    grid-row: 3;
+  }
+  .vm-project-browser .project-location .info-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
 }
 .project-folder-chooser {
   border-block: 1px solid var(--ns-mid);

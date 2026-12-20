@@ -1,3 +1,5 @@
+import { VMProjectSwitch } from '../../../shared/desktop/VMProjectSwitch';
+import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import {
@@ -22,8 +24,9 @@ export interface VMProjectToolbarProps {
   unavailable: boolean;
   saving: boolean;
   composing: boolean;
-  openingTerminal: boolean;
-  openingCodex: boolean;
+  opening: boolean;
+  machineName?: string;
+  projectPath?: string;
   onOpenTerminal: () => void;
   onOpenCodex: () => void;
   onOpenMoreMenu: (rect: DOMRect) => void;
@@ -44,8 +47,9 @@ export function VMProjectToolbar({
   unavailable,
   saving,
   composing,
-  openingTerminal,
-  openingCodex,
+  opening,
+  projectPath,
+  machineName,
   onOpenTerminal,
   onOpenCodex,
   onOpenMoreMenu,
@@ -54,24 +58,30 @@ export function VMProjectToolbar({
 }: VMProjectToolbarProps) {
   return (
     <div className="app-toolbar project-browser-toolbar">
+      <VMProjectSwitch
+        current="files"
+        terminal={
+          windowInteractive && projectPath && !opening
+            ? onOpenTerminal
+            : undefined
+        }
+        codex={
+          windowInteractive && projectPath && !opening ? onOpenCodex : undefined
+        }
+      />
+      <VMProjectLocationDetails
+        folder={folder}
+        projectPath={projectPath}
+        id={projectId}
+        hostId={hostId}
+        project={project}
+        binding={binding}
+      />
       <div
         className="project-browser-actions"
         role="group"
         aria-label="VM project actions"
       >
-        <Button
-          primary
-          disabled={!windowInteractive || !binding || openingTerminal}
-          onClick={onOpenTerminal}
-        >
-          {openingTerminal ? 'Opening Terminal…' : 'Terminal'}
-        </Button>
-        <Button
-          disabled={!windowInteractive || !binding || openingCodex}
-          onClick={onOpenCodex}
-        >
-          {openingCodex ? 'Opening Codex…' : 'Codex'}
-        </Button>
         <Button
           disabled={!windowInteractive}
           onClick={() =>
@@ -91,7 +101,7 @@ export function VMProjectToolbar({
               openMachineInspectorTarget(desktop, {
                 hostId: binding.hostId,
                 machineId: binding.machineId,
-                title: `${project?.name || binding.machineId} — Inspector`,
+                title: `${machineName || binding.machineId} — Inspector`,
               })
             }
           >

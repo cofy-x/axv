@@ -60,9 +60,24 @@ export function CodexManager({
       ? info.reason || 'Set up the host environment before starting a session.'
       : '');
   const setTitle = desktop.setTitle;
-  const [choosingVM, setChoosingVM] = useState(
-    () => !!window.params.newVmMachineId,
-  );
+  const request = window.viewState.newVmRequest;
+  const vmParam = (key: string) => {
+    const value = request ? window.viewState[key] : window.params[key];
+    return typeof value === 'string' ? value : undefined;
+  };
+  const initialMachineId = vmParam('newVmMachineId');
+  const [choosingVM, setChoosingVM] = useState(!!initialMachineId);
+  const closeVMPicker = () => {
+    setChoosingVM(false);
+    if (request)
+      desktop.updateWindowState(window.id, {
+        newVmRequest: undefined,
+        newVmMachineId: undefined,
+        newVmHostId: undefined,
+        newVmProjectId: undefined,
+        newVmProjectPath: undefined,
+      });
+  };
   const [targetFilter, setTargetFilter] = useState<'all' | 'host' | 'vm'>(
     'all',
   );
@@ -113,11 +128,11 @@ export function CodexManager({
   );
 
   useEffect(() => {
-    if (window.params.newVmMachineId) {
+    if (initialMachineId) {
       setChoosingVM(true);
       closeFolderPicker();
     }
-  }, [window.params.newVmMachineId, closeFolderPicker]);
+  }, [initialMachineId, request, closeFolderPicker]);
 
   useEffect(() => {
     setTitle(window.id, 'Codex');
@@ -290,12 +305,12 @@ export function CodexManager({
         showVMControls={showVMControls}
         onCreateDefault={() => void create()}
         onToggleFolder={() => {
-          setChoosingVM(false);
+          closeVMPicker();
           toggleFolderPicker();
         }}
         onToggleVM={() => {
           if (choosingVM) {
-            setChoosingVM(false);
+            closeVMPicker();
           } else {
             closePicker();
             setChoosingVM(true);
@@ -364,12 +379,14 @@ export function CodexManager({
             <VMNewSessionPanel
               desktop={desktop}
               machines={vmMachines}
-              initialMachineId={window.params.newVmMachineId}
-              initialProjectId={window.params.newVmProjectId}
-              initialProjectPath={window.params.newVmProjectPath}
-              onClose={() => setChoosingVM(false)}
+              key={typeof request === 'string' ? request : undefined}
+              initialMachineId={initialMachineId}
+              initialHostId={vmParam('newVmHostId')}
+              initialProjectId={vmParam('newVmProjectId')}
+              initialProjectPath={vmParam('newVmProjectPath')}
+              onClose={closeVMPicker}
               onStarted={(session) => {
-                setChoosingVM(false);
+                closeVMPicker();
                 setBaseFilter('unarchived');
                 setShowAttention(false);
                 openCodexSession(desktop, session);

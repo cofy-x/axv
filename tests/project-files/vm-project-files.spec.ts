@@ -152,6 +152,128 @@ test('development previews retain the reviewed environment and editor draft', as
   await expectEditorText(text, 'Unsaved work before preview');
 });
 
+test('VM window switches keep one shell, Codex prompt and unsaved editor in the same folder', async ({
+  page,
+}) => {
+  await fixture(page);
+  const guest = `/api/compute/machines/${originalBinding.machineId}/guest`;
+  const terminal = {
+    id: 'shell',
+    bootId: originalBinding.bootId,
+    status: 'running',
+    sequence: 1,
+  };
+  const session = {
+    id: 'codex-project',
+    runId: 'run-project',
+    status: 'running',
+    projectPath: '/projects/repo',
+    title: '',
+    target: 'host',
+    createdAt: project.createdAt,
+    metadataRevision: 1,
+    connections: 0,
+    continuation: { state: 'active', activeRunId: 'run-project' },
+  };
+  const starts: string[] = [];
+  await page.route(`**${guest}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice(guest.length);
+    expect(request.headers()['x-axv-host-id']).toBe(project.hostId);
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON();
+      starts.push(path === '/terminals' ? body.directory : body.projectPath);
+    }
+    if (path.startsWith('/terminals')) return route.fulfill({ json: terminal });
+    if (path === '/codex/info')
+      return route.fulfill({ json: { ready: true, authMode: 'proxy' } });
+    if (path === '/codex/sessions' && request.method() === 'GET')
+      return route.fulfill({ json: { sessions: [session] } });
+    await route.fulfill({ json: { session } });
+  });
+  await page.routeWebSocket(
+    (url) => url.pathname.startsWith(guest + '/'),
+    (socket) => {
+      socket.send(JSON.stringify({ ready: true, bootId: terminal.bootId }));
+    },
+  );
+  const text = await openProject(page);
+  await editVMFile(browser(page));
+  await replaceEditorText(text, 'local draft');
+  const switchTo = async (name: string) => {
+    const group = page
+      .locator('.ns-window.is-active')
+      .getByRole('group', { name: 'VM project windows' });
+    await group.getByRole('button', { name, exact: true }).click();
+    await expect(
+      group.getByRole('button', { name, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  };
+  await switchTo('Terminal');
+  const shell = page.locator('[data-app-id="guest-terminal"]');
+  await expect(shell.getByTestId('terminal-status')).toHaveText('Connected');
+  await expect(shell.locator('.toolbar-caption')).toHaveText('/projects/repo');
+  await switchTo('Codex');
+  const codex = page.getByTestId('codex-session');
+  await expect(codex.getByTestId('codex-target-badge')).toHaveText(
+    'VM · Project VM',
+  );
+  await expect(codex.getByText('Terminal connected')).toBeVisible();
+  await codex.getByRole('button', { name: 'Compose', exact: true }).click();
+  const prompt = codex.getByRole('textbox', { name: 'Compose Codex input' });
+  await prompt.fill('new question');
+  await switchTo('Project Files');
+  await expectEditorText(text, 'local draft');
+  await expect(text).toBeFocused();
+  await switchTo('Codex');
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveValue('new question');
+  await switchTo('Terminal');
+  await expect(shell).toHaveCount(1);
+  await switchTo('Project Files');
+  await expectEditorText(text, 'local draft');
+  expect(starts).toEqual(['repo', '/projects/repo']);
+});
+
+test('an open Codex manager follows the requested VM subfolder before setup', async ({
+  page,
+}) => {
+  await fixture(page);
+  const guest = `/api/compute/machines/${originalBinding.machineId}/guest/codex`;
+  await page.route(`**${guest}/info`, (route) =>
+    route.fulfill({
+      json: { ready: false, install: { state: 'idle' }, authMode: 'none' },
+    }),
+  );
+  await page.route(`**${guest}/sessions`, (route) =>
+    route.fulfill({ json: { sessions: [] } }),
+  );
+  await openProject(page);
+  const files = browser(page);
+  const codex = files.getByRole('button', { name: 'Codex', exact: true });
+  await codex.click();
+  const picker = page.getByTestId('codex-vm-picker');
+  const projectChoice = picker.getByRole('combobox', { name: 'VM Project' });
+  await expect(projectChoice).toHaveValue('repo');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await activate(page, files);
+  const back = files.getByRole('button', { name: 'Back', exact: true });
+  if (await back.isVisible()) await back.click();
+  await files.getByRole('button', { name: 'src', exact: true }).click();
+  await codex.click();
+  await expect(picker.getByRole('combobox', { name: 'Target VM' })).toHaveValue(
+    originalBinding.machineId,
+  );
+  await expect(projectChoice).toHaveValue('repo/src');
+  await expect(projectChoice.locator('option:checked')).toHaveText(
+    '/projects/repo/src',
+  );
+  await expect(
+    picker.getByRole('button', { name: 'Start in VM' }),
+  ).toBeDisabled();
+  await expect(page.getByTestId('codex-session')).toHaveCount(0);
+});
+
 test('VM project actions reopen Projects without closing the draft', async ({
   page,
   isMobile,
@@ -162,7 +284,7 @@ test('VM project actions reopen Projects without closing the draft', async ({
   await replaceEditorText(text, 'Keep this project draft');
   const location = browser(page).locator('details.project-location');
   const details = location.locator('summary').filter({
-    hasText: 'VM · Project root · Details',
+    hasText: '/projects/repo',
   });
   const identity = location.getByText(project.id, { exact: true });
   await expect(identity).toHaveCount(1);
@@ -217,12 +339,23 @@ test('narrow VM project Back returns focus to the selected file', async ({
   await expect
     .poll(() =>
       toolbar.evaluate((bar) => {
-        const [actions, navigation] = Array.from(bar.children, (child) =>
-          child.getBoundingClientRect(),
+        const controls = [...bar.querySelectorAll('button, summary')].filter(
+          (el) => el.getClientRects().length,
         );
+        const boxes = controls.map((el) => el.getBoundingClientRect());
         return (
-          navigation.bottom <= actions.bottom + 1 &&
-          bar.scrollWidth <= bar.clientWidth
+          bar.scrollWidth <= bar.clientWidth &&
+          boxes.every((box, i) =>
+            boxes
+              .slice(i + 1)
+              .every(
+                (other) =>
+                  box.bottom <= other.top ||
+                  other.bottom <= box.top ||
+                  box.right <= other.left + 1 ||
+                  other.right <= box.left + 1,
+              ),
+          )
         );
       }),
     )

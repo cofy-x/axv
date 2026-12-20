@@ -19,8 +19,7 @@ import {
 import { openCodexSession } from '../../../shared/desktop/app-launchers';
 import { showSessionDetails } from '../details';
 import { openTerminalWindow } from '../../../shared/desktop/app-launchers';
-import { machinesApi } from '../../../shared/domains/machines/api';
-import { openGuestTerminal } from '../../../shared/domains/machines/open-terminal';
+import { openFolderTerminal } from '../../../shared/desktop/vm-project-navigation';
 
 export interface CodexSessionRowProps {
   desktop: DesktopAPI;
@@ -112,7 +111,7 @@ export function CodexSessionRow({
             </span>
           ) : null}
           <span data-testid="codex-session-project" title={session.projectPath}>
-            {projectName(session.projectPath)}
+            {vmSession ? session.projectPath : projectName(session.projectPath)}
             {session.archivedAt && filter === 'attention' && ' · Archived'}
           </span>
           {ending === key
@@ -126,7 +125,8 @@ export function CodexSessionRow({
           <span>{session.activity.reason}</span>
         )}
         {!ended && session.reason && <span>{session.reason}</span>}
-        {!sessionCanEnd(session) &&
+        {(ended || !session.reason) &&
+          !sessionCanEnd(session) &&
           session.continuation.state === 'unavailable' && (
             <span>
               {session.continuation.reason ||
@@ -212,38 +212,15 @@ export function CodexSessionRow({
                   ? {
                       label: 'VM Terminal',
                       action: () => {
-                        const dir = session.projectPath.replace(
-                          /^\/projects\/?/,
-                          '',
-                        );
-                        void machinesApi
-                          .createTerminal(
-                            session.machineId!,
-                            crypto.randomUUID(),
-                            session.hostId!,
-                            dir || undefined,
-                          )
-                          .then((terminal) =>
-                            openGuestTerminal(
-                              desktop,
-                              {
-                                id: session.machineId!,
-                                hostId: session.hostId!,
-                                spec: {
-                                  name:
-                                    session.machineName || session.machineId!,
-                                },
-                              },
-                              terminal,
-                            ),
-                          )
-                          .catch((err: unknown) => {
+                        void openFolderTerminal(desktop, session).catch(
+                          (err: unknown) => {
                             onError(
                               err instanceof Error
                                 ? err.message
                                 : 'Could not open VM terminal.',
                             );
-                          });
+                          },
+                        );
                       },
                     }
                   : {

@@ -1,10 +1,11 @@
+import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type {
   VMProject,
   VMProjectBinding,
 } from '../../../shared/domains/projects/vm-api';
 
 export interface VMProjectLocationDetailsProps {
-  section: 'files' | 'previews' | 'backups' | 'github';
+  projectPath?: string;
   folder: string;
   id: string;
   hostId: string;
@@ -13,7 +14,7 @@ export interface VMProjectLocationDetailsProps {
 }
 
 export function VMProjectLocationDetails({
-  section,
+  projectPath,
   folder,
   id,
   hostId,
@@ -22,13 +23,17 @@ export function VMProjectLocationDetails({
 }: VMProjectLocationDetailsProps) {
   return (
     <details className="project-location">
-      {section === 'files' ? (
-        <summary title={folder || 'Project root'}>
-          <strong>VM · {folder || 'Project root'}</strong> · Details
-        </summary>
-      ) : (
-        <summary>Project details</summary>
-      )}
+      <summary
+        className="ns-disclosure"
+        title={projectPath || 'Project details'}
+      >
+        <strong>VM</strong>
+        <PixelIcon name="folder" size={16} />
+        <span dir="rtl">
+          <bdi dir="ltr">{projectPath || 'Project root'}</bdi>
+        </span>
+        <span className="visually-hidden">Project details</span>
+      </summary>
       <dl className="info-list">
         {project && (
           <>
@@ -52,7 +57,7 @@ export function VMProjectLocationDetails({
         <dd>
           <code>{project?.root || 'Volume root'}</code>
         </dd>
-        {section === 'files' && folder && (
+        {folder && (
           <>
             <dt>Current folder</dt>
             <dd>

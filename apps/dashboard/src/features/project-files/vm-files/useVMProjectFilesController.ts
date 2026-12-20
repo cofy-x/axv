@@ -339,7 +339,8 @@ export function useVMProjectFilesController({
 
   const launchers = useVMProjectLaunchers({
     desktop,
-    binding,
+    windowId: window.id,
+    binding: unavailable ? null : binding,
     project,
     folder,
     mounted,

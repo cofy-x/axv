@@ -112,6 +112,7 @@ export function openGuestTerminal(
     spec: Pick<Machine['spec'], 'name'>;
   },
   session: GuestTerminal,
+  folder?: { projectPath: string; volumeId?: string },
 ) {
   return desktop.openApp(
     'guest-terminal',
@@ -120,6 +121,11 @@ export function openGuestTerminal(
       machineId: machine.id,
       terminalId: session.id,
       bootId: session.bootId,
+      ...(folder && {
+        projectPath: folder.projectPath,
+        machineName: machine.spec.name,
+        ...(folder.volumeId && { volumeId: folder.volumeId }),
+      }),
     },
     { title: `${machine.spec.name} — ${guestTerminalLabel(session)}` },
   );

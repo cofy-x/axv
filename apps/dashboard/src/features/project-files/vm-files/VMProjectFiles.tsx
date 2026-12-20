@@ -4,7 +4,6 @@ import { Button, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { preloadCodeEditor } from '../../../shared/code-editor';
 import { VMProjectToolPanes } from './VMProjectToolPanes';
-import { VMProjectLocationDetails } from './VMProjectLocationDetails';
 import { VMProjectFilesPane } from './VMProjectFilesPane';
 import { VMProjectNoticesBar } from './VMProjectNoticesBar';
 import { VMProjectToolbar } from './VMProjectToolbar';
@@ -78,7 +77,7 @@ export function VMProjectFiles({
     if (section === 'files' && file) preloadCodeEditor(file);
   }, [section, file]);
 
-  const menuTitle = `${project?.name || 'VM project'} · ${id.slice(0, 8)}`;
+  const menuTitle = `${project?.name || 'VM project'} · ${launchers.machineName || id.replace(/^project-/, '').slice(0, 8)}`;
   const downloadAction = editor &&
     dirty &&
     !pendingRecovery &&
@@ -112,10 +111,11 @@ export function VMProjectFiles({
         unavailable={unavailable}
         saving={saving}
         composing={composing}
-        openingTerminal={launchers.openingTerminal}
-        openingCodex={launchers.openingCodex}
-        onOpenTerminal={() => void launchers.openProjectTerminal()}
-        onOpenCodex={() => void launchers.openProjectCodex()}
+        projectPath={launchers.projectPath}
+        machineName={launchers.machineName}
+        opening={!!launchers.opening}
+        onOpenTerminal={() => void launchers.open('terminal')}
+        onOpenCodex={() => void launchers.open('codex')}
         onOpenMoreMenu={(rect) =>
           openVMProjectMoreMenu({
             desktop,
@@ -132,6 +132,8 @@ export function VMProjectFiles({
             blockedRecovery,
             isMounted: () => refs.mounted.current,
             ownsLocation: actions.ownsLocation,
+            opening: !!launchers.opening,
+            onNewSession: (app) => void launchers.open(app, true),
             onCreate: (kind) => void actions.create(kind),
             onDownloadDraft: actions.downloadFileDraft,
             onReconnect: (target, generation) =>
@@ -142,14 +144,6 @@ export function VMProjectFiles({
           void actions.navigate(folder.split('/').slice(0, -1).join('/'))
         }
         onRefresh={() => setters.setRefresh((value) => value + 1)}
-      />
-      <VMProjectLocationDetails
-        section={section}
-        folder={folder}
-        id={id}
-        hostId={hostId}
-        project={project}
-        binding={binding}
       />
       <div className="vm-project-sections">
         <Tabs
@@ -293,7 +287,7 @@ export function VMProjectFiles({
         </span>
         <span title={binding?.machineId}>
           {binding
-            ? `VM ${binding.machineId.replace(/^vm-/, '').slice(0, 8)}`
+            ? `VM · ${launchers.machineName || binding.machineId.replace(/^vm-/, '').slice(0, 8)}`
             : 'VM unavailable'}
         </span>
       </StatusBar>
