@@ -37,12 +37,30 @@
 }
 
 .terminal-message {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--ns-shadow);
   background: #fff6d8;
   font-size: 11px;
   line-height: 1.4;
+}
+
+.terminal-message-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.terminal-message-dismiss.ns-button {
+  flex: 0 0 auto;
+  min-width: 22px;
+  min-height: 20px;
+  padding: 0 5px;
+  font-size: 14px;
+  line-height: 1;
 }
 
 .terminal-screen {

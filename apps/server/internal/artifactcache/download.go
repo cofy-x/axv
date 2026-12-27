@@ -21,6 +21,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/platform/diskspace"
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 )
 
 var ErrIntegrity = errors.New("artifact integrity mismatch")
@@ -40,7 +41,7 @@ type DownloadReceipt struct {
 }
 
 func DownloadClient() *http.Client {
-	return &http.Client{Timeout: 2 * time.Hour, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 30 * time.Second}, CheckRedirect: checkRedirect}
+	return &http.Client{Timeout: 2 * time.Hour, Transport: &http.Transport{Proxy: netproxy.ProxyFunc(""), DialContext: (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 30 * time.Second}, CheckRedirect: checkRedirect}
 }
 
 func checkRedirect(req *http.Request, via []*http.Request) error {

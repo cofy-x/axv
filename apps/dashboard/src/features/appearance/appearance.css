@@ -83,6 +83,19 @@
 .preferences-row > span {
   font-size: var(--ns-font-size-secondary);
 }
+.preferences-row-label {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.preferences-row-label > h2 {
+  margin: 0;
+}
+.preferences-row-status {
+  color: var(--ns-text-subtle);
+  font-size: 11px;
+}
 .preferences-row > h2 {
   margin: 0;
 }

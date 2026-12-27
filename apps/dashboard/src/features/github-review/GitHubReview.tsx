@@ -437,10 +437,26 @@ export function GitHubReview({
                     >
                       <Button
                         disabled={disabled || !scanEnabled}
+                        title={
+                          !scanEnabled
+                            ? !snapshot.github.connected ||
+                              !snapshot.codex.connected
+                              ? 'Connect GitHub and Codex in Settings first.'
+                              : 'Enable PR polling or add a watched repository in Settings to scan.'
+                            : undefined
+                        }
                         onClick={triggerScan}
                       >
                         Scan now
                       </Button>
+                      {!scanEnabled && !disabled && (
+                        <span className="github-review-detail">
+                          {!snapshot.github.connected ||
+                          !snapshot.codex.connected
+                            ? 'Connect GitHub and Codex in Settings to enable scanning.'
+                            : 'Configure PR discovery in Settings to enable scanning.'}
+                        </span>
+                      )}
                       {refreshStatus}
                     </ReviewIntake>
                     <ReviewAutomationStatus

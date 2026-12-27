@@ -1,9 +1,16 @@
 import './styles.css';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Button, Checkbox, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { AddBundlePanel } from './AddBundlePanel';
 import type { StagedBundle } from './AddBundlePanel';
+import { AppPermissionsPanel } from './AppPermissionsPanel';
 import { BuiltinApplicationsSection } from './BuiltinApplicationsSection';
 import { InstalledAppsSection } from './InstalledAppsSection';
 import { ServiceAppPanel } from './ServiceAppPanel';
@@ -36,17 +43,29 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const [servicePanelOpen, setServicePanelOpen] = useState(false);
   const [editingService, setEditingService] = useState<AppRecord>();
+  const [editingPermissions, setEditingPermissions] = useState<{
+    app: AppRecord;
+    storeId: string;
+    grants: AppCapabilities;
+  }>();
   const [staged, setStaged] = useState<StagedBundle>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const locked = useRef(false);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const installed = snapshot.apps.filter((app) => app.installed);
   const removed = snapshot.apps.filter((app) => !app.installed);
   const loading = snapshot.loading && !snapshot.storeId && !snapshot.error;
   const unavailable = loading || !!snapshot.error || !snapshot.storeId;
   const disabled = !!busy || unavailable;
+
+  const anyTopPanelOpen =
+    addPanelOpen || servicePanelOpen || !!editingPermissions;
+  useEffect(() => {
+    if (anyTopPanelOpen) contentRef.current?.scrollTo({ top: 0 });
+  }, [anyTopPanelOpen, editingPermissions?.app.id]);
 
   function focusToggleButton() {
     if (document.getElementById(panelId)?.contains(document.activeElement)) {
@@ -62,14 +81,43 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
   function openBundlePanel() {
     setServicePanelOpen(false);
     setEditingService(undefined);
+    setEditingPermissions(undefined);
     setAddPanelOpen((prev) => !prev);
   }
 
   function openServicePanel(app?: AppRecord) {
     setAddPanelOpen(false);
     setStaged(undefined);
+    setEditingPermissions(undefined);
     setEditingService(app);
     setServicePanelOpen(true);
+  }
+
+  function openPermissionsPanel(app: AppRecord, storeId: string) {
+    setAddPanelOpen(false);
+    setStaged(undefined);
+    setServicePanelOpen(false);
+    setEditingService(undefined);
+    setEditingPermissions({
+      app,
+      storeId,
+      grants: cloneCapabilities(app.grants),
+    });
+  }
+
+  function savePermissions() {
+    if (!editingPermissions) return;
+    const { app, storeId, grants } = editingPermissions;
+    void run(
+      'Saving permissions…',
+      async () => {
+        assertApp(storeId, app);
+        await appsApi.update(storeId, app, { grants });
+        setEditingPermissions(undefined);
+      },
+      `Permissions updated for ${app.title}.`,
+      storeId,
+    );
   }
 
   function hideServicePanel() {
@@ -250,23 +298,32 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
     );
   }
 
-  function uninstall(app: AppRecord, storeId: string) {
+  async function uninstall(app: AppRecord, storeId: string) {
+    if (locked.current) return;
+    try {
+      assertApp(storeId, app);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+      return;
+    }
+    const answer = await desktop.dialog({
+      title: `Uninstall ${app.title}?`,
+      message:
+        'Open windows will stop running. Saved KV and blob data stay here for export or a later reinstall.',
+      buttons: [
+        { label: 'Cancel', value: 'cancel', cancel: true, default: true },
+        { label: 'Uninstall', value: 'uninstall' },
+      ],
+    });
+    if (answer?.button !== 'uninstall') return;
     void run(
       'Uninstalling…',
       async () => {
         assertApp(storeId, app);
-        const answer = await desktop.dialog({
-          title: `Uninstall ${app.title}?`,
-          message:
-            'Open windows will stop running. Saved KV and blob data stay here for export or a later reinstall.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Uninstall', value: 'uninstall' },
-          ],
-        });
-        if (answer?.button !== 'uninstall') return false;
-        assertApp(storeId, app);
         await appsApi.uninstall(storeId, app);
+        setEditingPermissions((prev) =>
+          prev?.app.id === app.id ? undefined : prev,
+        );
       },
       `${app.title} uninstalled. Saved data kept.`,
       storeId,
@@ -286,21 +343,27 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
     );
   }
 
-  function purgeData(app: AppRecord, storeId: string) {
+  async function purgeData(app: AppRecord, storeId: string) {
+    if (locked.current) return;
+    try {
+      assertApp(storeId, app);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+      return;
+    }
+    const answer = await desktop.dialog({
+      title: `Delete ${app.title} data?`,
+      message:
+        'Permanently delete all saved KV and blob data for this uninstalled application? This cannot be undone.',
+      buttons: [
+        { label: 'Cancel', value: 'cancel', cancel: true, default: true },
+        { label: 'Delete data', value: 'delete' },
+      ],
+    });
+    if (answer?.button !== 'delete') return;
     void run(
       'Deleting data…',
       async () => {
-        assertApp(storeId, app);
-        const answer = await desktop.dialog({
-          title: `Delete ${app.title} data?`,
-          message:
-            'Permanently delete all saved KV and blob data for this uninstalled application? This cannot be undone.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Delete data', value: 'delete' },
-          ],
-        });
-        if (answer?.button !== 'delete') return false;
         assertApp(storeId, app);
         await appsApi.purgeData(storeId, app);
       },
@@ -337,6 +400,10 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
                   ...(app.kind === 'bundle'
                     ? [
                         {
+                          label: 'Permissions…',
+                          action: () => openPermissionsPanel(app, storeId),
+                        },
+                        {
                           label: 'Export saved data',
                           action: () => exportData(app, storeId),
                         },
@@ -345,13 +412,13 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
                   { separator: true },
                   {
                     label: 'Uninstall',
-                    action: () => uninstall(app, storeId),
+                    action: () => void uninstall(app, storeId),
                   },
                 ]
               : [
                   {
                     label: 'Delete data',
-                    action: () => purgeData(app, storeId),
+                    action: () => void purgeData(app, storeId),
                   },
                 ],
             { x: rect.left, y: rect.bottom },
@@ -417,7 +484,22 @@ export function ApplicationsManager({ desktop }: AppWindowProps) {
           )}
         </div>
       )}
-      <div className="applications-content">
+      <div className="applications-content" ref={contentRef}>
+        {editingPermissions && (
+          <AppPermissionsPanel
+            app={editingPermissions.app}
+            grants={editingPermissions.grants}
+            disabled={disabled}
+            busy={!!busy}
+            onChangeGrants={(grants) =>
+              setEditingPermissions((prev) =>
+                prev ? { ...prev, grants } : prev,
+              )
+            }
+            onClose={() => setEditingPermissions(undefined)}
+            onSave={savePermissions}
+          />
+        )}
         <AddBundlePanel
           panelId={panelId}
           open={addPanelOpen}

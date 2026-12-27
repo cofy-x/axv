@@ -36,6 +36,7 @@ export interface CodexTerminalToolbarProps {
   activeRun?: string;
   metadataError: string;
   feedback: string;
+  onDismissFeedback?: () => void;
   reviewing: boolean;
   switcher: SwitchableSessions & { refresh: () => void };
   onInterrupt: () => void;
@@ -107,6 +108,7 @@ export function CodexTerminalToolbar({
   activeRun,
   metadataError,
   feedback,
+  onDismissFeedback,
   reviewing,
   switcher,
   onInterrupt,
@@ -247,10 +249,22 @@ export function CodexTerminalToolbar({
               : 'alert'
           }
         >
-          {[...new Set([message, feedback, metadataError].filter(Boolean))].map(
-            (message) => (
-              <div key={message}>{message}</div>
-            ),
+          <div className="terminal-message-body">
+            {[
+              ...new Set([message, feedback, metadataError].filter(Boolean)),
+            ].map((entry) => (
+              <div key={entry}>{entry}</div>
+            ))}
+          </div>
+          {feedback && onDismissFeedback && (
+            <Button
+              className="terminal-message-dismiss"
+              aria-label="Dismiss notice"
+              title="Dismiss notice"
+              onClick={onDismissFeedback}
+            >
+              ×
+            </Button>
           )}
         </div>
       )}

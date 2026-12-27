@@ -1,6 +1,13 @@
 export function CloudflareOverviewHelp() {
   return (
-    <details className="cloudflare-disclosure">
+    <details
+      className="cloudflare-disclosure"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          event.currentTarget.scrollIntoView({ block: 'nearest' });
+        }
+      }}
+    >
       <summary>Help</summary>
       <div className="cloudflare-disclosure-body">
         <p>

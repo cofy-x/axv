@@ -19,6 +19,7 @@ interface WindowFrameProps {
   workArea: Bounds;
   mobile: boolean;
   overview: boolean;
+  overviewBadge?: string;
   inputBlocked: boolean;
   preview?: Bounds;
   activateWindow: (id: string) => void;
@@ -38,6 +39,7 @@ export function WindowFrame({
   workArea,
   mobile,
   overview,
+  overviewBadge,
   inputBlocked,
   preview,
   activateWindow,
@@ -207,12 +209,35 @@ export function WindowFrame({
         </>
       )}
       {previewing && (
-        <button
-          type="button"
-          className="ns-overview-pick"
-          aria-label={`Switch to ${win.title}`}
-          onClick={() => api.focusWindow(win.id)}
-        />
+        <>
+          <button
+            type="button"
+            className="ns-overview-pick"
+            aria-label={
+              overviewBadge
+                ? `Switch to ${win.title} · ${overviewBadge}`
+                : `Switch to ${win.title}`
+            }
+            onClick={() => api.focusWindow(win.id)}
+          />
+          {overviewBadge && (
+            <span className="ns-overview-badge" aria-hidden="true">
+              {overviewBadge}
+            </span>
+          )}
+          <button
+            type="button"
+            className="ns-overview-close"
+            aria-label={`Close ${win.title}`}
+            title={`Close ${win.title}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void api.closeWindow(win.id);
+            }}
+          >
+            ×
+          </button>
+        </>
       )}
     </section>
   );

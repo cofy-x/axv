@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import './appearance.css';
 import { Button, Checkbox, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import { request } from '../../shared/api/http';
 import { runCommand } from '../../shared/desktop/dialogs';
 import {
   consumeRemoteAccessRequest,
@@ -9,13 +10,66 @@ import {
 } from '../../shared/desktop/app-launchers';
 import { useAppearanceData } from './PreferencesContext';
 
+interface ServiceSummary {
+  tailscale?: string;
+  cloudflare?: string;
+  notifications?: string;
+}
+
+function tailscaleStatusLabel(remote?: { enabled?: boolean; state?: string }) {
+  if (!remote) return undefined;
+  if (!remote.enabled || remote.state === 'disabled') return 'Disabled';
+  if (remote.state === 'ready') return 'Ready';
+  if (remote.state === 'needs-login') return 'Needs sign-in';
+  if (remote.state === 'needs-https') return 'Needs HTTPS';
+  if (remote.state === 'starting') return 'Starting…';
+  return remote.state === 'error' ? 'Needs attention' : 'Enabled';
+}
+
 export function Appearance({ desktop, interactive, window }: AppWindowProps) {
   const data = useAppearanceData();
   const [status, setStatus] = useState('');
+  const [summary, setSummary] = useState<ServiceSummary>({});
   const saving = status === 'Saving…';
   const sectionId = useId();
   const remoteAccess = useRef<HTMLFieldSetElement>(null);
   const { openApp } = desktop;
+
+  useEffect(() => {
+    if (!interactive) return;
+    const controller = new AbortController();
+    void request<{
+      remote?: { enabled?: boolean; state?: string };
+      cloudflare?: { enabled?: boolean; state?: string };
+    }>('/connection', { signal: controller.signal, cache: 'no-store' })
+      .then((info) => {
+        if (controller.signal.aborted) return;
+        setSummary((prev) => ({
+          ...prev,
+          tailscale: tailscaleStatusLabel(info.remote),
+          cloudflare:
+            info.cloudflare?.state === 'listening'
+              ? 'Active'
+              : info.cloudflare?.enabled
+                ? 'Enabled'
+                : 'Disabled',
+        }));
+      })
+      .catch(() => {});
+    void request<{ config?: { enabled?: boolean } }>('/notifications', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((info) => {
+        if (controller.signal.aborted) return;
+        setSummary((prev) => ({
+          ...prev,
+          notifications: info.config?.enabled ? 'Enabled' : 'Disabled',
+        }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [interactive]);
 
   // Reopening Preferences also updates the window object for an existing ID.
   useLayoutEffect(() => {
@@ -113,13 +167,27 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
         >
           <h2 id={`${sectionId}-remote-access`}>Remote access</h2>
           <div className="preferences-row">
-            <span>Private network</span>
+            <span className="preferences-row-label">
+              <span>Private network</span>
+              {summary.tailscale && (
+                <small className="preferences-row-status">
+                  {summary.tailscale}
+                </small>
+              )}
+            </span>
             <Button onClick={() => desktop.openApp('remote-access')}>
               Open Tailscale
             </Button>
           </div>
           <div className="preferences-row">
-            <span>Browser access</span>
+            <span className="preferences-row-label">
+              <span>Browser access</span>
+              {summary.cloudflare && (
+                <small className="preferences-row-status">
+                  {summary.cloudflare}
+                </small>
+              )}
+            </span>
             <Button onClick={() => desktop.openApp('cloudflare')}>
               Open Cloudflare
             </Button>
@@ -130,7 +198,14 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
           aria-labelledby={`${sectionId}-notifications`}
         >
           <div className="preferences-row">
-            <h2 id={`${sectionId}-notifications`}>Notifications</h2>
+            <span className="preferences-row-label">
+              <h2 id={`${sectionId}-notifications`}>Notifications</h2>
+              {summary.notifications && (
+                <small className="preferences-row-status">
+                  {summary.notifications}
+                </small>
+              )}
+            </span>
             <Button
               aria-label="Open Notifications"
               onClick={() => openNotificationSettings(desktop)}

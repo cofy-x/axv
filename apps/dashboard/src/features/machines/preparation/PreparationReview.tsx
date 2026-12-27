@@ -1,4 +1,4 @@
-import { Button, IconButton } from '@cofy-x/axv-nextstep';
+import { Button } from '@cofy-x/axv-nextstep';
 import type { PreparationPlan } from '../../../shared/domains/machines/api';
 import { preparationSize } from './preparation-form';
 import { EnvironmentChecks } from '../preparation/HostOverview';
@@ -121,18 +121,12 @@ export function PreparationReview({
         >
           {startLabel}
         </Button>
-        <IconButton
-          icon="refresh"
-          label="Refresh Review"
-          disabled={busy || reviewing}
-          onClick={onRefresh}
-        />
-        <IconButton
-          icon="back"
-          label="Back"
-          disabled={busy || reviewing}
-          onClick={onBack}
-        />
+        <Button disabled={busy || reviewing} onClick={onRefresh}>
+          Refresh Review
+        </Button>
+        <Button disabled={busy || reviewing} onClick={onBack}>
+          Back
+        </Button>
       </div>
     </>
   );

@@ -2,6 +2,7 @@ import { lazy, Suspense, useId } from 'react';
 import { Button, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { openRemoteAccessPreferences } from '../../shared/desktop/app-launchers';
+import { useRuntimeInfo } from '../../shared/desktop/RuntimeInfoContext';
 
 const WelcomeWorkspace = lazy(() =>
   import('./WelcomeWorkspace').then((module) => ({
@@ -125,17 +126,21 @@ export function Welcome({ desktop, window, visible }: AppWindowProps) {
                     });
                   },
                 },
-                {
-                  label: 'Developer Tools',
-                  children: [
-                    {
-                      label: 'Component Gallery',
-                      action: () => {
-                        desktop.openApp('gallery');
+                ...(import.meta.env.DEV
+                  ? [
+                      {
+                        label: 'Developer Tools',
+                        children: [
+                          {
+                            label: 'Component Gallery',
+                            action: () => {
+                              desktop.openApp('gallery');
+                            },
+                          },
+                        ],
                       },
-                    },
-                  ],
-                },
+                    ]
+                  : []),
                 {
                   label: 'Preferences',
                   action: () => {
@@ -166,6 +171,7 @@ export function Welcome({ desktop, window, visible }: AppWindowProps) {
 }
 
 export function About() {
+  const { version } = useRuntimeInfo();
   return (
     <div className="about-app app-pad">
       <img
@@ -181,6 +187,8 @@ export function About() {
       <dl className="info-list">
         <dt>Name</dt>
         <dd>Agents × Virtualization</dd>
+        <dt>Version</dt>
+        <dd>{version || 'Development'}</dd>
         <dt>By</dt>
         <dd>cofy-x</dd>
       </dl>

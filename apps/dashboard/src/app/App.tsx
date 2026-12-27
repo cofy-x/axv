@@ -19,6 +19,7 @@ import { useDesktopSession } from './useDesktopSession';
 import { useDesktopAttention } from './useDesktopAttention';
 import { DesktopAttentionContext } from '../shared/desktop/DesktopAttentionContext';
 import { DraftNamespaceContext } from '../shared/drafts/context';
+import { RuntimeInfoContext } from '../shared/desktop/RuntimeInfoContext';
 import { useBootstrap } from './useBootstrap';
 import type { ReadyDesktop } from './useBootstrap';
 import { computeStore } from '../shared/domains/machines/compute-store';
@@ -176,124 +177,130 @@ function DesktopApp({ bootstrap, clientId }: ReadyDesktop) {
     () => ({ databaseId: bootstrap.databaseId, clientId }),
     [bootstrap.databaseId, clientId],
   );
+  const runtimeInfo = useMemo(
+    () => ({ version: bootstrap.version }),
+    [bootstrap.version],
+  );
 
   return (
-    <DraftNamespaceContext.Provider value={draftNamespace}>
-      <PreferencesContext.Provider value={appearance}>
-        <WindowCommandsContext.Provider value={commands}>
-          <ApplicationCatalogContext.Provider value={applicationCatalog}>
-            <DesktopAttentionContext.Provider value={attention}>
-              <Desktop
-                apps={apps}
-                icons={icons}
-                initialLayout={bootstrap.layout || undefined}
-                initialLayoutError={bootstrap.layoutError}
-                initialDesktopApplications={{
-                  terminal: false,
-                  'project-files': false,
-                  'remote-access': false,
-                  appearance: false,
-                  codex: false,
-                  machines: false,
-                  gallery: false,
-                  applications: false,
-                  cloudflare: false,
-                  notifications: false,
-                }}
-                initialDockOrder={[
-                  'codex',
-                  'machines',
-                  'project-files',
-                  'terminal',
-                ]}
-                initialWindows={[{ appId: 'welcome' }]}
-                workspaceMenuIcon={
-                  <img src="/favicon.svg" alt="" width={17} height={17} />
-                }
-                headerActions={
-                  <DesktopHeaderActions
-                    attention={attention}
-                    getDesktop={getDesktop}
-                    onOpenQuickSwitcher={(filter) =>
-                      setQuickSwitcher({ open: true, filter })
-                    }
-                  />
-                }
-                wallpaper={preferences.wallpaper}
-                clock24Hour={preferences.clock24Hour}
-                iconSnap={preferences.iconSnap}
-                connectionStatus={connection}
-                statusOverlay={
-                  databaseError ||
-                  identityError ||
-                  persistenceError ||
-                  authenticationError ? (
-                    <DesktopStatusOverlay
-                      databaseError={databaseError}
-                      identityError={identityError}
-                      authenticationError={authenticationError}
-                      persistenceError={persistenceError}
-                      onRetryAuthentication={() => void retryAuthentication()}
-                      onRetryPersistence={() => void flushLayout()}
+    <RuntimeInfoContext.Provider value={runtimeInfo}>
+      <DraftNamespaceContext.Provider value={draftNamespace}>
+        <PreferencesContext.Provider value={appearance}>
+          <WindowCommandsContext.Provider value={commands}>
+            <ApplicationCatalogContext.Provider value={applicationCatalog}>
+              <DesktopAttentionContext.Provider value={attention}>
+                <Desktop
+                  apps={apps}
+                  icons={icons}
+                  initialLayout={bootstrap.layout || undefined}
+                  initialLayoutError={bootstrap.layoutError}
+                  initialDesktopApplications={{
+                    terminal: false,
+                    'project-files': false,
+                    'remote-access': false,
+                    appearance: false,
+                    codex: false,
+                    machines: false,
+                    gallery: false,
+                    applications: false,
+                    cloudflare: false,
+                    notifications: false,
+                  }}
+                  initialDockOrder={[
+                    'codex',
+                    'machines',
+                    'project-files',
+                    'terminal',
+                  ]}
+                  initialWindows={[{ appId: 'welcome' }]}
+                  workspaceMenuIcon={
+                    <img src="/favicon.svg" alt="" width={17} height={17} />
+                  }
+                  headerActions={
+                    <DesktopHeaderActions
+                      attention={attention}
+                      getDesktop={getDesktop}
+                      onOpenQuickSwitcher={(filter) =>
+                        setQuickSwitcher({ open: true, filter })
+                      }
                     />
-                  ) : null
-                }
-                onReady={(desktop) => {
-                  desktopRef.current = desktop;
-                  if (pageVisible)
-                    closeMissingMachineInspectors(
-                      computeStore.getDesktopSnapshot(),
-                      desktop,
-                    );
-                  if (pendingPushReference.current) {
-                    openNotification(desktop, pendingPushReference.current);
-                    void takePendingPushOpen(
-                      pendingPushReference.current,
-                    ).catch(() => {});
-                    pendingPushReference.current = null;
                   }
-                  void takePendingPushOpen()
-                    .then((reference) => {
-                      if (reference && desktopRef.current === desktop)
-                        openNotification(desktop, reference);
-                    })
-                    .catch(() => {
-                      // A retained reference that cannot be verified stays unavailable.
-                    });
-                  if (!notificationOpened.current) {
-                    notificationOpened.current = true;
-                    const reference = notificationLink(
-                      globalThis.location.search,
-                    );
-                    if (reference) openNotification(desktop, reference);
+                  wallpaper={preferences.wallpaper}
+                  clock24Hour={preferences.clock24Hour}
+                  iconSnap={preferences.iconSnap}
+                  connectionStatus={connection}
+                  statusOverlay={
+                    databaseError ||
+                    identityError ||
+                    persistenceError ||
+                    authenticationError ? (
+                      <DesktopStatusOverlay
+                        databaseError={databaseError}
+                        identityError={identityError}
+                        authenticationError={authenticationError}
+                        persistenceError={persistenceError}
+                        onRetryAuthentication={() => void retryAuthentication()}
+                        onRetryPersistence={() => void flushLayout()}
+                      />
+                    ) : null
                   }
-                }}
-                onLayoutChange={onLayoutChange}
-                onDesktopMenu={(ids) =>
-                  createMachineDesktopMenu(machineIcons, ids) ?? []
-                }
-                onAppearance={() => getDesktop()?.openApp('appearance')}
-                onAbout={() => getDesktop()?.openApp('about')}
-                onHelp={() => getDesktop()?.openApp('welcome')}
-                helpLabel="Welcome"
-              />
-              {quickSwitcher.open && desktopRef.current && (
-                <Suspense fallback={null}>
-                  <QuickSwitcher
-                    apps={apps}
-                    desktop={desktopRef.current}
-                    initialFilter={quickSwitcher.filter}
-                    initialAttention={attention.items}
-                    onClose={() =>
-                      setQuickSwitcher({ open: false, filter: 'all' })
+                  onReady={(desktop) => {
+                    desktopRef.current = desktop;
+                    if (pageVisible)
+                      closeMissingMachineInspectors(
+                        computeStore.getDesktopSnapshot(),
+                        desktop,
+                      );
+                    if (pendingPushReference.current) {
+                      openNotification(desktop, pendingPushReference.current);
+                      void takePendingPushOpen(
+                        pendingPushReference.current,
+                      ).catch(() => {});
+                      pendingPushReference.current = null;
                     }
-                  />
-                </Suspense>
-              )}
-            </DesktopAttentionContext.Provider>
-          </ApplicationCatalogContext.Provider>
-        </WindowCommandsContext.Provider>
-      </PreferencesContext.Provider>
-    </DraftNamespaceContext.Provider>
+                    void takePendingPushOpen()
+                      .then((reference) => {
+                        if (reference && desktopRef.current === desktop)
+                          openNotification(desktop, reference);
+                      })
+                      .catch(() => {
+                        // A retained reference that cannot be verified stays unavailable.
+                      });
+                    if (!notificationOpened.current) {
+                      notificationOpened.current = true;
+                      const reference = notificationLink(
+                        globalThis.location.search,
+                      );
+                      if (reference) openNotification(desktop, reference);
+                    }
+                  }}
+                  onLayoutChange={onLayoutChange}
+                  onDesktopMenu={(ids) =>
+                    createMachineDesktopMenu(machineIcons, ids) ?? []
+                  }
+                  onAppearance={() => getDesktop()?.openApp('appearance')}
+                  onAbout={() => getDesktop()?.openApp('about')}
+                  onHelp={() => getDesktop()?.openApp('welcome')}
+                  helpLabel="Welcome"
+                />
+                {quickSwitcher.open && desktopRef.current && (
+                  <Suspense fallback={null}>
+                    <QuickSwitcher
+                      apps={apps}
+                      desktop={desktopRef.current}
+                      initialFilter={quickSwitcher.filter}
+                      initialAttention={attention.items}
+                      onClose={() =>
+                        setQuickSwitcher({ open: false, filter: 'all' })
+                      }
+                    />
+                  </Suspense>
+                )}
+              </DesktopAttentionContext.Provider>
+            </ApplicationCatalogContext.Provider>
+          </WindowCommandsContext.Provider>
+        </PreferencesContext.Provider>
+      </DraftNamespaceContext.Provider>
+    </RuntimeInfoContext.Provider>
   );
 }

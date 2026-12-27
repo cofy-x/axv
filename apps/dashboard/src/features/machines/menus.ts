@@ -32,17 +32,23 @@ export function createMachinesMenu(
   const command = bindWindowCommandMenu(commands, window.id, {
     includeId: true,
   });
-  const selected = (label: string, action: MachineMenuAction) =>
-    command(label, machineMenuCommand(action, hostId, machineId));
   const environment =
     !commands.canExecute(window.id, 'machines:view:machines') ||
     window.viewState.vmEnvironment === true;
+  const hostReady = commands.canExecute(window.id, 'machines:view:machines');
+  const describe = (item: MenuItem, reason: string): MenuItem =>
+    item.disabled ? { ...item, description: reason } : item;
+  const selected = (label: string, action: MachineMenuAction) =>
+    describe(
+      command(label, machineMenuCommand(action, hostId, machineId)),
+      hostReady ? 'Select a VM first' : 'Set up VM Host first',
+    );
   return [
     {
       id: 'machines',
       label: 'Machines',
       items: [
-        command('New VM', 'machines:new'),
+        describe(command('New VM', 'machines:new'), 'Set up VM Host first'),
         command('Refresh', 'machines:refresh'),
       ],
     },
@@ -73,7 +79,10 @@ export function createMachinesMenu(
             ['Activity', 'operations'],
           ] as const
         ).map(([label, tab]) => ({
-          ...command(label, `machines:view:${tab}`),
+          ...describe(
+            command(label, `machines:view:${tab}`),
+            'Set up VM Host first',
+          ),
           checked:
             !environment && (window.viewState.vmTab || 'machines') === tab,
         })),

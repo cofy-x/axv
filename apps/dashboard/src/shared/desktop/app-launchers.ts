@@ -148,6 +148,15 @@ export function openCodexNewVMSession(
   return id;
 }
 
+export function openCodexHostFolder(desktop: DesktopAPI, projectPath: string) {
+  const id = desktop.openApp('codex');
+  desktop.updateWindowState(id, {
+    newHostFolderRequest: crypto.randomUUID(),
+    newHostFolderPath: projectPath,
+  });
+  return id;
+}
+
 export function openCodexEnvironment(desktop: DesktopAPI) {
   return desktop.openApp('codex-environment');
 }

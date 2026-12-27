@@ -16,6 +16,10 @@ import { isMarkdownFilename } from './markdown-filename';
 import type { MarkdownPreviewProps } from '../../shared/markdown';
 import { CodeEditor, preloadCodeEditor } from '../../shared/code-editor';
 import { projectsAPI } from '../../shared/domains/projects/api';
+import {
+  openCodexHostFolder,
+  openTerminalWindow,
+} from '../../shared/desktop/app-launchers';
 import { projectFileLocation } from './navigation';
 
 function MarkdownPreviewUnavailable() {
@@ -202,11 +206,16 @@ export function HostProjectFiles({
             <dd>
               <code>{folder || 'Project root'}</code>
             </dd>
-            <dt>Registered project</dt>
-            <dd>
-              <code>{id}</code>
-            </dd>
           </dl>
+          <details className="project-tech-details">
+            <summary className="ns-disclosure">Technical details</summary>
+            <dl className="info-list">
+              <dt>Registered project</dt>
+              <dd>
+                <code>{id}</code>
+              </dd>
+            </dl>
+          </details>
         </details>
         <div
           className="project-browser-actions"
@@ -221,8 +230,29 @@ export function HostProjectFiles({
               event.currentTarget.focus({ preventScroll: true });
               const rect = event.currentTarget.getBoundingClientRect();
               const path = file;
+              const rootPath = listing.data?.project.rootPath;
+              const activeDirectory = rootPath
+                ? folder
+                  ? `${rootPath.replace(/\/+$/, '')}/${folder}`
+                  : rootPath
+                : undefined;
               desktop.contextMenu(
                 [
+                  ...(activeDirectory
+                    ? [
+                        {
+                          label: 'Open in Terminal',
+                          action: () =>
+                            openTerminalWindow(desktop, activeDirectory),
+                        },
+                        {
+                          label: 'Open in Codex',
+                          action: () =>
+                            openCodexHostFolder(desktop, activeDirectory),
+                        },
+                        { separator: true },
+                      ]
+                    : []),
                   ...(path
                     ? [
                         {
@@ -273,6 +303,11 @@ export function HostProjectFiles({
                 <button
                   className={entry.path === file ? 'is-selected' : ''}
                   aria-current={entry.path === file ? 'true' : undefined}
+                  title={
+                    entry.kind === 'symlink'
+                      ? `${entry.name} (symlink)`
+                      : entry.name
+                  }
                   disabled={entry.kind === 'symlink'}
                   onClick={(event) => {
                     event.currentTarget.focus({ preventScroll: true });

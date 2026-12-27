@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { formatDateTime } from '../../../shared/format/date';
 import type { ReviewJob, ReviewTarget } from '../api';
 import { reviewStageStates } from './review-evidence';
 import type { ReviewStageState } from './review-evidence';
@@ -180,7 +181,7 @@ export function Updated({
   if (!time) return null;
   return (
     <time dateTime={time}>
-      {new Date(time).toLocaleString(undefined, {
+      {formatDateTime(time, {
         dateStyle: 'short',
         timeStyle: seconds ? 'medium' : 'short',
       })}

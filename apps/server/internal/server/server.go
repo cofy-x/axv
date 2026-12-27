@@ -27,6 +27,7 @@ import (
 	notificationshttp "github.com/cofy-x/axv/apps/server/internal/notifications/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 	projectfileshttp "github.com/cofy-x/axv/apps/server/internal/projectfiles/httpapi"
 	"github.com/cofy-x/axv/apps/server/internal/server/desktopapi"
 	"github.com/cofy-x/axv/apps/server/internal/storage"
@@ -88,6 +89,7 @@ func (l *lifecycleStack) closeAll(logger *diagnostics.Logger) error {
 }
 
 func RunContext(ctx context.Context, settings config.Config, computeGateway *computegateway.Gateway, options Options) (result error) {
+	netproxy.SetConfiguredProxy(settings.ProxyURL)
 	logger := diagnostics.FromContext(ctx)
 	var lifecycle lifecycleStack
 	defer func() {
@@ -198,14 +200,18 @@ func registerDesktopApplications(ctx context.Context, settings config.Config, co
 	projectfileshttp.Register(application, store)
 	if options.InstanceID != "" {
 		application.HandleFunc("GET /api/runtime", func(w http.ResponseWriter, r *http.Request) {
-			httpx.WriteJSON(w, http.StatusOK, map[string]string{"instanceId": options.InstanceID, "launchId": options.LaunchID})
+			runtimeInfo := map[string]string{"instanceId": options.InstanceID, "launchId": options.LaunchID}
+			if options.Version != "" {
+				runtimeInfo["version"] = options.Version
+			}
+			httpx.WriteJSON(w, http.StatusOK, runtimeInfo)
 		})
 	}
 	if options.PreparationHandler != nil {
 		application.Handle("/api/compute/preparation/", options.PreparationHandler)
 	}
 	application.Handle("/api/compute/", computeGateway)
-	application.Handle("/", desktopapi.New(store, webui.Handler()))
+	application.Handle("/", desktopapi.New(store, webui.Handler(), options.Version))
 	return application
 }
 

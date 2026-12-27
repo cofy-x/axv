@@ -1,4 +1,5 @@
 import { Button } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../../shared/format/date';
 import { githubChecksLabel, githubLink } from './vm-github-api';
 import type {
   GitHubAssociation,
@@ -141,7 +142,7 @@ export function VMGitHubObservationCard({
         {observedStale ? 'Stale GitHub observation' : 'GitHub observation'}
       </h3>
       <p>
-        Observed {new Date(observation.observedAt).toLocaleString()} ·{' '}
+        Observed {formatDateTime(observation.observedAt)} ·{' '}
         {observation.repository.nameWithOwner}
       </p>
       <p>

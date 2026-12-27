@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/format/date';
 import { reviewEnvironment } from '../api';
 import type { ReviewSnapshot } from '../api';
 import type { ReviewSettingsDestination } from '../settings/ReviewSettings';
@@ -6,8 +7,8 @@ import './review-automation-status.css';
 function ScanTime({ at }: { at: string }) {
   const date = new Date(at);
   return (
-    <time dateTime={at} title={date.toLocaleString()}>
-      {date.toLocaleString(undefined, {
+    <time dateTime={at} title={formatDateTime(date)}>
+      {formatDateTime(date, {
         dateStyle: 'short',
         timeStyle: 'short',
       })}

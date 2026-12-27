@@ -65,6 +65,7 @@ type Preferences struct {
 
 type Bootstrap struct {
 	DatabaseID  string          `json:"databaseId"`
+	Version     string          `json:"version,omitempty"`
 	Preferences Preferences     `json:"preferences"`
 	Layout      json.RawMessage `json:"layout"`
 	LayoutError string          `json:"layoutError,omitempty"`

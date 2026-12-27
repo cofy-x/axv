@@ -203,7 +203,10 @@ export function TailscaleDetails({
           {!remote.supported ? (
             <p>Requires an AXV server running macOS or Linux.</p>
           ) : remote.state === 'disabled' ? (
-            <p>Access AXV from your other devices.</p>
+            <p>
+              Access AXV from your other devices. Tailscale is built into AXV —
+              no separate installation is needed on this machine.
+            </p>
           ) : remote.state === 'stopped' || remote.state === 'error' ? (
             <p>Retry to reconnect.</p>
           ) : null}

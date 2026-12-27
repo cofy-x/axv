@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { Button, Select } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../../shared/format/date';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import {
   currentTaskAttempt,
@@ -12,7 +13,7 @@ import type {
   VMTaskResult,
 } from '../../../shared/domains/projects/vm-task-api';
 
-const dateLabel = (value: string) => new Date(value).toLocaleString();
+const dateLabel = (value: string) => formatDateTime(value);
 
 export interface VMTaskDetailPaneProps {
   resultSurfaceRef: RefObject<HTMLElement | null>;

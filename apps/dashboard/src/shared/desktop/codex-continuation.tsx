@@ -1,4 +1,5 @@
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../format/date';
 import {
   sessionCanContinue,
   sessionCanEnd,
@@ -35,7 +36,7 @@ function ContinuationMessage({
           <code>{pendingRunId || session.runId}</code>
         </dd>
         <dt>{pendingRunId ? 'Latest run started' : 'Previous run started'}</dt>
-        <dd>{new Date(session.createdAt).toLocaleString()}</dd>
+        <dd>{formatDateTime(session.createdAt)}</dd>
         <dt>Conversation</dt>
         <dd>
           <code>{session.conversationId || 'Not identified'}</code>

@@ -282,17 +282,28 @@ tr[data-selected='true'] .machines-status-dot[data-status='running']::before {
   outline-offset: 3px;
 }
 .machines-form fieldset {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
 }
 .machines-form .ns-field,
 .machines-form .ns-select {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+}
+.machines-path-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: end;
+  gap: 8px 10px;
+}
+.machines-path-fields input {
+  width: 100%;
+  min-width: 0;
 }
 .machines-resource-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   align-items: end;
-  gap: 10px;
+  gap: 8px 10px;
 }
 .machines-resource-fields input {
   width: 100%;

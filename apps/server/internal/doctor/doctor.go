@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,8 +78,11 @@ func Run(ctx context.Context, home, version string) Report {
 		return report
 	}
 
-	checkProfile(&report, home)
-	checkDesktop(ctx, &report, home)
+	desktopAddr := checkProfile(&report, home)
+	desktopReady := checkDesktop(ctx, &report, home, version)
+	if !desktopReady && desktopAddr != "" {
+		checkDesktopPort(&report, desktopAddr)
+	}
 	checkAutostart(ctx, &report, home)
 	checkHostTools(&report)
 	checkPlatform(ctx, &report, home, version)
@@ -86,7 +90,7 @@ func Run(ctx context.Context, home, version string) Report {
 	return report
 }
 
-func checkProfile(r *Report, home string) {
+func checkProfile(r *Report, home string) string {
 	cfgPath := filepath.Join(home, "config.json")
 	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
 		r.add(Check{
@@ -97,7 +101,7 @@ func checkProfile(r *Report, home string) {
 			Detail:   fmt.Sprintf("No config.json yet at %s (will initialize on first launch).", cfgPath),
 			Fix:      "axv init",
 		})
-		return
+		return ""
 	}
 	p, err := profile.ReadDesktop(home)
 	if err != nil {
@@ -108,7 +112,7 @@ func checkProfile(r *Report, home string) {
 			Status:   StatusFail,
 			Detail:   err.Error(),
 		})
-		return
+		return ""
 	}
 	if p.ComputeError != "" {
 		r.add(Check{
@@ -119,18 +123,23 @@ func checkProfile(r *Report, home string) {
 			Detail:   fmt.Sprintf("Desktop config is valid, but compute config has an error: %s", p.ComputeError),
 			Fix:      "axv setup",
 		})
-		return
+		return p.Desktop.Addr
+	}
+	detail := fmt.Sprintf("%s (compute: %s)", cfgPath, p.Compute.Mode)
+	if p.Compute.Mode == "disabled" {
+		detail = fmt.Sprintf("%s (compute: disabled; run `axv setup` to enable VMs)", cfgPath)
 	}
 	r.add(Check{
 		ID:       "profile",
 		Category: "profile",
 		Label:    "Profile configuration",
 		Status:   StatusOK,
-		Detail:   fmt.Sprintf("%s (compute: %s)", cfgPath, p.Compute.Mode),
+		Detail:   detail,
 	})
+	return p.Desktop.Addr
 }
 
-func checkDesktop(ctx context.Context, r *Report, home string) {
+func checkDesktop(ctx context.Context, r *Report, home, cliVersion string) bool {
 	state, err := desktoplaunch.ReadState(home)
 	if os.IsNotExist(err) {
 		r.add(Check{
@@ -141,7 +150,7 @@ func checkDesktop(ctx context.Context, r *Report, home string) {
 			Detail:   "Stopped.",
 			Fix:      "axv daemon start",
 		})
-		return
+		return false
 	}
 	if err != nil {
 		r.add(Check{
@@ -151,9 +160,10 @@ func checkDesktop(ctx context.Context, r *Report, home string) {
 			Status:   StatusWarn,
 			Detail:   fmt.Sprintf("Unreadable desktop state: %v", err),
 		})
-		return
+		return false
 	}
-	if verifyErr := desktoplaunch.Verify(ctx, state); verifyErr != nil {
+	info, verifyErr := desktoplaunch.VerifyInfo(ctx, state)
+	if verifyErr != nil {
 		r.add(Check{
 			ID:       "desktop",
 			Category: "services",
@@ -162,7 +172,18 @@ func checkDesktop(ctx context.Context, r *Report, home string) {
 			Detail:   fmt.Sprintf("Recorded desktop at %s is unreachable (%v).", state.URL, verifyErr),
 			Fix:      "axv daemon restart",
 		})
-		return
+		return false
+	}
+	if info.Version != "" && cliVersion != "" && info.Version != cliVersion {
+		r.add(Check{
+			ID:       "desktop",
+			Category: "services",
+			Label:    "Desktop service",
+			Status:   StatusWarn,
+			Detail:   fmt.Sprintf("Ready at %s (PID %d), running version %s while this CLI is %s.", state.URL, state.PID, info.Version, cliVersion),
+			Fix:      "axv daemon restart",
+		})
+		return true
 	}
 	r.add(Check{
 		ID:       "desktop",
@@ -170,6 +191,31 @@ func checkDesktop(ctx context.Context, r *Report, home string) {
 		Label:    "Desktop service",
 		Status:   StatusOK,
 		Detail:   fmt.Sprintf("Ready at %s (PID %d).", state.URL, state.PID),
+	})
+	return true
+}
+
+func checkDesktopPort(r *Report, addr string) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" || port == "0" {
+		return
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return
+	}
+	conn, err := net.DialTimeout("tcp", addr, 150*time.Millisecond)
+	if err != nil {
+		return
+	}
+	_ = conn.Close()
+	r.add(Check{
+		ID:       "desktop_port",
+		Category: "services",
+		Label:    "Desktop listen address",
+		Status:   StatusWarn,
+		Detail:   fmt.Sprintf("%s is already in use by another process or AXV profile.", addr),
+		Fix:      "Run with --addr 127.0.0.1:<port> or update desktop.addr in config.json.",
 	})
 }
 
@@ -222,6 +268,8 @@ func checkHostTools(r *Report) {
 		{"tmux", "tmux (persistent Codex runs)", true, "Install tmux with your system package manager."},
 		{"codex", "Codex CLI (host coding agent)", false, "Install the official OpenAI Codex CLI (`npm i -g @openai/codex`)."},
 		{"ssh", "OpenSSH client (VM SSH access)", true, "Install openssh-client."},
+		{"git", "Git (GitHub PR review)", false, "Install git with your system package manager."},
+		{"gh", "GitHub CLI (GitHub PR review)", false, "Install the GitHub CLI (`gh`) to enable local PR reviews."},
 	} {
 		path, err := exec.LookPath(tool.name)
 		if err != nil {

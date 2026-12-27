@@ -18,6 +18,7 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/platform/diagnostics"
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 	"github.com/cofy-x/axv/apps/server/internal/platform/hostpath"
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 	"github.com/cofy-x/axv/apps/server/internal/platform/owneddir"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
 	"github.com/cofy-x/axv/apps/server/internal/profile/logs"
@@ -53,13 +54,16 @@ func RunOptions(ctx context.Context, o Options, output, diagnostic io.Writer) er
 	if err != nil {
 		return err
 	}
+	if p, readErr := profile.ReadDesktop(home); readErr == nil {
+		netproxy.SetConfiguredProxy(p.ProxyURL)
+	}
 	if state, readErr := launch.ReadState(home); readErr == nil {
 		client, verifyErr := connect(ctx, state)
 		if verifyErr == nil {
 			defer client.Close()
 
 			fmt.Fprintln(output, "Using the running AXV desktop. Closing this command only detaches from its preparation task.")
-			return execute(ctx, client, o, output, true)
+			return execute(ctx, client, o, output, diagnostic, true)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -91,7 +95,7 @@ func RunOptions(ctx context.Context, o Options, output, diagnostic io.Writer) er
 		return err
 	}
 	defer engine.Close()
-	return execute(ctx, engine, o, output, false)
+	return execute(ctx, engine, o, output, diagnostic, false)
 }
 
 func lockOffline(home string) (*os.File, error) {
@@ -135,7 +139,7 @@ func Normalize(o *Options) error {
 	return nil
 }
 
-func execute(ctx context.Context, service preparation, o Options, output io.Writer, live bool) error {
+func execute(ctx context.Context, service preparation, o Options, output, diagnostic io.Writer, live bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -167,6 +171,9 @@ func execute(ctx context.Context, service preparation, o Options, output io.Writ
 		}
 		job, err = service.Retry(ctx, job.ID, prepare.ActionRequest{RequestID: compute.NewID("retry"), ExpectedRevision: job.Revision})
 	} else {
+		if diagnostic != nil {
+			fmt.Fprintln(diagnostic, "Checking VM environment and Guest releases…")
+		}
 		plan, planErr := service.Plan(ctx, o.Request)
 		if planErr != nil {
 			return planErr
@@ -232,6 +239,16 @@ func formatBytes(bytes int64) string {
 	}
 }
 
+// HasUncachedDownloads reports whether any planned artifact requires downloading.
+func HasUncachedDownloads(plan prepare.Plan) bool {
+	for _, download := range plan.Downloads {
+		if !download.Cached {
+			return true
+		}
+	}
+	return false
+}
+
 func confirm(ctx context.Context, o Options, plan prepare.Plan) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -246,7 +263,7 @@ func confirm(ctx context.Context, o Options, plan prepare.Plan) error {
 		return ctx.Err()
 	}
 	if o.Confirm == nil {
-		if len(plan.Downloads) > 0 {
+		if HasUncachedDownloads(plan) {
 			return fmt.Errorf("review the plan and rerun with --yes to approve its actions and downloads")
 		}
 		return fmt.Errorf("review the plan and rerun with --yes to approve its actions")

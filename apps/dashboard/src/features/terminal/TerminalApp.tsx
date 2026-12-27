@@ -40,6 +40,7 @@ export function TerminalApp({
     size,
     hasSelection,
     feedback,
+    setFeedback,
     ctrlActive,
     setCtrlActive,
     live,
@@ -225,8 +226,20 @@ export function TerminalApp({
           className="terminal-message"
           role={state.phase === 'ended' && !feedback ? 'status' : 'alert'}
         >
-          {state.message && <div>{state.message}</div>}
-          {feedback && feedback !== state.message && <div>{feedback}</div>}
+          <div className="terminal-message-body">
+            {state.message && <div>{state.message}</div>}
+            {feedback && feedback !== state.message && <div>{feedback}</div>}
+          </div>
+          {feedback && (
+            <Button
+              className="terminal-message-dismiss"
+              aria-label="Dismiss notice"
+              title="Dismiss notice"
+              onClick={() => setFeedback('')}
+            >
+              ×
+            </Button>
+          )}
         </div>
       )}
       <div className="terminal-screen" data-testid="terminal-screen">
@@ -237,6 +250,7 @@ export function TerminalApp({
         ctrlActive={ctrlActive}
         onToggleCtrl={() => setCtrlActive((current) => !current)}
         onSend={sendKeybarSequence}
+        onPaste={() => void pasteClipboard()}
       />
       <StatusBar>
         <span data-testid="terminal-status" data-state={state.phase}>

@@ -1,4 +1,5 @@
 import { Button } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../../shared/format/date';
 import type { CloudflareHealth } from '../types';
 
 interface CloudflareTunnelCardProps {
@@ -81,9 +82,9 @@ export function CloudflareTunnelCard({
             Checked{' '}
             <time
               dateTime={healthValue.checkedAt}
-              title={new Date(healthValue.checkedAt).toLocaleString()}
+              title={formatDateTime(healthValue.checkedAt)}
             >
-              {new Date(healthValue.checkedAt).toLocaleString(undefined, {
+              {formatDateTime(healthValue.checkedAt, {
                 dateStyle: 'medium',
                 timeStyle: 'short',
               })}

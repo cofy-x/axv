@@ -12,7 +12,11 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
-func New(store *storage.Store, ui http.Handler) http.Handler {
+func New(store *storage.Store, ui http.Handler, version ...string) http.Handler {
+	appVersion := ""
+	if len(version) > 0 {
+		appVersion = version[0]
+	}
 	mux := http.NewServeMux()
 	register := func(pattern string, handler http.HandlerFunc) {
 		mux.HandleFunc(pattern, bindDatabase(store, handler))
@@ -37,6 +41,9 @@ func New(store *storage.Store, ui http.Handler) http.Handler {
 	})
 	mux.HandleFunc("GET /api/bootstrap", func(w http.ResponseWriter, r *http.Request) {
 		b, err := store.Bootstrap(r.Context(), r.URL.Query().Get("clientId"))
+		if err == nil && appVersion != "" {
+			b.Version = appVersion
+		}
 		respond(w, b, err)
 	})
 	register("PUT /api/preferences", func(w http.ResponseWriter, r *http.Request) {

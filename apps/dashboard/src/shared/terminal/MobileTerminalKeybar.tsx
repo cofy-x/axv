@@ -3,6 +3,7 @@ export interface MobileTerminalKeybarProps {
   ctrlActive: boolean;
   onToggleCtrl: () => void;
   onSend: (sequence: string) => void;
+  onPaste?: () => void;
 }
 
 /**
@@ -33,6 +34,8 @@ const KEYS: readonly { label: string; ariaLabel: string; sequence: string }[] =
     { label: '↓', ariaLabel: 'Arrow Down', sequence: '\x1b[B' },
     { label: '←', ariaLabel: 'Arrow Left', sequence: '\x1b[D' },
     { label: '→', ariaLabel: 'Arrow Right', sequence: '\x1b[C' },
+    { label: 'PgUp', ariaLabel: 'Page Up', sequence: '\x1b[5~' },
+    { label: 'PgDn', ariaLabel: 'Page Down', sequence: '\x1b[6~' },
     { label: '/', ariaLabel: 'Slash', sequence: '/' },
     { label: '-', ariaLabel: 'Dash', sequence: '-' },
     { label: '↵', ariaLabel: 'Enter', sequence: '\r' },
@@ -43,6 +46,7 @@ export function MobileTerminalKeybar({
   ctrlActive,
   onToggleCtrl,
   onSend,
+  onPaste,
 }: MobileTerminalKeybarProps) {
   const keepFocus = (event: React.PointerEvent<HTMLButtonElement>) => {
     // Keep xterm's hidden textarea focused so soft keyboards stay open on phones.
@@ -67,6 +71,18 @@ export function MobileTerminalKeybar({
       >
         Ctrl
       </button>
+      {onPaste && (
+        <button
+          type="button"
+          className="terminal-touch-key"
+          aria-label="Paste"
+          disabled={disabled}
+          onPointerDown={keepFocus}
+          onClick={onPaste}
+        >
+          Paste
+        </button>
+      )}
       {KEYS.map((key) => (
         <button
           key={key.ariaLabel}

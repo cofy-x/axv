@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { RefObject } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../shared/format/date';
 import { openCodexSessionTarget } from '../../shared/desktop/app-launchers';
 import { notificationsAPI } from './api';
 import { PushDeliveryDetails } from './PushDeliveryDetails';
@@ -90,7 +91,7 @@ export function NotificationDetails({
         <>
           <h3>{kindLabel(detail.event.kind)}</h3>
           <time className="notification-note" dateTime={detail.event.createdAt}>
-            {new Date(detail.event.createdAt).toLocaleString()}
+            {formatDateTime(detail.event.createdAt)}
           </time>
           <p>
             {resource.error
@@ -172,7 +173,7 @@ export function NotificationDetails({
                   {' '}
                   · Next check:{' '}
                   <time dateTime={detail.event.nextAttemptAt}>
-                    {new Date(detail.event.nextAttemptAt).toLocaleString()}
+                    {formatDateTime(detail.event.nextAttemptAt)}
                   </time>
                 </>
               )}

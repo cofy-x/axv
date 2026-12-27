@@ -168,25 +168,28 @@ func (f *fakePreparation) Retry(_ context.Context, _ string, action prepare.Acti
 func TestActiveTaskIsFollowedWithoutNewConsentOrMutation(t *testing.T) {
 	job := prepare.Job{ID: "prepare-existing", Status: "succeeded", Result: "ready"}
 	service := &fakePreparation{check: prepare.Check{ActiveJob: &job}}
-	if err := execute(context.Background(), service, Options{}, &bytes.Buffer{}, true); err != nil {
+	if err := execute(context.Background(), service, Options{}, &bytes.Buffer{}, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if service.started != 0 || service.retried != 0 {
 		t.Fatal("following active task mutated it")
 	}
-	if err := execute(context.Background(), service, Options{Explicit: true}, &bytes.Buffer{}, true); err == nil {
+	if err := execute(context.Background(), service, Options{Explicit: true}, &bytes.Buffer{}, nil, true); err == nil {
 		t.Fatal("silently ignored conflicting settings")
 	}
 }
 
 func TestCLIStartsReviewedPlanAndDistinguishesOfflineResult(t *testing.T) {
 	service := &fakePreparation{plan: prepare.Plan{ID: "plan-reviewed", CanStart: true}, job: prepare.Job{ID: "prepare-one", Status: "succeeded", Result: "configured"}}
-	var output bytes.Buffer
-	if err := execute(context.Background(), service, Options{Yes: true}, &output, false); err != nil {
+	var output, diagnostic bytes.Buffer
+	if err := execute(context.Background(), service, Options{Yes: true}, &output, &diagnostic, false); err != nil {
 		t.Fatal(err)
 	}
 	if service.started != 1 || service.request.PlanID != "plan-reviewed" || !service.request.Confirmed || service.request.RequestID == "" {
 		t.Fatalf("bad start: %+v", service.request)
+	}
+	if !strings.Contains(diagnostic.String(), "Checking VM environment") {
+		t.Fatalf("expected planning progress message on stderr, got %q", diagnostic.String())
 	}
 	if !strings.Contains(output.String(), "configuration is prepared") || strings.Contains(output.String(), "hosting is ready") {
 		t.Fatal("claimed an offline service was ready")
@@ -195,7 +198,7 @@ func TestCLIStartsReviewedPlanAndDistinguishesOfflineResult(t *testing.T) {
 
 func TestCLIUnknownStartOutcomeDoesNotSubmitAnotherTask(t *testing.T) {
 	service := &fakePreparation{plan: prepare.Plan{ID: "plan-reviewed", CanStart: true}, startErr: errors.New("connection lost")}
-	err := execute(context.Background(), service, Options{Yes: true}, &bytes.Buffer{}, true)
+	err := execute(context.Background(), service, Options{Yes: true}, &bytes.Buffer{}, nil, true)
 	if err == nil || service.started != 1 || !strings.Contains(err.Error(), service.request.RequestID) {
 		t.Fatalf("unknown outcome lost request identity: %v", err)
 	}
@@ -203,7 +206,7 @@ func TestCLIUnknownStartOutcomeDoesNotSubmitAnotherTask(t *testing.T) {
 
 func TestCLIRetryUsesOriginalJobAndRevision(t *testing.T) {
 	service := &fakePreparation{job: prepare.Job{ID: "prepare-original", Revision: 7, CanRetry: true, Status: "interrupted", Plan: prepare.Plan{ID: "plan-original"}}}
-	if err := execute(context.Background(), service, Options{Yes: true, Retry: "prepare-original"}, &bytes.Buffer{}, true); err != nil {
+	if err := execute(context.Background(), service, Options{Yes: true, Retry: "prepare-original"}, &bytes.Buffer{}, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if service.started != 0 || service.retried != 1 || service.action.ExpectedRevision != 7 || service.action.RequestID == "" {
@@ -214,7 +217,7 @@ func TestCLIRetryUsesOriginalJobAndRevision(t *testing.T) {
 func TestInterruptedTaskRequiresExplicitRetry(t *testing.T) {
 	job := prepare.Job{ID: "prepare-interrupted", Status: "interrupted", CanRetry: true}
 	service := &fakePreparation{check: prepare.Check{LatestJob: &job}}
-	err := execute(context.Background(), service, Options{Yes: true}, &bytes.Buffer{}, true)
+	err := execute(context.Background(), service, Options{Yes: true}, &bytes.Buffer{}, nil, true)
 	if err == nil || !strings.Contains(err.Error(), "--retry prepare-interrupted") || service.started != 0 || service.retried != 0 {
 		t.Fatalf("interrupted task was replaced: %v", err)
 	}
@@ -261,7 +264,7 @@ func TestSetupRequiresExplicitApprovalAndUsesTheCallerConfirmation(t *testing.T)
 		job:  prepare.Job{ID: "prepared", Status: "succeeded", Result: "configured"},
 	}
 	var output bytes.Buffer
-	if err := execute(context.Background(), service, Options{}, &output, false); err == nil || !strings.Contains(err.Error(), "--yes") {
+	if err := execute(context.Background(), service, Options{}, &output, nil, false); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("noninteractive setup = %v", err)
 	}
 	if service.started != 0 {
@@ -277,7 +280,7 @@ func TestSetupRequiresExplicitApprovalAndUsesTheCallerConfirmation(t *testing.T)
 		confirmed++
 		return nil
 	}}
-	if err := execute(ctx, service, o, &output, false); err != nil {
+	if err := execute(ctx, service, o, &output, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if confirmed != 1 || service.started != 1 {
@@ -285,8 +288,24 @@ func TestSetupRequiresExplicitApprovalAndUsesTheCallerConfirmation(t *testing.T)
 	}
 	o.Yes = true
 	o.Confirm = func(context.Context) error { t.Fatal("--yes requested a prompt"); return nil }
-	if err := execute(ctx, service, o, &output, false); err != nil {
+	if err := execute(ctx, service, o, &output, nil, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHasUncachedDownloadsIgnoresCachedArtifacts(t *testing.T) {
+	cached := prepare.Plan{Downloads: []prepare.Download{{ID: "lima", Cached: true}}}
+	if HasUncachedDownloads(cached) {
+		t.Fatal("reported uncached downloads when all artifacts are cached")
+	}
+	mixed := prepare.Plan{Downloads: []prepare.Download{{ID: "lima", Cached: true}, {ID: "guest", Cached: false}}}
+	if !HasUncachedDownloads(mixed) {
+		t.Fatal("missed uncached download")
+	}
+	service := &fakePreparation{plan: cached, job: prepare.Job{ID: "prepared"}}
+	err := execute(context.Background(), service, Options{}, &bytes.Buffer{}, nil, false)
+	if err == nil || strings.Contains(err.Error(), "downloads") {
+		t.Fatalf("cached plan prompt mentioned downloads: %v", err)
 	}
 }
 
@@ -308,7 +327,7 @@ func TestCancellationDuringConfirmationCannotStartOrRetryPreparation(t *testing.
 				return nil
 			}}
 			done := make(chan error, 1)
-			go func() { done <- execute(ctx, service, o, &bytes.Buffer{}, false) }()
+			go func() { done <- execute(ctx, service, o, &bytes.Buffer{}, nil, false) }()
 			select {
 			case <-entered:
 			case <-time.After(time.Second):
@@ -355,7 +374,7 @@ func TestFollowingCancellationRetainsTheExactTaskAndOwnershipMessage(t *testing.
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			output := &cancelTaskOutput{cancel: cancel}
-			err := execute(ctx, service, Options{}, output, live)
+			err := execute(ctx, service, Options{}, output, nil, live)
 			if !errors.Is(err, context.Canceled) || !strings.Contains(output.String(), message) {
 				t.Fatalf("following cancellation = %v, output = %q", err, output.String())
 			}

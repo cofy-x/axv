@@ -53,9 +53,10 @@ func newSetup() *cobra.Command {
 		if !o.Yes {
 			o.Confirm = setupConfirmation(cmd.InOrStdin(), cmd.OutOrStdout(), true)
 			o.ConfirmPlan = func(ctx context.Context, plan prepare.Plan) error {
-				confirm := setupConfirmation(cmd.InOrStdin(), cmd.OutOrStdout(), len(plan.Downloads) > 0)
+				hasDownloads := setup.HasUncachedDownloads(plan)
+				confirm := setupConfirmation(cmd.InOrStdin(), cmd.OutOrStdout(), hasDownloads)
 				if confirm == nil {
-					if len(plan.Downloads) > 0 {
+					if hasDownloads {
 						return fmt.Errorf("review the plan and rerun with --yes to approve its actions and downloads")
 					}
 					return fmt.Errorf("review the plan and rerun with --yes to approve its actions")

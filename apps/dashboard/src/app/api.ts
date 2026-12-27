@@ -5,6 +5,7 @@ import { requestDesktop } from '../shared/api/desktop';
 
 export interface Bootstrap {
   databaseId: string;
+  version?: string;
   layoutError?: string;
   preferences: Preferences;
   layout: DesktopLayout | null;

@@ -1,4 +1,9 @@
 import type { RefObject } from 'react';
+import {
+  DEFAULT_DATE_LOCALE,
+  formatDate,
+  formatDateTime,
+} from '../../shared/format/date';
 import type {
   Machine,
   Operation,
@@ -73,13 +78,13 @@ export function MachinesActivityTable({
                   <small>
                     <time
                       dateTime={op.createdAt}
-                      title={createdAt.toLocaleString()}
+                      title={formatDateTime(createdAt)}
                     >
-                      {createdAt.toLocaleDateString(undefined, {
+                      {formatDate(createdAt, {
                         dateStyle: 'short',
                       })}{' '}
                       <span>
-                        {createdAt.toLocaleTimeString(undefined, {
+                        {createdAt.toLocaleTimeString(DEFAULT_DATE_LOCALE, {
                           timeStyle: 'short',
                         })}
                       </span>

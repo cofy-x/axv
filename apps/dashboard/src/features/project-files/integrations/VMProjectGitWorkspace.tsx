@@ -1,4 +1,5 @@
 import { Button } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../../shared/format/date';
 import type {
   GitBranchInfo,
   GitDiffScope,
@@ -103,7 +104,7 @@ export function VMProjectGitWorkspace({
       <section aria-label="Working tree changes">
         <h3>{stale ? 'Stale working tree changes' : 'Working tree changes'}</h3>
         <p>
-          Inspected {new Date(workspace.observedAt).toLocaleString()} ·{' '}
+          Inspected {formatDateTime(workspace.observedAt)} ·{' '}
           {workspace.changes.length
             ? `${stagedCount} staged, ${unstagedCount} unstaged, ${untrackedCount} untracked`
             : 'Clean working tree'}

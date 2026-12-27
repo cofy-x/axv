@@ -16,7 +16,7 @@ import { openDesktopIcon, resolveApplication } from './applications';
 export function showClock(api: DesktopAPI, clock24Hour = true) {
   void api.dialog({
     title: 'Clock',
-    message: new Date().toLocaleString(undefined, {
+    message: new Date().toLocaleString('en-US', {
       dateStyle: 'full',
       timeStyle: 'short',
       hour12: !clock24Hour,
@@ -189,7 +189,6 @@ export function createWindowMenu(
     { separator: true },
     {
       label: 'Close Window',
-      shortcut: 'Ctrl/⌘ W',
       action: () => {
         void api.closeWindow(win.id);
       },

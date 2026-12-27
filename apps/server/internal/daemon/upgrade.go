@@ -157,5 +157,6 @@ func Upgrade(ctx context.Context, settings app.Settings, vmOnly, desktopOnly boo
 	if !strings.EqualFold(runtime.GOOS, "linux") {
 		fmt.Fprintln(output, "No running background desktop found. The next `axv` or `axv daemon start` will use this executable.")
 	}
+	pruneStaleArtifacts(ctx, settings.Home, output)
 	return nil
 }

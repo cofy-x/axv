@@ -2,6 +2,7 @@ import './details.css';
 import { useState } from 'react';
 import { IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../shared/format/date';
 import type { CodexSessionRecord } from '../../shared/domains/codex/api';
 import { isVMSession, sessionTitle } from '../../shared/domains/codex/api';
 import { activityLabel } from '../../shared/domains/codex/activity';
@@ -52,17 +53,17 @@ function SessionDetails({
         {session.activity?.updatedAt && (
           <>
             <dt>Last activity</dt>
-            <dd>{new Date(session.activity.updatedAt).toLocaleString()}</dd>
+            <dd>{formatDateTime(session.activity.updatedAt)}</dd>
           </>
         )}
         <dt>Run status</dt>
         <dd>{session.status}</dd>
         <dt>Run started</dt>
-        <dd>{new Date(session.createdAt).toLocaleString()}</dd>
+        <dd>{formatDateTime(session.createdAt)}</dd>
         {session.endedAt && (
           <>
             <dt>Run ended</dt>
-            <dd>{new Date(session.endedAt).toLocaleString()}</dd>
+            <dd>{formatDateTime(session.endedAt)}</dd>
           </>
         )}
         <dt>List</dt>

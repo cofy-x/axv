@@ -20,6 +20,7 @@ var environmentKeys = []string{
 
 var reviewVMEnvironmentKeys = []string{
 	"AXV_REVIEW_VM_CONFIG", "AXV_REVIEW_VM_HOST_ID", "AXV_REVIEW_VM_MACHINE_ID", "AXV_REVIEW_VM_PROJECT_ID",
+	"AXV_VM_CODEX_API_KEY", "AXV_VM_CODEX_BASE_URL", "AXV_VM_CODEX_PROXY_URL", "CODEX_MY_PROXY_URL",
 }
 
 func CaptureEnvironment(getenv func(string) string) map[string]string {

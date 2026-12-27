@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../shared/format/date';
 import type { Machine } from '../../shared/domains/machines/api';
 import type { VMAction } from '../../shared/domains/machines/lifecycle';
 
@@ -11,7 +12,7 @@ export function MachineExpiry({ expiresAt }: { expiresAt?: string }) {
     <p className="machines-vm-expiry">
       {deadline.getTime() <= Date.now() ? 'Expired' : 'Expires'}{' '}
       <time dateTime={expiresAt}>
-        {deadline.toLocaleString(undefined, {
+        {formatDateTime(deadline, {
           dateStyle: 'short',
           timeStyle: 'short',
         })}

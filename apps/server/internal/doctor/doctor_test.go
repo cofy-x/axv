@@ -3,12 +3,17 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/cofy-x/axv/apps/server/internal/app/launch"
 	"github.com/cofy-x/axv/apps/server/internal/compute"
 	"github.com/cofy-x/axv/apps/server/internal/platform/jsonfile"
 	"github.com/cofy-x/axv/apps/server/internal/profile"
@@ -104,5 +109,46 @@ func TestAutostartReportSkipsUnresolvableHomeAndReportsMissingUnit(t *testing.T)
 	checkAutostart(t.Context(), &report, home)
 	if len(report.Checks) != 1 || report.Checks[0].Status != StatusInfo || report.Checks[0].Fix != "axv daemon enable" {
 		t.Fatalf("missing unit report: %+v", report.Checks)
+	}
+}
+
+func TestDesktopVersionMismatchWarnsAndPortCollisionWarns(t *testing.T) {
+	home := t.TempDir()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"instanceId": "inst-1",
+			"launchId":   "launch-1",
+			"version":    "0.1.0-old",
+		})
+	}))
+	defer srv.Close()
+	if err := os.MkdirAll(filepath.Join(home, "run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := jsonfile.Write(filepath.Join(home, "run", "desktop.json"), launch.State{
+		InstanceID: "inst-1",
+		LaunchID:   "launch-1",
+		URL:        srv.URL,
+		PID:        1234,
+	}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var report Report
+	if ready := checkDesktop(t.Context(), &report, home, "0.1.0-new"); !ready {
+		t.Fatal("expected desktop to be reported ready")
+	}
+	if len(report.Checks) != 1 || report.Checks[0].Status != StatusWarn || !strings.Contains(report.Checks[0].Detail, "0.1.0-old") || !strings.Contains(report.Checks[0].Detail, "0.1.0-new") {
+		t.Fatalf("expected version mismatch warning, got %+v", report.Checks)
+	}
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	var portReport Report
+	checkDesktopPort(&portReport, listener.Addr().String())
+	if len(portReport.Checks) != 1 || portReport.Checks[0].Status != StatusWarn || portReport.Checks[0].ID != "desktop_port" {
+		t.Fatalf("expected port collision warning, got %+v", portReport.Checks)
 	}
 }

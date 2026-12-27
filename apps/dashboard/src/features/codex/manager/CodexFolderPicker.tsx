@@ -1,4 +1,11 @@
-import { Button, Field, IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
+import { useState } from 'react';
+import {
+  Button,
+  Checkbox,
+  Field,
+  IconButton,
+  PixelIcon,
+} from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type {
   CodexProject,
@@ -38,6 +45,14 @@ export function CodexFolderPicker({
   onClose,
   onStart,
 }: CodexFolderPickerProps) {
+  const [showHidden, setShowHidden] = useState(false);
+  const allDirectories = directories?.directories ?? [];
+  const hiddenCount = allDirectories.filter(({ name }) =>
+    name.startsWith('.'),
+  ).length;
+  const visibleDirectories = showHidden
+    ? allDirectories
+    : allDirectories.filter(({ name }) => !name.startsWith('.'));
   return (
     <section
       id="codex-folder-picker"
@@ -178,7 +193,7 @@ export function CodexFolderPicker({
         {browsing ? (
           <p role="status">Loading folders…</p>
         ) : (
-          directories?.directories.map((directory) => (
+          visibleDirectories.map((directory) => (
             <button
               type="button"
               key={directory.path}
@@ -191,6 +206,14 @@ export function CodexFolderPicker({
             </button>
           ))
         )}
+        {!browsing &&
+          directories &&
+          visibleDirectories.length === 0 &&
+          allDirectories.length > 0 && (
+            <p>
+              Only hidden folders here. Enable “Show hidden” to browse them.
+            </p>
+          )}
         {!browsing && directories?.directories.length === 0 && (
           <p>No subfolders.</p>
         )}
@@ -201,6 +224,15 @@ export function CodexFolderPicker({
         </p>
       )}
       <div className="codex-project-choice">
+        {hiddenCount > 0 && (
+          <Checkbox
+            className="codex-show-hidden"
+            checked={showHidden}
+            onChange={(event) => setShowHidden(event.currentTarget.checked)}
+          >
+            Show hidden ({hiddenCount})
+          </Checkbox>
+        )}
         <Button disabled={creating !== null} onClick={() => onClose(true)}>
           Cancel
         </Button>

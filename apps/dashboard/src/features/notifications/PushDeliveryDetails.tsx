@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../shared/format/date';
 import { pushDeliveryLabel } from './presentation';
 import type { PushDelivery } from './types';
 
@@ -38,7 +39,7 @@ export function PushDeliveryDetails({
                 <dt>Expires</dt>
                 <dd>
                   <time dateTime={delivery.expiresAt}>
-                    {new Date(delivery.expiresAt).toLocaleString()}
+                    {formatDateTime(delivery.expiresAt)}
                   </time>
                 </dd>
                 {delivery.nextAttemptAt && (
@@ -46,7 +47,7 @@ export function PushDeliveryDetails({
                     <dt>Next attempt</dt>
                     <dd>
                       <time dateTime={delivery.nextAttemptAt}>
-                        {new Date(delivery.nextAttemptAt).toLocaleString()}
+                        {formatDateTime(delivery.nextAttemptAt)}
                       </time>
                     </dd>
                   </>

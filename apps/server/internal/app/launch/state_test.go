@@ -44,6 +44,20 @@ func TestReadinessRejectsRedirectsAndMismatchedLaunchOwnership(t *testing.T) {
 	}
 }
 
+func TestVerifyInfoReturnsReportedVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"instanceId": "desktop", "launchId": "launch-1", "version": "0.1.0-test"})
+	}))
+	defer srv.Close()
+	info, err := VerifyInfo(context.Background(), State{URL: srv.URL, InstanceID: "desktop", LaunchID: "launch-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Version != "0.1.0-test" {
+		t.Fatalf("version = %q, want 0.1.0-test", info.Version)
+	}
+}
+
 func TestLocalDesktopURLRequiresLiteralLoopbackOrigin(t *testing.T) {
 	for _, value := range []string{"https://127.0.0.1:3001", "http://127.0.0.1", "http://localhost:3001", "http://example.com:3001", "http://192.0.2.1:3001", "http://0.0.0.0:3001", "http://user@127.0.0.1:3001", "http://127.0.0.1:3001/path", "http://127.0.0.1:3001?query", "http://127.0.0.1:3001?", "http://127.0.0.1:3001#fragment"} {
 		if _, err := LocalDesktopURL(value); err == nil {

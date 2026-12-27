@@ -132,8 +132,8 @@ export function useDesktopController(props: DesktopProps) {
               params,
               title: options?.title,
               workspaceId: current.currentWorkspaceId,
-              x: 190 + index * 26,
-              y: 48 + index * 28,
+              x: 160 + index * 34,
+              y: 48 + index * 32,
             });
         if (!existing && app.initialPlacement === 'beside-active') {
           const viewport = viewportSize();

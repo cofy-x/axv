@@ -2,11 +2,11 @@ package codex
 
 import (
 	"context"
-	"net"
 	"net/url"
 	"runtime"
-	"strconv"
 	"strings"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 )
 
 // Network describes routing without exposing credentials or proxy URL parameters.
@@ -92,25 +92,6 @@ func redactedProxy(value string) string {
 	return (&url.URL{Scheme: parsed.Scheme, Host: parsed.Host}).String()
 }
 
-// scutil reports enabled HTTP/HTTPS proxy hosts separately. PAC and disabled
-// settings are not guessed or executed; users can configure proxy_url explicitly.
 func parseSystemProxy(output string) []string {
-	values := make(map[string]string)
-	for _, line := range strings.Split(output, "\n") {
-		key, value, ok := strings.Cut(line, " : ")
-		if ok {
-			values[strings.TrimSpace(key)] = strings.TrimSpace(value)
-		}
-	}
-	result := []string{}
-	for _, kind := range []string{"HTTP", "HTTPS"} {
-		port, err := strconv.Atoi(values[kind+"Port"])
-		host := values[kind+"Proxy"]
-		if values[kind+"Enable"] != "1" || err != nil || port < 1 || port > 65535 || host == "" || strings.ContainsAny(host, "/@?# \t\r\n") {
-			continue
-		}
-		proxy := (&url.URL{Scheme: "http", Host: net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))}).String()
-		result = append(result, kind+"_PROXY="+proxy, strings.ToLower(kind)+"_proxy="+proxy)
-	}
-	return result
+	return netproxy.ParseDarwinScutilProxy(output)
 }

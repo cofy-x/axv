@@ -26,6 +26,7 @@
 .notifications-content,
 .notifications-work-content {
   min-width: 0;
+  padding-bottom: 14px;
   overflow-wrap: anywhere;
 }
 .notifications-work-content {

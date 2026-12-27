@@ -70,9 +70,13 @@ func serveContext(ctx context.Context, s Settings, output io.Writer, runner Host
 		return err
 	}
 	logger := profileLog.Logger
+	ready := false
 	defer func() {
 		if result != nil {
 			logger.Error("service.failed", result)
+			if !ready && s.LaunchID != "" {
+				_ = launch.WriteLaunchError(s.Home, s.LaunchID, result.Error())
+			}
 		}
 		logger.Info("service.stop")
 	}()
@@ -153,12 +157,14 @@ func serveContext(ctx context.Context, s Settings, output io.Writer, runner Host
 			MachineID:  os.Getenv("AXV_REVIEW_VM_MACHINE_ID"),
 		},
 		Ready: func(url string) error {
-		logger.Info("service.ready", "instanceId", state.InstanceID)
-		state.URL = url
-		if err := jsonfile.Write(s.StatePath(), state, 0600); err != nil {
-			return err
-		}
-		go coordinator.bootstrap()
-		return nil
-	}})
+			ready = true
+			launch.ClearLaunchError(s.Home)
+			logger.Info("service.ready", "instanceId", state.InstanceID)
+			state.URL = url
+			if err := jsonfile.Write(s.StatePath(), state, 0600); err != nil {
+				return err
+			}
+			go coordinator.bootstrap()
+			return nil
+		}})
 }

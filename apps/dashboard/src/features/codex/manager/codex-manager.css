@@ -185,12 +185,12 @@
 }
 .codex-directory-list {
   margin-top: 8px;
-  min-height: 54px;
-  max-height: 120px;
+  min-height: 60px;
+  max-height: 180px;
   overflow: auto;
   background: white;
   box-shadow: var(--ns-recessed);
-  padding: 2px;
+  padding: 4px 2px;
 }
 .codex-directory-list > button {
   display: flex;
@@ -235,6 +235,18 @@
   gap: 8px;
   margin-top: 8px;
   font-size: 12px;
+}
+.codex-show-hidden {
+  margin-right: auto;
+}
+.codex-vm-setup-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 .codex-note {
   font-size: var(--ns-font-size-secondary);

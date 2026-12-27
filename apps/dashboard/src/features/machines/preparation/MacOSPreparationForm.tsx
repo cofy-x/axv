@@ -109,7 +109,9 @@ export function MacOSPreparationForm({
               </Select>
               {guestVersions.error && (
                 <p role="status" className="machines-warning">
-                  {guestVersions.error}
+                  {guestVersions.error.charAt(0).toUpperCase() +
+                    guestVersions.error.slice(1) +
+                    (/[.!?]$/.test(guestVersions.error) ? '' : '.')}
                 </p>
               )}
             </>
@@ -128,20 +130,22 @@ export function MacOSPreparationForm({
               ? 'The recommended official AXV image includes the preinstalled Guest service for browser terminals, SSH, and project tools. Ubuntu base provides basic VM lifecycle only.'
               : 'Official AXV image publication is pending for this architecture. The default Ubuntu base provides basic VM management without guest enhancements.'}
           </p>
-          <Field
-            label="VM storage directory"
-            value={draft.storageRoot}
-            required
-            spellCheck={false}
-            onChange={(event) => onChange('storageRoot', event.target.value)}
-          />
-          <Field
-            label="Lima state directory"
-            value={draft.limaHome}
-            required
-            spellCheck={false}
-            onChange={(event) => onChange('limaHome', event.target.value)}
-          />
+          <div className="machines-path-fields">
+            <Field
+              label="VM storage directory"
+              value={draft.storageRoot}
+              required
+              spellCheck={false}
+              onChange={(event) => onChange('storageRoot', event.target.value)}
+            />
+            <Field
+              label="Lima state directory"
+              value={draft.limaHome}
+              required
+              spellCheck={false}
+              onChange={(event) => onChange('limaHome', event.target.value)}
+            />
+          </div>
           <p className="machines-form-help">Use absolute paths on this host.</p>
           <div className="machines-resource-fields">
             <Field

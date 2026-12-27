@@ -116,7 +116,7 @@ export function ReviewIntake({
           />
           <p id={`${id}-hint`} className="github-review-detail">
             {connected
-              ? 'Use a watched repository or a PR assigned to you for review. Results stay in AXV.'
+              ? 'Use a watched repository or a PR assigned to you for review. Repository review rules and VM test profiles configured in Settings apply automatically. Results stay in AXV.'
               : 'Connect GitHub and Codex in Settings to queue a review.'}
           </p>
           {error && (

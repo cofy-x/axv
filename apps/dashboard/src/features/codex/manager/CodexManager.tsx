@@ -61,6 +61,11 @@ export function CodexManager({
       : '');
   const setTitle = desktop.setTitle;
   const request = window.viewState.newVmRequest;
+  const hostFolderRequest = window.viewState.newHostFolderRequest;
+  const hostFolderPath =
+    typeof window.viewState.newHostFolderPath === 'string'
+      ? window.viewState.newHostFolderPath
+      : undefined;
   const vmParam = (key: string) => {
     const value = request ? window.viewState[key] : window.params[key];
     return typeof value === 'string' ? value : undefined;
@@ -133,6 +138,17 @@ export function CodexManager({
       closeFolderPicker();
     }
   }, [initialMachineId, request, closeFolderPicker]);
+
+  useEffect(() => {
+    if (!hostFolderRequest || !hostFolderPath) return;
+    setChoosingVM(false);
+    if (defaultFolder.current) defaultFolder.current.open = false;
+    showFolderPicker(hostFolderPath);
+    desktop.updateWindowState(window.id, {
+      newHostFolderRequest: undefined,
+      newHostFolderPath: undefined,
+    });
+  }, [hostFolderRequest, hostFolderPath, showFolderPicker, desktop, window.id]);
 
   useEffect(() => {
     setTitle(window.id, 'Codex');
@@ -393,6 +409,19 @@ export function CodexManager({
                 void refresh();
               }}
             />
+          )}
+          {!showVMControls && (
+            <p className="codex-note codex-vm-hint">
+              Want isolated VM sessions?{' '}
+              <button
+                type="button"
+                className="codex-vm-setup-link"
+                onClick={() => desktop.openApp('machines')}
+              >
+                Set up Virtual Machines
+              </button>
+              .
+            </p>
           )}
           {actionError && (
             <p className="app-error" role="alert">

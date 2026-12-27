@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 )
 
 var ColorSequence = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
@@ -81,12 +83,16 @@ func CLIEnvironment(provider, proxy string) []string {
 				env = append(env, key+"="+value)
 			}
 		}
-		if proxy != "" && !HasCLIProxy() {
+	}
+	if !HasCLIProxy() {
+		if proxy != "" {
 			if strings.HasPrefix(proxy, "socks5") {
 				env = append(env, "ALL_PROXY="+proxy, "all_proxy="+proxy)
 			} else {
 				env = append(env, "HTTP_PROXY="+proxy, "http_proxy="+proxy, "HTTPS_PROXY="+proxy, "https_proxy="+proxy)
 			}
+		} else {
+			env = append(env, netproxy.SystemProxyEnv(context.Background())...)
 		}
 	}
 	return env

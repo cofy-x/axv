@@ -238,17 +238,20 @@ export function Desktop(props: DesktopProps) {
                     (item) => item.id === win.workspaceId,
                   );
                   const workspace = layout.workspaces[workspaceIndex];
-                  const workspaceName =
-                    workspace &&
-                    !win.sticky &&
-                    win.workspaceId !== layout.currentWorkspaceId
+                  const workspaceName = win.sticky
+                    ? 'All Workspaces'
+                    : workspace && win.workspaceId !== layout.currentWorkspaceId
                       ? workspaceLabel(workspace, workspaceIndex)
                       : undefined;
-                  const detail = [reference, workspaceName]
+                  const detail = [
+                    reference,
+                    workspaceName,
+                    win.minimized ? 'Minimized' : undefined,
+                  ]
                     .filter(Boolean)
                     .join(' · ');
                   return (
-                    <li key={win.id}>
+                    <li key={win.id} className="ns-overview-row">
                       <Button
                         className="ns-overview-window"
                         aria-label={
@@ -265,6 +268,14 @@ export function Desktop(props: DesktopProps) {
                         />
                         <span>{win.title}</span>
                         {detail && <small>{detail}</small>}
+                      </Button>
+                      <Button
+                        className="ns-overview-list-close"
+                        aria-label={`Close ${win.title}`}
+                        title={`Close ${win.title}`}
+                        onClick={() => void api.closeWindow(win.id)}
+                      >
+                        ×
                       </Button>
                     </li>
                   );
@@ -284,6 +295,23 @@ export function Desktop(props: DesktopProps) {
             (win.id !== layout.activeWindowId || win.shaded)
               ? reserveStatusSpace(inactiveArea)
               : workArea;
+          const workspaceIndex = layout.workspaces.findIndex(
+            (item) => item.id === win.workspaceId,
+          );
+          const winWorkspace = layout.workspaces[workspaceIndex];
+          const overviewBadge = overview
+            ? [
+                win.sticky
+                  ? 'All Workspaces'
+                  : winWorkspace &&
+                      win.workspaceId !== layout.currentWorkspaceId
+                    ? workspaceLabel(winWorkspace, workspaceIndex)
+                    : undefined,
+                win.minimized ? 'Minimized' : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ') || undefined
+            : undefined;
           return (
             <WindowFrame
               key={win.id}
@@ -294,6 +322,7 @@ export function Desktop(props: DesktopProps) {
               workArea={frameArea}
               mobile={mobile}
               overview={overview}
+              overviewBadge={overviewBadge}
               inputBlocked={!!menu || !!dialogRequest}
               preview={gestures.windowPreview[win.id]}
               activateWindow={controller.activateWindow}

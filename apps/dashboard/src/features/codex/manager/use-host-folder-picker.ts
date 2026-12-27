@@ -70,14 +70,23 @@ export function useHostFolderPicker() {
     }
   }, []);
 
-  const show = () => {
-    setOpen(true);
-    // Refresh the last confirmed location, without submitting a saved draft.
-    void browse(
-      directories?.path,
-      directories !== null || draftRevision.current > 0,
-    );
-  };
+  const show = useCallback(
+    (initialPath?: string) => {
+      setOpen(true);
+      if (initialPath) {
+        draftRevision.current++;
+        setPath(initialPath);
+        void browse(initialPath);
+        return;
+      }
+      // Refresh the last confirmed location, without submitting a saved draft.
+      void browse(
+        directories?.path,
+        directories !== null || draftRevision.current > 0,
+      );
+    },
+    [browse, directories],
+  );
   const close = () => {
     pending.current?.abort();
     pending.current = null;

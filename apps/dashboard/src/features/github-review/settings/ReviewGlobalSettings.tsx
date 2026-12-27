@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react';
 import { Button, Checkbox, Field } from '@cofy-x/axv-nextstep';
+import { formatDateTime } from '../../../shared/format/date';
 import { reviewLoginURL } from '../api';
 import type { ReviewConnection, ReviewProvider, ReviewSnapshot } from '../api';
 import './review-global-settings.css';
@@ -111,6 +112,10 @@ export function ReviewConnections({
   return (
     <fieldset id={id} className="github-review-global-block">
       <legend>Connections on this computer</legend>
+      <p className="github-review-global-meta">
+        Requires host <code>git</code>, GitHub CLI (<code>gh</code>), and Codex
+        CLI.
+      </p>
       <div className="github-review-provider-list">
         {providers.map((provider) => (
           <ReviewConnectionRow
@@ -261,7 +266,7 @@ export function ReviewScanSettings({
       <p className="github-review-global-meta github-review-saved-budget">
         {budget.used} of {savedDailyLimit} review starts used today. Resets{' '}
         <time dateTime={budget.resetsAt}>
-          {new Date(budget.resetsAt).toLocaleString(undefined, {
+          {formatDateTime(budget.resetsAt, {
             dateStyle: 'short',
             timeStyle: 'short',
           })}

@@ -374,6 +374,7 @@ export function CodexTerminal({
         activeRun={actions.activeRun}
         metadataError={metadataError}
         feedback={feedback}
+        onDismissFeedback={() => setFeedback('')}
         reviewing={actions.reviewing}
         switcher={switcher}
         onInterrupt={() => void actions.interrupt()}
@@ -405,6 +406,7 @@ export function CodexTerminal({
         disabled={state.phase !== 'connected'}
         ctrlActive={ctrlActive}
         onToggleCtrl={() => setCtrlActive((isCtrl) => !isCtrl)}
+        onPaste={() => void paste()}
         onSend={(sequence) => {
           const payload = ctrlActiveRef.current
             ? (applyCtrlModifier(sequence) ?? sequence)

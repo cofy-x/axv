@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpx"
+	"github.com/cofy-x/axv/apps/server/internal/platform/netproxy"
 )
 
 const (
@@ -187,7 +188,7 @@ func validateUpstream(raw, fallback string, allowLoopback bool) (*url.URL, error
 
 func buildTransport(proxyRaw string) (*http.Transport, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = http.ProxyFromEnvironment
+	transport.Proxy = netproxy.ProxyFunc("")
 	if strings.TrimSpace(proxyRaw) != "" {
 		parsed, err := url.Parse(strings.TrimSpace(proxyRaw))
 		if err != nil || parsed.Host == "" {

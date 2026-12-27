@@ -146,6 +146,7 @@ func start(ctx context.Context, s app.Settings, output io.Writer, open bool, sup
 			return err
 		}
 	}
+	desktoplaunch.ClearLaunchError(s.Home)
 	var started []Job
 	success := false
 	defer func() {
@@ -183,7 +184,12 @@ func start(ctx context.Context, s app.Settings, output io.Writer, open bool, sup
 		return fmt.Errorf("%w; run axv daemon logs", err)
 	}
 	success = true
-	fmt.Fprintf(output, "AXV running: %s\nManaged for this login session; automatic login startup is not enabled.\n", state.URL)
+	autostart := AutostartStatus(ctx, s.Home)
+	if autostart.Enabled {
+		fmt.Fprintf(output, "AXV running: %s\nManaged in background; automatic login startup is enabled.\n", state.URL)
+	} else {
+		fmt.Fprintf(output, "AXV running: %s\nManaged for this login session; automatic login startup is not enabled.\n", state.URL)
+	}
 	if s.Compute.Mode == "" || s.Compute.Mode == "disabled" {
 		fmt.Fprintln(output, "Run `axv setup` or open Virtual Machines to configure VM hosting.")
 	}
@@ -247,6 +253,9 @@ func waitDesktop(ctx context.Context, s app.Settings) (desktoplaunch.State, erro
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	for ctx.Err() == nil {
+		if launchErr, err := desktoplaunch.ReadLaunchError(s.Home); err == nil && launchErr.LaunchID != "" && launchErr.LaunchID == s.LaunchID && launchErr.Error != "" {
+			return desktoplaunch.State{}, fmt.Errorf("desktop failed to start: %s", launchErr.Error)
+		}
 		state, err := desktoplaunch.ReadState(s.Home)
 		if err == nil && state.Fingerprint == s.Fingerprint() && state.LaunchID == s.LaunchID && desktoplaunch.Verify(ctx, state) == nil {
 			return state, nil
@@ -374,7 +383,19 @@ func restart(ctx context.Context, s app.Settings, output io.Writer, open bool, s
 		return err
 	}
 	lock.Close()
-	return start(ctx, s, output, open, supervisor)
+	if err := start(ctx, s, output, open, supervisor); err != nil {
+		return err
+	}
+	pruneStaleArtifacts(ctx, s.Home, output)
+	return nil
+}
+
+func pruneStaleArtifacts(ctx context.Context, home string, output io.Writer) {
+	report, err := GC(ctx, home, false)
+	if err != nil || len(report.Removed) == 0 {
+		return
+	}
+	fmt.Fprintf(output, "Cleaned up %d stale runtime artifact(s) (%.1f MiB reclaimed).\n", len(report.Removed), float64(report.ReclaimedBytes)/(1<<20))
 }
 
 func Status(ctx context.Context, home string, output io.Writer) error {

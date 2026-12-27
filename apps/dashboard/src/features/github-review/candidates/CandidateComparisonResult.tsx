@@ -1,6 +1,7 @@
 import { Button } from '@cofy-x/axv-nextstep';
 import { useEffect, useRef, useState } from 'react';
 import { APIError } from '../../../shared/api/http';
+import { formatDateTime } from '../../../shared/format/date';
 import { githubReviewAPI, reviewError } from '../api';
 import type { CandidateComparison, ComparisonLeg } from '../api';
 
@@ -261,7 +262,7 @@ function ComparisonResult({ run }: { run: CandidateComparison }) {
                 </pre>
               )}
               <time className="github-review-detail" dateTime={run.createdAt}>
-                {new Date(run.createdAt).toLocaleString()}
+                {formatDateTime(run.createdAt)}
               </time>
             </details>
           </>
@@ -283,7 +284,7 @@ function EarlierComparison({
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         {run.runtime.name} · {comparisonResultLabel(run)} ·{' '}
-        {new Date(run.createdAt).toLocaleString()}
+        {formatDateTime(run.createdAt)}
       </summary>
       {open && expanded && <ComparisonResult run={run} />}
     </details>

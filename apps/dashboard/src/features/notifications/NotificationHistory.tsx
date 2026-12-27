@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { IconButton, PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
+import { formatDateTime } from '../../shared/format/date';
 import { NotificationDetails } from './NotificationDetails';
 import { deliveryLabel, kindLabel, pushDeliveryLabel } from './presentation';
 import type { NotificationReference, NotificationSnapshot } from './types';
@@ -140,7 +141,7 @@ export function NotificationHistory({
           <p className="notification-error" role="status">
             Pocket Alert quota cooldown until{' '}
             <time dateTime={snapshot.nextSendAt}>
-              {new Date(snapshot.nextSendAt).toLocaleString()}
+              {formatDateTime(snapshot.nextSendAt)}
             </time>
             . All queued deliveries wait until this time.
           </p>
@@ -192,7 +193,7 @@ export function NotificationHistory({
                   >
                     <strong>{kindLabel(event.kind)}</strong>
                     <time dateTime={event.createdAt}>
-                      {new Date(event.createdAt).toLocaleString()}
+                      {formatDateTime(event.createdAt)}
                     </time>
                     <span className="notification-event-status">
                       <span>{deliveryLabel(event)}</span>

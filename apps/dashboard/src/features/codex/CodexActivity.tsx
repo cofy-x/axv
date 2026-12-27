@@ -1,4 +1,5 @@
 import type { CodexActivity as Activity } from '../../shared/domains/codex/api';
+import { formatDateTime } from '../../shared/format/date';
 import {
   activityLabel,
   hasActivityAction,
@@ -21,7 +22,7 @@ export function CodexActivity({
       data-attention-kind={warning ? 'warning' : 'none'}
       title={
         activity?.updatedAt
-          ? `Last activity: ${new Date(activity.updatedAt).toLocaleString()}`
+          ? `Last activity: ${formatDateTime(activity.updatedAt)}`
           : undefined
       }
     >
