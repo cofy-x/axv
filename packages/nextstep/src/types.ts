@@ -98,6 +98,7 @@ export interface MenuItem {
   id?: string;
   label?: string;
   description?: string;
+  title?: string;
   separator?: boolean;
   disabled?: boolean;
   checked?: boolean;

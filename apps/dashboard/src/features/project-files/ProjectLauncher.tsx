@@ -67,7 +67,6 @@ export function ProjectLauncher(props: AppWindowProps) {
         project,
       ];
       setRefresh((value) => value + 1);
-      setRoot('');
       openHostProject(desktop, {
         projectId: project.id,
         title: projectLabel(project, projects),

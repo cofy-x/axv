@@ -243,6 +243,9 @@ export function Desktop(props: DesktopProps) {
                     : workspace && win.workspaceId !== layout.currentWorkspaceId
                       ? workspaceLabel(workspace, workspaceIndex)
                       : undefined;
+                  const switchDetail = [reference, workspaceName]
+                    .filter(Boolean)
+                    .join(' · ');
                   const detail = [
                     reference,
                     workspaceName,
@@ -255,9 +258,12 @@ export function Desktop(props: DesktopProps) {
                       <Button
                         className="ns-overview-window"
                         aria-label={
-                          detail
-                            ? `Switch to ${win.title} · ${detail}`
+                          switchDetail
+                            ? `Switch to ${win.title} · ${switchDetail}`
                             : `Switch to ${win.title}`
+                        }
+                        aria-description={
+                          win.minimized ? 'Minimized' : undefined
                         }
                         onClick={() => api.focusWindow(win.id)}
                       >

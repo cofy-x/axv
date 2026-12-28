@@ -211,6 +211,13 @@ test('the compact launch group keeps the default path and folder picker separate
     ).toHaveValue(home);
     await expect(
       picker.getByLabel('Host folders').getByRole('button'),
+    ).toHaveText(['Apps', 'Projects']);
+    await choose(
+      picker.getByRole('checkbox', { name: 'Show hidden (2)' }),
+      hasTouch,
+    );
+    await expect(
+      picker.getByLabel('Host folders').getByRole('button'),
     ).toHaveText(['Apps', 'Projects', '.cache', '.config']);
     const pickerScreenshot = info.outputPath(
       `codex-folder-picker-${width}.png`,

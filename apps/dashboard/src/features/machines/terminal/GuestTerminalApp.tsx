@@ -347,7 +347,6 @@ export function GuestTerminalApp({
         ctrlActive={ctrlActive}
         onToggleCtrl={() => setCtrlActive((current) => !current)}
         onSend={sendKeybarSequence}
-        onPaste={() => void pasteClipboard()}
       />
       <StatusBar>
         <span data-testid="terminal-status" data-state={state.phase}>

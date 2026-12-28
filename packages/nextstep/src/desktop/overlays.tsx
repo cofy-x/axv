@@ -256,6 +256,7 @@ export function MenuOverlay({
                 }
                 aria-checked={item.checked}
                 aria-disabled={item.disabled || undefined}
+                title={item.title}
                 aria-haspopup={item.children ? 'menu' : undefined}
                 aria-expanded={
                   item.children

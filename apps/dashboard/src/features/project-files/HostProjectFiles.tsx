@@ -206,16 +206,11 @@ export function HostProjectFiles({
             <dd>
               <code>{folder || 'Project root'}</code>
             </dd>
+            <dt>Registered project</dt>
+            <dd>
+              <code>{id}</code>
+            </dd>
           </dl>
-          <details className="project-tech-details">
-            <summary className="ns-disclosure">Technical details</summary>
-            <dl className="info-list">
-              <dt>Registered project</dt>
-              <dd>
-                <code>{id}</code>
-              </dd>
-            </dl>
-          </details>
         </details>
         <div
           className="project-browser-actions"

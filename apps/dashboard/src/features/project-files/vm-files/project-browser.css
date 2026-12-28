@@ -63,20 +63,6 @@
   text-overflow: ellipsis;
   min-width: 0;
 }
-.project-tech-details {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  padding: 0 10px 8px;
-  background: #e4e4e4;
-}
-.project-tech-details > summary.ns-disclosure {
-  font-size: var(--ns-font-size-secondary);
-  color: var(--ns-text-subtle);
-  padding-inline-start: 0;
-}
-.project-tech-details .info-list {
-  padding-block: 4px 2px;
-}
 .project-directory li button:hover {
   background: #d2d2d2;
 }

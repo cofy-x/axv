@@ -213,11 +213,8 @@ export function WindowFrame({
           <button
             type="button"
             className="ns-overview-pick"
-            aria-label={
-              overviewBadge
-                ? `Switch to ${win.title} · ${overviewBadge}`
-                : `Switch to ${win.title}`
-            }
+            aria-label={`Switch to ${win.title}`}
+            aria-description={overviewBadge || undefined}
             onClick={() => api.focusWindow(win.id)}
           />
           {overviewBadge && (

@@ -37,12 +37,16 @@ export function createMachinesMenu(
     window.viewState.vmEnvironment === true;
   const hostReady = commands.canExecute(window.id, 'machines:view:machines');
   const describe = (item: MenuItem, reason: string): MenuItem =>
-    item.disabled ? { ...item, description: reason } : item;
-  const selected = (label: string, action: MachineMenuAction) =>
-    describe(
-      command(label, machineMenuCommand(action, hostId, machineId)),
-      hostReady ? 'Select a VM first' : 'Set up VM Host first',
-    );
+    item.disabled ? { ...item, title: reason } : item;
+  const selectedReason = !hostReady
+    ? 'Set up VM Host first'
+    : !machineId
+      ? 'Select a VM first'
+      : undefined;
+  const selected = (label: string, action: MachineMenuAction) => {
+    const item = command(label, machineMenuCommand(action, hostId, machineId));
+    return selectedReason ? describe(item, selectedReason) : item;
+  };
   return [
     {
       id: 'machines',
