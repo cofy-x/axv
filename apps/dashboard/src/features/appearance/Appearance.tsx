@@ -38,7 +38,7 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
   const { openApp } = desktop;
 
   useEffect(() => {
-    if (!interactive) return;
+    if (!interactive || tab !== 'general') return;
     const controller = new AbortController();
     void request<{
       remote?: { enabled?: boolean; state?: string };
@@ -71,7 +71,7 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [interactive]);
+  }, [interactive, tab]);
 
   // Reopening Preferences also updates the window object for an existing ID.
   useLayoutEffect(() => {

@@ -603,11 +603,18 @@ test('Preferences and optional Dock launchers share the Tailscale panel without 
   await expect(
     page.getByRole('region', { name: 'Desktop status', exact: true }),
   ).toHaveCount(0);
-  const preferences = await openPreferences(page, touch);
   expect(connectionReads).toBe(0);
-  const open = preferences
-    .getByRole('group', { name: 'Remote access', exact: true })
-    .getByRole('button', { name: 'Open Tailscale', exact: true });
+  const preferences = await openPreferences(page, touch);
+  const remoteAccess = preferences.getByRole('group', {
+    name: 'Remote access',
+    exact: true,
+  });
+  await expect(remoteAccess).toContainText('Disabled');
+  expect(connectionReads).toBe(1);
+  const open = remoteAccess.getByRole('button', {
+    name: 'Open Tailscale',
+    exact: true,
+  });
   await choose(open, touch);
   await expect(panel(page)).toBeVisible();
   const id = await panel(page).getAttribute('data-window-id');

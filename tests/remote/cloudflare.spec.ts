@@ -642,6 +642,7 @@ test('Preferences opens the same Cloudflare utility and controls fit desktop and
   });
   await page.reload();
   await expect(dockEntry(page, 'cloudflare')).toHaveCount(0);
+  expect(reads).toBe(0);
   await choose(
     page.getByRole('button', { name: 'Workspace menu', exact: true }),
     touch,
@@ -651,12 +652,14 @@ test('Preferences opens the same Cloudflare utility and controls fit desktop and
   await expect(
     preferences.getByText('Preferences', { exact: true }),
   ).toHaveCount(1);
-  expect(reads).toBe(0);
   const group = (name: string) =>
     preferences.getByRole('group', { name, exact: true });
   const wallpaper = group('Wallpaper');
   const desktop = group('Desktop');
   const remoteAccess = group('Remote access');
+  await expect(remoteAccess).toContainText('Active');
+  await expect(remoteAccess).toContainText('Disabled');
+  expect(reads).toBe(1);
   const tailscaleButton = remoteAccess.getByRole('button', {
     name: 'Open Tailscale',
     exact: true,
