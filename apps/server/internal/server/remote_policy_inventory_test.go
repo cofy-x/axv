@@ -356,6 +356,7 @@ var serverAPIRouteInventory = map[string]remoteAccessLevel{
 	"GET /api/remote/status":        remoteAccessLocalOnly,
 	"PUT /api/remote":               remoteAccessLocalOnly,
 	"GET /api/doctor":               remoteAccessLocalOnly,
+	"POST /api/gc":                  remoteAccessLocalOnly,
 	"/api/cloudflare-publications":  remoteAccessAllowed,
 	"/api/cloudflare-publications/": remoteAccessAllowed,
 	"GET /api/cloudflare/status":    remoteAccessLocalOnly,

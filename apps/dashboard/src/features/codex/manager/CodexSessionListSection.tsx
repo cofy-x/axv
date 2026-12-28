@@ -29,6 +29,9 @@ interface CodexSessionListSectionProps {
   onTargetFilterChange: (target: 'all' | 'host' | 'vm') => void;
   onSelectFilter: (filter: 'unarchived' | 'archived') => void;
   onClearNotice: () => void;
+  onCreateDefault?: () => void;
+  onToggleFolder?: () => void;
+  onOpenMachines?: () => void;
   onContinue: (target: CodexSessionRecord, requestId: string | null) => void;
   onReview: (target: CodexSessionRecord) => void;
   onChangeMetadata: (
@@ -62,6 +65,9 @@ export function CodexSessionListSection({
   onTargetFilterChange,
   onSelectFilter,
   onClearNotice,
+  onCreateDefault,
+  onToggleFolder,
+  onOpenMachines,
   onContinue,
   onReview,
   onChangeMetadata,
@@ -171,6 +177,27 @@ export function CodexSessionListSection({
                   ? 'Archive a session from its More menu to keep it here.'
                   : 'New Session uses the default folder. New in Folder starts in another project.'}
             </p>
+            {filter === 'unarchived' && (onCreateDefault || onToggleFolder) && (
+              <div className="app-actions" style={{ marginTop: 8 }}>
+                {onCreateDefault && (
+                  <Button
+                    primary
+                    disabled={!canStart}
+                    onClick={onCreateDefault}
+                  >
+                    Start session
+                  </Button>
+                )}
+                {onToggleFolder && (
+                  <Button disabled={!canStart} onClick={onToggleFolder}>
+                    Choose folder…
+                  </Button>
+                )}
+                {!showVMControls && onOpenMachines && (
+                  <Button onClick={onOpenMachines}>Set up VMs</Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

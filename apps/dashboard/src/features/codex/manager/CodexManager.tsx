@@ -455,6 +455,12 @@ export function CodexManager({
             setShowAttention(false);
           }}
           onClearNotice={() => setStartNotice('')}
+          onCreateDefault={() => void create()}
+          onToggleFolder={() => {
+            closeVMPicker();
+            toggleFolderPicker();
+          }}
+          onOpenMachines={() => desktop.openApp('machines')}
           onContinue={(target, requestId) =>
             void continueSession(target, requestId)
           }

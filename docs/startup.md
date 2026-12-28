@@ -46,6 +46,8 @@ axv daemon status [--json] | logs [-f] [--desktop|--vm] [-n 100]
 axv daemon restart | stop [--all] [--only desktop|vm]
 axv daemon enable | disable | upgrade | uninstall [--all|--vm]
 axv gc [--dry-run] [--json]      # Clean unreferenced pinned binaries and stale launch records
+axv db reset [--backup] [--yes]  # Reset local SQLite store when stopped (archives .bak with --backup)
+axv update [--check] [--restart] # Check or install verified release binaries with SHA-256 verification
 ```
 
 Native supervision uses `launchd` (`~/Library/LaunchAgents/`) on macOS and systemd user units on Linux (use `axv serve` where unsupported). `daemon restart` replaces the desktop (ends Host Terminal shells, detaches Codex views, preserves VMs); `daemon stop` stops desktop/host jobs while Codex runs, VMs, and volumes survive.

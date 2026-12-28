@@ -11,6 +11,6 @@ export const appearanceApp: AppDefinition = {
   icon: 'appearance',
   defaultPinned: false,
   component: Appearance,
-  defaultSize: { width: 440, height: 450 },
+  defaultSize: { width: 490, height: 540 },
   minSize: { width: 320, height: 320 },
 };

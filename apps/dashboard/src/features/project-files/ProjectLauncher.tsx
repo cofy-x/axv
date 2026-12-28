@@ -1,7 +1,13 @@
 import './project-files.css';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Field, IconButton, Tabs } from '@cofy-x/axv-nextstep';
+import {
+  Button,
+  Field,
+  IconButton,
+  PixelIcon,
+  Tabs,
+} from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
 import { openHostProject } from '../../shared/desktop/app-launchers';
@@ -133,7 +139,16 @@ export function ProjectLauncher(props: AppWindowProps) {
                 })}
               </ul>
             ) : (
-              <p className="project-list-empty">No host projects yet.</p>
+              <div className="app-empty-state project-list-empty">
+                <PixelIcon name="folder" size={28} />
+                <div>
+                  <strong>No host projects yet</strong>
+                  <p>
+                    Enter an absolute directory path below or click Choose
+                    Folder to browse files.
+                  </p>
+                </div>
+              </div>
             ))}
           <form
             className="project-register-form"

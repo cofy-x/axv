@@ -223,6 +223,7 @@ func wireRemoteTransports(ctx context.Context, settings config.Config, options O
 	application.Handle("GET /api/remote/status", remoteStatusHandler(options.InstanceID, remote.Status))
 	application.Handle("PUT /api/remote", remoteSettingsHandler(remote))
 	application.Handle("GET /api/doctor", doctorHandler(options.InstanceID, settings.Home, options.Version))
+	application.Handle("POST /api/gc", gcHandler(options.InstanceID, settings.Home))
 	boundOrigin := &boundOriginCell{}
 	publications, publishErr := publish.New(ctx, publish.Options{Home: settings.Home, Gateway: computeGateway, Settings: func() (publish.Settings, error) {
 		return cloudflarePublicationSettings(settings.Home, boundOrigin.Get())

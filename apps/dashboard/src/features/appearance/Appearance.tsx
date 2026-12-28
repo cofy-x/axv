@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import './appearance.css';
-import { Button, Checkbox, StatusBar } from '@cofy-x/axv-nextstep';
+import { Button, Checkbox, StatusBar, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { request } from '../../shared/api/http';
 import { runCommand } from '../../shared/desktop/dialogs';
@@ -9,6 +9,7 @@ import {
   openNotificationSettings,
 } from '../../shared/desktop/app-launchers';
 import { useAppearanceData } from './PreferencesContext';
+import { SystemDiagnosticsTab } from './SystemDiagnosticsTab';
 
 interface ServiceSummary {
   tailscale?: string;
@@ -30,6 +31,7 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
   const data = useAppearanceData();
   const [status, setStatus] = useState('');
   const [summary, setSummary] = useState<ServiceSummary>({});
+  const [tab, setTab] = useState<'general' | 'system'>('general');
   const saving = status === 'Saving…';
   const sectionId = useId();
   const remoteAccess = useRef<HTMLFieldSetElement>(null);
@@ -81,6 +83,7 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
     ) {
       return;
     }
+    setTab('general');
     section.scrollIntoView({ block: 'start' });
     section.focus({ preventScroll: true });
   }, [interactive, openApp, window]);
@@ -106,115 +109,141 @@ export function Appearance({ desktop, interactive, window }: AppWindowProps) {
 
   return (
     <div className="settings-app">
-      <div className="app-pad">
-        <fieldset
-          className="preferences-section"
-          aria-labelledby={`${sectionId}-wallpaper`}
-          disabled={saving}
+      <Tabs
+        label="Preferences sections"
+        value={tab}
+        onChange={(next) => setTab(next === 'system' ? 'system' : 'general')}
+        tabs={[
+          { id: 'general', label: 'General', disabled: !interactive },
+          { id: 'system', label: 'System', disabled: !interactive },
+        ]}
+      >
+        <div
+          className="app-pad settings-tab-pane"
+          hidden={tab !== 'general'}
+          inert={!interactive || tab !== 'general'}
         >
-          <h2 id={`${sectionId}-wallpaper`}>Wallpaper</h2>
-          <div className="wallpaper-options">
-            {(['slate', 'dither', 'solid'] as const).map((wallpaper) => (
-              <button
-                type="button"
-                key={wallpaper}
-                aria-pressed={data.preferences.wallpaper === wallpaper}
-                className="wallpaper-swatch"
-                onClick={() => update({ wallpaper })}
-              >
-                <span
-                  className={`swatch-preview ns-wallpaper-${wallpaper}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {wallpaper === 'slate'
-                    ? 'Slate'
-                    : wallpaper === 'dither'
-                      ? 'Dither'
-                      : 'Solid Gray'}
-                </span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset
-          className="preferences-section"
-          aria-labelledby={`${sectionId}-desktop`}
-          disabled={saving}
-        >
-          <h2 id={`${sectionId}-desktop`}>Desktop</h2>
-          <div className="preferences-row">
+          <fieldset
+            className="preferences-section"
+            aria-labelledby={`${sectionId}-wallpaper`}
+            disabled={saving}
+          >
+            <h2 id={`${sectionId}-wallpaper`}>Wallpaper</h2>
+            <div className="wallpaper-options">
+              {(['slate', 'dither', 'solid'] as const).map((wallpaper) => (
+                <button
+                  type="button"
+                  key={wallpaper}
+                  aria-pressed={data.preferences.wallpaper === wallpaper}
+                  className="wallpaper-swatch"
+                  onClick={() => update({ wallpaper })}
+                >
+                  <span
+                    className={`swatch-preview ns-wallpaper-${wallpaper}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {wallpaper === 'slate'
+                      ? 'Slate'
+                      : wallpaper === 'dither'
+                        ? 'Dither'
+                        : 'Solid Gray'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset
+            className="preferences-section"
+            aria-labelledby={`${sectionId}-desktop`}
+            disabled={saving}
+          >
+            <h2 id={`${sectionId}-desktop`}>Desktop</h2>
+            <div className="preferences-row">
+              <Checkbox
+                label="Snap icons to grid"
+                checked={data.preferences.iconSnap}
+                onChange={(event) => update({ iconSnap: event.target.checked })}
+              />
+              <Button onClick={() => desktop.arrangeIcons()}>
+                Arrange Icons
+              </Button>
+            </div>
             <Checkbox
-              label="Snap icons to grid"
-              checked={data.preferences.iconSnap}
-              onChange={(event) => update({ iconSnap: event.target.checked })}
+              label="24-hour clock"
+              checked={data.preferences.clock24Hour}
+              onChange={(event) =>
+                update({ clock24Hour: event.target.checked })
+              }
             />
-            <Button onClick={() => desktop.arrangeIcons()}>
-              Arrange Icons
-            </Button>
-          </div>
-          <Checkbox
-            label="24-hour clock"
-            checked={data.preferences.clock24Hour}
-            onChange={(event) => update({ clock24Hour: event.target.checked })}
+          </fieldset>
+          <fieldset
+            className="preferences-section"
+            aria-labelledby={`${sectionId}-remote-access`}
+            ref={remoteAccess}
+            tabIndex={-1}
+          >
+            <h2 id={`${sectionId}-remote-access`}>Remote access</h2>
+            <div className="preferences-row">
+              <span className="preferences-row-label">
+                <span>Private network</span>
+                {summary.tailscale && (
+                  <small className="preferences-row-status">
+                    {summary.tailscale}
+                  </small>
+                )}
+              </span>
+              <Button onClick={() => desktop.openApp('remote-access')}>
+                Open Tailscale
+              </Button>
+            </div>
+            <div className="preferences-row">
+              <span className="preferences-row-label">
+                <span>Browser access</span>
+                {summary.cloudflare && (
+                  <small className="preferences-row-status">
+                    {summary.cloudflare}
+                  </small>
+                )}
+              </span>
+              <Button onClick={() => desktop.openApp('cloudflare')}>
+                Open Cloudflare
+              </Button>
+            </div>
+          </fieldset>
+          <fieldset
+            className="preferences-section"
+            aria-labelledby={`${sectionId}-notifications`}
+          >
+            <div className="preferences-row">
+              <span className="preferences-row-label">
+                <h2 id={`${sectionId}-notifications`}>Notifications</h2>
+                {summary.notifications && (
+                  <small className="preferences-row-status">
+                    {summary.notifications}
+                  </small>
+                )}
+              </span>
+              <Button
+                aria-label="Open Notifications"
+                onClick={() => openNotificationSettings(desktop)}
+              >
+                Open
+              </Button>
+            </div>
+          </fieldset>
+        </div>
+        <div
+          className="app-pad settings-tab-pane"
+          hidden={tab !== 'system'}
+          inert={!interactive || tab !== 'system'}
+        >
+          <SystemDiagnosticsTab
+            interactive={Boolean(interactive) && tab === 'system'}
+            onStatus={setStatus}
           />
-        </fieldset>
-        <fieldset
-          className="preferences-section"
-          aria-labelledby={`${sectionId}-remote-access`}
-          ref={remoteAccess}
-          tabIndex={-1}
-        >
-          <h2 id={`${sectionId}-remote-access`}>Remote access</h2>
-          <div className="preferences-row">
-            <span className="preferences-row-label">
-              <span>Private network</span>
-              {summary.tailscale && (
-                <small className="preferences-row-status">
-                  {summary.tailscale}
-                </small>
-              )}
-            </span>
-            <Button onClick={() => desktop.openApp('remote-access')}>
-              Open Tailscale
-            </Button>
-          </div>
-          <div className="preferences-row">
-            <span className="preferences-row-label">
-              <span>Browser access</span>
-              {summary.cloudflare && (
-                <small className="preferences-row-status">
-                  {summary.cloudflare}
-                </small>
-              )}
-            </span>
-            <Button onClick={() => desktop.openApp('cloudflare')}>
-              Open Cloudflare
-            </Button>
-          </div>
-        </fieldset>
-        <fieldset
-          className="preferences-section"
-          aria-labelledby={`${sectionId}-notifications`}
-        >
-          <div className="preferences-row">
-            <span className="preferences-row-label">
-              <h2 id={`${sectionId}-notifications`}>Notifications</h2>
-              {summary.notifications && (
-                <small className="preferences-row-status">
-                  {summary.notifications}
-                </small>
-              )}
-            </span>
-            <Button
-              aria-label="Open Notifications"
-              onClick={() => openNotificationSettings(desktop)}
-            >
-              Open
-            </Button>
-          </div>
-        </fieldset>
-      </div>
+        </div>
+      </Tabs>
       <StatusBar className="preferences-status">{status}</StatusBar>
     </div>
   );

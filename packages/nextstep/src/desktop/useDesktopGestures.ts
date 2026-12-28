@@ -162,6 +162,20 @@ export function useDesktopGestures({
         }
         return;
       }
+      if (
+        event.altKey &&
+        event.shiftKey &&
+        !editable(event.target) &&
+        current.api.activeWindowId &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        event.preventDefault();
+        current.api.snapWindow(
+          current.api.activeWindowId,
+          event.key === 'ArrowLeft' ? 'left' : 'right',
+        );
+        return;
+      }
       if (event.key === 'F10') {
         event.preventDefault();
         const button = document.querySelector<HTMLButtonElement>(

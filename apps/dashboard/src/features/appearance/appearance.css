@@ -103,6 +103,113 @@
   flex: 0 0 126px;
 }
 
+.settings-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.settings-app > .ns-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 5px;
+}
+.settings-app .ns-tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+}
+.settings-tab-pane {
+  padding-block: 10px;
+}
+.preferences-system {
+  display: grid;
+  gap: 10px;
+}
+.preferences-system-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.preferences-system-meta {
+  padding: 6px 10px;
+  background: var(--ns-light);
+  border: 1px solid var(--ns-mid);
+  box-shadow: var(--ns-recessed);
+}
+.preferences-system-meta code {
+  overflow-wrap: anywhere;
+  font: var(--ns-font-size-secondary) var(--ns-mono);
+}
+.preferences-system-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--ns-light);
+  border: 1px solid var(--ns-mid);
+  box-shadow: var(--ns-recessed);
+}
+.preferences-system-checks li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 7px 9px;
+  font-size: var(--ns-font-size-secondary);
+}
+.preferences-system-checks li + li {
+  border-top: 1px solid #e2e2e2;
+}
+.preferences-system-checks p {
+  margin: 2px 0 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.preferences-check-badge {
+  display: inline-block;
+  text-align: center;
+  font: 700 10px var(--ns-mono);
+  padding: 1px 4px;
+  border: 1px solid var(--ns-mid);
+  background: var(--ns-face);
+}
+.preferences-system-checks li[data-status='ok'] .preferences-check-badge {
+  color: #1e6b36;
+  background: #e6f4ea;
+  border-color: #8ec49e;
+}
+.preferences-system-checks li[data-status='info'] .preferences-check-badge {
+  color: #1c4f7a;
+  background: #e8f0f8;
+  border-color: #9cbcd6;
+}
+.preferences-system-checks li[data-status='warn'] .preferences-check-badge {
+  color: #7c5200;
+  background: #fdf3d7;
+  border-color: #d5b562;
+}
+.preferences-system-checks li[data-status='fail'] .preferences-check-badge {
+  color: var(--axv-danger-accent);
+  background: #fbe9e7;
+  border-color: #d99b96;
+}
+.preferences-check-fix code {
+  font: 11px var(--ns-mono);
+}
+.preferences-system-error {
+  margin: 0;
+  color: var(--axv-danger-accent);
+  font-size: var(--ns-font-size-secondary);
+}
+.preferences-system-message {
+  margin: 0;
+  font-size: var(--ns-font-size-secondary);
+}
 .preferences-status:empty {
   min-height: 0;
   padding: 0;

@@ -95,7 +95,7 @@ func newRoot(version string) *cobra.Command {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "AXV configuration: %s\nRun axv setup to prepare VM hosting, or axv to open the desktop.\n", filepath.Join(home, "config.json"))
 		return err
 	}})
-	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newSetup(), appcmd.NewApp(), vmcmd.NewVM(), remotecmd.NewSSHProxy(), newCache(), remotecmd.NewRemote())
+	root.AddCommand(newServe(version), newDaemon(version), newDoctor(version), newGC(), newDB(), newUpdate(version), newSetup(), appcmd.NewApp(), vmcmd.NewVM(), remotecmd.NewSSHProxy(), newCache(), remotecmd.NewRemote())
 	root.AddCommand(newHost(version))
 	root.AddCommand(&cobra.Command{Use: "internal-codex-run <manifest>", Hidden: true, Args: arguments(cobra.ExactArgs(1)), RunE: func(_ *cobra.Command, args []string) error { return runner.Run(args[0]) }})
 	var snapshot string
