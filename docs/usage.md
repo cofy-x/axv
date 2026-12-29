@@ -21,6 +21,10 @@ Open **Application Manager** from **Workspace → Applications** or **Welcome �
 - **Install & connect (local host only):** Install the bundled Checklist example or a `.zip` bundle via **Install app**, or register a local loopback server, VM project service, or HTTPS web app via **Connect service**. From a local terminal, use `axv app init`, `axv app install`, `axv app connect`, and `axv app dev` ([CLI reference](startup.md#application-command-line)).
 - **Updates & data:** Upgrading, disabling, or uninstalling suspends the active frame without discarding unsaved drafts; **Reload** reconnects explicitly. **Uninstall** retains saved KV/blob data for export or reinstall; **Delete data** is a separate irreversible action.
 
+## Workflows
+
+Open **Welcome → Workflows** and select a host project or open an existing folder directly. Set a goal, optional model and reasoning effort, and an iteration limit. Use **Design with AI** for project-specific prompts. **Save & preview** saves the draft and opens the diagram. Click a node to edit its prompt or request a suggestion. Use **Advanced** for custom workflows and templates. Review each stage, command, limit and approval before saving. **Start run → Authorize and start** grants one bounded execution. Closing the window leaves it active. Open **Run details** to inspect evidence, pause or respond to an approval. **Handoff** shows the next topic and prompt before a fresh context takes over. See the [Workflows guide](workflows.md) for independent checks, handoffs, recovery and version rollback.
+
 ## GitHub Review
 
 Open **GitHub Review** on the local desktop (requires host `git`, `gh`, and Codex CLI).
@@ -39,7 +43,7 @@ Open **GitHub Review** on the local desktop (requires host `git`, `gh`, and Code
 Open **Notifications** from **Workspace → Applications**. Both Pocket Alert and browser Web Push are opt-in and disabled by default; closing the browser does not stop dispatch.
 
 - **Pocket Alert (local config):** Set optional Application/Device IDs, write-only API token, reachable AXV return-link origin, and event types, then save and **Test**.
-- **Return links:** Clicking a notification opens read-only inspection of the exact recorded Codex run or VM task attempt after normal workstation authentication—never approving requests, cancelling tasks, or discarding dirty editors.
+- **Return links:** Clicking a notification opens read-only inspection of the recorded Codex run, workflow event or VM task attempt after normal workstation authentication—never approving requests, cancelling tasks, or discarding dirty editors.
 
 ### Browser push notifications
 

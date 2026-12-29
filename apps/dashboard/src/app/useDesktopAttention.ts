@@ -1,3 +1,5 @@
+import { readWorkflowAttention } from '../shared/domains/workflows/attention';
+import type { WorkflowAttention } from '../shared/domains/workflows/attention';
 import { hostCodexSessions } from '../shared/domains/codex/session-api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVisiblePoller } from '../shared/api/useVisiblePoller';
@@ -44,6 +46,7 @@ export function useDesktopAttention({
 }) {
   const [codexSessions, setCodexSessions] = useState<CodexSessionRecord[]>([]);
   const [reviewJobs, setReviewJobs] = useState<ReviewJobSummary[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowAttention[]>([]);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -92,13 +95,14 @@ export function useDesktopAttention({
     resetKey: `${codexReady}:${vmResetKey}`,
     read: async ({ signal, isCurrent }) => {
       const vmTargets = vmTargetsRef.current;
-      const [hostCodexResult, vmCodexResult, reviewResult] =
+      const [hostCodexResult, vmCodexResult, reviewResult, workflowResult] =
         await Promise.allSettled([
           codexReady
             ? hostCodexSessions.list(signal)
             : Promise.resolve({ sessions: [] as CodexSessionRecord[] }),
           listVMSessions(vmTargets, signal),
           fetchReviewInbox('action', '', signal),
+          readWorkflowAttention(signal),
         ]);
       if (!mounted.current || !isCurrent() || signal.aborted) return;
 
@@ -120,6 +124,9 @@ export function useDesktopAttention({
         });
       }
 
+      if (workflowResult.status === 'fulfilled')
+        setWorkflows(workflowResult.value?.items ?? []);
+
       if (
         reviewResult.status === 'fulfilled' &&
         Array.isArray(reviewResult.value?.jobs)
@@ -133,8 +140,8 @@ export function useDesktopAttention({
   });
 
   const items = useMemo(
-    () => buildAttentionItems(codexSessions, reviewJobs),
-    [codexSessions, reviewJobs],
+    () => buildAttentionItems(codexSessions, reviewJobs, workflows),
+    [codexSessions, reviewJobs, workflows],
   );
   const summary = useMemo(() => attentionPillSummary(items), [items]);
 

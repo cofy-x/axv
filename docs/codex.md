@@ -25,6 +25,14 @@ flowchart TB
 3. **Ownership lock & exit proof:** A conversation lock stays held until the runner reaps TUI + `app-server`, removes its socket, and writes `exit.json`. End and continuation wait for lock release.
 4. **Provider activity & notifications:** `runner/activity.go` observes `app-server` events without answering approvals, atomically publishes content-free `activity.json` (no prompts/commands/transcripts), and appends bounded `activity-events.json` (512 events / 512 KiB per run) so notifications survive desktop downtime. Failed/interrupted dismissals persist per `(runId, eventId)`.
 
+## Structured workflow execution
+
+[Workflows](workflows.md) uses non-interactive `codex exec` with a schema, stdin prompt, JSONL events and a private result file. The adapter requires a valid thread UUID, turn start and completion events, zero process exit and bounded JSON. The domain verifies the result structure and stage-specific claims separately from artifact checks, native validators and independent review. A failed mandatory check retains its own outcome. The adapter ignores transcript text for lifecycle decisions and never supplies approval responses.
+
+A fresh invocation is ephemeral unless a later stage needs that thread. Fixed cycles retain the implementation thread for authorized refinement, checkpoint preparation, next-topic selection and prompt writing. Continuation uses `exec resume` with the exact earlier UUID and checks the returned identity. There is no TUI attachment, session selection by recency or implicit continuation of interactive conversations.
+
+AXV requests any configured model and reasoning effort explicitly on each design, execution and resume call. The local model list comes from the Codex catalog cache or the offline bundled catalog. Only display names, model IDs and effort choices reach the picker. The CLI uses the host's saved sign-in and provider proxy settings. It ignores user configuration and local execution rules, disables hooks, app integrations, web search and tool networking, and requests a named permission profile. The profile allows minimal platform reads, the CLI executable and the selected workspace with the stage's read or write policy. Shell tools receive a fixed minimal environment. A restricted tool path can exclude host-installed dependencies. Common credential path exclusions are bounded and cannot recognize all sensitive files. Keep sensitive data out of selected projects. Blind review substitutes an isolated directory of explicitly selected materials for the project. Unsupported CLI or sandbox capabilities must be resolved on the host.
+
 ## In-VM Codex and zero-credential proxy
 
 - When a guest image declares the `codex` capability, `axv-guest` embeds `internal/codex` on the VM root disk (`~/.local/share/axv/codex/codex.sqlite`, tmux, `~/.codex` history), confined to `/projects`.

@@ -3,7 +3,10 @@ import { codexSessions } from '../../shared/domains/codex/session-api';
 import { useCallback } from 'react';
 import { Button, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { openCodexSession } from '../../shared/desktop/app-launchers';
+import {
+  openCodexSession,
+  openWorkflows,
+} from '../../shared/desktop/app-launchers';
 import {
   readVMTaskLog,
   vmTasksAPI,
@@ -86,6 +89,8 @@ export function NotificationWork({
         );
         return { detail, attempt, log };
       }
+      if (target.kind === 'workflow' && target.runId)
+        return { detail, workflow: { runId: target.runId } };
       if (target.kind === 'github_review' && target.repository) {
         return {
           detail,
@@ -169,6 +174,15 @@ export function NotificationWork({
                   </Button>
                 </div>
               </>
+            )}
+            {value.workflow && (
+              <Button
+                primary
+                disabled={!interactive}
+                onClick={() => openWorkflows(desktop, value.workflow!)}
+              >
+                Inspect workflow run
+              </Button>
             )}
             {value.githubReview && (
               <>

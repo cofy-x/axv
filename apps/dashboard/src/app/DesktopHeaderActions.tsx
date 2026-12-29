@@ -3,6 +3,7 @@ import type { DesktopAttentionState } from '../shared/desktop/DesktopAttentionCo
 import {
   openCodexSession,
   openGitHubReviewTarget,
+  openWorkflows,
 } from '../shared/desktop/app-launchers';
 import type { QuickSwitcherFilter } from '../features/quick-switcher/items';
 
@@ -31,6 +32,8 @@ export function DesktopHeaderActions({
               const only = attention.items[0]!;
               if (only.kind === 'codex')
                 openCodexSession(desktop, only.session);
+              else if (only.kind === 'workflow')
+                openWorkflows(desktop, { runId: only.workflow.runId });
               else openGitHubReviewTarget(desktop, only.job);
             } else {
               onOpenQuickSwitcher('attention');

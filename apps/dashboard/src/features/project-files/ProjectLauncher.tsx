@@ -1,19 +1,13 @@
 import './project-files.css';
 import { desktopDatabase } from '../../shared/api/desktop';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Button,
-  Field,
-  IconButton,
-  PixelIcon,
-  Tabs,
-} from '@cofy-x/axv-nextstep';
+import { Button, IconButton, PixelIcon, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
 import { openHostProject } from '../../shared/desktop/app-launchers';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import { projectLabel } from '../../shared/domains/projects/presentation';
-import { HostFolderChooser } from './HostFolderChooser';
+import { HostProjectForm } from '../../shared/domains/projects/HostProjectForm';
 import { VMProjectLauncherView } from './VMProjectWindows';
 
 export function ProjectLauncher(props: AppWindowProps) {
@@ -22,16 +16,12 @@ export function ProjectLauncher(props: AppWindowProps) {
     props.window.params.projectLocation === 'vm' ? 'vm' : 'host',
   );
   const [root, setRoot] = useState('');
-  const [choosingFolder, setChoosingFolder] = useState(false);
-  const [pickerPath, setPickerPath] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(() => projectsAPI.list(), []);
   const result = useResource(`projects:${refresh}`, load);
   const projects = result.data?.projects;
-  const launcher = useRef<HTMLDivElement>(null);
-  const hostPanel = useRef<HTMLElement>(null);
   const mounted = useRef(false);
   const hostInteractive = interactive && location === 'host';
 
@@ -41,16 +31,6 @@ export function ProjectLauncher(props: AppWindowProps) {
       mounted.current = false;
     };
   }, []);
-
-  function closeFolderChooser() {
-    setChoosingFolder(false);
-    requestAnimationFrame(() => {
-      if (hostPanel.current?.hidden || hostPanel.current?.inert) return;
-      launcher.current
-        ?.querySelector<HTMLButtonElement>('[data-folder-picker-toggle]')
-        ?.focus();
-    });
-  }
 
   async function register() {
     if (busy || !hostInteractive) return;
@@ -80,7 +60,7 @@ export function ProjectLauncher(props: AppWindowProps) {
   }
 
   return (
-    <div className="project-launcher app-pad" ref={launcher}>
+    <div className="project-launcher app-pad">
       <Tabs
         label="Project location"
         value={location}
@@ -93,7 +73,6 @@ export function ProjectLauncher(props: AppWindowProps) {
         <section
           className="project-launcher-pane"
           aria-label="Host projects"
-          ref={hostPanel}
           hidden={location !== 'host'}
           inert={!hostInteractive}
         >
@@ -149,54 +128,13 @@ export function ProjectLauncher(props: AppWindowProps) {
                 </div>
               </div>
             ))}
-          <form
-            className="project-register-form"
-            aria-label="Open host folder"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void register();
-            }}
-          >
-            <Field
-              label="Host project directory"
-              value={root}
-              placeholder="/absolute/path/to/project"
-              disabled={choosingFolder || busy || !hostInteractive}
-              onChange={(event) => setRoot(event.target.value)}
-            />
-            <div className="project-register-actions">
-              <Button
-                data-folder-picker-toggle
-                aria-expanded={choosingFolder}
-                disabled={busy || choosingFolder || !hostInteractive}
-                onClick={() => {
-                  setPickerPath(root);
-                  setChoosingFolder(true);
-                }}
-              >
-                Choose Folder
-              </Button>
-              <Button
-                type="submit"
-                primary
-                disabled={
-                  !root.trim() || busy || choosingFolder || !hostInteractive
-                }
-              >
-                {busy ? 'Opening…' : 'Open'}
-              </Button>
-            </div>
-          </form>
-          {choosingFolder && (
-            <HostFolderChooser
-              initialPath={pickerPath}
-              onCancel={closeFolderChooser}
-              onChoose={(path) => {
-                setRoot(path);
-                closeFolderChooser();
-              }}
-            />
-          )}
+          <HostProjectForm
+            root={root}
+            setRoot={setRoot}
+            busy={busy}
+            disabled={!hostInteractive}
+            onOpen={() => void register()}
+          />
           {error && <p role="alert">{error}</p>}
         </section>
         <div

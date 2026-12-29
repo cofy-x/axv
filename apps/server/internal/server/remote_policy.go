@@ -40,6 +40,7 @@ var remoteAPIPolicies = []remotePolicyRule{
 	{prefix: "/api/remote", evaluate: alwaysLocalOnly},
 	{prefix: "/api/compute/preparation", evaluate: alwaysLocalOnly},
 	{prefix: "/api/compute", evaluate: evaluateComputePolicy},
+	{prefix: "/api/workflows", evaluate: alwaysLocalOnly},
 	{prefix: "/api/doctor", evaluate: alwaysLocalOnly},
 	{prefix: "/api/gc", evaluate: alwaysLocalOnly},
 	{prefix: "/api/github-review", evaluate: evaluateGitHubReviewPolicy},

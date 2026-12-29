@@ -1,3 +1,4 @@
+import type { WorkflowAttention } from '../domains/workflows/attention';
 import { hasActivityAction, sessionKey } from '../domains/codex/api';
 import type { CodexActivity, CodexSessionRecord } from '../domains/codex/api';
 import type { ReviewJobSummary } from '../domains/github-review/inbox';
@@ -10,6 +11,14 @@ export type DesktopAttentionItem =
       updatedAt: string;
       badge: string;
       session: CodexSessionRecord;
+    }
+  | {
+      kind: 'workflow';
+      id: string;
+      urgency: number;
+      updatedAt: string;
+      badge: string;
+      workflow: WorkflowAttention;
     }
   | {
       kind: 'github-review';
@@ -53,6 +62,7 @@ function reviewKey(job: ReviewJobSummary): string {
 export function buildAttentionItems(
   sessions: CodexSessionRecord[],
   reviewJobs: ReviewJobSummary[],
+  workflows: WorkflowAttention[] = [],
 ): DesktopAttentionItem[] {
   const items: DesktopAttentionItem[] = [];
   const seenSessions = new Set<string>();
@@ -69,6 +79,17 @@ export function buildAttentionItems(
       updatedAt: session.activity?.updatedAt || session.createdAt,
       badge: codexAttentionBadge(session.activity?.state),
       session,
+    });
+  }
+
+  for (const workflow of workflows) {
+    items.push({
+      kind: 'workflow',
+      id: `workflow:${workflow.runId}`,
+      urgency: ['approval', 'input'].includes(workflow.status) ? 0 : 1,
+      updatedAt: workflow.updatedAt,
+      badge: `Workflow · ${workflow.status}`,
+      workflow,
     });
   }
 
@@ -98,11 +119,21 @@ export function attentionPillSummary(
 ): AttentionPillSummary {
   const hasApproval = items.some(
     (item) =>
-      item.kind === 'codex' &&
-      item.session.activity?.state === 'waiting_approval',
+      (item.kind === 'codex' &&
+        item.session.activity?.state === 'waiting_approval') ||
+      (item.kind === 'workflow' && item.workflow.status === 'approval'),
   );
   if (items.length === 1) {
     const only = items[0]!;
+    if (only.kind === 'workflow') {
+      return {
+        label: hasApproval ? '1 approval' : '1 workflow',
+        ariaLabel: hasApproval
+          ? '1 workflow waiting for approval'
+          : '1 workflow needs attention',
+        hasApproval,
+      };
+    }
     if (only.kind === 'codex') {
       const state = only.session.activity?.state;
       if (state === 'waiting_approval')

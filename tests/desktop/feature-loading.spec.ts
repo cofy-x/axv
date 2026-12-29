@@ -241,6 +241,7 @@ test('a minimized terminal restored from layout waits until it is selected', asy
     name: 'Switch to Restored Terminal',
     exact: true,
   });
+  await expect(pick).toHaveAccessibleDescription('Minimized');
   await expect(pick).toBeVisible();
   expect(requests).toEqual([]);
   expect(sockets).toEqual([]);

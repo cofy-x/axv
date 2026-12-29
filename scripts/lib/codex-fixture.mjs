@@ -1,3 +1,4 @@
+import { workflowFixture } from './workflow-fixture.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, open, realpath, writeFile } from 'node:fs/promises';
@@ -41,7 +42,7 @@ export async function createCodexFixture(dir) {
     .update(proxyKeys.map((key) => proxyEnvironment[key]).join('\0'))
     .digest('hex');
   const executable = join(bin, 'codex');
-  const script = `#!${process.execPath}\n(${codexFixtureMain.toString()})(${JSON.stringify(proxyKeys)}).catch(() => { console.error('Codex fixture failed.'); process.exit(1); });\n`;
+  const script = `#!${process.execPath}\nconst workflowFixture = ${workflowFixture.toString()};\n(${codexFixtureMain.toString()})(${JSON.stringify(proxyKeys)}).catch(() => { console.error('Codex fixture failed.'); process.exit(1); });\n`;
   await writeFile(executable, script, { mode: 0o755 });
   const tmuxSocket = `axv-test-${basename(dir)}`;
   const env = {
@@ -222,6 +223,15 @@ async function codexFixtureMain(proxyKeys) {
     await writeFile(temporary, JSON.stringify(thread), { mode: 0o600 });
     await rename(temporary, path);
   };
+  if (args.includes('exec') && args.includes('--output-schema')) {
+    return workflowFixture(args, {
+      randomUUID,
+      readFile,
+      writeFile,
+      readThread,
+      saveThread,
+    });
+  }
   if (args[0] === 'app-server') {
     const threads = new Map();
     const input = createInterface({ input: process.stdin });

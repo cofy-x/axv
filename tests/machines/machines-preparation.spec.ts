@@ -38,11 +38,10 @@ test('unconfigured VM menus keep setup visible and unavailable views disabled', 
     'true',
   );
   for (const label of ['VMs', 'Volumes', 'Images', 'Activity']) {
-    await expect(menuItem(page, label)).toBeDisabled();
-    await expect(menuItem(page, label)).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    const view = menuItem(page, label);
+    await expect(view).toHaveAttribute('title', 'Set up VM Host first');
+    await expect(view).toBeDisabled();
+    await expect(view).toHaveAttribute('aria-checked', 'false');
   }
   await menuItem(page, 'VM Host').click();
   await expect(

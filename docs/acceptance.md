@@ -64,6 +64,32 @@ make verify-codex-live   # or: pnpm verify:codex-live /absolute/project
 
 For full TUI activity checks (isolated profile + tmux socket), verify concurrent `on-request` approvals, pending user-input persistence across desktop restart, exact interrupted-event dismissal, and controlled transport faults (loopback listener closing before TLS).
 
+## Live workflow acceptance
+
+Use the official Codex CLI, Git and Python 3 on a host where the provider sandbox works. This opt-in test consumes provider quota, runs real commands and writes only synthetic acceptance projects. Start in the AXV checkout. Create a private test root **outside** the checkout and sign in to a disposable provider profile. Keep the test root private and use it only for this check.
+
+```sh
+mkdir -p "$HOME/.cache"
+export AXV_TEST_TMPDIR="$(mktemp -d "$HOME/.cache/axv-workflows.XXXXXX")"
+mkdir -m 700 "$AXV_TEST_TMPDIR/live-home" "$AXV_TEST_TMPDIR/provider"
+HOME="$AXV_TEST_TMPDIR/live-home" CODEX_HOME="$AXV_TEST_TMPDIR/provider" codex login
+AXV_TEST_LIVE_PROJECTS=1 fnm exec --using="$(cat .node-version)" -- \
+  node scripts/ci/test-go.mjs -timeout 50m -count=1 -v \
+  -run '^TestLiveWorkflowProjects$' ./apps/server/internal/workflows
+AXV_TEST_LIVE_CYCLE=1 fnm exec --using="$(cat .node-version)" -- \
+  node scripts/ci/test-go.mjs -timeout 30m -count=1 -v \
+  -run '^TestLiveProjectCycle$' ./apps/server/internal/workflows
+```
+
+Inspect the printed evidence directory under `AXV_TEST_TMPDIR`. Keep the generated drafts, template and run records private. Record only sanitized results. Sign out of the disposable Codex profile when finished and unset `AXV_TEST_TMPDIR` in your shell.
+
+1. **Duration parser** starts with a small Git repository, compatibility instructions and passing seconds and minutes checks. Verify two distinct iterations add hours and days, the independent Python assertions pass, and the second selection receives the first accepted handoff in a new thread.
+2. **Field guide** adapts the portable method to a non-Git documentation collection. Confirm a linked CSV walkthrough, a separate validation command, review, retrospective and handoff. Inspect the adapted prompts for project separation.
+3. **Lengths** runs the fixed cycle with two local Git commits. Check the original metre conversion, the new units, the project rule and both trusted checks per round. Compare the writer identity with the topic and handoff threads. Confirm a fresh second writer received the exact accepted prompt and skipped selection.
+4. In a separate disposable profile, repeat a short run in the browser. Close the window and reload, inspect an approval, pause after an iteration and verify the same run reopens. Interrupt the desktop while a stage is active. On restart inspect the interrupted attempt before authorizing recovery. Verify another workflow cannot take the project while recovery is pending.
+
+The [Workflows guide](workflows.md) covers the first owner-run trial. Deterministic browser fixtures and process tests remain available without a provider account.
+
 ## Native VM acceptance
 
 ### macOS Lima

@@ -9,6 +9,7 @@ Every store uses an explicit format marker and seeds only on initial creation. I
 | Store (under `AXV_HOME`) | Format | Scope |
 | --- | --- | --- |
 | `data/axv.sqlite` | SQLite **AXV8** (`0x41585638`) | Database ID, preferences, browser layouts, host projects, Codex runs/metadata, installed apps metadata/grants/KV/blobs |
+| `data/workflows/workflows.sqlite` | SQLite **AXW1** (`0x41585731`) | Workflow identity, templates, versions, authorized runs, attempts, handoffs and notification events |
 | `data/github-review/reviews.sqlite` | SQLite **AXR3** (`0x41585233`) | GitHub Review config, PR queue, evidence, comparisons, local candidate drafts |
 | `compute/compute.sqlite` | SQLite **AXC4** (`0x41584334`) | Host ID, VMs, volumes, images, operations, VM projects, persistent tasks |
 | `preparation/preparation.sqlite` | SQLite **AXP1** (`0x41585031`) | Profile-scoped VM preparation plans and jobs |
@@ -36,6 +37,14 @@ Each SQLite owner embeds its own `NNNN_*.sql` migrations and invokes `platform/s
 ## Project root access
 
 Registered host projects persist a canonical path and Unix device/inode root identity independently of Codex recent folders. Replacing a directory at the same path requires explicit new registration (`409 project_changed`) rather than retargeting open windows. Reads (≤ 1 MiB UTF-8) and downloads (≤ 10 MiB) confine ancestor symlinks to the root and reject final symlinks and special files.
+
+## Workflow records
+
+The workflow store has its own identity and binds to the desktop database ID. Invalid, empty existing or incompatible stores leave Workflows unavailable. Preserve the profile for diagnosis. A run record carries a SHA-256 integrity check, an effective definition and an ordered history. Atomic transitions update its summary, ownership and bounded notification journal. A new definition version never overwrites older versions. Archiving preserves the workflow and runs.
+
+Keep this profile private. The ledger includes exact prompts, owner inputs, trusted argument lists, structured results, thread IDs, timestamps, decisions and evidence references. It omits raw command output, inherited environments and full provider transcripts. The provider retains history needed for explicitly continued threads under its own storage policy. AXV bounds definitions, prompt composition, per-run evidence and the most recent 1,024 workflow events. Run history and saved definitions persist until the profile is retired. There is no automatic deletion of project deliverables.
+
+The baseline records the working tree digest, file modes, symlink targets and available Git references and index. The scan skips Git internals, `node_modules`, `__pycache__`, `.venv` and `.cache`. It stops above 100,000 entries or 2 GiB of measured files. Explicit artifacts use project-relative regular files with size and SHA-256, checked separately even under skipped directories. AXV rechecks the latest successful references before accepting a handoff. This detects missing or changed evidence without retaining a second copy. Preserve historical outputs in the project when later reproduction matters.
 
 ## Browser recovery
 

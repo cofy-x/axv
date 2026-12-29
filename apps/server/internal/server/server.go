@@ -33,6 +33,8 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 	"github.com/cofy-x/axv/apps/server/internal/terminal"
 	"github.com/cofy-x/axv/apps/server/internal/webui"
+	"github.com/cofy-x/axv/apps/server/internal/workflows"
+	workflowhttp "github.com/cofy-x/axv/apps/server/internal/workflows/httpapi"
 )
 
 type ReviewVMOptions struct {
@@ -184,7 +186,15 @@ func registerDesktopApplications(ctx context.Context, settings config.Config, co
 			return errors.New("close GitHub Review failed")
 		})
 	}
-	workNotifications, notificationErr := workstationNotifications(ctx, settings.Home, codexSessions, computeGateway, reviews)
+	workflowDir := filepath.Join(settings.DataDir, "workflows")
+	flows, flowErr := workflows.Open(ctx, workflowDir, store, workflows.NewExecutor(filepath.Join(workflowDir, "executions"), settings.ProxyURL))
+	if flowErr != nil {
+		logger.Error("workflows.unavailable", flowErr)
+	} else {
+		lifecycle.add("workflows.close_failed", flows.Close, nil)
+	}
+	workflowhttp.Register(application, store, flows)
+	workNotifications, notificationErr := workstationNotifications(ctx, settings.Home, codexSessions, computeGateway, reviews, flows)
 	if notificationErr != nil {
 		notificationshttp.RegisterUnavailable(application)
 	} else {

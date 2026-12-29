@@ -1,0 +1,46 @@
+.cycle-artifact-preview {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 92px;
+  padding: 0;
+  background: var(--cycle-well);
+  border: 1px solid var(--cycle-line);
+  cursor: zoom-in;
+}
+.cycle-artifact-preview img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+}
+.cycle-artifact-preview svg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: white;
+  background: rgb(0 0 0 / 60%);
+}
+.cycle-artifact-preview:is(:hover, :focus-visible) {
+  outline: 2px solid var(--cycle-blue);
+  outline-offset: 1px;
+}
+.cycle-leaf .cycle-artifact-preview {
+  float: inline-start;
+  width: min(40%, 132px);
+  margin: 3px 12px 4px 0;
+}
+.cycle-artifact-detail {
+  margin: 0;
+  text-align: center;
+}
+.cycle-artifact-detail img {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+}
+.cycle-artifact-detail figcaption {
+  margin-top: 10px;
+  font: 12px/1.4 var(--ns-mono);
+}

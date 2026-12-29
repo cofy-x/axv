@@ -1,0 +1,425 @@
+.wf-cycle {
+  --cycle-green: #237147;
+  --cycle-blue: #12569a;
+  --cycle-wash: #e6f1ff;
+  --cycle-grid: #ced1ce;
+  --cycle-wire: #626769;
+  --cycle-line: #838788;
+  --cycle-well: #f4f4f1;
+  --cycle-muted: #54595c;
+  --cycle-bar: #d6d6d6;
+  background: #b8b8b8;
+  font-size: 14px;
+  line-height: 1.38;
+}
+.wf-cycle :is(.ns-button, .ns-checkbox, .ns-field-label) {
+  font-size: 13px;
+}
+.wf-cycle :is(.ns-button, .ns-select select) {
+  background: var(--cycle-bar);
+}
+.wf-cycle .ns-button:hover:not(:disabled) {
+  background: var(--cycle-well);
+}
+.cycle-top,
+.cycle-base,
+.cycle-project,
+.cycle-actions,
+.cycle-current,
+.cycle-options,
+.cycle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cycle-top {
+  background: var(--cycle-bar);
+  padding: 8px 12px;
+  box-shadow:
+    inset 1px 1px var(--ns-white),
+    inset 0 -1px var(--cycle-line);
+  justify-content: space-between;
+}
+.cycle-project {
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 7px;
+}
+.cycle-project .ns-select {
+  width: clamp(155px, 24cqw, 290px);
+}
+.cycle-project select {
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14px;
+  padding-block: 3px;
+  padding-inline-start: 12px;
+}
+.cycle-project .ns-icon-button {
+  min-width: var(--ns-control-height);
+}
+.cycle-actions {
+  gap: 14px;
+  font-size: 13px;
+}
+.cycle-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.cycle-status::before,
+.cycle-indicator {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--cycle-green);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 28%);
+}
+.cycle-status[data-tone='waiting']::before {
+  background: #996224;
+}
+.cycle-status[data-tone='error']::before {
+  background: var(--axv-danger-fg);
+}
+.cycle-base {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 3px 11px;
+  gap: 3px 14px;
+  box-shadow: inset 0 1px var(--ns-white);
+  border-top: 1px solid var(--cycle-line);
+}
+.cycle-meta {
+  gap: 7px;
+}
+.wf-cycle svg {
+  flex: none;
+}
+.cycle-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--cycle-line);
+  text-underline-offset: 3px;
+}
+.cycle-link:hover {
+  color: var(--cycle-blue);
+}
+.cycle-target {
+  margin-inline-start: auto;
+  max-width: 35%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cycle-view {
+  padding: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cycle-surface {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--cycle-well);
+  border: 1px solid var(--cycle-line);
+  box-shadow:
+    1px 1px var(--ns-white),
+    -1px -1px var(--ns-text-dark);
+}
+.cycle-current {
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--cycle-grid);
+  background: var(--ns-white);
+}
+.cycle-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.05px;
+  color: var(--cycle-muted);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.wf-cycle h2 {
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.35px;
+}
+.wf-cycle h3 {
+  font-size: 16px;
+  line-height: 1.28;
+  font-weight: 600;
+}
+.cycle-id {
+  font: 12px var(--ns-mono);
+  color: var(--cycle-muted);
+}
+.cycle-caption {
+  color: var(--cycle-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.cycle-saved {
+  color: var(--cycle-green);
+  font-size: 13px;
+  font-weight: 500;
+}
+.cycle-sidebar {
+  display: grid;
+  grid-template-columns: minmax(190px, 31%) minmax(0, 1fr);
+  flex: 1;
+}
+.cycle-steps {
+  padding: 9px;
+  border-right: 1px solid var(--cycle-grid);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.cycle-step {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 1px solid transparent;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 0;
+  position: relative;
+}
+.cycle-step:hover {
+  background: var(--cycle-wash);
+  border-color: var(--cycle-blue);
+}
+.cycle-step[aria-pressed='true'] {
+  background: #181919;
+  color: var(--ns-white);
+}
+.cycle-point {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--cycle-line);
+  background: var(--ns-white);
+  color: var(--cycle-muted);
+  font: 12px var(--ns-mono);
+}
+.cycle-point svg {
+  color: var(--cycle-green);
+}
+.cycle-step[aria-current] .cycle-point {
+  background: var(--cycle-blue);
+  color: var(--ns-white);
+  border-color: var(--cycle-blue);
+}
+.cycle-step:not(:last-of-type)::after {
+  content: '';
+  height: calc(100% - 20px);
+  left: 20px;
+  top: calc(50% + 11px);
+  border-left: 1px solid var(--cycle-line);
+  position: absolute;
+}
+.cycle-repeat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cycle-blue);
+  padding: 7px 9px 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cycle-prompt,
+.cycle-detail {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 24px;
+  background: var(--ns-white);
+  min-width: 0;
+  flex: 1;
+}
+.cycle-prompt .ns-select {
+  max-width: 45%;
+}
+.cycle-prompt .ns-select select {
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.wf-cycle .cycle-prompt .wf-grow {
+  flex-basis: 120px;
+}
+.cycle-detail {
+  padding-inline: clamp(18px, 6cqw, 64px);
+  gap: 16px;
+}
+.cycle-settings {
+  padding-block: 16px;
+  gap: 10px;
+}
+.wf-cycle :is(.ns-textarea, .ns-field) {
+  display: block;
+  border: 1px solid var(--cycle-line);
+  border-top-color: var(--ns-text-dark);
+  border-left-color: var(--ns-text-dark);
+  box-shadow: 1px 1px var(--ns-white);
+  background: var(--cycle-well);
+  font: 14px/1.54 var(--ns-font);
+  padding: 11px 12px;
+}
+.cycle-prompt .ns-textarea {
+  min-height: 124px;
+}
+.cycle-options {
+  justify-content: space-between;
+}
+.cycle-options .ns-field-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.cycle-options .ns-field {
+  width: 66px;
+  padding: 2px 6px;
+  line-height: 1.25;
+}
+.cycle-options .ns-checkbox {
+  align-self: center;
+}
+.cycle-proposal {
+  border-left: 3px solid var(--cycle-blue);
+  background: var(--cycle-wash);
+  padding: 12px;
+}
+.cycle-detail pre {
+  font: 14px/1.55 var(--ns-font);
+  background: var(--cycle-well);
+  padding: 15px;
+}
+@container workflows (max-width:815px) {
+  .cycle-prompt {
+    padding: 16px;
+  }
+}
+@container workflows (max-width:627px) {
+  .cycle-top {
+    padding: 6px 12px;
+    gap: 8px;
+  }
+  .cycle-project,
+  .cycle-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .cycle-project .ns-select {
+    flex: 1;
+  }
+  .cycle-view {
+    padding: 8px;
+  }
+  .cycle-current {
+    padding: 11px 14px;
+    gap: 6px;
+  }
+  .cycle-current .wf-grow {
+    flex-basis: 155px;
+  }
+  .wf-cycle h2 {
+    font-size: 17px;
+  }
+  .cycle-current .cycle-id:not(.wf-run-time) {
+    display: none;
+  }
+  .cycle-current .wf-run-time {
+    flex-basis: 100%;
+  }
+  .cycle-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+  .cycle-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 0;
+    border-bottom: 1px solid var(--cycle-grid);
+    padding: 5px;
+  }
+  .cycle-step {
+    padding: 5px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .cycle-step::after {
+    display: none;
+  }
+  .cycle-repeat {
+    grid-column: 1/-1;
+    justify-content: center;
+  }
+  .cycle-base {
+    gap: 2px 10px;
+  }
+  .cycle-target {
+    display: none;
+  }
+  .cycle-prompt,
+  .cycle-detail {
+    padding: 14px;
+    gap: 10px;
+  }
+  .cycle-prompt .ns-select {
+    max-width: 100%;
+  }
+}
+@media (pointer: coarse) {
+  .wf-cycle :is(.cycle-link, .cycle-step, .cycle-chip) {
+    min-height: 40px;
+  }
+  .cycle-base {
+    padding-block: 0;
+  }
+  .wf-cycle :is(.ns-textarea, .ns-field, select) {
+    font-size: 16px;
+  }
+}
+
+.cycle-registration {
+  margin: auto;
+  width: min(100%, 520px);
+  padding: 20px;
+}
+.cycle-registration > h2 {
+  margin-bottom: 16px;
+}
+.cycle-top:not(:has(.ns-select)) > * {
+  width: auto;
+}
+.cycle-registration:has(.project-folder-chooser)
+  > :is(h2, .project-register-form) {
+  display: none;
+}
+.cycle-registration .project-folder-chooser {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

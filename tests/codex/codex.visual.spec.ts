@@ -99,14 +99,21 @@ for (const viewport of [
     await expect(
       window.getByRole('button', { name: 'More Codex actions', exact: true }),
     ).toBeInViewport();
-    for (const label of ['Sessions', 'Page Up', 'Page Down'])
+    await expect(
+      window.getByRole('button', { name: 'Sessions', exact: true }),
+    ).toBeInViewport();
+    const scrollback = window.getByRole('group', {
+      name: 'Codex scrollback',
+      exact: true,
+    });
+    for (const label of ['Page Up', 'Page Down'])
       await expect(
-        window.getByRole('button', { name: label, exact: true }),
+        scrollback.getByRole('button', { name: label, exact: true }),
       ).toBeInViewport();
     const screen = (await window.getByTestId('codex-screen').boundingBox())!;
     const frame = (await window.boundingBox())!;
     expect(screen.height / frame.height).toBeGreaterThan(0.73);
-    const pageUp = (await window
+    const pageUp = (await scrollback
       .getByRole('button', { name: 'Page Up', exact: true })
       .boundingBox())!;
     const connected = (await window.getByTestId('codex-status').boundingBox())!;

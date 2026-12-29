@@ -739,7 +739,7 @@ test('host project paths preserve trailing spaces through registration and the f
     );
     expect(project.rootPath).toBe(exact);
     const details = browser.locator('details.project-location');
-    const summary = details.locator('summary');
+    const summary = details.locator(':scope > summary');
     const directory = details.locator('code').first();
     await expect(directory).toBeHidden();
     await summary.press('Enter');
@@ -750,6 +750,8 @@ test('host project paths preserve trailing spaces through registration and the f
     await choose(browser.getByRole('button', { name: /^Close / }), hasTouch);
 
     const launcher = page.locator('[data-window-id="project-files:projects"]');
+    const root = launcher.getByLabel('Host project directory', { exact: true });
+    await expect(root).toHaveValue(exact);
     await choose(
       launcher.getByRole('button', { name: 'Choose Folder', exact: true }),
       hasTouch,

@@ -10,6 +10,7 @@ Each fact has one owner; code and tests establish exact fields, routes, and erro
 | --- | --- |
 | Install, configure, update, or use `axv` / `axv vm` / `axv app` CLIs | [Startup](startup.md) |
 | Use the desktop, Codex (Host & VM), VMs, Project Files, GitHub Review, or notifications | [Using AXV](usage.md) |
+| Create a project workflow, authorize iterations, inspect evidence or recover an interrupted run | [Workflows](workflows.md) |
 | Set up Tailscale HTTPS, Cloudflare Access, or VM service publishing | [Remote access](remote-access.md) |
 | Build a sandboxed v2 bundle app or connect a Service App | [Apps API](api/apps.md) · [App starter](../examples/apps/starter/README.md) |
 | Use optional dev recipes (GitHub Review VM, Resend, Upstash) | [GitHub Review](../recipes/github-review/README.md) · [Resend](../recipes/resend/README.md) · [Upstash](../recipes/upstash/README.md) |
@@ -37,6 +38,7 @@ Each fact has one owner; code and tests establish exact fields, routes, and erro
 | [README](../README.md) | Product overview, quickstart, and platform status |
 | [Startup](startup.md) · [Usage](usage.md) · [Remote access](remote-access.md) | Operator and end-user workflows |
 | [Apps API](api/apps.md) · [Guest API](api/guest.md) | Public App SDK/manifest and cross-image Guest v3 wire contracts |
+| [Workflows](workflows.md) | Workflow creation, authorization, execution controls, verification, improvement and handoffs |
 | [Architecture](architecture.md) · [API boundaries](api/README.md) · [Storage](storage.md) | Cross-cutting boundaries, security, lifetimes, and store formats |
 | [Desktop](desktop.md) · [Codex](codex.md) · [VM platform](vm-platform.md) · [Product](product.md) | Domain invariants and product direction |
 | [Development](development.md) · [Acceptance](acceptance.md) · [Releasing](releasing.md) | Build/CI, manual acceptance, and release procedures |

@@ -117,7 +117,9 @@ for (const viewport of [
     ).toBeInViewport();
     for (const label of ['Copy', 'Paste', 'More terminal actions'])
       await expect(
-        terminal.getByRole('button', { name: label, exact: true }),
+        terminal
+          .locator('.terminal-toolbar')
+          .getByRole('button', { name: label, exact: true }),
       ).toBeInViewport();
     const capture = async (name: string) => {
       const path = info.outputPath(

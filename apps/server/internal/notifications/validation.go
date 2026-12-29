@@ -67,6 +67,8 @@ func validTarget(t notificationevent.Target) bool {
 			return false
 		}
 		return t.HostID != "" && t.StoreID == t.HostID && t.MachineID == "" && t.MachineName == "" && t.ProjectID != "" && t.TaskID != "" && t.AttemptID != "" && t.EventID != "" && t.SessionID == "" && t.RunID == "" && t.ThreadID == "" && t.TurnID == ""
+	case "workflow":
+		return t.RunID != "" && t.ProjectID != "" && t.EventID != "" && t == (notificationevent.Target{Kind: "workflow", StoreID: t.StoreID, RunID: t.RunID, ProjectID: t.ProjectID, EventID: t.EventID})
 	case "github_review":
 		return t.EventID != "" && validRepositoryTarget(t.Repository) && t.PullRequest > 0 &&
 			t.SessionID == "" && t.RunID == "" && t.ThreadID == "" && t.TurnID == "" &&

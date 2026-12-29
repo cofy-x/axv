@@ -15,6 +15,7 @@ import {
   openVMProject,
   openVMProjectVolume,
   openVMProjectsLauncher,
+  openWorkflows,
 } from '../../shared/desktop/app-launchers';
 import type { ReviewJobSummary } from '../../shared/domains/github-review/inbox';
 import type { Machine } from '../../shared/domains/machines/api';
@@ -54,7 +55,29 @@ export function WelcomeAttentionSection({
       <h3>Action needed</h3>
       <ul className="welcome-list">
         {items.slice(0, 5).map((item) =>
-          item.kind === 'codex' ? (
+          item.kind === 'workflow' ? (
+            <li key={item.id} className="welcome-item is-attention">
+              <div className="welcome-item-main">
+                <strong>
+                  <span className="welcome-badge welcome-badge--attention">
+                    {item.badge}
+                  </span>
+                  {item.workflow.name}
+                </strong>
+                <small>
+                  Iteration {item.workflow.iteration} · {item.workflow.node}
+                </small>
+              </div>
+              <Button
+                primary
+                onClick={() =>
+                  openWorkflows(desktop, { runId: item.workflow.runId })
+                }
+              >
+                Inspect
+              </Button>
+            </li>
+          ) : item.kind === 'codex' ? (
             <li key={item.id} className="welcome-item is-attention">
               <div className="welcome-item-main">
                 <strong>

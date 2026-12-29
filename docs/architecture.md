@@ -14,6 +14,8 @@ flowchart TB
     end
     Browser -->|HTTP / WS| Desktop["Desktop service (Go)"]
     Desktop --> DB[(axv.sqlite)]
+    Desktop --> Workflows["Workflows<br/>(workflows.sqlite)"]
+    Workflows --> Agents["Structured Codex and host checks"]
     Desktop --> Reviews["GitHub Review<br/>(reviews.sqlite)"]
     Desktop --> Notify["Notifications<br/>(notifications/state.json)"]
     Desktop --> Prep["VM Preparation<br/>(preparation.sqlite)"]
@@ -42,12 +44,23 @@ Desktop workspaces, host directories, VM projects/volumes, provider conversation
 | --- | --- | --- |
 | Host Terminal | Ends the shell immediately | Reopening starts a fresh shell. |
 | Host Codex | Detaches; `tmux` runner stays alive | Reattach the exact `(sessionId, runId)`, or explicitly continue verified history in a new run. |
+| Host workflow | Desktop service keeps scheduling independently of the browser. | Completed transitions resume from the committed cursor. A reserved or running attempt requires explicit recovery. |
 | In-VM Codex | Detaches; guest `tmux` runner stays alive | Reattach while the VM/guest survives; credentials stay on host via zero-credential LLM proxy. |
 | Guest Terminal | Detaches; guest shell stays alive | Reattach the same terminal while the guest-service instance survives. |
 | VM project task | Detaches; accepted receipts & logs persist | Inspect the original Attempt after controller restart; VM/guest loss marks it interrupted without auto-replay. |
 | Local guest SSH | Closes the SSH connection | Standard OpenSSH lifetime; no AXV terminal replay. |
 
 Desktop shutdown closes browser connections and Host Terminal shells, while independent Codex runners, VMs, and retained project volumes survive.
+
+## Workflow execution
+
+The [Workflows](workflows.md) domain owns definition validation, bounded scheduling, prompt composition, structured execution and durable transitions. Dashboard windows read snapshots and request changes. Scheduled work never requires a browser heartbeat. A profile lock serializes schedulers. A transaction admits one request ID and claims the host root's device and inode. A second check rejects overlapping parent and child directories. Independent runs use a bounded worker pool and each run advances sequentially.
+
+A worker validates the project, checks the baseline and commits an attempt with its rendered prompt **before** launch. A process guard inherits the attempt lock and monitors a pipe from the desktop. On desktop loss the guard terminates its foreground process group. User cancellation addresses that same owned group. Recovery never signals a stored PID. An interrupted attempt retains project ownership until an owner inspects the state and the execution lock is free.
+
+In a fixed cycle the initial selection runs once. Implementation owns a retained provider thread. Verification, review and retrospective use separate read-only contexts. Authorized refinement resumes the writer before another independent check. The checkpoint, next topic and handoff reuse that iteration's writer in read-only mode. Only the service can make an explicitly authorized local Git commit. The reserved attempt spans the Git update so a crash cannot trigger automatic replay.
+
+Successful completion commits the result and cursor together. The next dispatch rechecks measured state. At an iteration boundary the worker validates referenced outputs, records the handoff and any authorized prompt revision, then advances only while budget and continuation conditions permit. Restart resumes between committed stages or iterations. A reservation, missing completion proof or conflicting baseline enters recovery. See [structured Codex execution](codex.md#structured-workflow-execution) and [storage](storage.md#workflow-records).
 
 ## Startup, polling, and shared primitives
 

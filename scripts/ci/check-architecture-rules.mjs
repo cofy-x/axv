@@ -7,7 +7,7 @@ const ALLOWED_MEMORY_SQLITE_FILES = new Set([
 ]);
 
 const AXV_APP_ID_RE =
-  /^(?:codex|codex-environment|project-files|github-review|cloudflare|remote-access|machine-inspector|notifications|notification-work|machine-create)$/;
+  /^(?:codex|codex-environment|project-files|github-review|workflows|cloudflare|remote-access|machine-inspector|notifications|notification-work|machine-create)$/;
 
 const APP_ID_METHODS = new Set([
   'openApp',

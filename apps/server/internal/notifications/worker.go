@@ -88,6 +88,13 @@ func eventKind(e notificationevent.Event) string {
 		case "succeeded", "failed", "cancelled", "interrupted", "unknown":
 			return "task_" + e.State
 		}
+	case "workflow":
+		switch e.State {
+		case "approval", "input", "blocked", "recovery":
+			return "workflow_attention"
+		case "completed", "failed", "iteration":
+			return "workflow_" + e.State
+		}
 	case "github_review":
 		if e.State == "findings" {
 			return "github_review_findings"
@@ -97,11 +104,13 @@ func eventKind(e notificationevent.Event) string {
 }
 
 func waiting(kind string) bool {
-	return kind == "agent_waiting_approval" || kind == "agent_waiting_input"
+	return kind == "workflow_attention" || kind == "agent_waiting_approval" || kind == "agent_waiting_input"
 }
 
 func scope(t notificationevent.Target) string {
 	switch t.Kind {
+	case "workflow":
+		return "workflow:" + t.StoreID + ":" + t.RunID
 	case "codex":
 		if t.MachineID != "" {
 			return t.HostID + ":" + t.MachineID + ":" + t.StoreID + ":" + t.RunID

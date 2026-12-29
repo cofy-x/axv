@@ -274,44 +274,6 @@
     gap: 3px;
   }
 }
-.project-folder-chooser {
-  border-block: 1px solid var(--ns-mid);
-  margin-block: 12px;
-  padding-block: 12px;
-}
-.project-folder-chooser h2 {
-  font-size: 14px;
-  margin: 0 0 8px;
-}
-.project-launcher .project-folder-path {
-  display: block;
-  margin-block: 8px;
-}
-.project-folder-navigation {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.project-host-folders {
-  display: grid;
-  align-content: start;
-  max-height: 220px;
-  overflow: auto;
-  border: 1px solid var(--ns-border-strong);
-  background: var(--ns-surface-muted);
-  margin-block: 8px;
-}
-.project-host-folders .ns-button {
-  justify-content: start;
-  overflow-wrap: anywhere;
-  text-align: left;
-  min-height: 32px;
-}
-.project-folder-current {
-  display: block;
-  overflow-wrap: anywhere;
-}
 .project-register-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

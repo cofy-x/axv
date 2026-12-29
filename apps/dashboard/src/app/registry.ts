@@ -2,6 +2,7 @@ import type { AppDefinition } from '@cofy-x/axv-nextstep';
 import type { WindowCommands } from '../shared/desktop/window-commands';
 import { welcomeApp, aboutApp } from '../features/welcome/definition';
 import { projectFilesApp } from '../features/project-files/definition';
+import { workflowsApp } from '../features/workflows/definition';
 import { githubReviewApp } from '../features/github-review/definition';
 import { appearanceApp } from '../features/appearance/definition';
 import { galleryApp } from '../features/gallery/definition';
@@ -30,6 +31,7 @@ export function createAppRegistry(commands: WindowCommands): AppDefinition[] {
     welcomeApp,
     aboutApp,
     projectFilesApp,
+    workflowsApp,
     githubReviewApp,
     createTerminalApp(commands),
     createMachinesApp(commands),

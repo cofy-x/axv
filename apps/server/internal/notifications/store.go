@@ -92,7 +92,7 @@ func Open(ctx context.Context, options Options) (*Manager, error) {
 		if !os.IsNotExist(lockErr) {
 			return nil, ErrStore
 		}
-		m.state = diskState{Version: 1, StoreID: nonce(), Revision: 1, Checkpoints: map[string]checkpoint{}, Events: []Notification{}, Config: Config{EventTypes: []string{"agent_waiting_approval", "agent_waiting_input", "agent_failed", "agent_interrupted", "task_failed", "task_interrupted", "task_unknown", "github_review_findings"}}}
+		m.state = diskState{Version: 1, StoreID: nonce(), Revision: 1, Checkpoints: map[string]checkpoint{}, Events: []Notification{}, Config: Config{EventTypes: []string{"agent_waiting_approval", "agent_waiting_input", "agent_failed", "agent_interrupted", "task_failed", "task_interrupted", "task_unknown", "github_review_findings", "workflow_attention", "workflow_failed"}}}
 		if m.state.StoreID == "" || m.save(m.state) != nil {
 			return nil, ErrStore
 		}

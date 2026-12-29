@@ -16,6 +16,7 @@ Identity, enduring boundaries, non-goals, and open decisions. See [project statu
 - **Explicit execution context:** Host directories, VM project volumes, agent runs, and desktop workspaces keep separate identities. Switching a workspace or losing a VM never silently redirects work to the host.
 - **Host & in-VM coding agents:** Managed host agents use official provider CLIs (retaining their own auth, approvals, and sandboxes). In-VM Codex runs inside isolated VMs using either local guest auth or AXV's zero-credential host LLM proxy so host credentials stay off VM disks.
 - **Deliberate persistence & recovery:** VMs, retained project volumes, agent conversations, process runs, and windows have separate lifecycles. Uncertain outcomes require explicit inspection or user confirmation rather than silent replay or reset.
+- **Bounded project autonomy** keeps projects useful independently of AXV. Owners authorize a version and execution limits. AXV retains workflow definitions, decisions and evidence while project deliverables and engineering knowledge stay in the project.
 - **Online PWA client:** The deployment machine owns services, state, and storage. Browser installation provides an online standalone window with no offline writes or forced reloads; optional Web Push uses a narrow notification-only worker.
 - **Evidence-based claims:** Automated fixtures, local builds, and native hardware/device validation are distinct; keep task plans and audit logs in PR/Git history rather than checked-in roadmap files.
 

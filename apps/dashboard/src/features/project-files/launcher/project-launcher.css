@@ -1,3 +1,5 @@
+@import '../../../shared/domains/projects/host-project.css';
+
 .project-launcher {
   container: project-files / inline-size;
   overflow: auto;
@@ -60,11 +62,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.project-register-form {
-  display: grid;
-  gap: 12px;
-  margin-block: 12px;
-}
 .project-launcher-card > .project-register-form {
   margin-block: 0;
 }
@@ -76,19 +73,9 @@
   border-block-start: 1px solid var(--ns-mid);
   padding-block-start: 12px;
 }
-.project-register-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
 .project-launcher-card .project-register-form > .project-register-actions {
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--ns-shadow), transparent 40%);
-}
-.project-register-actions .ns-button {
-  flex: 0 0 auto;
 }
 .project-launcher label {
   display: grid;

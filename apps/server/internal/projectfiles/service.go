@@ -123,3 +123,9 @@ func (s *Service) Download(ctx context.Context, projectID, filename string) (str
 	_, name, data, err := s.fileBytes(ctx, projectID, filename, maxFileSize)
 	return filepath.Base(name), data, err
 }
+
+// OpenRoot pins the registered directory for consumers that need to stream
+// project evidence without following a replacement at the same path.
+func OpenRoot(project storage.ProjectRef) (*os.Root, error) {
+	return openProject(project)
+}

@@ -143,3 +143,26 @@ describe('useDesktopAttention', () => {
     });
   });
 });
+
+it('prioritizes workflow approvals and targets the original run', () => {
+  const alert = {
+    name: 'Maintenance',
+    workflowId: 'w1',
+    runId: 'r1',
+    status: 'approval',
+    node: 'work',
+    iteration: 2,
+    updatedAt: '2026-12-07T10:00:00Z',
+  };
+  const items = buildAttentionItems(
+    [],
+    [],
+    [{ ...alert, runId: 'r2', status: 'recovery' }, alert],
+  );
+  expect(items.map((item) => item.id)).toEqual(['workflow:r1', 'workflow:r2']);
+  expect(attentionPillSummary(items.slice(0, 1))).toEqual({
+    label: '1 approval',
+    ariaLabel: '1 workflow waiting for approval',
+    hasApproval: true,
+  });
+});

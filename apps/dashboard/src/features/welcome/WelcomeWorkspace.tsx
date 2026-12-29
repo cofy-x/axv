@@ -274,6 +274,7 @@ export function WelcomeWorkspace({
             </span>
           )}
         </div>
+        <Button onClick={() => desktop.openApp('workflows')}>Workflows</Button>
         <Button onClick={() => openNotificationHistory(desktop)}>Inbox</Button>
         <IconButton
           icon="refresh"

@@ -3,7 +3,10 @@ import type { RefObject } from 'react';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { formatDateTime } from '../../shared/format/date';
-import { openCodexSessionTarget } from '../../shared/desktop/app-launchers';
+import {
+  openCodexSessionTarget,
+  openWorkflows,
+} from '../../shared/desktop/app-launchers';
 import { notificationsAPI } from './api';
 import { PushDeliveryDetails } from './PushDeliveryDetails';
 import { deliveryExplanation, deliveryLabel, kindLabel } from './presentation';
@@ -127,6 +130,22 @@ export function NotificationDetails({
                     : 'Open Codex session'}
                 </Button>
               )}
+            {detail.event.target.kind === 'workflow' &&
+              detail.event.target.runId && (
+                <Button
+                  primary
+                  disabled={
+                    !active || !!resource.error || !detail.resolution.available
+                  }
+                  onClick={() =>
+                    openWorkflows(desktop, {
+                      runId: detail.event.target.runId!,
+                    })
+                  }
+                >
+                  Inspect workflow run
+                </Button>
+              )}
             {detail.event.target.kind === 'github_review' && (
               <Button
                 primary
@@ -141,6 +160,7 @@ export function NotificationDetails({
             <Button
               primary={
                 detail.event.target.kind !== 'codex' &&
+                detail.event.target.kind !== 'workflow' &&
                 detail.event.target.kind !== 'github_review'
               }
               disabled={

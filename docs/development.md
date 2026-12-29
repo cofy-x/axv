@@ -41,6 +41,7 @@ make smoke-production
 
 - `make check` runs `format-check`, `check-docs`, `typecheck`, `lint-go`, `check-arch`, and `eslint`.
 - **Focused Go race tests:** Always run via `node scripts/ci/test-go.mjs -race ./apps/server/internal/<pkg>...` (never bare `go test`, which bypasses temp isolation). On macOS, run `make test-macos` for profile, terminal, Codex, and Lima changes.
+- **Workflows** exercise structured provider fixtures, actual host subprocesses, cancellation and desktop loss with `node scripts/ci/test-go.mjs -race ./apps/server/internal/workflows/...`. Browser fixtures emulate the provider contract. Keep real inference opt-in and isolated as described in [live workflow acceptance](acceptance.md#live-workflow-acceptance).
 - **Production install test:** After `make build`, run `AXV_TEST_PRODUCTION_INSTALL=1 pnpm exec vitest run scripts/build/install.test.mjs`.
 - **Playwright E2E:** Run `make test-e2e` (on fresh Linux hosts, run `pnpm exec playwright install-deps chromium firefox webkit` first). Iterate quickly with:
 

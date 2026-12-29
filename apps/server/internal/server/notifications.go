@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/cofy-x/axv/apps/server/internal/workflows"
 	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/codex"
@@ -11,7 +12,7 @@ import (
 	notificationevent "github.com/cofy-x/axv/apps/server/internal/notifications/event"
 )
 
-func workstationNotifications(ctx context.Context, home string, agents *codex.Manager, compute *gateway.Gateway, reviews *githubreview.Service) (*notifications.Manager, error) {
+func workstationNotifications(ctx context.Context, home string, agents *codex.Manager, compute *gateway.Gateway, reviews *githubreview.Service, flows *workflows.Service) (*notifications.Manager, error) {
 	sources := []notifications.Source{
 		{Name: "codex", Read: agents.NotificationSources},
 		{Name: "vm-codex", Read: compute.VMCodexNotificationSources},
@@ -43,6 +44,9 @@ func workstationNotifications(ctx context.Context, home string, agents *codex.Ma
 			return []notificationevent.Batch{batch}, nil
 		}},
 	}
+	if flows != nil {
+		sources = append(sources, notifications.Source{Name: "workflows", Read: flows.NotificationSources})
+	}
 	if reviews != nil {
 		sources = append(sources, notifications.Source{Name: "github-review", Read: reviews.NotificationSources})
 	}
@@ -56,6 +60,8 @@ func workstationNotifications(ctx context.Context, home string, agents *codex.Ma
 					return compute.ResolveVMCodexNotification(ctx, target)
 				}
 				return agents.ResolveNotification(ctx, target)
+			case "workflow":
+				return flows.ResolveNotification(ctx, target)
 			case "task":
 				return compute.ResolveNotification(ctx, target)
 			case "github_review":

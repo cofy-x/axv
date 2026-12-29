@@ -1,4 +1,5 @@
 import type { AppDefinition, DesktopAPI } from '@cofy-x/axv-nextstep';
+import type { DesktopAttentionItem } from '../../shared/desktop/attention';
 import { codexAttentionBadge } from '../../shared/desktop/attention';
 import {
   openCodexSession,
@@ -8,6 +9,7 @@ import {
   openMachineInspector,
   openNotificationHistory,
   openVMProject,
+  openWorkflows,
 } from '../../shared/desktop/app-launchers';
 import {
   hasActivityAction,
@@ -33,6 +35,7 @@ export function buildQuickSwitcherItems({
   desktop,
   sessions,
   reviewJobs,
+  attention = [],
   hostProjects,
   vmProjects,
   machines,
@@ -42,6 +45,7 @@ export function buildQuickSwitcherItems({
   desktop: DesktopAPI;
   sessions: CodexSessionRecord[];
   reviewJobs: ReviewJobSummary[];
+  attention?: DesktopAttentionItem[];
   hostProjects: Project[];
   vmProjects: VMProject[];
   machines: Machine[];
@@ -76,6 +80,24 @@ export function buildQuickSwitcherItems({
     if (session.archivedAt) continue;
     if (sessionIsLive(session)) liveSessions.push(session);
     else recentCandidates.push(session);
+  }
+
+  for (const item of attention) {
+    if (item.kind !== 'workflow') continue;
+    const { name, runId, node, iteration } = item.workflow;
+    items.push({
+      id: item.id,
+      group: 'Action needed',
+      title: name,
+      subtitle: `Iteration ${iteration} · ${node}`,
+      badge: item.badge,
+      keywords: `workflow ${name} ${node}`,
+      icon: 'checklist',
+      onSelect: () => {
+        openWorkflows(desktop, { runId });
+        onClose();
+      },
+    });
   }
 
   const seenReviewKeys = new Set<string>();

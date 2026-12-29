@@ -384,6 +384,7 @@ test('compact Window Overview names windows and offers a visible exit', async ({
     name: 'Switch to Welcome · Workspace 1',
     exact: true,
   });
+  await expect(pick).toHaveAccessibleDescription('Minimized');
   await expect(pick).toHaveText(/Welcome.*Workspace 1/);
   await expect(pick).toBeInViewport({ ratio: 1 });
   await expect(welcome).toBeHidden();

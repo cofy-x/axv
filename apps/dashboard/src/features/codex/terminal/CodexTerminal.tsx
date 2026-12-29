@@ -14,6 +14,7 @@ import { useSharedDesktopAttention } from '../../../shared/desktop/DesktopAttent
 import {
   openCodexSession,
   openGitHubReviewTarget,
+  openWorkflows,
 } from '../../../shared/desktop/app-launchers';
 import { useVMFolderWindow } from '../../../shared/desktop/vm-project-navigation';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
@@ -209,6 +210,8 @@ export function CodexTerminal({
         id: item.id,
         open: () => {
           if (item.kind === 'codex') openCodexSession(desktop, item.session);
+          else if (item.kind === 'workflow')
+            openWorkflows(desktop, { runId: item.workflow.runId });
           else openGitHubReviewTarget(desktop, item.job);
         },
       });

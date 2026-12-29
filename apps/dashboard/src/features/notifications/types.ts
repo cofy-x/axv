@@ -9,11 +9,15 @@ export const notificationKinds = [
   ['task_cancelled', 'Task cancelled'],
   ['task_interrupted', 'Task interrupted'],
   ['task_unknown', 'Task outcome unknown'],
+  ['workflow_attention', 'Workflow needs attention'],
+  ['workflow_completed', 'Workflow completed'],
+  ['workflow_iteration', 'Workflow iteration completed'],
+  ['workflow_failed', 'Workflow failed'],
   ['github_review_findings', 'GitHub Review found issues'],
 ] as const;
 
 export interface NotificationTarget {
-  kind: 'codex' | 'task' | 'github_review';
+  kind: 'codex' | 'task' | 'github_review' | 'workflow';
   storeId: string;
   sessionId?: string;
   runId?: string;

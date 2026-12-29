@@ -123,6 +123,10 @@ var eventTitles = map[string]string{
 	"task_cancelled":         "Project task cancelled",
 	"task_interrupted":       "Project task interrupted",
 	"task_unknown":           "Project task outcome uncertain",
+	"workflow_completed":     "Workflow completed",
+	"workflow_attention":     "Workflow needs attention",
+	"workflow_iteration":     "Workflow iteration completed",
+	"workflow_failed":        "Workflow failed",
 	"github_review_findings": "GitHub Review found issues",
 	"test":                   "AXV notification test",
 }

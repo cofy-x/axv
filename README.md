@@ -11,6 +11,7 @@ AXV is a self-hosted browser desktop inspired by NEXTSTEP and Window Maker. Run 
 ## Features
 
 - **Host & VM coding agents:** Run persistent Codex sessions via `tmux` on your host or inside isolated VMs through a zero-credential host LLM proxy, with live attention indicators and `Cmd/Ctrl+K` Quick Switcher.
+- **[Project workflows](docs/workflows.md)** let Codex propose and run bounded project iterations with independent checks, approval points, durable evidence and a handoff for the next context.
 - **Development VMs:** Manage Firecracker/KVM (Linux) or Lima/VZ (Apple Silicon) VMs with retained project volumes, Guest Terminals, persistent tasks, local previews, and offline backups.
 - **Local GitHub PR review:** Poll watched repositories and review requests in the background, inspect VM Git diffs and PR checks, run rule-guided Codex reviews, verify findings in dedicated VMs, and keep comment drafts local.
 - **Extensible desktop apps:** Install sandboxed web bundles with explicit capability grants, connect local/VM/HTTPS tools as Service Apps, and live-reload with `axv app dev`.

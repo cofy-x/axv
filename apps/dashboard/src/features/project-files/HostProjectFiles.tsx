@@ -19,6 +19,7 @@ import { projectsAPI } from '../../shared/domains/projects/api';
 import {
   openCodexHostFolder,
   openTerminalWindow,
+  openWorkflows,
 } from '../../shared/desktop/app-launchers';
 import { projectFileLocation } from './navigation';
 
@@ -244,6 +245,11 @@ export function HostProjectFiles({
                           label: 'Open in Codex',
                           action: () =>
                             openCodexHostFolder(desktop, activeDirectory),
+                        },
+                        {
+                          label: 'Project Workflows',
+                          action: () =>
+                            openWorkflows(desktop, { projectId: id }),
                         },
                         { separator: true },
                       ]

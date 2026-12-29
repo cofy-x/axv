@@ -309,3 +309,10 @@ export function openGitHubReviewTarget(
     },
   }));
 }
+
+export function openWorkflows(
+  desktop: DesktopAPI,
+  target: { projectId: string } | { runId: string },
+) {
+  return desktop.openApp('workflows', target);
+}
