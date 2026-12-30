@@ -1,5 +1,4 @@
 import './project-files.css';
-import { desktopDatabase } from '../../shared/api/desktop';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, PixelIcon, Tabs } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
@@ -8,6 +7,7 @@ import { openHostProject } from '../../shared/desktop/app-launchers';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import { projectLabel } from '../../shared/domains/projects/presentation';
 import { HostProjectForm } from '../../shared/domains/projects/HostProjectForm';
+import { registerHostProject } from '../../shared/domains/projects/useHostProjectRegistration';
 import { VMProjectLauncherView } from './VMProjectWindows';
 
 export function ProjectLauncher(props: AppWindowProps) {
@@ -37,8 +37,7 @@ export function ProjectLauncher(props: AppWindowProps) {
     setBusy(true);
     setError('');
     try {
-      const { project } = await projectsAPI.register(root);
-      desktopDatabase.assertUnchanged();
+      const project = await registerHostProject(root);
       if (!mounted.current) return;
       const projects = [
         ...(result.data?.projects || []).filter(

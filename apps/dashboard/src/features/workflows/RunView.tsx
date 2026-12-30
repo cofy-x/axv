@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Button,
   IconButton,
@@ -25,6 +25,7 @@ import {
   useOperation,
   useUnsavedChanges,
 } from './common';
+import { nodeDisplayName } from './cycle-model';
 import { Attempts, Baselines, Handoff, Proposal } from './Evidence';
 import { isTerminal, nodeMode, quantity } from './model';
 import type { Action, Iteration, Run } from './types';
@@ -57,7 +58,10 @@ const confirmations: Partial<Record<Action, [string, string]>> = {
 
 export function RunView({ desktop, window, runId, active, onBack }: Props) {
   const { refresh: refreshAttention } = useSharedDesktopAttention();
-  const { run, readError, refresh, accept } = useRun(runId, active);
+  const { run, readError, refresh, accept, loadIteration } = useRun(
+    runId,
+    active,
+  );
   const [input, setInput] = useState('');
   const [selected, setSelected] = useState(0);
   const [draft, setDraft] = useState<{ source: string; value: string }>();
@@ -84,56 +88,73 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
     if (draft && !(await confirmDialog(desktop, discard))) return;
     setDraft(undefined);
     setSelected(next);
+    if (next > 0) void loadIteration(next);
   }
 
   const [tab, setTab] = useState('progress');
   const { execute, busy, error } = useOperation();
+  const confirming = useRef(false);
 
   function control(action: Action, value?: string) {
-    if (!run) return;
-    execute('Updating run…', async (signal) => {
-      const confirm = confirmations[action];
-      if (
-        action === 'approve' &&
-        run.definition.nodes[run.index]?.kind === 'command'
-      ) {
-        if (!(await confirmHostCheck(desktop, run))) return;
-      } else if (
-        confirm &&
-        !(await confirmDialog(desktop, {
-          title: `${confirm[0]}?`,
-          message: `${run.definition.name} · v${run.version} · Host · ${run.root}\n${confirm[1]}`,
-          confirmLabel: confirm[0],
-          defaultButton: 'cancel',
-        }))
-      )
-        return;
-      if (signal.aborted) return;
-      try {
-        const updated = await workflowsAPI.control(
-          run,
-          action,
-          value,
-          action === 'accept' || action === 'reject'
-            ? iteration?.number
-            : undefined,
-        );
-        if (signal.aborted) return;
-        accept(updated);
-        if (action === 'edit-handoff') setDraft(undefined);
-        if (
-          action !== 'edit-handoff' &&
-          action !== 'accept' &&
-          action !== 'reject'
-        )
-          setInput('');
-        refreshAttention();
-      } catch (failure) {
-        refresh();
-        throw failure;
-      }
-    });
+    if (!run || confirming.current) return;
+    const confirm = confirmations[action];
+    const runAction = () =>
+      execute('Updating run…', async (signal) => {
+        try {
+          const updated = await workflowsAPI.control(
+            run,
+            action,
+            value,
+            action === 'accept' || action === 'reject'
+              ? iteration?.number
+              : undefined,
+          );
+          if (signal.aborted) return;
+          accept(updated);
+          if (action === 'edit-handoff') setDraft(undefined);
+          if (
+            action !== 'edit-handoff' &&
+            action !== 'accept' &&
+            action !== 'reject'
+          )
+            setInput('');
+          refreshAttention();
+        } catch (failure) {
+          refresh();
+          throw failure;
+        }
+      });
+
+    if (
+      action === 'approve' &&
+      run.definition.nodes[run.index]?.kind === 'command'
+    ) {
+      confirming.current = true;
+      void confirmHostCheck(desktop, run)
+        .then((ok) => ok && runAction())
+        .finally(() => {
+          confirming.current = false;
+        });
+      return;
+    }
+    if (confirm) {
+      confirming.current = true;
+      void confirmDialog(desktop, {
+        title: `${confirm[0]}?`,
+        message: `${run.definition.name} · v${run.version} · Host · ${run.root}\n${confirm[1]}`,
+        confirmLabel: confirm[0],
+        defaultButton: 'cancel',
+      })
+        .then((ok) => ok && runAction())
+        .finally(() => {
+          confirming.current = false;
+        });
+      return;
+    }
+    runAction();
   }
+
+  const controlsDisabled = !!busy || !!readError;
 
   const iteration =
     run?.iterations.find((i) => i.number === selected) ??
@@ -181,7 +202,7 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
         busy={busy || (!run ? 'Loading run…' : '')}
       />
       {run && iteration && (
-        <fieldset disabled={!!busy || !!readError} className="wf-body">
+        <div className="wf-body">
           <div className="wf-stack">
             <div className="wf-location">
               Host · {run.root} · v{run.version}
@@ -193,7 +214,8 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
                 <h2 className="wf-grow">
                   Iteration {run.iteration} of{' '}
                   {run.budget?.iterations ?? run.definition.limits.iterations}
-                  {run.node && ` · ${run.node}`}
+                  {run.node &&
+                    ` · ${nodeDisplayName(run.definition, node) || run.node}`}
                 </h2>
                 {run.budget ? (
                   <RunTime run={run} />
@@ -230,6 +252,7 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
               {attention && (
                 <TextArea
                   rows={2}
+                  disabled={controlsDisabled}
                   className="wf-lines"
                   label={
                     run.status === 'input'
@@ -245,19 +268,19 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
                   {run.status === 'running' && (
                     <>
                       <Button
-                        disabled={!!run.stop}
+                        disabled={controlsDisabled || !!run.stop}
                         onClick={() => control('pause')}
                       >
                         Pause
                       </Button>
                       <Button
-                        disabled={!!run.stop}
+                        disabled={controlsDisabled || !!run.stop}
                         onClick={() => control('stop-node')}
                       >
                         Stop after node
                       </Button>
                       <Button
-                        disabled={!!run.stop}
+                        disabled={controlsDisabled || !!run.stop}
                         onClick={() => control('stop-iteration')}
                       >
                         Stop after iteration
@@ -265,24 +288,36 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
                     </>
                   )}
                   {run.status === 'approval' && (
-                    <Button primary onClick={() => control('approve', input)}>
+                    <Button
+                      primary
+                      disabled={controlsDisabled}
+                      onClick={() => control('approve', input)}
+                    >
                       Approve node
                     </Button>
                   )}
                   {run.status === 'recovery' && (
-                    <Button primary onClick={() => control('recover', input)}>
+                    <Button
+                      primary
+                      disabled={controlsDisabled}
+                      onClick={() => control('recover', input)}
+                    >
                       Accept and recover
                     </Button>
                   )}
                   {run.status === 'blocked' && (
-                    <Button primary onClick={() => control('retry', input)}>
+                    <Button
+                      primary
+                      disabled={controlsDisabled}
+                      onClick={() => control('retry', input)}
+                    >
                       Retry
                     </Button>
                   )}
                   {run.status === 'input' && (
                     <Button
                       primary
-                      disabled={!input.trim()}
+                      disabled={controlsDisabled || !input.trim()}
                       onClick={() => control('input', input)}
                     >
                       Submit input
@@ -291,13 +326,18 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
                   {run.status === 'paused' && (
                     <Button
                       primary
-                      disabled={!!draft}
+                      disabled={controlsDisabled || !!draft}
                       onClick={() => control('resume', input)}
                     >
                       Resume
                     </Button>
                   )}
-                  <Button onClick={() => control('cancel')}>Cancel run</Button>
+                  <Button
+                    disabled={controlsDisabled}
+                    onClick={() => control('cancel')}
+                  >
+                    Cancel run
+                  </Button>
                 </div>
               )}
               {draft && run.status === 'paused' && (
@@ -387,22 +427,29 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
                   </div>
                 </div>
               )}
-              {tab === 'attempts' && (
-                <Attempts
-                  iteration={iteration}
-                  run={run}
-                  desktop={desktop}
-                  key={iteration.number}
-                />
-              )}
+              {tab === 'attempts' &&
+                (iteration.compacted ? (
+                  <p role="status">Loading iteration…</p>
+                ) : (
+                  <Attempts
+                    iteration={iteration}
+                    run={run}
+                    desktop={desktop}
+                    key={iteration.number}
+                  />
+                ))}
               <div hidden={tab !== 'handoff'}>
-                {iteration.handoff ? (
+                {iteration.compacted ? (
+                  <p role="status">Loading iteration…</p>
+                ) : iteration.handoff ? (
                   <Handoff
                     run={run}
                     iteration={iteration}
                     key={iteration.number}
                     control={control}
-                    editable={terminal || run.status === 'paused'}
+                    editable={
+                      !controlsDisabled && (terminal || run.status === 'paused')
+                    }
                     source={draft?.source}
                     value={draft?.value}
                     onEdit={(value) => {
@@ -497,7 +544,7 @@ export function RunView({ desktop, window, runId, active, onBack }: Props) {
               )}
             </Tabs>
           </div>
-        </fieldset>
+        </div>
       )}
       {run && (
         <StatusBar>
@@ -528,7 +575,7 @@ function Progress({ run, iteration }: { run: Run; iteration: Iteration }) {
           <li key={node.id} aria-current={current ? 'step' : undefined}>
             <span className="wf-index">{i + 1}</span>
             <span className="wf-grow">
-              <strong>{node.name}</strong>
+              <strong>{nodeDisplayName(run.definition, node)}</strong>
               <small>
                 {nodeMode(node)} ·{' '}
                 {node.kind === 'command' ? 'Exit status' : node.context}

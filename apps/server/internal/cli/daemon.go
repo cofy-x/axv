@@ -134,7 +134,7 @@ func newDaemonRestartCmd() *cobra.Command {
 	var restartOnly string
 	cmd := &cobra.Command{
 		Use:   "restart",
-		Short: "Restart background desktop and/or VM services (preserving VMs and Codex runs)",
+		Short: "Restart background desktop and/or VM services (preserves VMs and interactive Codex runs; active Workflows enter recovery)",
 		Args:  arguments(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := nonemptyFlags(cmd, "addr", "data-dir", "only"); err != nil {

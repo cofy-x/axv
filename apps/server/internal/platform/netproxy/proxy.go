@@ -195,19 +195,46 @@ func SystemProxyURL(ctx context.Context, scheme string) string {
 		if v := values["HTTP_PROXY"]; v != "" {
 			return v
 		}
-		return values["HTTPS_PROXY"]
+		if v := values["HTTPS_PROXY"]; v != "" {
+			return v
+		}
+		return values["ALL_PROXY"]
 	}
 	if v := values["HTTPS_PROXY"]; v != "" {
 		return v
 	}
-	return values["HTTP_PROXY"]
+	if v := values["HTTP_PROXY"]; v != "" {
+		return v
+	}
+	return values["ALL_PROXY"]
 }
 
-// ParseDarwinScutilProxy extracts enabled, valid HTTP/HTTPS proxy entries from
-// `scutil --proxy` output. PAC and disabled entries are ignored.
+// ParseDarwinScutilProxy extracts enabled, valid HTTP/HTTPS/SOCKS proxy entries
+// and ExceptionsList (NO_PROXY) from `scutil --proxy` output. PAC and disabled
+// entries are ignored.
 func ParseDarwinScutilProxy(output string) []string {
 	values := make(map[string]string)
+	var exceptions []string
+	inExceptions := false
 	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "ExceptionsList") && strings.Contains(trimmed, "<array>") {
+			inExceptions = true
+			continue
+		}
+		if inExceptions {
+			if trimmed == "}" {
+				inExceptions = false
+				continue
+			}
+			if _, val, ok := strings.Cut(trimmed, " : "); ok {
+				entry := strings.TrimSpace(val)
+				if entry != "" && !strings.ContainsAny(entry, ", \t\r\n") {
+					exceptions = append(exceptions, entry)
+				}
+			}
+			continue
+		}
 		key, value, ok := strings.Cut(line, " : ")
 		if ok {
 			values[strings.TrimSpace(key)] = strings.TrimSpace(value)
@@ -222,6 +249,16 @@ func ParseDarwinScutilProxy(output string) []string {
 		}
 		proxy := (&url.URL{Scheme: "http", Host: net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))}).String()
 		result = append(result, kind+"_PROXY="+proxy, strings.ToLower(kind)+"_proxy="+proxy)
+	}
+	if port, err := strconv.Atoi(values["SOCKSPort"]); len(result) == 0 && values["SOCKSEnable"] == "1" && err == nil && port >= 1 && port <= 65535 {
+		if host := values["SOCKSProxy"]; host != "" && !strings.ContainsAny(host, "/@?# \t\r\n") {
+			proxy := (&url.URL{Scheme: "socks5", Host: net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))}).String()
+			result = append(result, "ALL_PROXY="+proxy, "all_proxy="+proxy)
+		}
+	}
+	if len(exceptions) > 0 && len(result) > 0 {
+		joined := strings.Join(exceptions, ",")
+		result = append(result, "NO_PROXY="+joined, "no_proxy="+joined)
 	}
 	return result
 }

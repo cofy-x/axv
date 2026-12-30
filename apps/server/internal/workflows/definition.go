@@ -32,7 +32,7 @@ func validText(value string, limit int, required bool) bool {
 	return len(value) <= limit && utf8.ValidString(value) && (!required || strings.TrimSpace(value) != "") &&
 		strings.IndexFunc(value, func(r rune) bool {
 			return unicode.IsControl(r) && r != '\t' && r != '\r' && r != '\n'
-		}) < 0 && !credentialPattern.MatchString(value)
+		}) < 0 && !localgit.HasCredentialText(value)
 }
 
 func validList(values []string, limit int, valid func(string) bool) bool {

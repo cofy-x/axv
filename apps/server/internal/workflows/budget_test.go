@@ -254,6 +254,14 @@ func TestBudgetProgressEvidence(t *testing.T) {
 	if sameFailure(first, second) {
 		t.Error("different command evidence ignored")
 	}
+	first.CheckDigest, second.CheckDigest = "exit:1:same-normalized", "exit:1:same-normalized"
+	if !sameFailure(first, second) {
+		t.Error("normalized command digest should treat volatile output as no progress")
+	}
+	second.CheckDigest = "exit:1:different-normalized"
+	if sameFailure(first, second) {
+		t.Error("distinct normalized command digest should count as progress")
+	}
 }
 
 func TestBudgetHandoff(t *testing.T) {

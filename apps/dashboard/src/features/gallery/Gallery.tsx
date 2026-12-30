@@ -265,6 +265,7 @@ export function Gallery({ desktop }: AppWindowProps) {
                   'gallery',
                   'applications',
                   'checklist',
+                  'workflow',
                   'image',
                   'network',
                   'cloud-tunnel',

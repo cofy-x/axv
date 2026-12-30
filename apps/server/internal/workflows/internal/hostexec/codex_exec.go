@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -104,6 +105,8 @@ func (e *Executor) runCodex(ctx context.Context, in Invocation, lease *os.File) 
 // still read unrelated host files. :minimal provides only platform utilities.
 // Linux needs the CLI executable itself to enter its inner sandbox, including
 // when an administrator's proxy wrapper precedes the real binary on PATH.
+// macOS CLT shims (/usr/bin/python3) and Homebrew toolchains need read access
+// to their installation roots to execute inside Seatbelt.
 func codexPermissions(root string, write bool) string {
 	mode := "read"
 	if write {
@@ -112,6 +115,13 @@ func codexPermissions(root string, write bool) string {
 	fields := []string{"glob_scan_max_depth=8", `":minimal"="read"`, `":project_roots"=` + strconv.Quote(mode)}
 	if write {
 		fields = append(fields, strconv.Quote(filepath.Join(root, ".git"))+`="read"`)
+	}
+	if runtime.GOOS == "darwin" {
+		for _, dir := range []string{"/Library/Developer/CommandLineTools", "/opt/homebrew"} {
+			if info, err := os.Stat(dir); err == nil && info.IsDir() {
+				fields = append(fields, strconv.Quote(dir)+`="read"`)
+			}
+		}
 	}
 	seen := map[string]bool{}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
@@ -133,6 +143,13 @@ func codexPermissions(root string, write bool) string {
 	return "permissions.axv.filesystem={" + strings.Join(fields, ",") + "}"
 }
 
+func shellEnvConfig(goos string) string {
+	if goos == "darwin" {
+		return `shell_environment_policy.set={PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin",LANG="en_US.UTF-8",GIT_OPTIONAL_LOCKS="0"}`
+	}
+	return `shell_environment_policy.set={PATH="/usr/local/bin:/usr/bin:/bin",LANG="C.UTF-8",GIT_OPTIONAL_LOCKS="0"}`
+}
+
 func codexArgs(in Invocation, cwd, schema, output string) []string {
 	args := []string{"--ask-for-approval", "never", "exec", "--strict-config", "--ignore-user-config", "--ignore-rules",
 		"--skip-git-repo-check", "--json", "--color", "never", "--output-schema", schema, "--output-last-message", output}
@@ -147,7 +164,7 @@ func codexArgs(in Invocation, cwd, schema, output string) []string {
 		`approval_policy="never"`, `cli_auth_credentials_store="auto"`, `web_search="disabled"`,
 		"allow_login_shell=false", "project_doc_max_bytes=0", "project_root_markers=[]",
 		"agents.enabled=false", "skills.bundled.enabled=false", "mcp_servers={}",
-		`shell_environment_policy.inherit="none"`, `shell_environment_policy.set={PATH="/usr/local/bin:/usr/bin:/bin",LANG="C.UTF-8",GIT_OPTIONAL_LOCKS="0"}`,
+		`shell_environment_policy.inherit="none"`, shellEnvConfig(runtime.GOOS),
 	} {
 		args = append(args, "-c", config)
 	}

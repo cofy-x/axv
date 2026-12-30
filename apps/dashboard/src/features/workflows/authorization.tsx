@@ -304,57 +304,60 @@ export function RunAuthorization({
           change={onBudget}
         />
       )}
-      <dl className="info-list">
-        {!definition.cycle && (
-          <>
-            <dt>Run limits</dt>
-            <dd>
-              Up to {quantity(limits.iterations, 'iteration')} ·{' '}
-              {duration(limits.seconds)} total
-            </dd>
-          </>
-        )}
-        {usesCodex && (
-          <>
-            <dt>Model</dt>
-            <dd>
-              {definition.model || 'Codex default'}
-              {definition.reasoningEffort &&
-                ` · ${definition.reasoningEffort} reasoning`}
-            </dd>
-            <dt>Agent edits</dt>
-            <dd>{writers.join(', ') || 'Read-only'}</dd>
-          </>
-        )}
-        <dt>Git</dt>
-        <dd>
-          {definition.localCommit
-            ? 'Verified local commits · No push'
-            : 'No commits or pushes'}
-        </dd>
-        {!checks.length && (
-          <>
-            <dt>Checks</dt>
-            <dd>
-              {nodes.some((n) => n.kind === 'verify' || n.kind === 'review') &&
-                'Read-only review · '}
-              No host commands
-            </dd>
-          </>
-        )}
-        {approvals && (
-          <>
-            <dt>Approval required</dt>
-            <dd>{approvals}</dd>
-          </>
-        )}
-        {definition.autoImprove && (
-          <>
-            <dt>Prompt edits</dt>
-            <dd>Automatic · Selection, retrospective, handoff</dd>
-          </>
-        )}
-      </dl>
+      <div className="wf-auth-summary">
+        <dl className="info-list">
+          {!definition.cycle && (
+            <>
+              <dt>Run limits</dt>
+              <dd>
+                Up to {quantity(limits.iterations, 'iteration')} ·{' '}
+                {duration(limits.seconds)} total
+              </dd>
+            </>
+          )}
+          {usesCodex && (
+            <>
+              <dt>Model</dt>
+              <dd>
+                {definition.model || 'Codex default'}
+                {definition.reasoningEffort &&
+                  ` · ${definition.reasoningEffort} reasoning`}
+              </dd>
+              <dt>Agent edits</dt>
+              <dd>{writers.join(', ') || 'Read-only'}</dd>
+            </>
+          )}
+          <dt>Git</dt>
+          <dd>
+            {definition.localCommit
+              ? 'Verified local commits · No push'
+              : 'No commits or pushes'}
+          </dd>
+          {!checks.length && (
+            <>
+              <dt>Checks</dt>
+              <dd>
+                {nodes.some(
+                  (n) => n.kind === 'verify' || n.kind === 'review',
+                ) && 'Read-only review · '}
+                No host commands
+              </dd>
+            </>
+          )}
+          {approvals && (
+            <>
+              <dt>Approval required</dt>
+              <dd>{approvals}</dd>
+            </>
+          )}
+          {definition.autoImprove && (
+            <>
+              <dt>Prompt edits</dt>
+              <dd>Automatic · Selection, retrospective, handoff</dd>
+            </>
+          )}
+        </dl>
+      </div>
       {checks.length > 0 && (
         <HostChecks
           checks={checks}
@@ -412,67 +415,82 @@ export function useAuthorizeRun({
     id: string;
     workflowId: string;
     repairOf?: string;
+    autoChecks: boolean;
+    budgetKey: string;
   } | null>(null);
+  const opening = useRef(false);
   return function start() {
-    if (!workflow) return;
+    if (!workflow || !project || opening.current) return;
     const { version } = workflow;
-    if (!project) return;
-    execute('Reviewing authorization…', async (signal) => {
+    opening.current = true;
+    void (async () => {
       let autoChecks = false;
       let budget = workflow.definition.cycle
         ? initialBudget(workflow.definition, repair)
         : undefined;
-      const answer = await desktop.dialog({
-        title: repair ? 'Continue repair?' : 'Start workflow?',
-        size: 'wide',
-        showIcon: false,
-        message: (
-          <RunAuthorization
-            workflow={workflow}
-            repair={repair}
-            root={project.rootPath}
-            capabilities={capabilities}
-            onBudget={(value) => {
-              budget = value;
-            }}
-            onAutoChecks={(enabled) => {
-              autoChecks = enabled;
-            }}
-          />
-        ),
-        buttons: [
-          { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-          { label: 'Authorize and start', value: 'start' },
-        ],
-      });
-      if (answer?.button !== 'start' || signal.aborted) return;
-      if (
-        request.current?.version !== version ||
-        request.current.workflowId !== workflow.id ||
-        request.current.repairOf !== repair?.id
-      )
-        request.current = {
-          version,
-          workflowId: workflow.id,
-          repairOf: repair?.id,
-          id: crypto.randomUUID(),
-        };
       try {
-        const result = await workflowsAPI.start(
-          workflow,
-          request.current.id,
-          autoChecks,
-          repair?.id,
-          budget,
-        );
-        request.current = null;
-        if (!signal.aborted) started(result);
-      } catch (error) {
-        if (error instanceof APIError && error.status < 500)
-          request.current = null;
-        refresh();
-        throw error;
+        const answer = await desktop.dialog({
+          title: repair ? 'Continue repair?' : 'Start workflow?',
+          size: 'wide',
+          showIcon: false,
+          message: (
+            <RunAuthorization
+              workflow={workflow}
+              repair={repair}
+              root={project.rootPath}
+              capabilities={capabilities}
+              onBudget={(value) => {
+                budget = value;
+              }}
+              onAutoChecks={(enabled) => {
+                autoChecks = enabled;
+              }}
+            />
+          ),
+          buttons: [
+            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
+            { label: 'Authorize and start', value: 'start' },
+          ],
+        });
+        if (answer?.button !== 'start') return;
+        const budgetKey = JSON.stringify(budget ?? null);
+        if (
+          request.current?.version !== version ||
+          request.current.workflowId !== workflow.id ||
+          request.current.repairOf !== repair?.id ||
+          request.current.autoChecks !== autoChecks ||
+          request.current.budgetKey !== budgetKey
+        )
+          request.current = {
+            version,
+            workflowId: workflow.id,
+            repairOf: repair?.id,
+            autoChecks,
+            budgetKey,
+            id: crypto.randomUUID(),
+          };
+        const reqId = request.current.id;
+        execute('Starting run…', async (signal) => {
+          try {
+            const result = await workflowsAPI.start(
+              workflow,
+              reqId,
+              autoChecks,
+              repair?.id,
+              budget,
+            );
+            request.current = null;
+            if (!signal.aborted) started(result);
+          } catch (error) {
+            if (error instanceof APIError && error.status < 500)
+              request.current = null;
+            refresh();
+            throw error;
+          }
+        });
+      } finally {
+        opening.current = false;
       }
-    });
+    })();
   };
 }

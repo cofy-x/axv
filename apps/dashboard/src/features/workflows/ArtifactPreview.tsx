@@ -33,6 +33,21 @@ export function ArtifactPreview({
   );
 }
 
+function ArtifactImageDialog({ blob, path }: { blob: Blob; path: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return (
+    <figure className="cycle-artifact-detail">
+      {url && <img src={url} alt={path.split('/').at(-1)} />}
+      <figcaption>{path}</figcaption>
+    </figure>
+  );
+}
+
 function Thumbnail({
   projectId,
   item: { path, size, sha256 },
@@ -42,7 +57,7 @@ function Thumbnail({
   item: Artifact;
   desktop: DesktopAPI;
 }) {
-  const [src, setSrc] = useState<string>();
+  const [loaded, setLoaded] = useState<{ blob: Blob; url: string }>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -59,7 +74,7 @@ function Thumbnail({
       url = URL.createObjectURL(file);
       image.src = url;
       await image.decode();
-      if (!signal.aborted) setSrc(url);
+      if (!signal.aborted) setLoaded({ blob: file, url });
     }
 
     // The handoff remains usable when a project or historical file is gone.
@@ -72,7 +87,7 @@ function Thumbnail({
       if (url) URL.revokeObjectURL(url);
     };
   }, [projectId, path, size, sha256]);
-  if (!src) return null;
+  if (!loaded) return null;
   return (
     <button
       type="button"
@@ -84,19 +99,14 @@ function Thumbnail({
           title: 'Artifact preview',
           size: 'wide',
           showIcon: false,
-          message: (
-            <figure className="cycle-artifact-detail">
-              <img src={src} alt={path.split('/').at(-1)} />
-              <figcaption>{path}</figcaption>
-            </figure>
-          ),
+          message: <ArtifactImageDialog blob={loaded.blob} path={path} />,
           buttons: [
             { label: 'Close', value: 'close', default: true, cancel: true },
           ],
         })
       }
     >
-      <img src={src} alt="" />
+      <img src={loaded.url} alt="" />
       <Glyph name="open" />
     </button>
   );

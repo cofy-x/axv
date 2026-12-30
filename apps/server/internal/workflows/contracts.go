@@ -120,10 +120,19 @@ func parseResult(node Node, data []byte, budgeted bool) (Result, error) {
 	if !resultContract(node, budgeted).decode(data, &r) {
 		return Result{}, errors.New("Codex returned a missing, malformed or incomplete workflow result")
 	}
-	if !validText(r.Summary, 8192, true) || !validText(r.Objective, 2048, false) ||
-		!validText(r.Rationale, 4096, false) || !validText(r.Next, 16<<10, false) ||
-		!validList(r.Artifacts, 32, validMaterial) || len(r.Findings) > 16 {
-		return Result{}, errors.New("The result needs a summary, bounded evidence and safe project paths without credentials")
+	switch {
+	case !validText(r.Summary, 8192, true):
+		return Result{}, errors.New("The result summary is missing, oversized or contains potential credentials")
+	case !validText(r.Objective, 2048, false):
+		return Result{}, errors.New("The result objective is oversized or contains potential credentials")
+	case !validText(r.Rationale, 4096, false):
+		return Result{}, errors.New("The result rationale is oversized or contains potential credentials")
+	case !validText(r.Next, 16<<10, false):
+		return Result{}, errors.New("The result next prompt is oversized or contains potential credentials")
+	case !validList(r.Artifacts, 32, validMaterial):
+		return Result{}, errors.New("The result artifacts list contains invalid, duplicate or sensitive paths")
+	case len(r.Findings) > 16:
+		return Result{}, errors.New("The result exceeds the 16 finding limit")
 	}
 	if r.Outcome == "stop" && node.Kind != "select" && node.Kind != "next" {
 		return Result{}, errors.New("Only objective selection can conclude that no work remains")

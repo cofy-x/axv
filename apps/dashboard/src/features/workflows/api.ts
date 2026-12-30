@@ -1,16 +1,46 @@
-import { requestDesktop } from '../../shared/api/desktop';
+import { requestDesktop, requestDesktopStream } from '../../shared/api/desktop';
 import { projectsAPI } from '../../shared/domains/projects/api';
 import type {
   Action,
   Catalog,
   Definition,
   History,
+  Iteration,
   ModelSettings,
   Run,
   RunBudget,
   Summary,
   Workflow,
 } from './types';
+
+export interface SSEFrame {
+  event: string;
+  data: string;
+}
+
+/** Splits complete SSE frames from a decoded text buffer across chunk boundaries. */
+export function parseSSEFrames(buffer: string): {
+  frames: SSEFrame[];
+  rest: string;
+} {
+  const normalized = buffer.replaceAll('\r\n', '\n');
+  const blocks = normalized.split('\n\n');
+  const rest = blocks.pop() ?? '';
+  const frames: SSEFrame[] = [];
+  for (const block of blocks) {
+    let event = 'message';
+    const dataLines: string[] = [];
+    for (const line of block.split('\n')) {
+      if (!line || line.startsWith(':')) continue;
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:'))
+        dataLines.push(line.slice(5).trimStart());
+    }
+    if (dataLines.length > 0)
+      frames.push({ event, data: dataLines.join('\n') });
+  }
+  return { frames, rest };
+}
 
 function post<T>(path: string, body: object, signal?: AbortSignal) {
   return requestDesktop<T>(`/workflows${path}`, {
@@ -75,6 +105,11 @@ export const workflowsAPI = {
       `/workflows/runs/${encodeURIComponent(id)}/summary`,
       { signal, cache: 'no-store' },
     ),
+  checkOutput: (runId: string, attemptId: string) =>
+    requestDesktop<{ output: string; available: boolean }>(
+      `/workflows/runs/${encodeURIComponent(runId)}/attempts/${encodeURIComponent(attemptId)}/output`,
+      { cache: 'no-store' },
+    ),
   async run(id: string, signal: AbortSignal) {
     const run = await requestDesktop<Run>(
       `/workflows/runs/${encodeURIComponent(id)}`,
@@ -82,6 +117,54 @@ export const workflowsAPI = {
     );
     if (run.id !== id) throw new Error('The requested run identity changed.');
     return run;
+  },
+  async runLatest(id: string, signal: AbortSignal) {
+    const run = await requestDesktop<Run>(
+      `/workflows/runs/${encodeURIComponent(id)}?view=latest`,
+      { signal, cache: 'no-store' },
+    );
+    if (run.id !== id) throw new Error('The requested run identity changed.');
+    return run;
+  },
+  iteration: (id: string, number: number, signal?: AbortSignal) =>
+    requestDesktop<Iteration>(
+      `/workflows/runs/${encodeURIComponent(id)}/iterations/${number}`,
+      { signal, cache: 'no-store' },
+    ),
+  async streamRun(
+    id: string,
+    signal: AbortSignal,
+    onSummary: (summary: Summary) => void,
+    onConnected?: () => void,
+  ) {
+    const response = await requestDesktopStream(
+      `/workflows/runs/${encodeURIComponent(id)}/events`,
+      { signal, cache: 'no-store', headers: { Accept: 'text/event-stream' } },
+    );
+    const ct = response.headers.get('content-type') ?? '';
+    if (!ct.includes('text/event-stream') || !response.body) {
+      throw new Error('Streaming unavailable');
+    }
+    onConnected?.();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (!signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const { frames, rest } = parseSSEFrames(buffer);
+        buffer = rest;
+        for (const frame of frames) {
+          if (frame.event !== 'summary') continue;
+          const summary = JSON.parse(frame.data) as Summary;
+          if (summary.id === id) onSummary(summary);
+        }
+      }
+    } finally {
+      void reader.cancel().catch(() => {});
+    }
   },
   save: ({
     id,

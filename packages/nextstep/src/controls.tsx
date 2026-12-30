@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { createElement, useId } from 'react';
 import type {
   ButtonHTMLAttributes,
   ComponentPropsWithRef,
@@ -209,11 +209,14 @@ export function Select({
   const select = (
     <span className={`ns-select ${className}`}>
       <select id={selectId} {...props}>
+        <button type="button" aria-hidden="true">
+          {createElement('selectedcontent')}
+        </button>
         {children}
       </select>
       <span aria-hidden="true" className="ns-select-arrows">
-        <svg viewBox="0 0 8 14" width="8" height="14" focusable="false">
-          <path d="M1 5 4 2 7 5ZM1 9 4 12 7 9Z" />
+        <svg viewBox="0 0 10 14" width="10" height="14" focusable="false">
+          <path d="M2.25 5.25 5 2.5 7.75 5.25M2.25 8.75 5 11.5 7.75 8.75" />
         </svg>
       </span>
     </span>

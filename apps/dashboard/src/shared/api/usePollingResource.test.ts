@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPollingResourceController } from './usePollingResource';
+import {
+  acceptPollingResourceValue,
+  createPollingResourceController,
+} from './usePollingResource';
 import type { PollingResourceState } from './usePollingResource';
 
 beforeEach(() => vi.useFakeTimers());
@@ -72,5 +75,29 @@ describe('createPollingResourceController', () => {
     controller.stop();
     await vi.advanceTimersByTimeAsync(10000);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('updates state directly when accept() runs while polling is inactive', () => {
+    const onUpdate = vi.fn();
+    const onRestart = vi.fn();
+
+    acceptPollingResourceValue(null, 'sse-update', onUpdate, onRestart);
+
+    expect(onUpdate).toHaveBeenCalledWith({
+      value: 'sse-update',
+      loading: false,
+      error: undefined,
+    });
+    expect(onRestart).not.toHaveBeenCalled();
+
+    const activeController = {
+      start: vi.fn(),
+      stop: vi.fn(),
+      accept: vi.fn(),
+    };
+    acceptPollingResourceValue(activeController, 'manual', onUpdate, onRestart);
+
+    expect(activeController.accept).toHaveBeenCalledWith('manual');
+    expect(onRestart).toHaveBeenCalledTimes(1);
   });
 });

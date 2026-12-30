@@ -175,6 +175,9 @@ export interface Iteration {
   proposal?: Proposal;
   decision: string;
   reworks: number;
+  attemptCount?: number;
+  hasHandoff?: boolean;
+  compacted?: boolean;
 }
 
 export interface Run extends Summary {

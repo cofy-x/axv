@@ -5,6 +5,7 @@ package workflows
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
 
 func TestTrustedCommandReceipt(t *testing.T) {
@@ -32,9 +35,12 @@ func TestTrustedCommandReceipt(t *testing.T) {
 		t.Fatal("command argument was evaluated")
 	}
 	in.Command = []string{"/bin/sh", "-c", "echo private-diagnostic >&2; exit 27"}
-	_, err = runner.Execute(t.Context(), in)
+	failedReceipt, err := runner.Execute(t.Context(), in)
 	if !errors.Is(err, ErrCheckFailed) || !strings.Contains(err.Error(), "exit 27") || strings.Contains(err.Error(), "private-diagnostic") {
 		t.Fatalf("unexpected validator error: %v", err)
+	}
+	if !strings.HasPrefix(failedReceipt.CheckDigest, "exit:27:") || !strings.Contains(failedReceipt.Diagnostic, "private-diagnostic") {
+		t.Fatalf("expected normalized check digest and ephemeral diagnostic, got %+v", failedReceipt)
 	}
 	for _, cmd := range [][]string{{"missing-test-workflow-tool"}, {"/bin/sh", "-c", "exit 126"}, {"/bin/sh", "-c", "exit 127"}} {
 		in.Command = cmd
@@ -107,6 +113,87 @@ func TestLiveActivityIsEphemeralAndBoundToItsAttempt(t *testing.T) {
 	b.open()
 	if next, err := b.Summary(r.ID); err != nil || next.Status != "completed" || next.Activity != nil {
 		t.Fatal("activity survived restart", err)
+	}
+}
+
+func TestCheckOutputRedactsAndStaysEphemeral(t *testing.T) {
+	b := newBench(t)
+	d := stages("command")
+	d.Nodes[0].Name = "Check"
+	d.Nodes[0].Command = []string{"true"}
+	r := b.start(b.save(d))
+	r = b.wait(r, "completed")
+	b.recordCheckOutput(r.ID, "attempt-1", "failed with password=placeholderValue")
+	out, ok, err := b.CheckOutput(r.ID, "attempt-1")
+	if err != nil || !ok || strings.Contains(out, "placeholderValue") || !strings.Contains(out, "[redacted]") {
+		t.Fatalf("unexpected ephemeral output: out=%q ok=%t err=%v", out, ok, err)
+	}
+	var stored string
+	if err := b.Service.db.QueryRow("SELECT body || summary FROM runs WHERE id=?", r.ID).Scan(&stored); err != nil || strings.Contains(stored, "placeholderValue") || strings.Contains(stored, "[redacted]") {
+		t.Fatalf("ephemeral check output leaked into durable store: %v", err)
+	}
+}
+
+func TestBaselineIgnoresMacOSAndToolCaches(t *testing.T) {
+	b := newBench(t)
+	p := b.project
+	before, err := baseline(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.RootPath, ".DS_Store"), []byte("finder"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(p.RootPath, ".pytest_cache"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.RootPath, ".pytest_cache", "README.md"), []byte("cache"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := baseline(t.Context(), p)
+	if err != nil || after.Digest != before.Digest {
+		t.Fatalf("baseline changed for ignored caches: before=%s after=%s err=%v", before.Digest, after.Digest, err)
+	}
+}
+
+func TestContainsPathCanonicalizesNestedDirs(t *testing.T) {
+	dir := t.TempDir()
+	child := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !containsPath(dir, child) {
+		t.Fatal("expected containsPath to match nested directory")
+	}
+	if containsPath(dir, filepath.Dir(dir)) {
+		t.Fatal("expected parent directory not to be contained in child")
+	}
+}
+
+func TestPauseClearedOnAttentionTransition(t *testing.T) {
+	b := newBench(t)
+	d := stages("select")
+	d.Nodes[0].Name = "Select"
+	var runID string
+	b.exec.run = func(_ context.Context, _ Invocation, _ int) (Result, error) {
+		_, err := b.update(runID, func(_ *sql.Tx, v *Run) error {
+			v.Stop = "pause"
+			return nil
+		})
+		if err != nil {
+			t.Errorf("failed to request pause: %v", err)
+		}
+		return Result{Outcome: "input", Summary: "Need guidance."}, nil
+	}
+	w := b.save(d)
+	r, err := b.Start(t.Context(), StartRequest{ID: w.ID, Version: w.Version, RequestID: "pause-clear", Authorize: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID = r.ID
+	r = b.wait(r, "input")
+	if r.Stop != "" {
+		t.Fatalf("expected pending pause to be cleared when entering input, got %q", r.Stop)
 	}
 }
 
@@ -186,5 +273,62 @@ func TestProcessLeaseAndDesktopLoss(t *testing.T) {
 				t.Fatal("command continued writing after owner loss")
 			}
 		})
+	}
+}
+
+func TestBaselineDigestCacheHitsAndInvalidates(t *testing.T) {
+	b := newBench(t)
+	p := b.project
+	file := filepath.Join(p.RootPath, "sample.txt")
+	if err := os.WriteFile(file, []byte("aaaa"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-10 * time.Second)
+	if err := os.Chtimes(file, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	first, err := baseline(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := baseline(t.Context(), p)
+	if err != nil || second != first {
+		t.Fatalf("expected stable cached baseline: first=%+v second=%+v err=%v", first, second, err)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, ino, ok := filelock.FileIdentity(info)
+	if !ok {
+		t.Skip("platform lacks file identity")
+	}
+	key := digestCacheKey{dev: dev, ino: ino, size: info.Size(), mtimeNano: info.ModTime().UnixNano(), mode: info.Mode()}
+	digestCacheMu.Lock()
+	_, hit := digestCache[key]
+	digestCacheMu.Unlock()
+	if !hit {
+		t.Fatal("expected baseline digest to be cached")
+	}
+	// Same-length rewrite with fresh mtime must bypass cache and change digest.
+	if err := os.WriteFile(file, []byte("bbbb"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	third, err := baseline(t.Context(), p)
+	if err != nil || third.Digest == first.Digest {
+		t.Fatalf("expected rewritten file to invalidate baseline digest: first=%s third=%s err=%v", first.Digest, third.Digest, err)
+	}
+	// Hard-linked file must still be rejected even if its inode was cached.
+	if err := os.Chtimes(file, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baseline(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(file, filepath.Join(p.RootPath, "sample-link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baseline(t.Context(), p); err == nil {
+		t.Fatal("expected hard-linked file to be rejected despite cache")
 	}
 }

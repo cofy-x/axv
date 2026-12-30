@@ -44,6 +44,15 @@ func SingleLink(info os.FileInfo) bool {
 	return ok && st.Nlink == 1
 }
 
+// FileIdentity returns the underlying device and inode numbers for info.
+func FileIdentity(info os.FileInfo) (dev, ino uint64, ok bool) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, 0, false
+	}
+	return uint64(st.Dev), uint64(st.Ino), true
+}
+
 // OwnedByCurrentUser reports whether info is owned by the real user ID.
 func OwnedByCurrentUser(info os.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)

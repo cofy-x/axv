@@ -87,13 +87,18 @@ export function Section({
   title,
   children,
   open,
+  className,
 }: {
   title: ReactNode;
   children: ReactNode;
   open?: boolean;
+  className?: string;
 }) {
   return (
-    <details className="wf-section" open={open}>
+    <details
+      className={className ? `wf-section ${className}` : 'wf-section'}
+      open={open}
+    >
       <summary className="ns-disclosure">{title}</summary>
       <div className="wf-stack">{children}</div>
     </details>

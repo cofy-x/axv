@@ -49,10 +49,15 @@ export function HostFolderChooser({
       className="project-folder-chooser"
       aria-label="Choose a host folder"
     >
-      <h2 ref={heading} tabIndex={-1}>
-        Choose a host folder
-      </h2>
-      <p>Use Folder fills the path. Then choose Open.</p>
+      <div className="project-folder-head">
+        <span className="project-folder-eyebrow">Host project</span>
+        <h2 ref={heading} tabIndex={-1}>
+          Choose a host folder
+        </h2>
+        <p className="project-folder-hint">
+          Browse to a folder, then choose Use Folder.
+        </p>
+      </div>
       <form
         className="project-folder-path"
         onSubmit={(event) => {
@@ -112,10 +117,12 @@ export function HostFolderChooser({
       {directories?.truncated && (
         <p>Partial listing. Enter a full path to open another folder.</p>
       )}
-      <code className="project-folder-current">
-        {directories?.path || 'Choose an accessible directory.'}
-      </code>
-      <div className="app-actions">
+      {!busy && directories && path !== directories.path && (
+        <p className="project-folder-hint">
+          Press Go to browse the entered path.
+        </p>
+      )}
+      <div className="app-actions project-folder-foot">
         <Button onClick={onCancel}>Cancel</Button>
         <Button
           primary

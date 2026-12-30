@@ -1,0 +1,82 @@
+.wf-empty-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 20px;
+  background-color: var(--wf-canvas);
+  background-image: radial-gradient(#ced1ce 1px, transparent 1px);
+  background-size: 15px 15px;
+}
+
+.wf-empty-card {
+  width: min(100%, 440px);
+  margin: auto;
+  background: var(--wf-surface);
+  border: 1px solid var(--wf-line-strong);
+  border-top: 3px solid var(--wf-accent);
+  box-shadow: 2px 2px 0 #dfe2e0;
+  padding: 28px 28px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.wf-empty-card .wf-eyebrow {
+  margin-top: 4px;
+}
+
+.wf-empty-card h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.wf-empty-card p {
+  color: var(--wf-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 34ch;
+}
+
+.wf-empty-foot {
+  width: 100%;
+  border-top: 1px solid var(--wf-line);
+  margin-top: 8px;
+  padding-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.wf-list-empty {
+  flex: 1;
+  min-height: 120px;
+  background: var(--wf-surface-soft);
+  border: 1px solid var(--wf-line);
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--wf-muted);
+  font-size: var(--ns-font-size-secondary);
+}
+
+@container workflows (max-width: 675px) {
+  .wf-empty-stage {
+    padding: 16px 12px;
+  }
+
+  .wf-empty-card {
+    padding: 22px 18px 18px;
+  }
+
+  .wf-empty-foot .ns-button {
+    width: 100%;
+    justify-content: center;
+  }
+}

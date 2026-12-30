@@ -131,14 +131,29 @@ export function handoffLabel(
   return `Iteration ${iteration.number + 1} · Fresh context`;
 }
 
+export function nodeDisplayName(definition: Definition, node?: WorkflowNode) {
+  if (!node) return '';
+  if (definition.cycle && !definition.localCommit && node.kind === 'commit')
+    return 'Checkpoint';
+  return node.name;
+}
+
+export function sameDefinition(a?: Definition, b?: Definition) {
+  return a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
+}
+
+export function projectCycles(workflows: Workflow[], projectId: string) {
+  return workflows.filter(
+    (w) => w.projectId === projectId && w.definition.cycle && !w.archived,
+  );
+}
+
 export function projectCycle(
   workflows: Workflow[],
   selected: string,
   projectId: string,
 ) {
-  const cycles = workflows.filter(
-    (w) => w.projectId === projectId && w.definition.cycle && !w.archived,
-  );
+  const cycles = projectCycles(workflows, projectId);
   return (
     cycles.find((w) => w.latest && !isTerminal(w.latest.status)) ??
     cycles.find((w) => w.id === selected) ??

@@ -122,9 +122,10 @@ type Attempt struct {
 	Artifacts []Artifact `json:"artifacts"`
 	Error     string     `json:"error"`
 	Tokens    int64      `json:"tokens"`
-	StartedAt string     `json:"startedAt"`
-	EndedAt   string     `json:"endedAt"`
-	Repair    string     `json:"repair,omitzero"` // Decision on a completed negative check.
+	StartedAt   string     `json:"startedAt"`
+	EndedAt     string     `json:"endedAt"`
+	Repair      string     `json:"repair,omitzero"`      // Decision on a completed negative check.
+	CheckDigest string     `json:"checkDigest,omitzero"` // Normalized failure digest for command no-progress.
 }
 type Iteration struct {
 	Commit        string    `json:"commit,omitzero"`
@@ -142,6 +143,9 @@ type Iteration struct {
 	Decision      string    `json:"decision"`
 	Reworks       int       `json:"reworks"`
 	Deferred      bool      `json:"deferred,omitzero"`
+	AttemptCount  int       `json:"attemptCount,omitzero"` // Response-only metadata when compacted.
+	HasHandoff    bool      `json:"hasHandoff,omitzero"`   // Response-only metadata when compacted.
+	Compacted     bool      `json:"compacted,omitzero"`    // Response-only flag set by RunLatest.
 }
 type Run struct {
 	Summary
@@ -294,7 +298,11 @@ func sameFailure(before, after Attempt) bool {
 		return true
 	}
 	if len(before.Result.Findings) == 0 {
-		// Native checks expose only the exit code and output digest.
+		// Native checks prefer a normalized exit+output digest when present so
+		// volatile timings do not defeat stall detection.
+		if before.CheckDigest != "" && after.CheckDigest != "" {
+			return before.CheckDigest == after.CheckDigest
+		}
 		return before.Error == after.Error
 	}
 	// Closing even one case is progress. Wording and order may vary.

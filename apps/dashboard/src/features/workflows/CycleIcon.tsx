@@ -93,7 +93,8 @@ const glyphs = {
   ),
   loop: (
     <>
-      <path d="M13 3v8H3V2m-2 3l2-3 3 3" />
+      <path d="M3.3 6.3a5 5 0 0 1 9.4 0M10.5 6.3h2.2V4.1" />
+      <path d="M12.7 9.7a5 5 0 0 1-9.4 0M5.5 9.7H3.3v2.2" />
     </>
   ),
   git: (
@@ -110,6 +111,11 @@ const glyphs = {
   open: (
     <>
       <path d="M3 13L13 3m-8 0h8v8" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M1.5 3.2h4.4l1.6 1.8h7v7.8h-13z" />
     </>
   ),
 };
@@ -141,6 +147,7 @@ export function Glyph({ name }: { name: keyof typeof glyphs }) {
       fill="none"
       stroke="currentColor"
       strokeWidth="1.45"
+      strokeLinecap="round"
       strokeLinejoin="round"
     >
       {glyphs[name]}

@@ -37,6 +37,38 @@ func TestParseDarwinScutilProxy(t *testing.T) {
 	}
 }
 
+func TestParseDarwinScutilProxySOCKSAndExceptions(t *testing.T) {
+	input := `
+<dictionary> {
+  ExceptionsList : <array> {
+    0 : localhost
+    1 : 127.*
+    2 : *.local
+  }
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  SOCKSEnable : 1
+  SOCKSPort : 7890
+  SOCKSProxy : 127.0.0.1
+}
+`
+	want := []string{
+		"HTTP_PROXY=http://127.0.0.1:7890",
+		"http_proxy=http://127.0.0.1:7890",
+		"NO_PROXY=localhost,127.*,*.local",
+		"no_proxy=localhost,127.*,*.local",
+	}
+	if got := ParseDarwinScutilProxy(input); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseDarwinScutilProxy() = %v, want %v", got, want)
+	}
+	socksOnly := "SOCKSEnable : 1\nSOCKSProxy : 127.0.0.1\nSOCKSPort : 1080\n"
+	wantSocks := []string{"ALL_PROXY=socks5://127.0.0.1:1080", "all_proxy=socks5://127.0.0.1:1080"}
+	if got := ParseDarwinScutilProxy(socksOnly); !reflect.DeepEqual(got, wantSocks) {
+		t.Fatalf("SOCKS-only = %v, want %v", got, wantSocks)
+	}
+}
+
 func TestProxyFuncPrecedenceAndLoopbackBypass(t *testing.T) {
 	prev := ConfiguredProxy()
 	t.Cleanup(func() { SetConfiguredProxy(prev) })

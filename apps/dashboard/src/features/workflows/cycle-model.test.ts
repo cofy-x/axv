@@ -5,7 +5,10 @@ import {
   cycleWithDesign,
   handoffLabel,
   cycleSteps,
+  nodeDisplayName,
   projectCycle,
+  projectCycles,
+  sameDefinition,
   shouldShowHandoff,
   stepIndex,
   updateTrustedCheck,
@@ -227,5 +230,45 @@ describe('Project cycle', () => {
     run.status = 'running';
     expect(currentStep(run)).toBe(0);
     expect(shouldShowHandoff(run)).toBe(false);
+  });
+
+  it('normalizes commit label, compares definitions by value, and lists project cycles', () => {
+    const def = cycle();
+    const commitNode = def.nodes.find((n) => n.kind === 'commit')!;
+    expect(nodeDisplayName(def, commitNode)).toBe('Checkpoint');
+    expect(nodeDisplayName({ ...def, localCommit: true }, commitNode)).toBe(
+      'Local commit',
+    );
+    expect(sameDefinition(def, { ...def, nodes: def.nodes.slice() })).toBe(
+      true,
+    );
+    expect(sameDefinition(def, { ...def, objective: 'Different' })).toBe(false);
+    const list: Workflow[] = [
+      {
+        id: 'c1',
+        definition: def,
+        projectId: 'p1',
+        enabled: true,
+        archived: false,
+        version: 1,
+      },
+      {
+        id: 'c2',
+        definition: def,
+        projectId: 'p1',
+        enabled: true,
+        archived: false,
+        version: 1,
+      },
+      {
+        id: 'c3',
+        definition: def,
+        projectId: 'p1',
+        enabled: true,
+        archived: true,
+        version: 1,
+      },
+    ];
+    expect(projectCycles(list, 'p1').map((w) => w.id)).toEqual(['c1', 'c2']);
   });
 });

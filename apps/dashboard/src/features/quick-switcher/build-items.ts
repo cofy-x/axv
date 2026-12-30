@@ -92,7 +92,7 @@ export function buildQuickSwitcherItems({
       subtitle: `Iteration ${iteration} · ${node}`,
       badge: item.badge,
       keywords: `workflow ${name} ${node}`,
-      icon: 'checklist',
+      icon: 'workflow',
       onSelect: () => {
         openWorkflows(desktop, { runId });
         onClose();

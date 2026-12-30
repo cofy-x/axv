@@ -91,6 +91,21 @@ export function createPollingResourceController<T>({
   return { start, stop, accept };
 }
 
+/** Applies an accepted value whether polling is currently active or paused. */
+export function acceptPollingResourceValue<T>(
+  controller: PollingResourceController<T> | null,
+  value: T,
+  onUpdate: (state: PollingResourceState<T>) => void,
+  onRestart: () => void,
+) {
+  if (controller) {
+    controller.accept(value);
+    onRestart();
+  } else {
+    onUpdate({ value, loading: false, error: undefined });
+  }
+}
+
 /** Owns serial read + optional interval polling for active feature views. */
 export function usePollingResource<T>(
   read: (signal: AbortSignal) => Promise<T>,
@@ -107,8 +122,9 @@ export function usePollingResource<T>(
 
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   const accept = useCallback((value: T) => {
-    controller.current?.accept(value);
-    setRevision((current) => current + 1);
+    acceptPollingResourceValue(controller.current, value, setState, () =>
+      setRevision((current) => current + 1),
+    );
   }, []);
 
   useEffect(() => {

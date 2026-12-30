@@ -259,6 +259,7 @@ func (s *Service) Start(ctx context.Context, in StartRequest) (Run, error) {
 		return persist(tx, &r, r.Status)
 	})
 	if err == nil {
+		s.notifyRun(r.ID)
 		s.signal()
 	}
 	return r, err

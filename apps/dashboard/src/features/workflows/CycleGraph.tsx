@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button, Select } from '@cofy-x/axv-nextstep';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { ArtifactPreview } from './ArtifactPreview';
@@ -64,6 +64,8 @@ export function CycleGraph({
           {steps.map((entry, index) => {
             const [gridColumn, gridRow] = positions[index];
             const active = stage === index && !current?.handoff;
+            const skipped =
+              !!current?.handoff && index === 5 && !current.nextObjective;
             const done =
               index < stage ||
               (!!current?.handoff && (index < 5 || !!current.nextObjective));
@@ -73,6 +75,7 @@ export function CycleGraph({
                 type="button"
                 style={{ gridRow, gridColumn }}
                 className="cycle-node"
+                data-skipped={skipped || undefined}
                 data-rework={
                   (active &&
                     (progress?.rework ||
@@ -83,7 +86,13 @@ export function CycleGraph({
                 aria-current={active ? 'step' : undefined}
                 aria-label={'Edit prompt for ' + entry.name}
                 aria-description={
-                  done ? 'Complete' : active ? status : entry.caption
+                  done
+                    ? 'Complete'
+                    : skipped
+                      ? 'Skipped'
+                      : active
+                        ? status
+                        : entry.caption
                 }
                 onClick={() => edit(entry.main)}
               >
@@ -91,12 +100,16 @@ export function CycleGraph({
                 <span>
                   {entry.name}
                   <span className="cycle-caption">
-                    {active ? status : entry.caption}
+                    {active ? status : skipped ? 'Skipped' : entry.caption}
                   </span>
                 </span>
                 {done ? (
                   <span className="cycle-done">
                     <Glyph name="check" />
+                  </span>
+                ) : skipped ? (
+                  <span className="cycle-caption" aria-hidden="true">
+                    —
                   </span>
                 ) : (
                   active && <span className="cycle-indicator" />
@@ -175,8 +188,11 @@ export function CycleHandoff({
   showHandoff: (number: number) => void;
 }) {
   const stage = currentStep(run);
-  const history = run.iterations.filter((item) => item.handoff);
-  const done = !!iteration.handoff && !iteration.nextObjective;
+  const history = run.iterations.filter(
+    (item) => item.handoff || item.hasHandoff,
+  );
+  const done =
+    (!!iteration.handoff || !!iteration.hasHandoff) && !iteration.nextObjective;
   const summary = (id: string) => passedAttempt(iteration, id)?.result.summary;
   const evidence = summary('recheck') || summary('verify');
   const review = passedAttempt(iteration, 'retrospective')?.result;
@@ -196,9 +212,12 @@ export function CycleHandoff({
   const choose = iteration.attempts?.filter((a) => a.nodeId === 'next').at(-1);
   return (
     <>
-      <div className="cycle-paper" role="group" aria-label="Handoff">
-        <section className="cycle-leaf">
-          {history.length > 1 && iteration.handoff ? (
+      <div className="cycle-handoff" role="group" aria-label="Handoff">
+        {history.length > 1 && iteration.handoff && (
+          <div className="cycle-handoff-bar">
+            <span className="cycle-label">
+              Handoff history · {quantity(history.length, 'iteration')}
+            </span>
             <Select
               aria-label="Handoff iteration"
               value={iteration.number}
@@ -212,105 +231,122 @@ export function CycleHandoff({
                 </option>
               ))}
             </Select>
-          ) : (
-            <span className="cycle-label">
+          </div>
+        )}
+        <div className="cycle-paper">
+          <section className="cycle-leaf">
+            <span
+              className="cycle-label"
+              data-done={iteration.handoff ? 'true' : undefined}
+            >
               Iteration {iteration.number} ·{' '}
               {iteration.handoff ? 'Completed' : 'Current context'}
             </span>
-          )}
-          <CycleExcerpt title text={iteration.objective} />
-          <div className="cycle-excerpt">
-            <ArtifactPreview
-              run={run}
-              iteration={iteration}
-              desktop={desktop}
+            <CycleExcerpt title text={iteration.objective} />
+            <div className="cycle-excerpt">
+              <ArtifactPreview
+                run={run}
+                iteration={iteration}
+                desktop={desktop}
+              />
+              <CycleExcerpt
+                text={
+                  iteration.compacted
+                    ? 'Loading iteration…'
+                    : summary('handoff') || summary('commit') || summary('work')
+                }
+              />
+            </div>
+            {(evidence || review) && (
+              <details className="cycle-topic">
+                <summary>
+                  {checks
+                    ? `${quantity(checks, 'host check')} passed`
+                    : 'Agent review'}
+                  {repairs > 0 && ' · ' + quantity(repairs, 'repair')}
+                  {review && ' · Retrospective'}
+                </summary>
+                <div className="cycle-notes">
+                  {review && (
+                    <p>
+                      <strong>
+                        {actions?.length
+                          ? 'Recommended change'
+                          : 'Retrospective'}
+                      </strong>
+                      {' · '}
+                      {actions?.join('\n') || review.summary}
+                    </p>
+                  )}
+                  {summary('improve') && (
+                    <p>
+                      <strong>Refinement</strong> · {summary('improve')}
+                    </p>
+                  )}
+                  {!!files?.length && (
+                    <p>
+                      <strong>Refinement files</strong> · {files.join(', ')}
+                    </p>
+                  )}
+                  {evidence && (
+                    <p>
+                      <strong>Verification</strong> · {evidence}
+                    </p>
+                  )}
+                </div>
+              </details>
+            )}
+            <div className="wf-grow" />
+            <div className="cycle-leaf-foot cycle-meta cycle-id">
+              <Glyph name="git" />
+              {iteration.commit
+                ? iteration.commit.slice(0, 8) + ' · Local commit'
+                : 'No local commit'}
+            </div>
+          </section>
+          <div className="cycle-track" />
+          <section className="cycle-leaf next">
+            <span className="cycle-label">{handoffLabel(run, iteration)}</span>
+            <CycleExcerpt
+              title
+              text={
+                iteration.nextObjective ||
+                (done ? 'No further topic' : 'Choose the next topic')
+              }
             />
             <CycleExcerpt
-              text={summary('handoff') || summary('commit') || summary('work')}
+              text={
+                iteration.nextRationale ||
+                choose?.result.summary ||
+                (done ? run.reason : 'Preparing the next prompt…')
+              }
             />
-          </div>
-          {(evidence || review) && (
-            <details className="cycle-topic">
-              <summary>
-                {checks
-                  ? `${quantity(checks, 'host check')} passed`
-                  : 'Agent review'}
-                {repairs > 0 && ' · ' + quantity(repairs, 'repair')}
-                {review && ' · Retrospective'}
-              </summary>
-              {review && (
-                <p>
-                  <strong>
-                    {actions?.length ? 'Recommended change' : 'Retrospective'}
-                  </strong>
-                  {' · '}
-                  {actions?.join('\n') || review.summary}
-                </p>
+            {iteration.deferred &&
+              iteration.handoff &&
+              iteration.number === run.iteration && (
+                <p className="cycle-caption">{run.reason}</p>
               )}
-              {summary('improve') && (
-                <p>
-                  <strong>Refinement</strong> · {summary('improve')}
-                </p>
-              )}
-              {!!files?.length && (
-                <p>
-                  <strong>Refinement files</strong> · {files.join(', ')}
-                </p>
-              )}
-              {evidence && (
-                <p>
-                  <strong>Verification</strong> · {evidence}
-                </p>
-              )}
-            </details>
-          )}
-          <div className="wf-grow" />
-          <div className="cycle-meta cycle-id">
-            <Glyph name="git" />
-            {iteration.commit
-              ? iteration.commit.slice(0, 8) + ' · Local commit'
-              : 'No local commit'}
-          </div>
-        </section>
-        <div className="cycle-track" />
-        <section className="cycle-leaf next">
-          <span className="cycle-label">{handoffLabel(run, iteration)}</span>
-          <CycleExcerpt
-            title
-            text={
-              iteration.nextObjective ||
-              (done ? 'No further topic' : 'Choose the next topic')
-            }
-          />
-          <CycleExcerpt
-            text={
-              iteration.nextRationale ||
-              choose?.result.summary ||
-              (done ? run.reason : 'Preparing the next prompt…')
-            }
-          />
-          {iteration.deferred &&
-            iteration.handoff &&
-            iteration.number === run.iteration && (
-              <p className="cycle-caption">{run.reason}</p>
+            {!iteration.handoff &&
+            run.status === 'running' &&
+            iteration.number === run.iteration ? (
+              <StageProgress run={run} compact />
+            ) : (
+              <div className="wf-grow" />
             )}
-          {!iteration.handoff &&
-          run.status === 'running' &&
-          iteration.number === run.iteration ? (
-            <StageProgress run={run} compact />
-          ) : (
-            <div className="wf-grow" />
-          )}
-          {iteration.handoff ? (
-            <Button primary onClick={viewPrompt}>
-              {done ? 'View handoff' : 'View next prompt'} <Glyph name="open" />
-            </Button>
-          ) : (
-            <Button onClick={() => edit('handoff')}>
-              Edit future instructions
-            </Button>
-          )}
-        </section>
+            <div className="cycle-leaf-foot">
+              {iteration.handoff ? (
+                <Button primary onClick={viewPrompt}>
+                  {done ? 'View handoff' : 'View next prompt'}{' '}
+                  <Glyph name="open" />
+                </Button>
+              ) : (
+                <Button onClick={() => edit('handoff')}>
+                  Edit future instructions
+                </Button>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
       <div className="cycle-ribbon">
         {cycleSteps(run.definition.localCommit).map((step, i) => (
@@ -333,6 +369,9 @@ export function CycleHandoff({
               }
               onClick={() => edit(step.main)}
             >
+              <span className="cycle-chip-index" aria-hidden="true">
+                {i + 1}
+              </span>
               <CycleIcon name={step.icon} />
               {step.name}
             </button>
@@ -361,7 +400,8 @@ export function CycleExcerpt({
           .slice(0, limit)
           .join('')
           .replace(/\s+\S{1,18}$/u, '')
-          .trimEnd() + '…'
+          .trimEnd()
+          .replace(/[.,;:…]+$/u, '') + '…'
       : text;
   return (
     <div className="cycle-excerpt">
@@ -390,6 +430,15 @@ export function NextPrompt({
   edit: Props['edit'];
 }) {
   const [full, setFull] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
   const last = iteration.attempts?.at(-1);
   const prompt =
     iteration.nextObjective &&
@@ -400,22 +449,38 @@ export function NextPrompt({
       ? last.result.next
       : undefined;
   const showPrompt = prompt && !full;
+  const content = showPrompt ? prompt : iteration.handoff;
+
+  function copyContent() {
+    if (!navigator.clipboard || !content) return;
+    void navigator.clipboard.writeText(content).then(
+      () => {
+        setCopied(true);
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1800);
+      },
+      () => {},
+    );
+  }
+
   return (
     <>
       <div className="cycle-current">
-        <div className="wf-grow">
-          <span className="cycle-label">
-            Iteration {iteration.number} · Handoff
-          </span>
-          <CycleExcerpt
-            title
-            text={iteration.nextObjective || iteration.objective}
-          />
+        <div className="cycle-current-head">
+          <div className="wf-grow">
+            <span className="cycle-label">
+              Iteration {iteration.number} · Handoff
+            </span>
+            <CycleExcerpt
+              title
+              text={iteration.nextObjective || iteration.objective}
+            />
+          </div>
+          <Button onClick={back}>
+            <Glyph name="back" />
+            Handoff
+          </Button>
         </div>
-        <Button onClick={back}>
-          <Glyph name="back" />
-          Handoff
-        </Button>
       </div>
       <div className="cycle-detail">
         <div className="wf-row">
@@ -427,9 +492,10 @@ export function NextPrompt({
               {full ? 'View next prompt' : 'View full handoff'}
             </Button>
           )}
+          <Button onClick={copyContent}>{copied ? 'Copied' : 'Copy'}</Button>
         </div>
-        <pre>{showPrompt ? prompt : iteration.handoff}</pre>
-        <div className="wf-row">
+        <pre>{content}</pre>
+        <div className="wf-row cycle-detail-foot">
           <span className="cycle-caption wf-grow">
             Prepared in context {iteration.number}
           </span>

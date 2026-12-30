@@ -86,9 +86,13 @@ export function createDesktopDatabase() {
     blob(path: string, init: RequestInit = {}) {
       return read(path, init, (response) => response.blob());
     },
+    stream(path: string, init: RequestInit = {}) {
+      return read(path, init, (response) => Promise.resolve(response));
+    },
   };
 }
 
 export const desktopDatabase = createDesktopDatabase();
 export const requestDesktop = desktopDatabase.request;
 export const requestDesktopBlob = desktopDatabase.blob;
+export const requestDesktopStream = desktopDatabase.stream;

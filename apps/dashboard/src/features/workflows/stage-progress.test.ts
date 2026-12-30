@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { activityText, elapsed, stageProgress } from './stage-progress';
-import { RunTime, StageProgress } from './StageProgress';
+import { CycleStatus, RunTime, StageProgress } from './StageProgress';
 import type { Activity, Attempt, Run } from './types';
 
 const startedAt = '2026-03-05T08:05:00Z';
@@ -85,8 +85,14 @@ describe('Stage activity', () => {
     expect(stageProgress(run).stalled).toBe(true);
     run.status = 'completed';
     const html = renderToStaticMarkup(createElement(RunTime, { run }));
-    expect(html).toContain('Elapsed 1h 7m / 4h');
-    expect(html).toContain('Repairs 6 / 8');
+    const text = html.replace(/<[^>]+>/g, '');
+    expect(text).toContain('Elapsed 1h 7m / 4h');
+    expect(text).toContain('Repairs 6 / 8');
+    expect(html).toContain('data-tone="warn"');
+    run.repairsUsed = 0;
+    expect(renderToStaticMarkup(createElement(RunTime, { run }))).not.toContain(
+      'data-tone="warn"',
+    );
   });
 
   it('shows the latest requested action and keeps the reviewer visible during recheck', () => {
@@ -144,5 +150,17 @@ describe('Stage activity', () => {
     expect(renderToStaticMarkup(createElement(RunTime, { run }))).toContain(
       'Repair run · 1h 7m',
     );
+  });
+
+  it('uses distinct semantic tones for cancelled, running, and completed status dots', () => {
+    expect(
+      renderToStaticMarkup(createElement(CycleStatus, { status: 'cancelled' })),
+    ).toContain('data-tone="neutral"');
+    expect(
+      renderToStaticMarkup(createElement(CycleStatus, { status: 'running' })),
+    ).toContain('data-tone="running"');
+    expect(
+      renderToStaticMarkup(createElement(CycleStatus, { status: 'completed' })),
+    ).toContain('data-tone="success"');
   });
 });

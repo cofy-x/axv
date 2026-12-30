@@ -12,6 +12,7 @@ export type IconName =
   | 'gallery'
   | 'applications'
   | 'checklist'
+  | 'workflow'
   | 'code-review'
   | 'image'
   | 'network'

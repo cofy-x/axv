@@ -8,7 +8,7 @@ const Workflows = deferWindow(() =>
 export const workflowsApp: AppDefinition = {
   id: 'workflows',
   title: 'Workflows',
-  icon: 'checklist',
+  icon: 'workflow',
   defaultPinned: false,
   defaultDesktop: false,
   windowKey: ({ projectId, runId }) =>

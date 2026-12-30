@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bufio"
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,12 +30,16 @@ func (e *testExecutor) Execute(ctx context.Context, in workflows.Invocation) (wo
 	if in.Started == nil {
 		return workflows.Receipt{Thread: "designer", Output: []byte(`{"name":"Refined","prompt":"Check the examples.","inputs":[],"outputs":[],"criteria":"Retain public interfaces."}`)}, nil
 	}
-	e.attempts.Add(1)
-	if err := in.Started("agent"); err != nil {
+	n := e.attempts.Add(1)
+	thread := "agent"
+	if n > 1 {
+		thread = fmt.Sprintf("agent-%d", n)
+	}
+	if err := in.Started(thread); err != nil {
 		return workflows.Receipt{}, err
 	}
 	out, err := json.Marshal(workflows.Result{Outcome: "pass", Summary: "Inspected examples.", Objective: "Improve the guide", Rationale: "A missing example."})
-	return workflows.Receipt{Thread: "agent", Output: out, Tokens: 12}, err
+	return workflows.Receipt{Thread: thread, Output: out, Tokens: 12}, err
 }
 
 type desktop struct {
@@ -265,6 +271,14 @@ func TestWorkflowLifecycleHTTP(t *testing.T) {
 	run = d.wait(t, run.ID, "completed")
 	var summary workflows.Summary
 	d.call(t, path+"/summary", nil, 200, &summary)
+	var checkOut struct {
+		Output    string `json:"output"`
+		Available bool   `json:"available"`
+	}
+	d.call(t, path+"/attempts/missing/output", nil, 200, &checkOut)
+	if checkOut.Available || checkOut.Output != "" {
+		t.Fatalf("unexpected missing check output: %+v", checkOut)
+	}
 	var replay workflows.Run
 	d.call(t, "/start", start, 200, &replay)
 	if replay.ID != run.ID || d.executor.attempts.Load() != 1 || run.Iterations[0].Handoff == "" || summary != run.Summary {
@@ -327,4 +341,100 @@ func TestWorkflowTemplateAndDesignHTTP(t *testing.T) {
 	if saved.Model != def.Model || saved.ReasoningEffort != def.ReasoningEffort {
 		t.Fatal("lost versioned model selection")
 	}
+}
+
+func TestWorkflowRunPaginationAndSSE(t *testing.T) {
+	d := openDesktop(t)
+	def := workflows.Templates()[0]
+	def.Nodes = def.Nodes[:1]
+	def.Nodes[0].Approval = true
+	def.Limits.Iterations = 2
+	var w workflows.Workflow
+	d.call(t, "", map[string]any{"projectId": d.project.ID, "definition": def, "enabled": true}, 200, &w)
+	var r workflows.Run
+	d.call(t, "/start", workflows.StartRequest{ID: w.ID, Version: w.Version, Authorize: true, RequestID: "sse-req"}, 200, &r)
+	r = d.wait(t, r.ID, "approval")
+
+	// Start a real httptest server so ResponseController + Flusher behave as in production.
+	srv := httptest.NewServer(d.mux)
+	defer srv.Close()
+
+	// SSE rejects remote/unidentified requests cleanly.
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/workflows/runs/"+r.ID+"/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 428 {
+		t.Fatalf("expected 428 without database identity, got %d", resp.StatusCode)
+	}
+
+	// Subscribe to SSE with valid identity, approve node, expect initial approval + terminal completed frame.
+	sseCtx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	req, _ = http.NewRequestWithContext(sseCtx, http.MethodGet, srv.URL+"/api/workflows/runs/"+r.ID+"/events", nil)
+	req.Header.Set(httpaccess.DatabaseIdentityHeader, d.identity)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("unexpected SSE response: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	reader := bufio.NewReader(resp.Body)
+	readEvent := func() workflows.Summary {
+		t.Helper()
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				t.Fatalf("SSE read failed: %v", err)
+			}
+			if strings.HasPrefix(line, "data: ") {
+				var s workflows.Summary
+				if err := json.Unmarshal([]byte(strings.TrimPrefix(strings.TrimSpace(line), "data: ")), &s); err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+		}
+	}
+	first := readEvent()
+	if first.Status != "approval" {
+		t.Fatalf("expected initial approval frame, got %s", first.Status)
+	}
+	// Approve iteration 1 and wait for completion (2 iterations).
+	d.call(t, "/runs/"+r.ID, workflows.Control{Action: "approve", UpdatedAt: r.UpdatedAt}, 200, nil)
+	r = d.wait(t, r.ID, "approval")
+	d.call(t, "/runs/"+r.ID, workflows.Control{Action: "approve", UpdatedAt: r.UpdatedAt}, 200, nil)
+	r = d.wait(t, r.ID, "completed")
+	var last workflows.Summary
+	for range 20 {
+		last = readEvent()
+		if last.Status == "completed" {
+			break
+		}
+	}
+	if last.Status != "completed" {
+		t.Fatalf("expected SSE completed frame, got %s", last.Status)
+	}
+
+	// Verify ?view=latest compacts iteration 1 while keeping iteration 2 intact.
+	var latest workflows.Run
+	d.call(t, "/runs/"+r.ID+"?view=latest", nil, 200, &latest)
+	if len(latest.Iterations) != 2 || !latest.Iterations[0].Compacted || latest.Iterations[0].AttemptCount != 1 || !latest.Iterations[0].HasHandoff || len(latest.Iterations[0].Attempts) != 0 || latest.Iterations[0].Handoff != "" {
+		t.Fatalf("expected iteration 1 compacted: %+v", latest.Iterations[0])
+	}
+	if latest.Iterations[1].Compacted || len(latest.Iterations[1].Attempts) != 1 || latest.Iterations[1].Handoff == "" {
+		t.Fatalf("expected latest iteration intact: %+v", latest.Iterations[1])
+	}
+	// Hydrate compacted iteration 1 by number.
+	var it1 workflows.Iteration
+	d.call(t, "/runs/"+r.ID+"/iterations/1", nil, 200, &it1)
+	if it1.Number != 1 || len(it1.Attempts) != 1 || it1.Handoff == "" {
+		t.Fatalf("unexpected hydrated iteration 1: %+v", it1)
+	}
+	d.call(t, "/runs/"+r.ID+"/iterations/0", nil, 409, nil)
+	d.call(t, "/runs/"+r.ID+"/iterations/99", nil, 404, nil)
 }

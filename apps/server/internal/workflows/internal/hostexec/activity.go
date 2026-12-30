@@ -19,12 +19,27 @@ type Activity struct {
 // Progress stores one fixed-size snapshot. Never retain event payloads,
 // paths, arguments, agent text or command output.
 type Progress struct {
-	mu   sync.Mutex
-	last Activity
+	mu           sync.Mutex
+	last         Activity
+	onChange     func()
+	lastNotified time.Time
 }
+
+const notifyThrottle = 500 * time.Millisecond
 
 func NewProgress(attempt string) *Progress {
 	return &Progress{last: Activity{AttemptID: attempt}}
+}
+
+// SetOnChange registers a throttled callback invoked whenever live activity
+// advances. The callback runs without holding Progress's lock.
+func (p *Progress) SetOnChange(fn func()) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.onChange = fn
+	p.mu.Unlock()
 }
 
 func (p *Progress) Snapshot() *Activity {
@@ -41,13 +56,15 @@ func (p *Progress) Snapshot() *Activity {
 }
 
 func (p *Progress) observe(kind string, complete bool) {
+	var notify func()
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	// A chatty host check may write thousands of chunks per second.
 	if kind == "check" && time.Since(p.last.LastAt) < time.Second {
+		p.mu.Unlock()
 		return
 	}
-	p.last.LastAt = time.Now().UTC()
+	now := time.Now().UTC()
+	p.last.LastAt = now
 	p.last.Kind = kind
 	if complete {
 		switch kind {
@@ -58,6 +75,14 @@ func (p *Progress) observe(kind string, complete bool) {
 		case "tool":
 			p.last.Tools++
 		}
+	}
+	if p.onChange != nil && (complete || now.Sub(p.lastNotified) >= notifyThrottle) {
+		p.lastNotified = now
+		notify = p.onChange
+	}
+	p.mu.Unlock()
+	if notify != nil {
+		notify()
 	}
 }
 

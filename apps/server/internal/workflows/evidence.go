@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
@@ -19,8 +21,19 @@ import (
 	"github.com/cofy-x/axv/apps/server/internal/storage"
 )
 
+func canonicalPath(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		p = resolved
+	}
+	p = filepath.Clean(p)
+	if runtime.GOOS == "darwin" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
 func containsPath(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
+	rel, err := filepath.Rel(canonicalPath(parent), canonicalPath(child))
 	return err == nil && filepath.IsLocal(rel)
 }
 func (s *Service) project(ctx context.Context, id string) (storage.ProjectRef, error) {
@@ -52,10 +65,70 @@ func (s *Service) interactive(ctx context.Context, p storage.ProjectRef) bool {
 	return false
 }
 
+const (
+	maxDigestCacheEntries = 65536
+	racyCleanWindow       = 2 * time.Second
+)
+
+type digestCacheKey struct {
+	dev, ino        uint64
+	size, mtimeNano int64
+	mode            fs.FileMode
+}
+
+var (
+	digestCacheMu sync.Mutex
+	digestCache   = map[digestCacheKey]string{}
+)
+
+// hashBaselineFile uses a bounded, racy-clean (dev, ino, size, mtime, mode)
+// cache for repeated baseline walks. Hard links and recently modified files
+// are never served from cache.
+func hashBaselineFile(root *os.Root, name string, maxBytes int64) (Artifact, error) {
+	before, err := root.Lstat(name)
+	if err != nil || !before.Mode().IsRegular() {
+		return Artifact{}, Problem("Expected a regular file with no links.")
+	}
+	if !filelock.SingleLink(before) {
+		return Artifact{}, Problem("Hard-linked file is unsupported in project baseline: " + name)
+	}
+	if before.Size() > maxBytes {
+		return Artifact{}, Problem("File is unavailable or too large.")
+	}
+	dev, ino, hasID := filelock.FileIdentity(before)
+	cacheable := hasID && time.Since(before.ModTime()) > racyCleanWindow
+	var key digestCacheKey
+	if cacheable {
+		key = digestCacheKey{dev: dev, ino: ino, size: before.Size(), mtimeNano: before.ModTime().UnixNano(), mode: before.Mode()}
+		digestCacheMu.Lock()
+		sum, hit := digestCache[key]
+		digestCacheMu.Unlock()
+		if hit {
+			return Artifact{name, sum, before.Size()}, nil
+		}
+	}
+	a, err := hashFile(root, name, maxBytes)
+	if err != nil {
+		return Artifact{}, err
+	}
+	if cacheable {
+		digestCacheMu.Lock()
+		if len(digestCache) >= maxDigestCacheEntries {
+			clear(digestCache)
+		}
+		digestCache[key] = a.SHA256
+		digestCacheMu.Unlock()
+	}
+	return a, nil
+}
+
 func hashFile(root *os.Root, name string, maxBytes int64) (Artifact, error) {
 	before, err := root.Lstat(name)
-	if err != nil || !before.Mode().IsRegular() || !filelock.SingleLink(before) {
+	if err != nil || !before.Mode().IsRegular() {
 		return Artifact{}, Problem("Expected a regular file with no links.")
+	}
+	if !filelock.SingleLink(before) {
+		return Artifact{}, Problem("Hard-linked file is unsupported in project baseline: " + name)
 	}
 	f, err := filelock.OpenRootNoFollow(root, name, os.O_RDONLY, 0)
 	if err != nil {
@@ -177,11 +250,17 @@ func baseline(ctx context.Context, p storage.ProjectRef) (Baseline, error) {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		if d.Name() == ".git" || d.IsDir() && slices.Contains([]string{"node_modules", "__pycache__", ".venv", ".cache"}, d.Name()) {
+		if d.Name() == ".git" || d.IsDir() && slices.Contains([]string{"node_modules", "__pycache__", ".venv", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache"}, d.Name()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if !d.IsDir() {
+			lower := strings.ToLower(d.Name())
+			if lower == ".ds_store" || lower == "thumbs.db" {
+				return nil
+			}
 		}
 		count++
 		if count > 100000 {
@@ -193,7 +272,7 @@ func baseline(ctx context.Context, p storage.ProjectRef) (Baseline, error) {
 		}
 		fmt.Fprintf(h, "%q %s ", path, info.Mode())
 		if info.Mode().IsRegular() {
-			a, err := hashFile(root, path, remaining)
+			a, err := hashBaselineFile(root, path, remaining)
 			if err != nil {
 				return err
 			}
@@ -209,6 +288,9 @@ func baseline(ctx context.Context, p storage.ProjectRef) (Baseline, error) {
 		return nil
 	})
 	if err != nil {
+		if _, ok := err.(Problem); ok {
+			return b, err
+		}
 		return b, Problem("Cannot establish a stable, readable project baseline within 100,000 entries and 2 GiB.")
 	}
 	b.Digest = fmt.Sprintf("%x", h.Sum(nil))

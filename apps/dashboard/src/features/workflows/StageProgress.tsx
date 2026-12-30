@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cycleActivity, passedAttempt } from './cycle-model';
+import { cycleActivity, nodeDisplayName, passedAttempt } from './cycle-model';
 import { isTerminal, label, quantity, statusTone } from './model';
 import {
   activityText,
@@ -22,12 +22,11 @@ function useClock(running: boolean) {
 
 export function CycleStatus({ run, status }: { run?: Run; status: string }) {
   const progress = run && stageProgress(run);
+  const rawTone = progress?.tone ?? statusTone(status);
+  const tone =
+    rawTone === 'neutral' && status === 'running' ? 'running' : rawTone;
   return (
-    <span
-      role="status"
-      className="cycle-status"
-      data-tone={progress?.tone ?? statusTone(status)}
-    >
+    <span role="status" className="cycle-status" data-tone={tone}>
       {progress?.title ?? label(status)}
     </span>
   );
@@ -41,13 +40,23 @@ export function RunTime({ run }: { run: Summary | Run }) {
     done ? Date.parse(run.updatedAt) : now,
   );
   if ('budget' in run && run.budget) {
+    const repairs = run.repairsUsed ?? 0;
     return (
       <span className="cycle-id wf-run-time">
-        <span>
-          Elapsed {duration || '0s'} / {budgetDuration(run.budget.seconds)}
+        <span className="wf-metric">
+          <span className="wf-metric-label">Elapsed</span>{' '}
+          <strong className="wf-metric-value">{duration || '0s'}</strong>{' '}
+          <span className="wf-metric-limit">
+            / {budgetDuration(run.budget.seconds)}
+          </span>
         </span>
-        <span>
-          Repairs {run.repairsUsed ?? 0} / {run.budget.repairs}
+        <span
+          className="wf-metric"
+          data-tone={repairs > 0 ? 'warn' : undefined}
+        >
+          <span className="wf-metric-label">Repairs</span>{' '}
+          <strong className="wf-metric-value">{repairs}</strong>{' '}
+          <span className="wf-metric-limit">/ {run.budget.repairs}</span>
         </span>
       </span>
     );
@@ -130,7 +139,9 @@ export function StageProgress({
   const heading = isTerminal(run.status)
     ? label(run.status)
     : action ||
-      (run.definition.cycle ? node?.name : run.reason) ||
+      (run.definition.cycle
+        ? nodeDisplayName(run.definition, node)
+        : run.reason) ||
       label(run.status);
   return (
     <div

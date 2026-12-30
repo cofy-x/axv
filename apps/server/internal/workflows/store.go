@@ -292,6 +292,36 @@ func (s *Service) Run(id string) (Run, error) {
 	}
 	return r, err
 }
+
+// RunLatest returns the run with only the latest iteration populated in full.
+// Earlier iterations are compacted with AttemptCount, HasHandoff and Compacted.
+func (s *Service) RunLatest(id string) (Run, error) {
+	r, err := s.Run(id)
+	if err != nil || len(r.Iterations) <= 1 {
+		return r, err
+	}
+	for i := range len(r.Iterations) - 1 {
+		it := &r.Iterations[i]
+		it.AttemptCount = len(it.Attempts)
+		it.HasHandoff = it.Handoff != ""
+		it.Compacted = true
+		it.Attempts = nil
+		it.Handoff = ""
+	}
+	return r, nil
+}
+
+// RunIteration returns one full historical or current iteration by 1-based number.
+func (s *Service) RunIteration(id string, number int) (Iteration, error) {
+	r, err := loadRun(s.db, id)
+	if err != nil {
+		return Iteration{}, err
+	}
+	if number < 1 || number > len(r.Iterations) {
+		return Iteration{}, sql.ErrNoRows
+	}
+	return r.Iterations[number-1], nil
+}
 func loadRun(db reader, id string) (Run, error) {
 	var b string
 	var digest []byte
@@ -364,6 +394,9 @@ func (s *Service) update(id string, fn func(*sql.Tx, *Run) error) (Run, error) {
 		}
 		return persist(tx, &r, event)
 	})
+	if err == nil {
+		s.notifyRun(id)
+	}
 	return r, err
 }
 

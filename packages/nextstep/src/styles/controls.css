@@ -165,36 +165,143 @@ details[open] > .ns-disclosure::after {
   min-height: 80px;
 }
 .ns-select {
+  --ns-select-bg: var(--ns-face);
   position: relative;
   display: inline-flex;
   min-width: 80px;
-  background: var(--ns-face);
+  overflow: hidden;
+  background: var(--ns-select-bg);
 }
 .ns-select select {
+  -webkit-appearance: none;
   appearance: none;
+  box-sizing: border-box;
   width: 100%;
-  padding: 4px 29px 4px 8px;
-  background: var(--ns-face);
+  min-width: 0;
+  height: var(--ns-control-height);
+  min-height: var(--ns-control-height);
+  padding: 0 32px 0 8px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+  background: var(--ns-select-bg);
   border: 1px solid var(--ns-text);
   border-radius: 0;
   box-shadow: var(--ns-raised);
-  min-height: var(--ns-control-height);
+}
+.ns-select select > button {
+  display: none;
 }
 .ns-select-arrows {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  bottom: 2px;
-  width: 20px;
-  border-left: 1px solid var(--ns-border-strong);
-  box-shadow: -1px 0 var(--ns-surface-muted);
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 24px;
+  z-index: 1;
+  background: var(--ns-select-bg);
+  border-left: 1px solid var(--ns-mid);
+  box-shadow: var(--ns-raised);
   pointer-events: none;
   display: grid;
   place-items: center;
 }
+.ns-select:has(select:disabled) .ns-select-arrows {
+  color: var(--ns-text-disabled);
+}
 .ns-select-arrows svg {
   display: block;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+@supports (appearance: base-select) {
+  .ns-select select,
+  .ns-select select::picker(select) {
+    appearance: base-select;
+  }
+  .ns-select select {
+    display: inline-flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ns-select select > button {
+    all: unset;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+  }
+  .ns-select selectedcontent {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ns-select select::picker-icon {
+    display: none;
+  }
+  .ns-select select::picker(select) {
+    margin: 2px 0 0;
+    padding: 0;
+    border: 1px solid var(--ns-text);
+    border-radius: 0;
+    background: var(--ns-select-bg, var(--ns-face));
+    box-shadow: 2px 2px 0 var(--ns-text-subtle);
+    color: var(--ns-text);
+    min-width: anchor-size(width);
+    max-width: min(360px, calc(100vw - 16px));
+    max-height: min(320px, 50dvh);
+    overflow: auto;
+    font: var(--ns-font-size-body) / 1.35 var(--ns-font);
+  }
+  .ns-select select option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 4px 10px 4px 8px;
+    border-bottom: 1px solid var(--ns-mid);
+    box-shadow: inset 1px 1px var(--ns-surface-muted);
+    background: transparent;
+    color: var(--ns-text);
+    font-size: 13px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .ns-select select option:last-child {
+    border-bottom: 0;
+  }
+  .ns-select select option::checkmark {
+    content: '✓';
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ns-text);
+    width: 12px;
+    flex: none;
+    text-align: center;
+  }
+  .ns-select select option:checked {
+    background: var(--ns-white);
+    font-weight: 600;
+  }
+  .ns-select select option:hover,
+  .ns-select select option:focus {
+    background: var(--ns-white);
+    color: var(--ns-text);
+    outline: none;
+  }
+  .ns-select select option:disabled {
+    color: var(--ns-text-disabled);
+  }
 }
 .ns-checkbox,
 .ns-radio {

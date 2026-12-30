@@ -304,3 +304,33 @@ func TestDailyLaunchForegroundRaceCleansOnlyItsOwnJob(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvironmentForwardsProxyCodexHomeAndStabilizesFnmPath(t *testing.T) {
+	stableDir := t.TempDir()
+	stableNode := filepath.Join(stableDir, "node")
+	if err := os.WriteFile(stableNode, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ephemeralDir := filepath.Join(t.TempDir(), "fnm_multishells", "1234_5678", "bin")
+	if err := os.MkdirAll(ephemeralDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(stableNode, filepath.Join(ephemeralDir, "node")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODEX_HOME", "/tmp/custom-codex")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
+	t.Setenv("NO_PROXY", "localhost,127.0.0.1")
+	t.Setenv("PATH", ephemeralDir+string(os.PathListSeparator)+"/usr/bin")
+
+	env := environment("/tmp/axv-home")
+	if env["CODEX_HOME"] != "/tmp/custom-codex" || env["HTTPS_PROXY"] != "http://127.0.0.1:7890" || env["NO_PROXY"] != "localhost,127.0.0.1" {
+		t.Fatalf("missing forwarded env vars: %v", env)
+	}
+	if strings.Contains(env["PATH"], "fnm_multishells") {
+		t.Fatalf("PATH retained ephemeral fnm dir: %s", env["PATH"])
+	}
+	if !strings.Contains(env["PATH"], "/usr/bin") {
+		t.Fatalf("PATH lost stable entry: %s", env["PATH"])
+	}
+}

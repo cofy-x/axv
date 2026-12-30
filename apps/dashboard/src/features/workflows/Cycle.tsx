@@ -7,7 +7,6 @@ import {
   useDirtyCloseGuard,
 } from '../../shared/desktop/dialogs';
 import type { Project } from '../../shared/domains/projects/api';
-import { projectLabel } from '../../shared/domains/projects/presentation';
 import { workflowsAPI } from './api';
 import { useAuthorizeRun } from './authorization';
 import { CycleStatus, RunTime } from './StageProgress';
@@ -22,11 +21,13 @@ import {
   CycleExcerpt,
 } from './CycleGraph';
 import { CycleIcon, Glyph } from './CycleIcon';
-import { CycleProject, CycleRegistration } from './CycleProject';
+import { CycleBase, CycleProject, CycleRegistration } from './CycleProject';
 import {
   cycleWithDesign,
   cycleMode,
   projectCycle,
+  projectCycles,
+  sameDefinition,
   shouldShowHandoff,
   withPrompt,
 } from './cycle-model';
@@ -98,6 +99,7 @@ export function Cycle({
       '',
   );
   const project = projects.find((p) => p.id === projectId);
+  const cycles = project ? projectCycles(workflows, projectId) : [];
   const workflow = project && projectCycle(workflows, selected, projectId);
   const latest = workflow?.latest;
   const {
@@ -105,6 +107,7 @@ export function Cycle({
     readError,
     refresh: refreshRun,
     accept,
+    loadIteration,
   } = useRun(latest?.id ?? '', active);
   const { refresh: refreshAttention } = useSharedDesktopAttention();
   const { error, execute, busy, cancel, setError } = useOperation();
@@ -123,7 +126,10 @@ export function Cycle({
     template;
   const dirty =
     (!!settings &&
-      (settings.definition !== (settings.base?.definition ?? template) ||
+      (!sameDefinition(
+        settings.definition,
+        settings.base?.definition ?? template,
+      ) ||
         !!settings.generated)) ||
     (!!draft &&
       (draft.suggestion !== undefined ||
@@ -290,28 +296,36 @@ export function Cycle({
     });
   }
 
+  const confirming = useRef(false);
+
   function control(action: 'pause' | 'resume' | 'approve') {
-    if (!run) return;
-    execute('Updating cycle…', async (signal) => {
-      if (action === 'approve' && !(await confirmHostCheck(desktop, run)))
-        return;
-      if (signal.aborted) return;
-      try {
-        const updated = await workflowsAPI.control(run, action);
-        if (signal.aborted) return;
-        accept(updated);
-        refreshAttention();
-      } catch (failure) {
-        retry();
-        throw failure;
-      }
-    });
+    if (!run || confirming.current) return;
+    const send = () =>
+      execute('Updating cycle…', async (signal) => {
+        try {
+          const updated = await workflowsAPI.control(run, action);
+          if (signal.aborted) return;
+          accept(updated);
+          refreshAttention();
+        } catch (failure) {
+          retry();
+          throw failure;
+        }
+      });
+    if (action !== 'approve') return send();
+    confirming.current = true;
+    void confirmHostCheck(desktop, run)
+      .then((ok) => ok && send())
+      .finally(() => (confirming.current = false));
   }
 
   const advanced = () =>
     void leave(() => showAdvanced(projectId, workflow?.id ?? ''));
-  const showHandoff = (number: number) =>
-    run && go({ kind: 'handoff', number, runId: run.id });
+  const showHandoff = (number: number) => {
+    if (!run) return;
+    void loadIteration(number);
+    go({ kind: 'handoff', number, runId: run.id });
+  };
   const details = () => summary && void leave(() => showRun(summary));
   const showSettings = () =>
     definition &&
@@ -337,15 +351,24 @@ export function Cycle({
     <>
       <div className="cycle-top">
         <CycleProject
+          desktop={desktop}
           projects={projects}
           project={project}
+          cycles={cycles}
+          selectedCycleId={workflow?.id}
           busy={!!busy}
           select={(id) =>
             void leave(() =>
               desktop.updateWindowState(window.id, {
                 projectId: id,
                 workflowId: '',
+                previousProjectId: id ? '' : projectId,
               }),
+            )
+          }
+          selectCycle={(workflowId) =>
+            void leave(() =>
+              desktop.updateWindowState(window.id, { workflowId }),
             )
           }
           settings={
@@ -420,6 +443,17 @@ export function Cycle({
               execute={execute}
               resetError={() => setError('')}
               registered={registered}
+              onCancel={
+                projects.some(
+                  (p) => p.id === window.viewState.previousProjectId,
+                )
+                  ? () =>
+                      desktop.updateWindowState(window.id, {
+                        projectId: window.viewState.previousProjectId,
+                        previousProjectId: '',
+                      })
+                  : undefined
+              }
             />
           ) : !definition ? (
             <div className="wf-empty">
@@ -479,33 +513,35 @@ export function Cycle({
           ) : (
             <>
               <div className="cycle-current">
-                <div className="wf-grow">
-                  <span className="cycle-label">
-                    {summary
-                      ? `Iteration ${summary.iteration} of ${run?.budget?.iterations ?? run?.definition.limits.iterations ?? definition.limits.iterations}`
-                      : `Project goal · Up to ${quantity(definition.limits.iterations, 'iteration')}`}
-                  </span>
-                  <CycleExcerpt
-                    title
-                    text={current?.objective || definition.objective}
-                  />
-                  {current?.rationale && !draft && (
-                    <details className="cycle-topic" key={current.number}>
-                      <summary>Why this topic</summary>
-                      <p>{current.rationale}</p>
-                    </details>
+                <div className="cycle-current-head">
+                  <div className="wf-grow">
+                    <span className="cycle-label">
+                      {summary
+                        ? `Iteration ${summary.iteration} of ${run?.budget?.iterations ?? run?.definition.limits.iterations ?? definition.limits.iterations}`
+                        : `Project goal · Up to ${quantity(definition.limits.iterations, 'iteration')}`}
+                    </span>
+                    <CycleExcerpt
+                      title
+                      text={current?.objective || definition.objective}
+                    />
+                  </div>
+                  {draft ? (
+                    <Button
+                      disabled={!!busy}
+                      onClick={() => void leave(() => go())}
+                    >
+                      <Glyph name="back" />
+                      Back to cycle
+                    </Button>
+                  ) : (
+                    summary && <RunTime run={summary} />
                   )}
                 </div>
-                {draft ? (
-                  <Button
-                    disabled={!!busy}
-                    onClick={() => void leave(() => go())}
-                  >
-                    <Glyph name="back" />
-                    Back to cycle
-                  </Button>
-                ) : (
-                  summary && <RunTime run={summary} />
+                {current?.rationale && !draft && (
+                  <details className="cycle-topic" key={current.number}>
+                    <summary>Why this topic</summary>
+                    <p>{current.rationale}</p>
+                  </details>
                 )}
               </div>
               {draft ? (
@@ -533,54 +569,25 @@ export function Cycle({
           )}
         </div>
       </div>
-      <div className="cycle-base">
-        <span className="cycle-meta">
-          <Glyph name="loop" />
-          {setup
+      <CycleBase
+        modeText={
+          setup
             ? 'No push'
             : handoff
               ? `Iteration ${handoff.number} · Handoff`
-              : cycleMode(visibleDefinition, !terminal && run?.autoChecks)}
-        </span>
-        {handoff && (
-          <button
-            type="button"
-            className="cycle-link"
-            disabled={!!busy}
-            onClick={() => go()}
-          >
-            Back to cycle
-          </button>
-        )}
-        {summary && (
-          <button
-            type="button"
-            className="cycle-link"
-            disabled={!!busy}
-            onClick={details}
-          >
-            Run details
-          </button>
-        )}
-        <button
-          type="button"
-          className="cycle-link"
-          disabled={!!busy}
-          onClick={advanced}
-        >
-          Advanced
-        </button>
-        {(catalogError || readError) && (
-          <button type="button" className="cycle-link" onClick={retry}>
-            Refresh workflows
-          </button>
-        )}
-        {project && (
-          <span title={project.rootPath} className="cycle-target">
-            Host · {projectLabel(project, projects)}
-          </span>
-        )}
-      </div>
+              : cycleMode(visibleDefinition, !terminal && run?.autoChecks)
+        }
+        showBack={!!handoff}
+        showDetails={!!summary}
+        showRefresh={!!(catalogError || readError)}
+        busy={!!busy}
+        project={project}
+        projects={projects}
+        onBack={() => go()}
+        onDetails={details}
+        onAdvanced={advanced}
+        onRefresh={retry}
+      />
     </>
   );
 }

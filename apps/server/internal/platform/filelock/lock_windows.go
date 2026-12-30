@@ -38,6 +38,9 @@ func UnlockFile(f *os.File) {
 // SingleLink reports whether info refers to a single-link file on platforms that track link counts.
 func SingleLink(os.FileInfo) bool { return true }
 
+// FileIdentity returns false on platforms without POSIX device/inode metadata.
+func FileIdentity(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false }
+
 // OwnedByCurrentUser reports whether info is owned by the current user on platforms with POSIX ownership.
 func OwnedByCurrentUser(os.FileInfo) bool { return true }
 

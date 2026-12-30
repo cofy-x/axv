@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/cofy-x/axv/apps/server/internal/platform/filelock"
 )
@@ -32,9 +34,65 @@ type Invocation struct {
 }
 
 type Receipt struct {
-	Thread string
-	Output []byte
-	Tokens int64
+	Thread      string
+	Output      []byte
+	Tokens      int64
+	CheckDigest string
+	Diagnostic  string
+}
+
+const maxDiagnosticBytes = 4 << 10
+
+var (
+	ansiEscapePattern   = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+	isoTimestampPattern = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b`)
+	durationPattern     = regexp.MustCompile(`\b\d+(?:\.\d+)?(?:ms|us|ns|s|m|h)\b`)
+	hexAddressPattern   = regexp.MustCompile(`\b0x[0-9a-fA-F]{4,}\b`)
+	whitespacePattern   = regexp.MustCompile(`\s+`)
+)
+
+// tailBuffer retains only the last limit bytes written to it so large check
+// logs never consume unbounded memory.
+type tailBuffer struct {
+	mu    sync.Mutex
+	limit int
+	data  []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	if n == 0 || b.limit <= 0 {
+		return n, nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n >= b.limit {
+		b.data = append(b.data[:0], p[n-b.limit:]...)
+		return n, nil
+	}
+	if excess := len(b.data) + n - b.limit; excess > 0 {
+		b.data = append(b.data[:0], b.data[excess:]...)
+	}
+	b.data = append(b.data, p...)
+	return n, nil
+}
+
+func (b *tailBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]byte(nil), b.data...)
+}
+
+// NormalizeCheckOutput strips volatile tokens (ANSI colors, timestamps,
+// durations, hex pointers, extra whitespace) so repeated failures produce a
+// stable digest for no-progress detection.
+func NormalizeCheckOutput(raw []byte) string {
+	s := ansiEscapePattern.ReplaceAllString(string(raw), "")
+	s = isoTimestampPattern.ReplaceAllString(s, "<time>")
+	s = durationPattern.ReplaceAllString(s, "<dur>")
+	s = hexAddressPattern.ReplaceAllString(s, "<hex>")
+	s = whitespacePattern.ReplaceAllString(s, " ")
+	return strings.TrimSpace(s)
 }
 
 // ErrCheckFailed indicates an actual check returned a negative verdict.
@@ -106,10 +164,12 @@ func runCheck(ctx context.Context, in Invocation, lease *os.File) (Receipt, erro
 	cmd.Dir = in.Root
 	cmd.Env = environment("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR")
 	digest := sha256.New()
-	cmd.Stdout = digest
+	tail := &tailBuffer{limit: maxDiagnosticBytes}
+	writers := []io.Writer{digest, tail}
 	if in.Progress != nil {
-		cmd.Stdout = io.MultiWriter(digest, checkOutput{in.Progress})
+		writers = append(writers, checkOutput{in.Progress})
 	}
+	cmd.Stdout = io.MultiWriter(writers...)
 	// Keep stdout and stderr on one pipe, in the same order used for the receipt.
 	cmd.Stderr = cmd.Stdout
 	if cmd.Err != nil {
@@ -130,7 +190,11 @@ func runCheck(ctx context.Context, in Invocation, lease *os.File) (Receipt, erro
 		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() == 126 || cmd.ProcessState.ExitCode() == 127 {
 			return result, errors.New("Trusted command unavailable on the AXV host")
 		}
-		return result, fmt.Errorf("%w (exit %d, output SHA-256 %s)", ErrCheckFailed, cmd.ProcessState.ExitCode(), result.Output)
+		code := cmd.ProcessState.ExitCode()
+		rawTail := tail.Bytes()
+		result.Diagnostic = string(rawTail)
+		result.CheckDigest = fmt.Sprintf("exit:%d:%x", code, sha256.Sum256([]byte(NormalizeCheckOutput(rawTail))))
+		return result, fmt.Errorf("%w (exit %d, output SHA-256 %s)", ErrCheckFailed, code, result.Output)
 	}
 	return result, nil
 }

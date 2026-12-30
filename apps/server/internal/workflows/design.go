@@ -143,8 +143,11 @@ func Design(ctx context.Context, exec Executor, root string, in DesignRequest, e
 		schema = cycleContract()
 		prompt = designPrompt + cycleDesignPrompt + "\nRequest and scoped evidence (JSON)\n" + string(data)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
-	defer cancel()
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 4*time.Minute)
+		defer cancel()
+	}
 	for attempt := range 2 {
 		if err := ctx.Err(); err != nil {
 			return Definition{}, err

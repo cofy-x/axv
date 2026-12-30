@@ -41,7 +41,7 @@ export function CycleSettings({
     (signal: AbortSignal) => workflowsAPI.project(project.id, signal),
     [project.id],
   );
-  const { value, error } = usePollingResource(read, active, { pollMs: 10000 });
+  const { value, error } = usePollingResource(read, active, { pollMs: 30000 });
   const goalId = useId();
   const { localCommit, limits, objective } = definition;
   const invalid =
@@ -51,40 +51,65 @@ export function CycleSettings({
     limits.iterations > 100;
   return (
     <div className="cycle-detail cycle-settings">
-      <h2>
-        <label htmlFor={goalId}>Project goal</label>
-      </h2>
-      <TextArea
-        id={goalId}
-        rows={4}
-        value={objective}
-        required
-        disabled={busy}
-        placeholder="What should the agent deliver each iteration?"
-        onChange={(e) => update({ objective: e.currentTarget.value })}
-      />
-      <ModelPicker value={definition} update={update} disabled={busy} />
-      <div className="cycle-options">
-        <NumberField
-          label="Iteration limit"
-          value={limits.iterations}
-          min={1}
-          max={100}
-          onChange={(iterations) =>
-            update({ limits: { ...limits, iterations } })
-          }
+      <header className="cycle-settings-head">
+        <div className="wf-grow">
+          <span className="cycle-label">
+            {saved ? 'Cycle settings' : 'New project cycle'}
+          </span>
+          <h2>{project.name}</h2>
+        </div>
+        <span className="cycle-caption">
+          {saved
+            ? 'Changes apply to future runs.'
+            : 'Configure goal and defaults before previewing.'}
+        </span>
+      </header>
+      <div className="cycle-settings-section">
+        <div className="cycle-field-head">
+          <label className="ns-field-label" htmlFor={goalId}>
+            Project goal
+          </label>
+          <span className="cycle-caption">
+            Guides topic selection each iteration
+          </span>
+        </div>
+        <TextArea
+          id={goalId}
+          rows={3}
+          value={objective}
+          required
+          disabled={busy}
+          placeholder="What should the agent deliver each iteration?"
+          onChange={(e) => update({ objective: e.currentTarget.value })}
         />
-        <Checkbox
-          checked={!!localCommit}
-          disabled={busy || (!localCommit && !value?.canCommit)}
-          onChange={(e) => update({ localCommit: e.currentTarget.checked })}
-        >
-          Commit verified changes locally
-        </Checkbox>
       </div>
-      {(error || value?.reason) && (
-        <p className="cycle-caption">{error || value?.reason}</p>
-      )}
+      <div className="cycle-settings-panel">
+        <ModelPicker value={definition} update={update} disabled={busy} />
+        <div className="cycle-options-grid">
+          <NumberField
+            label="Iteration limit"
+            value={limits.iterations}
+            min={1}
+            max={100}
+            onChange={(iterations) =>
+              update({ limits: { ...limits, iterations } })
+            }
+          />
+          <div className="cycle-git-option">
+            <span className="ns-field-label">Local checkpoint</span>
+            <Checkbox
+              checked={!!localCommit}
+              disabled={busy || (!localCommit && !value?.canCommit)}
+              onChange={(e) => update({ localCommit: e.currentTarget.checked })}
+            >
+              Commit verified changes locally
+            </Checkbox>
+            {(error || value?.reason) && (
+              <p className="cycle-caption">{error || value?.reason}</p>
+            )}
+          </div>
+        </div>
+      </div>
       {generated && (
         <div className="cycle-proposal" role="status">
           <strong>AI design for {project.name}</strong>
@@ -92,35 +117,32 @@ export function CycleSettings({
           {definition.scope && <p>{definition.scope}</p>}
         </div>
       )}
-      <div className="wf-row">
-        {saved && (
-          <Button disabled={busy} onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        {!saved && (
-          <Button disabled={disabled || invalid} onClick={onSuggest}>
-            <Glyph name="ai" />
-            Design with AI
-          </Button>
-        )}
-        <div className="wf-grow" />
-        <Button
-          primary
-          disabled={
-            disabled ||
-            invalid ||
-            (!!localCommit && !value?.canCommit && !saved)
-          }
-          onClick={onSave}
-        >
-          {saved ? 'Save settings' : 'Save & preview'}
+      <footer className="cycle-settings-foot">
+        <Button disabled={disabled || invalid} onClick={onSuggest}>
+          <Glyph name="ai" />
+          {saved ? 'Redesign with AI' : 'Design with AI'}
         </Button>
-      </div>
-      <p className="cycle-caption">
-        {saved
-          ? 'Settings apply to future runs.'
-          : 'AI design may send project data to your provider.'}
+        <div className="wf-row">
+          {saved && (
+            <Button disabled={busy} onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            primary
+            disabled={
+              disabled ||
+              invalid ||
+              (!!localCommit && !value?.canCommit && !saved)
+            }
+            onClick={onSave}
+          >
+            {saved ? 'Save settings' : 'Save & preview'}
+          </Button>
+        </div>
+      </footer>
+      <p className="cycle-settings-note">
+        AI design is read-only and may send project data to your provider.
       </p>
     </div>
   );
@@ -197,6 +219,8 @@ export function CycleSteps({
             <span className="cycle-point">
               {index < stage || (sealed && iteration.nextObjective) ? (
                 <Glyph name="check" />
+              ) : sealed && index === 5 && !iteration.nextObjective ? (
+                '—'
               ) : (
                 index + 1
               )}
@@ -205,7 +229,9 @@ export function CycleSteps({
           </button>
         ))}
         <div className="cycle-repeat">
-          <Glyph name="loop" />
+          <span className="cycle-repeat-icon">
+            <Glyph name="loop" />
+          </span>
           Fresh context
         </div>
       </div>

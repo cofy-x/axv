@@ -241,12 +241,47 @@ func jobLabel(home, role, marker string) string {
 
 func environment(home string) map[string]string {
 	env := map[string]string{"AXV_HOME": home}
-	for _, key := range []string{"AXV_CACHE_HOME", "AXV_IMAGE_BUNDLE", "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR"} {
+	for _, key := range []string{
+		"AXV_CACHE_HOME", "AXV_IMAGE_BUNDLE",
+		"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR",
+		"CODEX_HOME", "CODEX_CA_CERTIFICATE", "SSL_CERT_FILE", "SSL_CERT_DIR",
+		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+		"http_proxy", "https_proxy", "all_proxy", "no_proxy",
+	} {
 		if value := os.Getenv(key); value != "" {
+			if key == "PATH" {
+				value = stabilizePath(value)
+			}
 			env[key] = value
 		}
 	}
 	return env
+}
+
+// stabilizePath replaces ephemeral fnm_multishells bin entries with the
+// underlying stable directory when resolvable, avoiding broken node/codex
+// lookups after a login shell exits or autostart restarts the daemon.
+func stabilizePath(raw string) string {
+	seen := make(map[string]bool)
+	var out []string
+	for _, dir := range filepath.SplitList(raw) {
+		if dir == "" {
+			continue
+		}
+		candidate := dir
+		if strings.Contains(dir, "fnm_multishells") {
+			if resolved, err := filepath.EvalSymlinks(filepath.Join(dir, "node")); err == nil && !strings.Contains(resolved, "fnm_multishells") {
+				candidate = filepath.Dir(resolved)
+			} else if resolvedDir, err := filepath.EvalSymlinks(dir); err == nil && !strings.Contains(resolvedDir, "fnm_multishells") {
+				candidate = resolvedDir
+			}
+		}
+		if !seen[candidate] {
+			seen[candidate] = true
+			out = append(out, candidate)
+		}
+	}
+	return strings.Join(out, string(os.PathListSeparator))
 }
 
 func waitDesktop(ctx context.Context, s app.Settings) (desktoplaunch.State, error) {

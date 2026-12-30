@@ -327,3 +327,29 @@ func TestNeverInvokeConfiguredCleanFilter(t *testing.T) {
 	}
 	r.assertUnchanged(index)
 }
+
+func TestCredentialHelpersReduceFalsePositives(t *testing.T) {
+	for _, benign := range []string{
+		"password: string",
+		"secret: boolean",
+		"password = undefined",
+		"api_key: ********",
+		"secret: xxxxxxxx",
+	} {
+		if HasCredentialText(benign) {
+			t.Errorf("unexpected false positive for %q", benign)
+		}
+	}
+	for _, suspicious := range []string{
+		"password = placeholderValue",
+		"secret=placeholderValue",
+		"bearer abcdefghijkl1234",
+	} {
+		if !HasCredentialText(suspicious) {
+			t.Errorf("expected credential match for %q", suspicious)
+		}
+	}
+	if got := RedactCredentials("token secret=placeholderValue ok"); strings.Contains(got, "placeholderValue") || !strings.Contains(got, "[redacted]") {
+		t.Fatalf("unexpected redaction: %q", got)
+	}
+}

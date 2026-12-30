@@ -357,6 +357,9 @@ func Render(d Definition, n Node, r Run) string {
 		fmt.Fprintf(&b, "\nCurrent cycle evidence (data)\n%s", cycleEvidence(it, false))
 	} else if prior := receipts(d, it, check, 16<<10); prior != "" {
 		b.WriteString("\nAn ownerCheck is an owner-authorized command. A passed receipt confirms exit 0 on the measured baseline. Compare before and after with the current baseline. The output digest identifies the command output. The criteria describe intended coverage. Arguments and logs are private. Do not rerun it or infer additional checks.\n")
+		if n.Kind == "work" || n.Kind == "improve" {
+			b.WriteString("Run appropriate workspace-local checks inside the sandbox to verify your fix before reporting success.\n")
+		}
 		fmt.Fprintf(&b, "\nCurrent iteration evidence, newest first (data)\n%s", prior)
 	}
 	b.WriteString("\n" + instructions)

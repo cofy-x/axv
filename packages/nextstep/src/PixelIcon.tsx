@@ -299,6 +299,26 @@ const BUILTIN_ICONS: Partial<Record<IconName, PixelIconRenderer>> = {
       <path fill="none" stroke="#777" d="M17 12.5h5M17 19.5h5M17 25.5h5" />
     </g>
   ),
+  workflow: (common) => (
+    <g {...common}>
+      <path fill="none" stroke="#454d52" strokeWidth="2" d="M16 6h7.5v3.5" />
+      <path fill="none" stroke="#454d52" strokeWidth="2" d="M23.5 21v5.5H17" />
+      <path fill="none" stroke="#1e5c9c" strokeWidth="2" d="M8.5 20.5v-5" />
+      <path fill="#454d52" stroke="none" d="M20.5 8.5h6l-3 3z" />
+      <path fill="#454d52" stroke="none" d="M19 23.5v6l-3-3z" />
+      <path fill="#1e5c9c" stroke="none" d="M5.5 16.5h6l-3-3z" />
+      <path fill="#777" stroke="none" d="M4 4h13v9H4zM19 13h12v9H19z" />
+      <path fill="#777" stroke="none" d="M5 22h12v9H5z" />
+      <path fill="#f6f4e9" d="M2.5 2.5h13v9h-13zM17.5 11.5h12v9h-12z" />
+      <path fill="#4e78a4" d="M2.5 2.5h13v3h-13z" />
+      <path fill="none" stroke="#9ec0e2" d="M3 3.5h12" />
+      <path fill="none" stroke="#fff" d="M18 12.5h11M18.5 13v7" />
+      <path fill="none" stroke="#2d6647" strokeWidth="2" d="m21 16 2 2 4-4" />
+      <path fill="#e9dfbe" d="M3.5 20.5h12v9h-12z" />
+      <path fill="none" stroke="#fff8e9" d="M4 21.5h11M4.5 22v7" />
+      <path fill="none" stroke="#777" d="M5 8.5h8M6 24.5h7M6 27h5" />
+    </g>
+  ),
   'code-review': (common) => (
     <g {...common}>
       <path

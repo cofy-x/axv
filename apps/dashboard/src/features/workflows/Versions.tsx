@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Select } from '@cofy-x/axv-nextstep';
+import { Button, Checkbox, Select } from '@cofy-x/axv-nextstep';
 import { formatDateTime } from '../../shared/format/date';
 import { Section } from './common';
 import { label, nodeMode, responsibilities, quantity } from './model';
@@ -205,36 +205,86 @@ export function Changes({ before, after }: { before: object; after: object }) {
 function Compare({ before, after }: { before: Definition; after: Definition }) {
   const { nodes: left, ...a } = before;
   const { nodes: right, ...b } = after;
-  const ids = Array.from(new Set([...left, ...right].map((node) => node.id)));
+  const rows = Array.from(
+    new Set([...left, ...right].map((node) => node.id)),
+  ).map((id) => {
+    const previous = left.find((node) => node.id === id);
+    const next = right.find((node) => node.id === id);
+    const oldIndex = left.findIndex((node) => node.id === id);
+    const newIndex = right.findIndex((node) => node.id === id);
+    const edited = !!previous && !!next && changes(previous, next).length > 0;
+    const moved = !!previous && !!next && oldIndex !== newIndex;
+    const kind = !previous
+      ? 'added'
+      : !next
+        ? 'removed'
+        : edited
+          ? 'changed'
+          : moved
+            ? 'moved'
+            : 'unchanged';
+    const message = !previous
+      ? 'Added'
+      : !next
+        ? 'Removed'
+        : moved && edited
+          ? `Moved from ${oldIndex + 1} to ${newIndex + 1} · Edited`
+          : moved
+            ? `Moved from ${oldIndex + 1} to ${newIndex + 1}`
+            : edited
+              ? 'Edited'
+              : 'Unchanged';
+    return {
+      id,
+      name: next?.name ?? previous?.name ?? id,
+      previous,
+      next,
+      kind,
+      message,
+      edited,
+    };
+  });
+  const changedCount = rows.filter((row) => row.kind !== 'unchanged').length;
+  const unchangedCount = rows.length - changedCount;
+  const [hideUnchanged, setHideUnchanged] = useState(
+    () => changedCount > 0 && unchangedCount > 0,
+  );
+  const visible =
+    hideUnchanged && changedCount > 0
+      ? rows.filter((row) => row.kind !== 'unchanged')
+      : rows;
   return (
     <div className="wf-stack">
       <h3>Settings</h3>
       <Changes before={a} after={b} />
-      <h3>Node changes</h3>
-      {ids.map((id) => {
-        const previous = left.find((node) => node.id === id);
-        const next = right.find((node) => node.id === id);
-        const oldIndex = left.findIndex((node) => node.id === id);
-        const newIndex = right.findIndex((node) => node.id === id);
-        const message = !previous
-          ? 'Added'
-          : !next
-            ? 'Removed'
-            : oldIndex !== newIndex
-              ? `Moved from ${oldIndex + 1} to ${newIndex + 1}`
-              : changes(previous, next).length
-                ? 'Edited'
-                : 'Unchanged';
-        return (
-          <Section
-            key={id}
-            title={`${next?.name ?? previous?.name} · ${message}`}
-            open={message === 'Edited'}
+      <div className="wf-row">
+        <h3 className="wf-grow">Node changes · {rows.length}</h3>
+        {unchangedCount > 0 && changedCount > 0 && (
+          <Checkbox
+            checked={hideUnchanged}
+            onChange={(e) => setHideUnchanged(e.currentTarget.checked)}
           >
-            <Changes before={previous ?? {}} after={next ?? {}} />
-          </Section>
-        );
-      })}
+            Hide unchanged ({unchangedCount})
+          </Checkbox>
+        )}
+      </div>
+      {visible.map((row) => (
+        <Section
+          key={row.id}
+          className={row.kind === 'unchanged' ? 'wf-diff-unchanged' : undefined}
+          title={
+            <>
+              <strong className="wf-grow">{row.name}</strong>
+              <span className="wf-diff-badge" data-kind={row.kind}>
+                {row.message}
+              </span>
+            </>
+          }
+          open={row.edited}
+        >
+          <Changes before={row.previous ?? {}} after={row.next ?? {}} />
+        </Section>
+      ))}
     </div>
   );
 }
@@ -259,22 +309,29 @@ export function Versions({
   ));
   return (
     <div className="wf-stack">
-      <div className="wf-columns">
-        <Select
-          label="Earlier version"
-          value={previous.version}
-          onChange={(e) => setFrom(Number(e.currentTarget.value))}
-        >
-          {options}
-        </Select>
-        <Select
-          label="Compare with"
-          value={next.version}
-          onChange={(e) => setTo(Number(e.currentTarget.value))}
-        >
-          {options}
-        </Select>
-      </div>
+      {versions.length > 1 ? (
+        <div className="wf-columns">
+          <Select
+            label="Earlier version"
+            value={previous.version}
+            onChange={(e) => setFrom(Number(e.currentTarget.value))}
+          >
+            {options}
+          </Select>
+          <Select
+            label="Compare with"
+            value={next.version}
+            onChange={(e) => setTo(Number(e.currentTarget.value))}
+          >
+            {options}
+          </Select>
+        </div>
+      ) : (
+        <p className="wf-hint">
+          Only v{versions[0].version} exists so far. Save an edit to compare
+          versions.
+        </p>
+      )}
       {[...new Set([previous, next])].map((version) => (
         <div className="wf-stack" key={version.version}>
           <div className="wf-row">

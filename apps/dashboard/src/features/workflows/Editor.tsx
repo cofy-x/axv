@@ -233,9 +233,12 @@ export function Editor({
       <fieldset disabled={!!busy} className="wf-body">
         {!draft ? (
           <div className="wf-create wf-stack">
-            <div className="wf-row">
-              <PixelIcon name="checklist" size={36} />
-              <h2>Design a workflow</h2>
+            <div className="wf-row wf-create-head">
+              <PixelIcon name="workflow" size={32} />
+              <div>
+                <span className="wf-eyebrow">New workflow</span>
+                <h2>Design a workflow</h2>
+              </div>
             </div>
             <div className="wf-row">
               <div className="wf-grow">
@@ -247,7 +250,7 @@ export function Editor({
                   <option value="">Select a registered project</option>
                   {projects.map((p) => (
                     <option value={p.id} key={p.id}>
-                      {projectLabel(p, projects)} · {p.rootPath}
+                      {projectLabel(p, projects)}
                     </option>
                   ))}
                 </Select>
@@ -257,7 +260,7 @@ export function Editor({
               </Button>
             </div>
             {project ? (
-              <code>{project.rootPath}</code>
+              <p className="wf-location">{project.rootPath}</p>
             ) : (
               <p className="wf-hint">
                 Register a host folder in Project Files.
@@ -270,22 +273,24 @@ export function Editor({
               value={goal}
               onChange={(event) => setGoal(event.currentTarget.value)}
             />
-            <ModelPicker value={modelSettings} update={setModelChoice} />
-            <Select
-              label="Starting template"
-              value={templateIndex}
-              onChange={(e) => setTemplateIndex(e.currentTarget.value)}
-            >
-              <option value="">Design from the objective</option>
-              {templates.map((t, i) => (
-                <option key={i} value={i}>
-                  {t.name} · {quantity(t.nodes.length, 'node')}
-                  {t.name === 'Reusable workflow' ? ` · #${i + 1}` : ''}
-                </option>
-              ))}
-            </Select>
-            {template && <p>{template.description}</p>}
-            <div className="wf-row">
+            <div className="wf-create-panel wf-stack">
+              <ModelPicker value={modelSettings} update={setModelChoice} />
+              <Select
+                label="Starting template"
+                value={templateIndex}
+                onChange={(e) => setTemplateIndex(e.currentTarget.value)}
+              >
+                <option value="">Design from the objective</option>
+                {templates.map((t, i) => (
+                  <option key={i} value={i}>
+                    {t.name} · {quantity(t.nodes.length, 'node')}
+                    {t.name === 'Reusable workflow' ? ` · #${i + 1}` : ''}
+                  </option>
+                ))}
+              </Select>
+              {template && <p className="wf-hint">{template.description}</p>}
+            </div>
+            <div className="wf-row wf-create-foot">
               <Button
                 primary
                 disabled={!project || !goal.trim()}
@@ -357,7 +362,7 @@ export function Editor({
               ]}
             >
               {tab === 'general' && (
-                <div className="wf-stack">
+                <div className="wf-stack wf-editor-form">
                   <Field
                     label="Workflow name"
                     value={draft.name}
@@ -413,10 +418,12 @@ export function Editor({
                 />
               )}
               {tab === 'policy' && (
-                <Policy definition={draft} update={update} />
+                <div className="wf-editor-form">
+                  <Policy definition={draft} update={update} />
+                </div>
               )}
               {tab === 'review' && (
-                <div className="wf-stack">
+                <div className="wf-stack wf-editor-form">
                   {generated && (
                     <p className="wf-caution">
                       Review the AI draft. Add trusted commands manually.

@@ -233,6 +233,9 @@ func (s *Service) invoke(ctx context.Context, p storage.ProjectRef, r Run, call 
 	if err == nil && check == nil && result.Outcome == "pass" && n.Kind == "commit" && r.Definition.LocalCommit {
 		committed, observed, check = s.commit(limited, p, r, result.Summary)
 	}
+	if n.Kind == "command" && err != nil && receipt.Diagnostic != "" {
+		s.recordCheckOutput(r.ID, call.ID, receipt.Diagnostic)
+	}
 	next, commitErr := s.update(r.ID, func(_ *sql.Tx, v *Run) error {
 		a := v.last()
 		if !v.active() || a.ID != call.ID {
@@ -243,6 +246,7 @@ func (s *Service) invoke(ctx context.Context, p storage.ProjectRef, r Run, call 
 		a.After = observed
 		a.Result = result
 		a.Artifacts = artifacts
+		a.CheckDigest = receipt.CheckDigest
 		if committed != "" {
 			v.current().Commit = committed
 		}
@@ -270,9 +274,11 @@ func (s *Service) invoke(ctx context.Context, p storage.ProjectRef, r Run, call 
 				v.Stop = ""
 				v.transition("stopped", "Stopped after the current node.")
 			}
-			if v.Stop == "pause" && v.Status == "running" {
+			if v.Stop == "pause" {
 				v.Stop = ""
-				v.transition("paused", "Paused after the current node.")
+				if v.Status == "running" {
+					v.transition("paused", "Paused after the current node.")
+				}
 			}
 		}
 		return nil

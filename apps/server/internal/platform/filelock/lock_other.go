@@ -23,6 +23,9 @@ func UnlockFile(*os.File) {}
 // SingleLink reports whether info has a single link.
 func SingleLink(os.FileInfo) bool { return false }
 
+// FileIdentity returns false on unsupported platforms.
+func FileIdentity(os.FileInfo) (dev, ino uint64, ok bool) { return 0, 0, false }
+
 // OwnedByCurrentUser reports whether info is owned by the current user.
 func OwnedByCurrentUser(os.FileInfo) bool { return false }
 

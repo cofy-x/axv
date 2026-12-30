@@ -131,14 +131,19 @@ export function Inspector({
           )}
         </div>
         <div className="wf-row">
-          <strong>
-            v{version} ·{' '}
+          <strong>v{version}</strong>
+          <span
+            className="wf-status"
+            data-tone={
+              workflow.archived || !workflow.enabled ? 'neutral' : 'success'
+            }
+          >
             {workflow.archived
               ? 'Archived'
               : workflow.enabled
                 ? 'Enabled'
                 : 'Disabled'}
-          </strong>
+          </span>
           {!workflow.archived && (
             <Button
               disabled={disabled || !!busy}

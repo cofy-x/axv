@@ -20,7 +20,7 @@ export async function confirmHostCheck(desktop: DesktopAPI, run: Run) {
           <code>{run.root}</code>
         </div>
         <div className="wf-caution">
-          <pre>{JSON.stringify(node.command)}</pre>
+          <pre className="wf-command-box">{JSON.stringify(node.command)}</pre>
           {hostAccess}
         </div>
         <p>{node.criteria}</p>

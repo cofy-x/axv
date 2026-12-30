@@ -6,6 +6,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cofy-x/axv/apps/server/internal/platform/httpaccess"
@@ -64,7 +66,24 @@ func Register(mux *http.ServeMux, store *storage.Store, s *workflows.Service) {
 	routes.HandleFunc("GET /api/workflows/projects/{id}", get(func(r *http.Request) (any, error) { return s.ProjectStatus(r.Context(), r.PathValue("id")) }))
 	routes.HandleFunc("GET /api/workflows/{id}", get(func(r *http.Request) (any, error) { return s.Detail(r.PathValue("id")) }))
 	routes.HandleFunc("GET /api/workflows/runs/{id}/summary", get(func(r *http.Request) (any, error) { return s.Summary(r.PathValue("id")) }))
-	routes.HandleFunc("GET /api/workflows/runs/{id}", get(func(r *http.Request) (any, error) { return s.Run(r.PathValue("id")) }))
+	routes.HandleFunc("GET /api/workflows/runs/{id}/events", serveRunEvents(s))
+	routes.HandleFunc("GET /api/workflows/runs/{id}/iterations/{iteration}", get(func(r *http.Request) (any, error) {
+		n, err := strconv.Atoi(r.PathValue("iteration"))
+		if err != nil || n < 1 {
+			return nil, workflows.Problem("Provide a positive iteration number.")
+		}
+		return s.RunIteration(r.PathValue("id"), n)
+	}))
+	routes.HandleFunc("GET /api/workflows/runs/{id}/attempts/{attempt}/output", get(func(r *http.Request) (any, error) {
+		out, ok, err := s.CheckOutput(r.PathValue("id"), r.PathValue("attempt"))
+		return map[string]any{"output": out, "available": ok}, err
+	}))
+	routes.HandleFunc("GET /api/workflows/runs/{id}", get(func(r *http.Request) (any, error) {
+		if r.URL.Query().Get("view") == "latest" {
+			return s.RunLatest(r.PathValue("id"))
+		}
+		return s.Run(r.PathValue("id"))
+	}))
 	routes.HandleFunc("POST /api/workflows", body(func(r *http.Request, in struct {
 		ID         string               `json:"id"`
 		Version    int                  `json:"version"`
@@ -122,6 +141,8 @@ func Register(mux *http.ServeMux, store *storage.Store, s *workflows.Service) {
 		}
 		if r.URL.Path == "/api/workflows/design" {
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(200 * time.Second))
+		} else if r.Method == http.MethodPost && (r.URL.Path == "/api/workflows/start" || r.URL.Path == "/api/workflows/preview" || strings.HasPrefix(r.URL.Path, "/api/workflows/runs/")) {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(120 * time.Second))
 		}
 		routes.ServeHTTP(w, r)
 	}

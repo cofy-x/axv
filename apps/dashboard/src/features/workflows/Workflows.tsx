@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   Checkbox,
@@ -23,6 +23,40 @@ import { isTerminal, quantity } from './model';
 import './workflows.css';
 import './cycle.css';
 import './cycle-graph.css';
+import './workflows-surface.css';
+import './workflows-empty.css';
+
+function OnboardingCard({
+  eyebrow,
+  title,
+  description,
+  actionLabel,
+  disabled,
+  onAction,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  actionLabel: string;
+  disabled?: boolean;
+  onAction: () => void;
+}) {
+  return (
+    <div className="wf-empty-stage">
+      <div className="wf-empty-card">
+        <PixelIcon name="workflow" size={42} />
+        <span className="wf-eyebrow">{eyebrow}</span>
+        <h2>{title}</h2>
+        <p>{description}</p>
+        <div className="wf-empty-foot">
+          <Button primary disabled={disabled} onClick={onAction}>
+            {actionLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Workflows(props: AppWindowProps) {
   const { desktop, window, visible = true } = props;
@@ -36,9 +70,18 @@ export function Workflows(props: AppWindowProps) {
   const runId =
     params.runId ||
     (typeof viewState.runId === 'string' ? viewState.runId : '');
-  const catalog = usePollingResource(readCatalog, active && !runId, {
-    pollMs: editor ? 12000 : 5000,
-  });
+  const [localOnlyBlocked, setLocalOnlyBlocked] = useState(false);
+  const catalog = usePollingResource(
+    readCatalog,
+    active && !runId && !localOnlyBlocked,
+    {
+      pollMs: editor ? 12000 : 5000,
+    },
+  );
+  useEffect(() => {
+    if (catalog.error && /local desktop|host_forbidden/i.test(catalog.error))
+      setLocalOnlyBlocked(true);
+  }, [catalog.error]);
   const {
     workflows = [],
     projects = [],
@@ -72,6 +115,7 @@ export function Workflows(props: AppWindowProps) {
   }
 
   function refresh() {
+    setLocalOnlyBlocked(false);
     catalog.refresh();
   }
 
@@ -160,6 +204,13 @@ export function Workflows(props: AppWindowProps) {
       </div>
     );
   }
+  const openProjectRegistration = () =>
+    desktop.updateWindowState(window.id, {
+      advanced: false,
+      projectId: '',
+      workflowId: '',
+    });
+
   return (
     <div className="wf-app wf-page">
       <div className="app-toolbar">
@@ -174,13 +225,13 @@ export function Workflows(props: AppWindowProps) {
           Cycle
         </Button>
         <Button
-          primary
+          primary={projects.length > 0}
           disabled={!catalog.value || !!catalog.error}
           onClick={() => setEditor({ projectId: filter || undefined })}
         >
           New workflow
         </Button>
-        <div className="wf-grow">
+        <div className="wf-grow wf-project-filter">
           <Select
             aria-label="Filter by project"
             value={filter}
@@ -210,120 +261,152 @@ export function Workflows(props: AppWindowProps) {
         }
         busy={!catalog.value ? 'Loading workflows…' : ''}
       />
-      {catalog.value && (
-        <div className="wf-browser" data-detail={!!flow}>
-          <aside className="wf-sidebar">
-            <div className="wf-row">
-              <strong className="wf-grow">
-                Workflows · {available.length}
-              </strong>
-              <Checkbox
-                checked={archived}
-                onChange={(e) => {
-                  setArchived(e.currentTarget.checked);
-                  navigate('');
-                }}
-              >
-                Archived
-              </Checkbox>
-            </div>
-            {available.length === 0 ? (
-              <div className="wf-empty">
-                <PixelIcon name="checklist" size={42} />
-                <h2>
-                  {!workflows.length
-                    ? 'No workflows yet'
-                    : 'No matching workflows'}
-                </h2>
-                {!projects.length && (
+      {catalog.value &&
+        (!projects.length && !workflows.length ? (
+          <OnboardingCard
+            eyebrow="Host projects"
+            title="Register a project to get started"
+            description="Register a local folder on this host to create, inspect, and version autonomous workflows."
+            actionLabel="Register a project"
+            onAction={openProjectRegistration}
+          />
+        ) : (
+          <div className="wf-browser" data-detail={!!flow}>
+            <aside className="wf-sidebar">
+              <div className="wf-row">
+                <strong className="wf-grow">
+                  Workflows · {available.length}
+                </strong>
+                <Checkbox
+                  checked={archived}
+                  onChange={(e) => {
+                    setArchived(e.currentTarget.checked);
+                    navigate('');
+                  }}
+                >
+                  Archived
+                </Checkbox>
+              </div>
+              {available.length === 0 ? (
+                <div className="wf-list-empty">
+                  <p>
+                    {!workflows.length
+                      ? 'No workflows yet.'
+                      : 'No matching workflows.'}
+                  </p>
                   <Button
-                    onClick={() =>
-                      desktop.updateWindowState(window.id, {
-                        advanced: false,
-                        projectId: '',
-                        workflowId: '',
-                      })
+                    primary
+                    className="wf-compact"
+                    disabled={projects.length > 0 && !!catalog.error}
+                    onClick={
+                      projects.length > 0
+                        ? () => setEditor({ projectId: filter || undefined })
+                        : openProjectRegistration
                     }
                   >
-                    Register a project
+                    {projects.length > 0
+                      ? 'New workflow'
+                      : 'Register a project'}
                   </Button>
-                )}
-              </div>
-            ) : (
-              <ul className="ns-list wf-list" aria-label="Project workflows">
-                {available.map((w) => {
-                  const project = projects.find((p) => p.id === w.projectId);
-                  return (
-                    <li key={w.id}>
-                      <button
-                        type="button"
-                        aria-current={inspect === w}
-                        onClick={() => navigate(w.id)}
-                      >
-                        <small>
-                          {project
-                            ? projectLabel(project, projects)
-                            : 'Unavailable project'}{' '}
-                          · v{w.version}
-                        </small>
-                        <strong>{w.definition.name}</strong>
-                        <span className="wf-row">
-                          <Status
-                            value={
-                              w.latest?.status ??
-                              (w.enabled ? 'ready' : 'disabled')
-                            }
-                          />
-                          {w.latest && (
-                            <small>Iteration {w.latest.iteration}</small>
-                          )}
-                          {w.archived
-                            ? 'Archived'
-                            : !w.enabled && w.latest
-                              ? 'Disabled'
-                              : ''}
-                        </span>
-                        {w.latest && (
-                          <small title={w.latest.reason}>
-                            {w.latest.node || w.latest.reason}
+                </div>
+              ) : (
+                <ul className="ns-list wf-list" aria-label="Project workflows">
+                  {available.map((w) => {
+                    const project = projects.find((p) => p.id === w.projectId);
+                    return (
+                      <li key={w.id}>
+                        <button
+                          type="button"
+                          aria-current={inspect === w}
+                          onClick={() => navigate(w.id)}
+                        >
+                          <small>
+                            {project
+                              ? projectLabel(project, projects)
+                              : 'Unavailable project'}{' '}
+                            · v{w.version}
                           </small>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </aside>
-          <div className="wf-inspector">
-            {inspect ? (
-              <Inspector
-                key={inspect.id}
-                workflow={inspect}
-                project={projects.find((p) => p.id === inspect.projectId)}
-                capabilities={capabilities}
-                disabled={!!catalog.error}
-                desktop={desktop}
-                edit={setEditor}
-                run={(id) => navigate(inspect.id, id)}
-                back={() => navigate('')}
-                refresh={refresh}
-              />
-            ) : (
-              <div className="wf-empty wf-stack">
-                <PixelIcon name="project" size={42} />
-                <h2>
-                  {available.length
-                    ? 'Select a workflow'
-                    : projects.length
-                      ? 'Create a workflow'
-                      : 'Register a project to get started'}
-                </h2>
-              </div>
-            )}
+                          <strong>{w.definition.name}</strong>
+                          <span className="wf-row">
+                            <Status
+                              value={
+                                w.latest?.status ??
+                                (w.enabled ? 'ready' : 'disabled')
+                              }
+                            />
+                            {w.latest && (
+                              <small>Iteration {w.latest.iteration}</small>
+                            )}
+                            {w.archived
+                              ? 'Archived'
+                              : !w.enabled && w.latest
+                                ? 'Disabled'
+                                : ''}
+                          </span>
+                          {w.latest && (
+                            <small title={w.latest.reason}>
+                              {w.latest.node || w.latest.reason}
+                            </small>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </aside>
+            <div className="wf-inspector">
+              {inspect ? (
+                <Inspector
+                  key={inspect.id}
+                  workflow={inspect}
+                  project={projects.find((p) => p.id === inspect.projectId)}
+                  capabilities={capabilities}
+                  disabled={!!catalog.error}
+                  desktop={desktop}
+                  edit={setEditor}
+                  run={(id) => navigate(inspect.id, id)}
+                  back={() => navigate('')}
+                  refresh={refresh}
+                />
+              ) : available.length > 0 ? (
+                <div className="wf-empty">
+                  <PixelIcon name="workflow" size={42} />
+                  <h2>Select a workflow</h2>
+                  <p>
+                    Choose a workflow from the list to inspect its plan,
+                    versions, and run history.
+                  </p>
+                </div>
+              ) : projects.length > 0 ? (
+                <OnboardingCard
+                  eyebrow="Workflows"
+                  title={
+                    workflows.length
+                      ? 'No matching workflows'
+                      : 'Create a workflow'
+                  }
+                  description={
+                    workflows.length
+                      ? 'Adjust the project filter or Archived toggle, or create a new workflow.'
+                      : 'Define an autonomous cycle or import a portable workflow JSON for this project.'
+                  }
+                  actionLabel="New workflow"
+                  disabled={!!catalog.error}
+                  onAction={() => setEditor({ projectId: filter || undefined })}
+                />
+              ) : (
+                <OnboardingCard
+                  eyebrow="Host projects"
+                  title="Register a project to get started"
+                  description="Register a local folder on this host to create, inspect, and version autonomous workflows."
+                  actionLabel="Register a project"
+                  onAction={openProjectRegistration}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        ))}
       <StatusBar>
         Host projects · Local desktop only
         <span>

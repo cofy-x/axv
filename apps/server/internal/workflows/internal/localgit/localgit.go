@@ -181,8 +181,8 @@ func checkFile(root *os.Root, path string) error {
 		return errors.New("Local commits require regular files up to 16 MiB with no links.")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, info.Size()+1))
-	if err != nil || int64(len(data)) != info.Size() || CredentialPattern.Match(data) {
-		return errors.New("Could not screen changed files. Inspect them for credentials or concurrent edits.")
+	if err != nil || int64(len(data)) != info.Size() || HasCredential(data) {
+		return errors.New("Could not screen changed file " + path + ". Inspect it for credentials or concurrent edits.")
 	}
 	return nil
 }

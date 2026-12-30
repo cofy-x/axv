@@ -5,6 +5,7 @@ import { openHostProject } from '../../shared/desktop/app-launchers';
 import { formatDateTime } from '../../shared/format/date';
 import { workflowsAPI } from './api';
 import { Notice, Section, Status, useOperation } from './common';
+import { nodeDisplayName } from './cycle-model';
 import { download, elapsed, label, responsibilities } from './model';
 import type { Action, Attempt, Baseline, Iteration, Run } from './types';
 
@@ -27,6 +28,79 @@ export function Baselines({ start, end }: { start: Baseline; end: Baseline }) {
   );
 }
 
+function CheckOutputButton({
+  runId,
+  attemptId,
+}: {
+  runId: string;
+  attemptId: string;
+}) {
+  const [state, setState] = useState<{
+    loaded: boolean;
+    available: boolean;
+    output: string;
+    error?: string;
+  }>({ loaded: false, available: false, output: '' });
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const res = await workflowsAPI.checkOutput(runId, attemptId);
+      setState({ loaded: true, available: res.available, output: res.output });
+    } catch (err) {
+      setState({
+        loaded: true,
+        available: false,
+        output: '',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="wf-stack">
+      <Button disabled={loading} onClick={() => void load()}>
+        {loading
+          ? 'Loading output…'
+          : state.loaded
+            ? 'Refresh last output'
+            : 'View last output'}
+      </Button>
+      {state.error && <p className="wf-hint">{state.error}</p>}
+      {state.loaded && !state.error && state.available && (
+        <pre>{state.output}</pre>
+      )}
+      {state.loaded && !state.error && !state.available && (
+        <p className="wf-hint">
+          Diagnostic output is only kept in memory for the active desktop
+          session.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function formatAttemptError(error: string) {
+  const match =
+    /^Trusted command failed \(exit (\d+), output SHA-256 ([0-9a-f]+)\)$/i.exec(
+      error,
+    );
+  if (!match) return { headline: error, digest: '' };
+  return {
+    headline: `Trusted command failed · exit ${match[1]}`,
+    digest: match[2],
+  };
+}
+
+function formatShellCommand(argv: string[]) {
+  return argv
+    .map((part) => (/[\s"'\\]/.test(part) ? JSON.stringify(part) : part))
+    .join(' ');
+}
+
 function AttemptDetails({
   attempt: a,
   run,
@@ -38,9 +112,17 @@ function AttemptDetails({
 }) {
   const node = run.definition.nodes.find((n) => n.id === a.nodeId);
   const result = a.result;
+  const formattedError = a.error ? formatAttemptError(a.error) : null;
   return (
     <>
-      {a.error && <p className="wf-caution">{a.error}</p>}
+      {formattedError && (
+        <div className="wf-caution wf-error-detail">
+          <strong>{formattedError.headline}</strong>
+          {formattedError.digest && (
+            <code>Output SHA-256 · {formattedError.digest}</code>
+          )}
+        </div>
+      )}
       {result.summary && result.summary !== a.error && <p>{result.summary}</p>}
       {result.next && (
         <p>
@@ -137,7 +219,15 @@ function AttemptDetails({
       ))}
       {node?.command?.length ? (
         <Section title="Executed command">
-          <pre>{JSON.stringify(node.command)}</pre>
+          <pre className="wf-command-box">
+            {formatShellCommand(node.command)}
+          </pre>
+          <code className="wf-command-argv">
+            Exact argv · {JSON.stringify(node.command)}
+          </code>
+          {a.status === 'failed' && (
+            <CheckOutputButton runId={run.id} attemptId={a.id} />
+          )}
         </Section>
       ) : null}
       {a.prompt && (
@@ -223,12 +313,19 @@ export function Attempts({
             .map((a, i) => (
               <Section
                 key={a.id}
+                className={
+                  a.status === 'failed' || a.status === 'interrupted'
+                    ? 'wf-attempt-failed'
+                    : undefined
+                }
                 title={
                   <>
                     <span className="wf-index">{attempts.length - i}</span>
                     <strong className="wf-grow">
-                      {run.definition.nodes.find((n) => n.id === a.nodeId)
-                        ?.name || a.nodeId}
+                      {nodeDisplayName(
+                        run.definition,
+                        run.definition.nodes.find((n) => n.id === a.nodeId),
+                      ) || a.nodeId}
                     </strong>
                     <small>{label(a.kind)}</small>
                     <Status value={a.status} />
@@ -303,6 +400,7 @@ export function Handoff({
       </div>
       <TextArea
         rows={12}
+        className="wf-handoff-text"
         aria-label="Handoff prompt"
         value={draft}
         onChange={(e) => onEdit(e.currentTarget.value)}
