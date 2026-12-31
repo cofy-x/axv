@@ -8,11 +8,32 @@ import {
 } from 'react';
 import type { DesktopAPI, DesktopWindow } from '@cofy-x/axv-nextstep';
 import type { Terminal } from '@xterm/xterm';
+import { canTransferWindowFocus } from '../desktop/focus-transfer';
 import { applyCtrlModifier } from './MobileTerminalKeybar';
 import { createShellTerminal } from './shell-terminal';
 import { bindTerminalEvents } from './terminal-events';
+import {
+  clampTerminalFontSize,
+  DEFAULT_TERMINAL_FONT_SIZE,
+  MAX_TERMINAL_FONT_SIZE,
+  MIN_TERMINAL_FONT_SIZE,
+  readTerminalFontSize,
+  writeTerminalFontSize,
+} from './terminal-font';
 import type { TerminalState } from './terminal-state';
 import { useTerminalPaste } from './use-terminal-paste';
+
+export function isTerminalWindowActive(
+  window: DesktopWindow,
+  desktop: DesktopAPI,
+): boolean {
+  return (
+    desktop.activeWindowId === window.id &&
+    !window.shaded &&
+    !window.minimized &&
+    (window.sticky || desktop.currentWorkspaceId === window.workspaceId)
+  );
+}
 
 export interface ShellTerminalSessionHandle {
   getSnapshot(): TerminalState;
@@ -47,16 +68,17 @@ export function useShellTerminalSession<
   const screen = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const session = useRef<TSession | null>(null);
-  const active =
-    desktop.activeWindowId === window.id &&
-    !window.shaded &&
-    !window.minimized &&
-    (window.sticky || desktop.currentWorkspaceId === window.workspaceId);
+  const active = isTerminalWindowActive(window, desktop);
   const activeRef = useRef(active);
   const interactiveRef = useRef(interactive && active);
+  const focusOnConnectRef = useRef(false);
+  const refitRef = useRef<(() => void) | null>(null);
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState<TerminalState>({ phase: 'connecting' });
   const [size, setSize] = useState(DEFAULT_TERMINAL_SIZE);
+  const [fontSize, setFontSizeState] = useState(() => readTerminalFontSize());
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
   const [hasSelection, setHasSelection] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [ctrlActive, setCtrlActive] = useState(false);
@@ -101,6 +123,32 @@ export function useShellTerminalSession<
     else if (!active) terminal.current?.blur();
   }, [active, interactive, mayFocus]);
 
+  const setTerminalFontSize = useCallback((next: number) => {
+    const clamped = clampTerminalFontSize(next);
+    if (clamped === fontSizeRef.current) return false;
+    fontSizeRef.current = clamped;
+    setFontSizeState(clamped);
+    writeTerminalFontSize(clamped);
+    if (terminal.current) {
+      terminal.current.options.fontSize = clamped;
+      refitRef.current?.();
+    }
+    return true;
+  }, []);
+
+  const zoomIn = useCallback(
+    async () => setTerminalFontSize(fontSizeRef.current + 1),
+    [setTerminalFontSize],
+  );
+  const zoomOut = useCallback(
+    async () => setTerminalFontSize(fontSizeRef.current - 1),
+    [setTerminalFontSize],
+  );
+  const resetZoom = useCallback(
+    async () => setTerminalFontSize(DEFAULT_TERMINAL_FONT_SIZE),
+    [setTerminalFontSize],
+  );
+
   useEffect(() => {
     const host = screen.current;
     if (!host) return;
@@ -108,8 +156,11 @@ export function useShellTerminalSession<
     setState({ phase: 'connecting' });
     setFeedback('');
     setHasSelection(false);
-    const { term, observeSize } = createShellTerminal(host);
+    const { term, observeSize, refit } = createShellTerminal(host, {
+      fontSize: fontSizeRef.current,
+    });
     terminal.current = term;
+    refitRef.current = refit;
     const connection = createSession({
       term,
       onState: (next) => {
@@ -118,6 +169,23 @@ export function useShellTerminalSession<
         term.options.disableStdin =
           next.phase !== 'connected' || !interactiveRef.current;
         setState(next);
+        if (next.phase === 'connected' && focusOnConnectRef.current) {
+          focusOnConnectRef.current = false;
+          if (
+            activeRef.current &&
+            interactiveRef.current &&
+            mayFocus() &&
+            canTransferWindowFocus(host)
+          ) {
+            term.focus();
+          }
+        } else if (
+          next.phase === 'error' ||
+          next.phase === 'unsupported' ||
+          next.phase === 'ended'
+        ) {
+          focusOnConnectRef.current = false;
+        }
       },
       onInputRejected: () =>
         setFeedback(
@@ -133,6 +201,18 @@ export function useShellTerminalSession<
       setSize,
       setHasSelection,
       setFeedback,
+      onZoomIn: () => {
+        if (fontSizeRef.current < MAX_TERMINAL_FONT_SIZE)
+          setTerminalFontSize(fontSizeRef.current + 1);
+      },
+      onZoomOut: () => {
+        if (fontSizeRef.current > MIN_TERMINAL_FONT_SIZE)
+          setTerminalFontSize(fontSizeRef.current - 1);
+      },
+      onZoomReset: () => {
+        if (fontSizeRef.current !== DEFAULT_TERMINAL_FONT_SIZE)
+          setTerminalFontSize(DEFAULT_TERMINAL_FONT_SIZE);
+      },
     });
     const stopObserving = observeSize(
       inputLabel,
@@ -141,6 +221,7 @@ export function useShellTerminalSession<
     );
     return () => {
       disposed = true;
+      refitRef.current = null;
       invalidatePaste();
       stopObserving();
       connection.dispose();
@@ -156,6 +237,7 @@ export function useShellTerminalSession<
     invalidatePaste,
     mayFocus,
     recordPasteInput,
+    setTerminalFontSize,
   ]);
 
   const copySelection = useCallback(async () => {
@@ -179,14 +261,18 @@ export function useShellTerminalSession<
   const restartSession = useCallback(async () => {
     const phase = session.current?.getSnapshot().phase;
     if (phase === 'connecting' || phase === 'connected') return false;
+    focusOnConnectRef.current = true;
     setGeneration((value) => value + 1);
     return true;
   }, []);
 
   const clear = useCallback(async () => {
-    terminal.current?.clear();
-    return !!terminal.current;
-  }, []);
+    const target = terminal.current;
+    if (!target) return false;
+    target.clear();
+    if (interactiveRef.current && mayFocus()) target.focus();
+    return true;
+  }, [mayFocus]);
 
   const interrupt = useCallback(async () => {
     const sent = session.current?.sendText('\u0003') ?? false;
@@ -217,6 +303,10 @@ export function useShellTerminalSession<
     state,
     setState,
     size,
+    fontSize,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     hasSelection,
     feedback,
     setFeedback,

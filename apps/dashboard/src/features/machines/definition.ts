@@ -4,6 +4,7 @@ import {
   type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { deferWindow } from '../../shared/desktop/defer-window';
+import { terminalViewMenu } from '../../shared/terminal/use-shell-terminal-commands';
 import { createMachinesMenu, guestTerminalSessionMenu } from './menus';
 
 const Machines = deferWindow(() =>
@@ -102,6 +103,11 @@ export function createGuestTerminalApp(
             command('Clear', 'terminal:clear'),
             command('Interrupt', 'terminal:interrupt'),
           ],
+        },
+        {
+          id: 'view',
+          label: 'View',
+          items: terminalViewMenu(commands, window.id),
         },
         {
           id: 'session',

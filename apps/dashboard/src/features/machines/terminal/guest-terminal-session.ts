@@ -1,6 +1,7 @@
 import {
   clampTerminalSize,
   DEFAULT_TERMINAL_SIZE,
+  type TerminalSize,
 } from '../../../shared/terminal/terminal-size';
 import { APIError } from '../../../shared/api/http';
 import {
@@ -34,6 +35,7 @@ export class GuestTerminalSession {
   private attempt = 0;
   private generation = 0;
   private size = DEFAULT_TERMINAL_SIZE;
+  private sentSize?: TerminalSize;
   private outputBytes = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private deadline?: ReturnType<typeof setTimeout>;
@@ -65,6 +67,7 @@ export class GuestTerminalSession {
   private disconnect() {
     clearTimeout(this.deadline);
     this.generation++;
+    this.sentSize = undefined;
     const socket = this.socket;
     this.socket = undefined;
     if (socket) {
@@ -217,12 +220,16 @@ export class GuestTerminalSession {
     this.size = clampTerminalSize(Math.floor(cols), Math.floor(rows));
     if (
       this.state.phase === 'connected' &&
-      this.socket?.readyState === WebSocket.OPEN
+      this.socket?.readyState === WebSocket.OPEN &&
+      (!this.sentSize ||
+        this.sentSize.cols !== this.size.cols ||
+        this.sentSize.rows !== this.size.rows)
     ) {
       try {
         this.socket.send(
           JSON.stringify({ resize: [this.size.cols, this.size.rows] }),
         );
+        this.sentSize = this.size;
       } catch {
         this.retry('Terminal resize could not be sent.');
       }

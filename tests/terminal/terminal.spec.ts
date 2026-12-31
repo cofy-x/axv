@@ -11,7 +11,6 @@ import {
 import {
   applicationMenu,
   encoded,
-  expectShellToolbar,
   marker,
   openTerminal,
   output,
@@ -38,10 +37,9 @@ test('Terminal streams ANSI and control bytes, interrupts jobs, and explicitly s
   await more.focus();
   await more.press('Enter');
   const sessionMenu = page.getByRole('menu', { name: 'Session', exact: true });
-  for (const name of ['Clear', 'Details', 'Paste text'])
+  for (const name of ['Clear', 'Details', 'Paste text', 'Interrupt'])
     await expect(menuItem(sessionMenu, name)).toBeVisible();
-  for (const name of ['Interrupt', 'New Session'])
-    await expect(menuItem(sessionMenu, name)).toHaveCount(0);
+  await expect(menuItem(sessionMenu, 'New Session')).toHaveCount(0);
   await expect(terminal.getByLabel('Host terminal input')).not.toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.ns-menu-layer')).toHaveCount(0);
@@ -304,11 +302,12 @@ test('Terminal exposes unavailable and failed connections without automatic retr
   await expect(terminal.getByRole('alert')).toContainText(
     'E2E unsupported host',
   );
-  await expectShellToolbar(terminal, 'Host shell', [
-    'Copy',
-    'New Session',
-    'More terminal actions',
-  ]);
+  await expect(terminal.locator('.terminal-toolbar')).toHaveCount(0);
+  const recoveryStatus = terminal.locator('.ns-status');
+  for (const label of ['Copy', 'New Session', 'More terminal actions'])
+    await expect(
+      recoveryStatus.getByRole('button', { name: label, exact: true }),
+    ).toBeInViewport();
   expect(requests).toBe(1);
   await page.unroute('**/api/terminal/info');
   await page.route('**/api/terminal/info', async (route) => {
@@ -337,12 +336,12 @@ test('Terminal exposes unavailable and failed connections without automatic retr
     'data-state',
     'connected',
   );
-  await expectShellToolbar(terminal, 'Host shell', [
-    'Copy',
-    'Paste',
-    'Interrupt',
-    'More terminal actions',
-  ]);
+  await expect(terminal.locator('.terminal-toolbar')).toHaveCount(0);
+  const connectedStatus = terminal.locator('.ns-status');
+  for (const label of ['Copy', 'Paste', 'More terminal actions'])
+    await expect(
+      connectedStatus.getByRole('button', { name: label, exact: true }),
+    ).toBeInViewport();
 });
 
 test('Unicode paste and IME composition reach the host as exact UTF-8', async ({

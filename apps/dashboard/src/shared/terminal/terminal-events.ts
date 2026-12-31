@@ -18,6 +18,9 @@ interface TerminalEventOptions {
   setSize: (size: TerminalSize) => void;
   setHasSelection: (selected: boolean) => void;
   setFeedback: (message: string) => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomReset?: () => void;
 }
 
 export function bindTerminalEvents(
@@ -62,15 +65,41 @@ export function bindTerminalEvents(
     if (disposed || isDesktopTerminalKey(event)) return false;
     event.stopPropagation();
     if (!options.interactiveRef.current) return false;
-    if (
-      event.type === 'keydown' &&
-      term.hasSelection() &&
-      event.key.toLowerCase() === 'c' &&
-      (event.metaKey || (event.ctrlKey && event.shiftKey))
-    ) {
-      event.preventDefault();
-      void copySelection();
-      return false;
+    if (event.type === 'keydown') {
+      if (
+        term.hasSelection() &&
+        event.key.toLowerCase() === 'c' &&
+        (event.metaKey || (event.ctrlKey && event.shiftKey))
+      ) {
+        event.preventDefault();
+        void copySelection();
+        return false;
+      }
+      if (
+        ((event.metaKey && !event.ctrlKey) ||
+          (event.ctrlKey && event.shiftKey)) &&
+        !event.altKey
+      ) {
+        if (event.key === '+' || event.key === '=') {
+          if (options.onZoomIn) {
+            event.preventDefault();
+            options.onZoomIn();
+            return false;
+          }
+        } else if (event.key === '-' || event.key === '_') {
+          if (options.onZoomOut) {
+            event.preventDefault();
+            options.onZoomOut();
+            return false;
+          }
+        } else if (event.key === '0' || event.key === ')') {
+          if (options.onZoomReset) {
+            event.preventDefault();
+            options.onZoomReset();
+            return false;
+          }
+        }
+      }
     }
     return true;
   });

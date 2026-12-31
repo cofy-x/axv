@@ -90,6 +90,20 @@ describe('host terminal sessions', () => {
     expect(socket.send).toHaveBeenCalledExactlyOnceWith('{"resize":[91,30]}');
   });
 
+  it('skips duplicate resize frames when dimensions are unchanged', async () => {
+    const { session, socket } = harness();
+    session.resize(100, 30);
+    await session.start();
+    socket.ready();
+    session.resize(100, 30);
+    session.resize(100.9, 30.4);
+    expect(socket.send).not.toHaveBeenCalled();
+    session.resize(110, 32);
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith('{"resize":[110,32]}');
+    session.resize(110, 32);
+    expect(socket.send).toHaveBeenCalledOnce();
+  });
+
   it('reports an unsupported host without opening a websocket', async () => {
     const { session, options } = harness({
       getInfo: async () => ({

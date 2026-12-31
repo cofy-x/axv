@@ -1,7 +1,6 @@
 import { captureWorkArea, expectRect } from '../helpers/work-area-helpers';
 import {
   encoded,
-  expectShellToolbar,
   marker,
   openTerminal,
   output,
@@ -272,19 +271,19 @@ test('touch Terminal supports input, explicit controls and workspace restoration
   );
   await page.setViewportSize({ width: 320, height: 568 });
   const terminal = await openTerminal(page, true);
-  await expectShellToolbar(terminal, 'Host shell', [
-    'Copy',
-    'Paste',
-    'Interrupt',
-    'More terminal actions',
-  ]);
+  await expect(terminal.locator('.terminal-toolbar')).toHaveCount(0);
+  const statusBar = terminal.locator('.ns-status');
+  for (const label of ['Copy', 'Paste', 'More terminal actions'])
+    await expect(
+      statusBar.getByRole('button', { name: label, exact: true }),
+    ).toBeInViewport();
   const input = terminal.getByLabel('Host terminal input');
   await terminal.getByTestId('terminal-screen').tap();
   await expect(input).toBeFocused();
   await marker(terminal, 'touch-shell-ready');
   await run(terminal, `printf '${encoded('touch-cat')}\\n'; cat`);
   await expect(output(terminal)).toContainText('touch-cat');
-  await terminal.getByRole('button', { name: 'Interrupt', exact: true }).tap();
+  await terminal.getByRole('button', { name: 'Ctrl+C', exact: true }).tap();
   await marker(terminal, 'touch-interrupt-ok');
   await terminalAction(page, terminal, 'Clear', true);
   await expect(output(terminal)).not.toContainText('touch-cat');
@@ -298,11 +297,11 @@ test('touch Terminal supports input, explicit controls and workspace restoration
     'data-state',
     'ended',
   );
-  await expectShellToolbar(terminal, 'Host shell', [
-    'Copy',
-    'New Session',
-    'More terminal actions',
-  ]);
+  await expect(terminal.locator('.terminal-toolbar')).toHaveCount(0);
+  for (const label of ['Copy', 'New Session', 'More terminal actions'])
+    await expect(
+      statusBar.getByRole('button', { name: label, exact: true }),
+    ).toBeInViewport();
   await terminal
     .getByRole('button', { name: 'New Session', exact: true })
     .tap();

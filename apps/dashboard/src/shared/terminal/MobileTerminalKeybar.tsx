@@ -24,22 +24,59 @@ export function applyCtrlModifier(data: string): string | null {
   return null;
 }
 
-const KEYS: readonly { label: string; ariaLabel: string; sequence: string }[] =
-  [
-    { label: 'Esc', ariaLabel: 'Escape', sequence: '\x1b' },
-    { label: 'Tab', ariaLabel: 'Tab', sequence: '\t' },
-    { label: '^C', ariaLabel: 'Ctrl+C', sequence: '\x03' },
-    { label: '^D', ariaLabel: 'Ctrl+D', sequence: '\x04' },
-    { label: '↑', ariaLabel: 'Arrow Up', sequence: '\x1b[A' },
-    { label: '↓', ariaLabel: 'Arrow Down', sequence: '\x1b[B' },
-    { label: '←', ariaLabel: 'Arrow Left', sequence: '\x1b[D' },
-    { label: '→', ariaLabel: 'Arrow Right', sequence: '\x1b[C' },
-    { label: 'PgUp', ariaLabel: 'Send Page Up', sequence: '\x1b[5~' },
-    { label: 'PgDn', ariaLabel: 'Send Page Down', sequence: '\x1b[6~' },
-    { label: '/', ariaLabel: 'Slash', sequence: '/' },
-    { label: '-', ariaLabel: 'Dash', sequence: '-' },
-    { label: '↵', ariaLabel: 'Enter', sequence: '\r' },
-  ];
+type TouchKeyIconName =
+  'arrow-up' | 'arrow-down' | 'arrow-left' | 'arrow-right' | 'enter';
+
+function TouchKeyIcon({ icon }: { icon: TouchKeyIconName }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="miter"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {icon === 'arrow-up' ? (
+        <path d="M8 13V3.5M4 7.5 8 3.5l4 4" />
+      ) : icon === 'arrow-down' ? (
+        <path d="M8 3v9.5M4 8.5l4 4 4-4" />
+      ) : icon === 'arrow-left' ? (
+        <path d="M13 8H3.5M7.5 4 3.5 8l4 4" />
+      ) : icon === 'arrow-right' ? (
+        <path d="M3 8h9.5M8.5 4l4 4-4 4" />
+      ) : (
+        <path d="M13 3.5V9.5H3.5M6.5 6.5 3.5 9.5l3 3" />
+      )}
+    </svg>
+  );
+}
+
+interface TouchKeySpec {
+  label?: string;
+  icon?: TouchKeyIconName;
+  ariaLabel: string;
+  sequence: string;
+}
+
+const KEYS: readonly TouchKeySpec[] = [
+  { label: 'Esc', ariaLabel: 'Escape', sequence: '\x1b' },
+  { label: 'Tab', ariaLabel: 'Tab', sequence: '\t' },
+  { label: '^C', ariaLabel: 'Ctrl+C', sequence: '\x03' },
+  { label: '^D', ariaLabel: 'Ctrl+D', sequence: '\x04' },
+  { icon: 'arrow-up', ariaLabel: 'Arrow Up', sequence: '\x1b[A' },
+  { icon: 'arrow-down', ariaLabel: 'Arrow Down', sequence: '\x1b[B' },
+  { icon: 'arrow-left', ariaLabel: 'Arrow Left', sequence: '\x1b[D' },
+  { icon: 'arrow-right', ariaLabel: 'Arrow Right', sequence: '\x1b[C' },
+  { label: 'PgUp', ariaLabel: 'Send Page Up', sequence: '\x1b[5~' },
+  { label: 'PgDn', ariaLabel: 'Send Page Down', sequence: '\x1b[6~' },
+  { label: '/', ariaLabel: 'Slash', sequence: '/' },
+  { label: '-', ariaLabel: 'Dash', sequence: '-' },
+  { icon: 'enter', ariaLabel: 'Enter', sequence: '\r' },
+];
 
 export function MobileTerminalKeybar({
   disabled,
@@ -93,7 +130,7 @@ export function MobileTerminalKeybar({
           onPointerDown={keepFocus}
           onClick={() => onSend(key.sequence)}
         >
-          {key.label}
+          {key.icon ? <TouchKeyIcon icon={key.icon} /> : key.label}
         </button>
       ))}
     </div>

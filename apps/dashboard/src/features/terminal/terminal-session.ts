@@ -1,6 +1,7 @@
 import {
   attachmentSize,
   DEFAULT_TERMINAL_SIZE,
+  type TerminalSize,
 } from '../../shared/terminal/terminal-size';
 import type { TerminalSocket } from '../../shared/terminal/ws-buffers';
 import type { TerminalState } from '../../shared/terminal/terminal-state';
@@ -34,6 +35,7 @@ export class TerminalSession {
   private disposed = false;
   private ready = false;
   private size = DEFAULT_TERMINAL_SIZE;
+  private sentSize?: TerminalSize;
   private resizePending = false;
   private readonly input: TerminalInputQueue;
   private readonly output: TerminalOutputQueue;
@@ -49,6 +51,7 @@ export class TerminalSession {
         socket.send(
           JSON.stringify({ resize: [this.size.cols, this.size.rows] }),
         );
+        this.sentSize = this.size;
         this.resizePending = false;
       },
       onRejected: options.onInputRejected,
@@ -90,6 +93,8 @@ export class TerminalSession {
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       url.searchParams.set('cols', String(this.size.cols));
       url.searchParams.set('rows', String(this.size.rows));
+      this.sentSize = this.size;
+      this.resizePending = false;
       if (this.options.projectPath !== undefined)
         url.searchParams.set('projectPath', this.options.projectPath);
       const socket = this.options.createSocket(url.href);
@@ -124,8 +129,20 @@ export class TerminalSession {
   }
 
   resize(cols: number, rows: number) {
-    this.size = attachmentSize(cols, rows);
-    this.resizePending = true;
+    const next = attachmentSize(cols, rows);
+    if (
+      next.cols === this.size.cols &&
+      next.rows === this.size.rows &&
+      (!this.sentSize ||
+        (this.sentSize.cols === next.cols && this.sentSize.rows === next.rows))
+    ) {
+      return;
+    }
+    this.size = next;
+    this.resizePending =
+      !this.sentSize ||
+      this.sentSize.cols !== next.cols ||
+      this.sentSize.rows !== next.rows;
     this.input.flush();
   }
 
@@ -162,6 +179,8 @@ export class TerminalSession {
     clearTimeout(this.connectTimer);
     this.abort.abort();
     this.ready = false;
+    this.sentSize = undefined;
+    this.resizePending = false;
     this.input.clear();
     const socket = this.socket;
     this.socket = undefined;

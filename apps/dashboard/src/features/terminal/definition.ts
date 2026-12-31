@@ -4,6 +4,7 @@ import {
   type WindowCommands,
 } from '../../shared/desktop/window-commands';
 import { openTerminalWindow } from '../../shared/desktop/app-launchers';
+import { terminalViewMenu } from '../../shared/terminal/use-shell-terminal-commands';
 import { terminalSessionMenu } from './menus';
 import { TerminalWindow } from './TerminalWindow';
 
@@ -50,6 +51,11 @@ export function createTerminalApp(commands: WindowCommands): AppDefinition {
             command('Paste text', 'terminal:paste-text'),
             command('Clear', 'terminal:clear'),
           ],
+        },
+        {
+          id: 'view',
+          label: 'View',
+          items: terminalViewMenu(commands, window.id),
         },
         {
           id: 'session',

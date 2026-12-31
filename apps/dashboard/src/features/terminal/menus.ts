@@ -7,7 +7,7 @@ import {
 export function terminalSessionMenu(
   commands: WindowCommands,
   windowId: string,
-  { compact = false } = {},
+  { compact = false, includeInterrupt = false } = {},
 ): MenuItem[] {
   const command = bindWindowCommandMenu(commands, windowId);
   const items = [
@@ -21,5 +21,7 @@ export function terminalSessionMenu(
       command('Interrupt', 'terminal:interrupt'),
       command('New Session', 'terminal:new-session'),
     );
+  else if (includeInterrupt)
+    items.push({ separator: true }, command('Interrupt', 'terminal:interrupt'));
   return items;
 }

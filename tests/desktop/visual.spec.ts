@@ -112,13 +112,11 @@ for (const viewport of [
     await expect(
       terminal.getByRole('button', { name: /^Close / }),
     ).toBeInViewport();
-    await expect(
-      terminal.getByRole('button', { name: 'Interrupt', exact: true }),
-    ).toBeInViewport();
+    await expect(terminal.locator('.terminal-toolbar')).toHaveCount(0);
     for (const label of ['Copy', 'Paste', 'More terminal actions'])
       await expect(
         terminal
-          .locator('.terminal-toolbar')
+          .locator('.ns-status')
           .getByRole('button', { name: label, exact: true }),
       ).toBeInViewport();
     const capture = async (name: string) => {

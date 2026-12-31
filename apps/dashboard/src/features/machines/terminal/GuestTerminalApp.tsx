@@ -6,10 +6,14 @@ import {
   useVMFolderWindow,
 } from '../../../shared/desktop/vm-project-navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
+import { PixelIcon } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
-import { MobileTerminalKeybar } from '../../../shared/terminal/MobileTerminalKeybar';
+import { ShellTerminalView } from '../../../shared/terminal/ShellTerminalView';
+import {
+  shellTerminalContextMenu,
+  useShellTerminalCommands,
+} from '../../../shared/terminal/use-shell-terminal-commands';
 import { useShellTerminalSession } from '../../../shared/terminal/use-shell-terminal-session';
 import type { CreateShellSessionContext } from '../../../shared/terminal/use-shell-terminal-session';
 import { GuestTerminalSession } from './guest-terminal-session';
@@ -63,6 +67,10 @@ export function GuestTerminalApp({
     state,
     setState,
     size,
+    fontSize,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     hasSelection,
     feedback,
     setFeedback,
@@ -197,34 +205,25 @@ export function GuestTerminalApp({
     setFeedback,
   ]);
 
+  useShellTerminalCommands({
+    commands,
+    windowId: window.id,
+    phase: state.phase,
+    hasSelection,
+    fontSize,
+    copySelection,
+    pasteClipboard,
+    pasteText,
+    clear,
+    details,
+    interrupt,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+  });
+
   useEffect(() => {
     const unregister = [
-      commands.register(
-        window.id,
-        'terminal:copy',
-        copySelection,
-        hasSelection,
-      ),
-      commands.register(
-        window.id,
-        'terminal:paste',
-        pasteClipboard,
-        state.phase === 'connected',
-      ),
-      commands.register(
-        window.id,
-        'terminal:paste-text',
-        pasteText,
-        state.phase === 'connected',
-      ),
-      commands.register(window.id, 'terminal:clear', clear),
-      commands.register(window.id, 'terminal:details', details),
-      commands.register(
-        window.id,
-        'terminal:interrupt',
-        interrupt,
-        state.phase === 'connected',
-      ),
       commands.register(
         window.id,
         'guest-terminal:reconnect',
@@ -241,31 +240,35 @@ export function GuestTerminalApp({
     return () => {
       for (const cleanup of unregister) cleanup();
     };
-  }, [
-    commands,
-    window.id,
-    reconnect,
-    copySelection,
-    pasteClipboard,
-    pasteText,
-    clear,
-    details,
-    interrupt,
-    endSession,
-    live,
-    hostId,
-    hasSelection,
-    state.phase,
-  ]);
+  }, [commands, window.id, reconnect, endSession, live, hostId, state.phase]);
+
+  const statusLabel =
+    state.phase === 'connecting'
+      ? 'Attaching to guest shell…'
+      : state.phase === 'connected'
+        ? 'Connected'
+        : state.phase === 'ended'
+          ? 'Session ended'
+          : state.phase === 'unsupported'
+            ? 'Unavailable'
+            : 'Disconnected';
 
   return (
-    <div
-      className="terminal-app"
-      data-state={state.phase}
-      data-session-id={window.id}
-    >
-      <div className="app-toolbar terminal-toolbar shell-toolbar">
-        {folder ? (
+    <ShellTerminalView
+      windowId={window.id}
+      desktop={desktop}
+      interactive={interactive}
+      screenRef={screen}
+      terminalRef={terminal}
+      state={state}
+      size={size}
+      fontSize={fontSize}
+      hasSelection={hasSelection}
+      feedback={feedback}
+      ctrlActive={ctrlActive}
+      live={live}
+      toolbarLeading={
+        folder ? (
           <VMProjectSwitch
             current="terminal"
             files={opening ? undefined : () => void switchTo('files')}
@@ -273,97 +276,32 @@ export function GuestTerminalApp({
           />
         ) : (
           <PixelIcon name="guest-terminal" size={16} />
-        )}
-        <span
-          className="toolbar-caption"
-          title={projectPath ? 'Initial directory · ' + projectPath : undefined}
-        >
-          {projectPath ? <code>{projectPath}</code> : 'Guest shell'}
-        </span>
-        {!live && <Button onClick={() => void reconnect()}>Reconnect</Button>}
-        <IconButton
-          icon="copy"
-          label="Copy"
-          disabled={!hasSelection}
-          onClick={() => void copySelection()}
-        />
-        {live && (
-          <>
-            <IconButton
-              icon="paste"
-              label="Paste"
-              disabled={state.phase !== 'connected'}
-              onClick={() => void pasteClipboard()}
-            />
-            <Button
-              disabled={state.phase !== 'connected'}
-              onClick={() => void interrupt()}
-            >
-              Interrupt
-            </Button>
-          </>
-        )}
-        <IconButton
-          icon="more"
-          label="More guest terminal actions"
-          aria-haspopup="menu"
-          onClick={(event) => {
-            event.currentTarget.focus({ preventScroll: true });
-            const rect = event.currentTarget.getBoundingClientRect();
-            desktop.contextMenu(
-              guestTerminalSessionMenu(commands, window.id, { compact: true }),
-              { x: rect.left, y: rect.bottom },
-              { title: 'Session', ownerWindowId: window.id },
-            );
-          }}
-        />
-      </div>
-      {(state.message || feedback) && (
-        <div
-          className="terminal-message"
-          role={state.phase === 'ended' && !feedback ? 'status' : 'alert'}
-        >
-          <div className="terminal-message-body">
-            {state.message && <div>{state.message}</div>}
-            {feedback && feedback !== state.message && <div>{feedback}</div>}
-          </div>
-          {feedback && (
-            <Button
-              className="terminal-message-dismiss"
-              aria-label="Dismiss notice"
-              title="Dismiss notice"
-              onClick={() => setFeedback('')}
-            >
-              ×
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="terminal-screen" data-testid="terminal-screen">
-        <div className="terminal-emulator" ref={screen} />
-      </div>
-      <MobileTerminalKeybar
-        disabled={state.phase !== 'connected'}
-        ctrlActive={ctrlActive}
-        onToggleCtrl={() => setCtrlActive((current) => !current)}
-        onSend={sendKeybarSequence}
-      />
-      <StatusBar>
-        <span data-testid="terminal-status" data-state={state.phase}>
-          {state.phase === 'connecting'
-            ? 'Attaching to guest shell…'
-            : state.phase === 'connected'
-              ? 'Connected'
-              : state.phase === 'ended'
-                ? 'Session ended'
-                : state.phase === 'unsupported'
-                  ? 'Unavailable'
-                  : 'Disconnected'}
-        </span>
-        <span>
-          {size.cols} × {size.rows}
-        </span>
-      </StatusBar>
-    </div>
+        )
+      }
+      caption={projectPath ? <code>{projectPath}</code> : 'Guest shell'}
+      captionTitle={
+        projectPath ? 'Initial directory · ' + projectPath : undefined
+      }
+      restartLabel="Reconnect"
+      moreLabel="More guest terminal actions"
+      statusLabel={statusLabel}
+      onDismissFeedback={() => setFeedback('')}
+      onCopy={() => void copySelection()}
+      onPaste={() => void pasteClipboard()}
+      onInterrupt={() => void interrupt()}
+      onRestart={() => void reconnect()}
+      onToggleCtrl={() => setCtrlActive((current) => !current)}
+      onSendKeybar={sendKeybarSequence}
+      buildMoreMenu={() =>
+        guestTerminalSessionMenu(commands, window.id, { compact: true })
+      }
+      buildContextMenu={() =>
+        shellTerminalContextMenu(commands, window.id, {
+          live,
+          restartLabel: 'Reconnect',
+          restartCommand: 'guest-terminal:reconnect',
+        })
+      }
+    />
   );
 }

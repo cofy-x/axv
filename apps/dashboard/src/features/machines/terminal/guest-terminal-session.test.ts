@@ -189,4 +189,19 @@ describe('guest terminal attachment identity', () => {
     expect(lookup).toHaveBeenCalledOnce();
     expect(socket.close).toHaveBeenCalledOnce();
   });
+
+  it('skips duplicate resize frames when dimensions are unchanged', async () => {
+    const { session } = harness();
+    session.resize(90, 28);
+    await session.start();
+    const socket = FakeSocket.instances[0];
+    socket.ready();
+    expect(socket.send).toHaveBeenCalledExactlyOnceWith('{"resize":[90,28]}');
+    session.resize(90, 28);
+    session.resize(90.8, 28.2);
+    expect(socket.send).toHaveBeenCalledOnce();
+    session.resize(120, 40);
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    expect(socket.send).toHaveBeenLastCalledWith('{"resize":[120,40]}');
+  });
 });

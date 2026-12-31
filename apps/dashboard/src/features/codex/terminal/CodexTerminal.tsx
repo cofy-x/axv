@@ -19,6 +19,7 @@ import {
 import { useVMFolderWindow } from '../../../shared/desktop/vm-project-navigation';
 import { useWindowCommands } from '../../../shared/desktop/WindowCommandsContext';
 import { useTerminalPaste } from '../../../shared/terminal/use-terminal-paste';
+import { isTerminalWindowActive } from '../../../shared/terminal/use-shell-terminal-session';
 import {
   applyCtrlModifier,
   MobileTerminalKeybar,
@@ -63,11 +64,7 @@ export function CodexTerminal({
   const screen = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const connection = useRef<CodexConnection | null>(null);
-  const active =
-    desktop.activeWindowId === window.id &&
-    !window.shaded &&
-    !window.minimized &&
-    (window.sticky || desktop.currentWorkspaceId === window.workspaceId);
+  const active = isTerminalWindowActive(window, desktop);
   const activeRef = useRef(active);
   const interactiveRef = useRef(interactive && active);
   const mounted = useRef(false);

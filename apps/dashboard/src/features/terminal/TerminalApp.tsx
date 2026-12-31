@@ -1,9 +1,12 @@
 import { useCallback, useEffect } from 'react';
-import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
 import { useWindowCommands } from '../../shared/desktop/WindowCommandsContext';
 import { confirmDialog } from '../../shared/desktop/dialogs';
-import { MobileTerminalKeybar } from '../../shared/terminal/MobileTerminalKeybar';
+import { ShellTerminalView } from '../../shared/terminal/ShellTerminalView';
+import {
+  shellTerminalContextMenu,
+  useShellTerminalCommands,
+} from '../../shared/terminal/use-shell-terminal-commands';
 import { useShellTerminalSession } from '../../shared/terminal/use-shell-terminal-session';
 import type { CreateShellSessionContext } from '../../shared/terminal/use-shell-terminal-session';
 import { TerminalSession } from './terminal-session';
@@ -35,9 +38,14 @@ export function TerminalApp({
   );
   const {
     screen,
+    terminal,
     session,
     state,
     size,
+    fontSize,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     hasSelection,
     feedback,
     setFeedback,
@@ -123,150 +131,97 @@ export function TerminalApp({
     return true;
   }, [desktop, projectPath, state.shell]);
 
-  useEffect(() => {
-    const unregister = [
-      commands.register(window.id, 'terminal:new-session', newSession, !live),
-      commands.register(
-        window.id,
-        'terminal:copy',
-        copySelection,
-        hasSelection,
-      ),
-      commands.register(
-        window.id,
-        'terminal:paste',
-        pasteClipboard,
-        state.phase === 'connected',
-      ),
-      commands.register(
-        window.id,
-        'terminal:paste-text',
-        pasteText,
-        state.phase === 'connected',
-      ),
-      commands.register(window.id, 'terminal:clear', clear),
-      commands.register(window.id, 'terminal:details', details),
-      commands.register(
-        window.id,
-        'terminal:interrupt',
-        interrupt,
-        state.phase === 'connected',
-      ),
-    ];
-    return () => {
-      for (const cleanup of unregister) cleanup();
-    };
-  }, [
+  useShellTerminalCommands({
     commands,
-    window.id,
-    newSession,
+    windowId: window.id,
+    phase: state.phase,
+    hasSelection,
+    fontSize,
     copySelection,
     pasteClipboard,
     pasteText,
     clear,
     details,
     interrupt,
-    live,
-    hasSelection,
-    state.phase,
-  ]);
+    zoomIn,
+    zoomOut,
+    resetZoom,
+  });
+
+  useEffect(
+    () =>
+      commands.register(window.id, 'terminal:new-session', newSession, !live),
+    [commands, window.id, newSession, live],
+  );
+
+  const statusLabel =
+    state.phase === 'connecting'
+      ? 'Starting host shell…'
+      : state.phase === 'connected'
+        ? 'Connected'
+        : state.phase === 'ended'
+          ? 'Session ended'
+          : state.phase === 'unsupported'
+            ? 'Unavailable'
+            : 'Disconnected';
+
+  const shellName = state.shell?.split(/[\\/]/).filter(Boolean).at(-1);
+  const projectName = projectPath?.split(/[\\/]/).filter(Boolean).at(-1);
+  const statusContext = projectName
+    ? `Host · ${projectName}`
+    : shellName
+      ? `Host · ${shellName}`
+      : 'Host';
+  const statusContextTitle = projectPath
+    ? `Initial directory · ${projectPath}`
+    : state.shell || 'Host filesystem';
 
   return (
-    <div
-      className="terminal-app"
-      data-state={state.phase}
-      data-session-id={window.id}
-      data-project-path={projectPath}
-    >
-      <div className="app-toolbar terminal-toolbar shell-toolbar">
-        <PixelIcon name="terminal" size={16} />
-        <span className="toolbar-caption">Host shell</span>
-        {!live && (
-          <Button onClick={() => void newSession()}>New Session</Button>
-        )}
-        <IconButton
-          icon="copy"
-          label="Copy"
-          disabled={!hasSelection}
-          onClick={() => void copySelection()}
-        />
-        {live && (
-          <>
-            <IconButton
-              icon="paste"
-              label="Paste"
-              disabled={state.phase !== 'connected'}
-              onClick={() => void pasteClipboard()}
-            />
-            <Button
-              disabled={state.phase !== 'connected'}
-              onClick={() => void interrupt()}
-            >
-              Interrupt
-            </Button>
-          </>
-        )}
-        <IconButton
-          icon="more"
-          label="More terminal actions"
-          aria-haspopup="menu"
-          onClick={(event) => {
-            event.currentTarget.focus({ preventScroll: true });
-            const rect = event.currentTarget.getBoundingClientRect();
-            desktop.contextMenu(
-              terminalSessionMenu(commands, window.id, { compact: true }),
-              { x: rect.left, y: rect.bottom },
-              { title: 'Session', ownerWindowId: window.id },
-            );
-          }}
-        />
-      </div>
-      {(state.message || feedback) && (
-        <div
-          className="terminal-message"
-          role={state.phase === 'ended' && !feedback ? 'status' : 'alert'}
-        >
-          <div className="terminal-message-body">
-            {state.message && <div>{state.message}</div>}
-            {feedback && feedback !== state.message && <div>{feedback}</div>}
-          </div>
-          {feedback && (
-            <Button
-              className="terminal-message-dismiss"
-              aria-label="Dismiss notice"
-              title="Dismiss notice"
-              onClick={() => setFeedback('')}
-            >
-              ×
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="terminal-screen" data-testid="terminal-screen">
-        <div className="terminal-emulator" ref={screen} />
-      </div>
-      <MobileTerminalKeybar
-        disabled={state.phase !== 'connected'}
-        ctrlActive={ctrlActive}
-        onToggleCtrl={() => setCtrlActive((current) => !current)}
-        onSend={sendKeybarSequence}
-      />
-      <StatusBar>
-        <span data-testid="terminal-status" data-state={state.phase}>
-          {state.phase === 'connecting'
-            ? 'Starting host shell…'
-            : state.phase === 'connected'
-              ? 'Connected'
-              : state.phase === 'ended'
-                ? 'Session ended'
-                : state.phase === 'unsupported'
-                  ? 'Unavailable'
-                  : 'Disconnected'}
-        </span>
-        <span>
-          {size.cols} × {size.rows}
-        </span>
-      </StatusBar>
-    </div>
+    <ShellTerminalView
+      windowId={window.id}
+      desktop={desktop}
+      interactive={interactive}
+      projectPath={projectPath}
+      screenRef={screen}
+      terminalRef={terminal}
+      state={state}
+      size={size}
+      fontSize={fontSize}
+      hasSelection={hasSelection}
+      feedback={feedback}
+      ctrlActive={ctrlActive}
+      live={live}
+      minimalChrome
+      statusContext={statusContext}
+      statusContextTitle={statusContextTitle}
+      toolbarLeading={null}
+      caption="Host shell"
+      captionTitle={
+        projectPath ? `Initial directory · ${projectPath}` : undefined
+      }
+      restartLabel="New Session"
+      moreLabel="More terminal actions"
+      statusLabel={statusLabel}
+      onDismissFeedback={() => setFeedback('')}
+      onCopy={() => void copySelection()}
+      onPaste={() => void pasteClipboard()}
+      onInterrupt={() => void interrupt()}
+      onRestart={() => void newSession()}
+      onToggleCtrl={() => setCtrlActive((current) => !current)}
+      onSendKeybar={sendKeybarSequence}
+      buildMoreMenu={() =>
+        terminalSessionMenu(commands, window.id, {
+          compact: true,
+          includeInterrupt: true,
+        })
+      }
+      buildContextMenu={() =>
+        shellTerminalContextMenu(commands, window.id, {
+          live,
+          restartLabel: 'New Session',
+          restartCommand: 'terminal:new-session',
+        })
+      }
+    />
   );
 }

@@ -35,13 +35,13 @@ export const TERMINAL_THEME = {
 
 export function createShellTerminal(
   host: HTMLElement,
-  options?: { scrollback?: number },
+  options?: { scrollback?: number; fontSize?: number },
 ) {
   const term = new Terminal({
     fontFamily:
       getComputedStyle(host).getPropertyValue('--ns-mono').trim() ||
       '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
-    fontSize: 13,
+    fontSize: options?.fontSize ?? 13,
     lineHeight: 1.15,
     cursorBlink: true,
     scrollback: options?.scrollback ?? 5000,
@@ -51,6 +51,7 @@ export function createShellTerminal(
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  let activeRefit: (() => void) | undefined;
 
   function observeSize(
     inputLabel: string,
@@ -71,21 +72,26 @@ export function createShellTerminal(
           opened = true;
           term.textarea?.setAttribute('aria-label', inputLabel);
         }
+        let changed = false;
         const dimensions = fit.proposeDimensions();
         if (dimensions) {
           const { cols, rows } = clampTerminalSize(
             dimensions.cols,
             dimensions.rows,
           );
-          term.resize(cols, rows);
+          if (cols !== term.cols || rows !== term.rows) {
+            term.resize(cols, rows);
+            changed = true;
+          }
         }
-        connection.resize(term.cols, term.rows);
+        if (firstOpen || changed) connection.resize(term.cols, term.rows);
         void connection.start();
         if (firstOpen && mayFocus() && canTransferWindowFocus(host))
           term.focus();
       });
     }
 
+    activeRefit = fitScreen;
     const observer = new ResizeObserver(fitScreen);
     observer.observe(host);
     fitScreen();
@@ -94,10 +100,11 @@ export function createShellTerminal(
     });
     return () => {
       disposed = true;
+      if (activeRefit === fitScreen) activeRefit = undefined;
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }
 
-  return { term, observeSize };
+  return { term, observeSize, refit: () => activeRefit?.() };
 }

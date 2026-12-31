@@ -31,6 +31,9 @@ function setup() {
     setSize: vi.fn(),
     setHasSelection: vi.fn(),
     setFeedback: vi.fn(),
+    onZoomIn: vi.fn(),
+    onZoomOut: vi.fn(),
+    onZoomReset: vi.fn(),
   };
   const unbind = bindTerminalEvents(
     term as unknown as Terminal,
@@ -96,4 +99,53 @@ it('leaves desktop shortcuts alone and copies only an interactive selection', as
   unbind();
   await Promise.resolve();
   expect(options.setFeedback).toHaveBeenCalledOnce();
+});
+
+it('handles zoom shortcuts without intercepting plain Ctrl+- or Ctrl+=', () => {
+  const { term, options } = setup();
+  const key = term.attachCustomKeyEventHandler.mock.calls[0][0];
+  const makeEvent = (overrides: Partial<KeyboardEvent>) =>
+    ({
+      type: 'keydown',
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      ...overrides,
+    }) as unknown as KeyboardEvent;
+
+  const zoomIn = makeEvent({ key: '=', metaKey: true });
+  expect(key(zoomIn)).toBe(false);
+  expect(zoomIn.preventDefault).toHaveBeenCalledOnce();
+  expect(options.onZoomIn).toHaveBeenCalledOnce();
+
+  const zoomInCtrlShift = makeEvent({
+    key: '+',
+    ctrlKey: true,
+    shiftKey: true,
+  });
+  expect(key(zoomInCtrlShift)).toBe(false);
+  expect(options.onZoomIn).toHaveBeenCalledTimes(2);
+
+  const zoomOut = makeEvent({ key: '-', metaKey: true });
+  expect(key(zoomOut)).toBe(false);
+  expect(zoomOut.preventDefault).toHaveBeenCalledOnce();
+  expect(options.onZoomOut).toHaveBeenCalledOnce();
+
+  const zoomReset = makeEvent({ key: '0', metaKey: true });
+  expect(key(zoomReset)).toBe(false);
+  expect(zoomReset.preventDefault).toHaveBeenCalledOnce();
+  expect(options.onZoomReset).toHaveBeenCalledOnce();
+
+  const ctrlDash = makeEvent({ key: '-', ctrlKey: true });
+  expect(key(ctrlDash)).toBe(true);
+  expect(ctrlDash.preventDefault).not.toHaveBeenCalled();
+  expect(options.onZoomOut).toHaveBeenCalledOnce();
+
+  const ctrlEquals = makeEvent({ key: '=', ctrlKey: true });
+  expect(key(ctrlEquals)).toBe(true);
+  expect(ctrlEquals.preventDefault).not.toHaveBeenCalled();
+  expect(options.onZoomIn).toHaveBeenCalledTimes(2);
 });
