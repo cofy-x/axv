@@ -10,15 +10,11 @@ export type VMProjectRecoverySeed = {
   error: string;
 };
 
-export type StateUpdater<T> = T | ((prev: T) => T);
-
-export function applyUpdater<T>(current: T, next: StateUpdater<T>): T {
-  return typeof next === 'function' ? (next as (prev: T) => T)(current) : next;
-}
+export type ToolNotice = '' | 'recovery' | 'error' | 'working';
 
 export interface VMProjectFilesState {
-  previewNotice: '' | 'recovery' | 'error' | 'working';
-  backupNotice: '' | 'recovery' | 'error' | 'working';
+  previewNotice: ToolNotice;
+  backupNotice: ToolNotice;
   githubNotice: '' | 'error' | 'working';
   pendingRecovery: VMFileDraft | null;
   blockedRecovery: boolean;
@@ -36,12 +32,32 @@ export interface VMProjectFilesState {
   composing: boolean;
 }
 
-export type VMProjectFilesAction = {
-  [K in keyof VMProjectFilesState]: {
-    type: K;
-    value: StateUpdater<VMProjectFilesState[K]>;
-  };
-}[keyof VMProjectFilesState];
+export type VMProjectFilesAction =
+  | { type: 'setPreviewNotice'; notice: ToolNotice }
+  | { type: 'setBackupNotice'; notice: ToolNotice }
+  | { type: 'setGitHubNotice'; notice: '' | 'error' | 'working' }
+  | { type: 'restoreDraft'; draft: VMFileDraft }
+  | { type: 'discardRecovery' }
+  | { type: 'clearBlockedRecovery' }
+  | { type: 'startRead' }
+  | { type: 'readSucceeded'; editor: VMFileEditorState }
+  | { type: 'readFailed'; error: VMProjectFileError }
+  | { type: 'startEditing'; path: string }
+  | { type: 'applyEditorChange'; text: string }
+  | { type: 'applyObservedUpdate'; editor: VMFileEditorState }
+  | { type: 'finishEditing' }
+  | { type: 'startSave' }
+  | { type: 'saveSucceeded'; savedText: string; sha256: string }
+  | { type: 'saveFailed'; error: VMProjectFileError }
+  | { type: 'resetForNavigation' }
+  | { type: 'resetForReload' }
+  | { type: 'resetForReconnect' }
+  | { type: 'prepareCreatedFile'; path: string }
+  | { type: 'setDraftError'; error: string }
+  | { type: 'setError'; error: VMProjectFileError | null }
+  | { type: 'setFeedback'; feedback: VMProjectFeedback | null }
+  | { type: 'setComposing'; composing: boolean }
+  | { type: 'bumpRefresh' };
 
 export function createInitialVMProjectFilesState(
   recovery: VMProjectRecoverySeed,
@@ -67,14 +83,8 @@ export function createInitialVMProjectFilesState(
   };
 }
 
-function updateField<K extends keyof VMProjectFilesState>(
-  state: VMProjectFilesState,
-  field: K,
-  value: StateUpdater<VMProjectFilesState[K]>,
-): VMProjectFilesState {
-  const next = applyUpdater(state[field], value);
-  if (Object.is(next, state[field])) return state;
-  return { ...state, [field]: next };
+export function isVMFileDirty(editor: VMFileEditorState | null): boolean {
+  return !!editor && editor.text !== editor.saved;
 }
 
 export function vmProjectFilesReducer(
@@ -82,86 +92,167 @@ export function vmProjectFilesReducer(
   action: VMProjectFilesAction,
 ): VMProjectFilesState {
   switch (action.type) {
-    case 'previewNotice':
-      return updateField(state, 'previewNotice', action.value);
-    case 'backupNotice':
-      return updateField(state, 'backupNotice', action.value);
-    case 'githubNotice':
-      return updateField(state, 'githubNotice', action.value);
-    case 'pendingRecovery':
-      return updateField(state, 'pendingRecovery', action.value);
-    case 'blockedRecovery':
-      return updateField(state, 'blockedRecovery', action.value);
-    case 'draftError':
-      return updateField(state, 'draftError', action.value);
-    case 'reconnect':
-      return updateField(state, 'reconnect', action.value);
-    case 'originalBinding':
-      return updateField(state, 'originalBinding', action.value);
-    case 'editor':
-      return updateField(state, 'editor', action.value);
-    case 'manualFile':
-      return updateField(state, 'manualFile', action.value);
-    case 'saving':
-      return updateField(state, 'saving', action.value);
-    case 'reading':
-      return updateField(state, 'reading', action.value);
-    case 'readRequest':
-      return updateField(state, 'readRequest', action.value);
-    case 'refresh':
-      return updateField(state, 'refresh', action.value);
-    case 'error':
-      return updateField(state, 'error', action.value);
-    case 'feedback':
-      return updateField(state, 'feedback', action.value);
-    case 'composing':
-      return updateField(state, 'composing', action.value);
-  }
-}
+    case 'setPreviewNotice':
+      return state.previewNotice === action.notice
+        ? state
+        : { ...state, previewNotice: action.notice };
 
-export function createVMProjectFilesSetters(
-  dispatch: (action: VMProjectFilesAction) => void,
-) {
-  return {
-    setPreviewNotice: (
-      value: StateUpdater<VMProjectFilesState['previewNotice']>,
-    ) => dispatch({ type: 'previewNotice', value }),
-    setBackupNotice: (
-      value: StateUpdater<VMProjectFilesState['backupNotice']>,
-    ) => dispatch({ type: 'backupNotice', value }),
-    setGitHubNotice: (
-      value: StateUpdater<VMProjectFilesState['githubNotice']>,
-    ) => dispatch({ type: 'githubNotice', value }),
-    setPendingRecovery: (
-      value: StateUpdater<VMProjectFilesState['pendingRecovery']>,
-    ) => dispatch({ type: 'pendingRecovery', value }),
-    setBlockedRecovery: (
-      value: StateUpdater<VMProjectFilesState['blockedRecovery']>,
-    ) => dispatch({ type: 'blockedRecovery', value }),
-    setDraftError: (value: StateUpdater<VMProjectFilesState['draftError']>) =>
-      dispatch({ type: 'draftError', value }),
-    setReconnect: (value: StateUpdater<VMProjectFilesState['reconnect']>) =>
-      dispatch({ type: 'reconnect', value }),
-    setOriginalBinding: (
-      value: StateUpdater<VMProjectFilesState['originalBinding']>,
-    ) => dispatch({ type: 'originalBinding', value }),
-    setEditor: (value: StateUpdater<VMProjectFilesState['editor']>) =>
-      dispatch({ type: 'editor', value }),
-    setManualFile: (value: StateUpdater<VMProjectFilesState['manualFile']>) =>
-      dispatch({ type: 'manualFile', value }),
-    setSaving: (value: StateUpdater<VMProjectFilesState['saving']>) =>
-      dispatch({ type: 'saving', value }),
-    setReading: (value: StateUpdater<VMProjectFilesState['reading']>) =>
-      dispatch({ type: 'reading', value }),
-    setReadRequest: (value: StateUpdater<VMProjectFilesState['readRequest']>) =>
-      dispatch({ type: 'readRequest', value }),
-    setRefresh: (value: StateUpdater<VMProjectFilesState['refresh']>) =>
-      dispatch({ type: 'refresh', value }),
-    setError: (value: StateUpdater<VMProjectFilesState['error']>) =>
-      dispatch({ type: 'error', value }),
-    setFeedback: (value: StateUpdater<VMProjectFilesState['feedback']>) =>
-      dispatch({ type: 'feedback', value }),
-    setComposing: (value: StateUpdater<VMProjectFilesState['composing']>) =>
-      dispatch({ type: 'composing', value }),
-  };
+    case 'setBackupNotice':
+      return state.backupNotice === action.notice
+        ? state
+        : { ...state, backupNotice: action.notice };
+
+    case 'setGitHubNotice':
+      return state.githubNotice === action.notice
+        ? state
+        : { ...state, githubNotice: action.notice };
+
+    case 'restoreDraft':
+      return {
+        ...state,
+        originalBinding: action.draft.binding,
+        editor: action.draft.editor,
+        manualFile: action.draft.editor.path,
+        pendingRecovery: null,
+      };
+
+    case 'discardRecovery':
+      return state.pendingRecovery === null
+        ? state
+        : { ...state, pendingRecovery: null };
+
+    case 'clearBlockedRecovery':
+      return !state.blockedRecovery
+        ? state
+        : { ...state, blockedRecovery: false };
+
+    case 'startRead':
+      return { ...state, reading: true, error: null };
+
+    case 'readSucceeded':
+      return { ...state, reading: false, editor: action.editor };
+
+    case 'readFailed':
+      return { ...state, reading: false, error: action.error };
+
+    case 'startEditing':
+      return state.manualFile === action.path
+        ? state
+        : { ...state, manualFile: action.path };
+
+    case 'applyEditorChange':
+      if (!state.editor) return state;
+      return {
+        ...state,
+        editor: { ...state.editor, text: action.text },
+        feedback: null,
+      };
+
+    case 'applyObservedUpdate':
+      return {
+        ...state,
+        editor: action.editor,
+        feedback: { kind: 'automatic', message: 'Updated from VM.' },
+      };
+
+    case 'finishEditing':
+      if (!state.editor) return state;
+      return {
+        ...state,
+        editor: { ...state.editor, text: state.editor.saved },
+        manualFile: null,
+        feedback: null,
+      };
+
+    case 'startSave':
+      return { ...state, saving: true, error: null, feedback: null };
+
+    case 'saveSucceeded': {
+      if (!state.editor) return { ...state, saving: false };
+      const next: VMFileEditorState = {
+        ...state.editor,
+        saved: action.savedText,
+        sha256: action.sha256,
+      };
+      return {
+        ...state,
+        saving: false,
+        editor: next,
+        refresh: state.refresh + 1,
+        feedback: {
+          kind: 'action',
+          message:
+            next.text === next.saved
+              ? 'Saved in VM.'
+              : 'Snapshot saved in VM. Newer typing is unsaved.',
+        },
+      };
+    }
+
+    case 'saveFailed':
+      return { ...state, saving: false, error: action.error };
+
+    case 'resetForNavigation':
+      return {
+        ...state,
+        editor: null,
+        manualFile: null,
+        readRequest: state.readRequest + 1,
+        error: null,
+        feedback: null,
+      };
+
+    case 'resetForReload':
+      return {
+        ...state,
+        editor: null,
+        manualFile: null,
+        readRequest: state.readRequest + 1,
+        error: null,
+        feedback: null,
+      };
+
+    case 'resetForReconnect':
+      return {
+        ...state,
+        editor: null,
+        manualFile: null,
+        originalBinding: null,
+        error: null,
+        feedback: null,
+        reconnect: state.reconnect + 1,
+      };
+
+    case 'prepareCreatedFile':
+      return {
+        ...state,
+        editor: null,
+        manualFile: action.path,
+        readRequest: state.readRequest + 1,
+        feedback: { kind: 'action', message: `Created ${action.path} in VM.` },
+      };
+
+    case 'setDraftError':
+      return state.draftError === action.error
+        ? state
+        : { ...state, draftError: action.error };
+
+    case 'setError':
+      return Object.is(state.error, action.error)
+        ? state
+        : { ...state, error: action.error };
+
+    case 'setFeedback':
+      return Object.is(state.feedback, action.feedback)
+        ? state
+        : { ...state, feedback: action.feedback };
+
+    case 'setComposing':
+      return state.composing === action.composing
+        ? state
+        : { ...state, composing: action.composing };
+
+    case 'bumpRefresh':
+      return { ...state, refresh: state.refresh + 1 };
+  }
 }

@@ -1,43 +1,21 @@
 import './project-files.css';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import type { ComponentType } from 'react';
-import { Button, IconButton, PixelIcon, StatusBar } from '@cofy-x/axv-nextstep';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, IconButton, StatusBar } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
-import { canTransferWindowFocus } from '../../shared/desktop/focus-transfer';
 import { useDesktopResource as useResource } from '../../shared/api/useDesktopResource';
 import { isMarkdownFilename } from './markdown-filename';
-import type { MarkdownPreviewProps } from '../../shared/markdown';
 import { CodeEditor, preloadCodeEditor } from '../../shared/code-editor';
 import { projectsAPI } from '../../shared/domains/projects/api';
-import {
-  openCodexHostFolder,
-  openTerminalWindow,
-  openWorkflows,
-} from '../../shared/desktop/app-launchers';
 import { projectFileLocation } from './navigation';
+import { HostProjectToolbar } from './HostProjectToolbar';
+import {
+  MarkdownFilePreview,
+  preloadMarkdownPreview,
+} from './shared/MarkdownFilePreview';
+import { ProjectDirectoryList } from './shared/ProjectDirectoryList';
+import { useCompactPaneFocus } from './shared/useCompactPaneFocus';
+import { useMountedRef } from './shared/useMountedRef';
 import { useStickyListing } from './shared/useStickyListing';
-
-function MarkdownPreviewUnavailable() {
-  return (
-    <p role="alert">
-      Markdown preview could not load. Choose Source to read this file.
-    </p>
-  );
-}
-
-const loadMarkdown = () =>
-  import('../../shared/markdown').then(
-    ({ MarkdownPreview }) => ({ default: MarkdownPreview }),
-    () => ({ default: MarkdownPreviewUnavailable }),
-  );
-const MarkdownPreview = lazy<ComponentType<MarkdownPreviewProps>>(loadMarkdown);
 
 export function HostProjectFiles({
   window,
@@ -62,9 +40,8 @@ export function HostProjectFiles({
       : !!file;
   const directory = useRef<HTMLElement>(null);
   const preview = useRef<HTMLElement>(null);
-  const previewFocusLocation = useRef<string | null>(null);
   const returnToDirectory = useRef(false);
-  const mounted = useRef(false);
+  const mounted = useMountedRef();
   const downloadPending = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const [raw, setRaw] = useState(false);
@@ -102,60 +79,19 @@ export function HostProjectFiles({
 
   useEffect(() => {
     if (!file) return;
-    if (showMarkdown) void loadMarkdown();
+    if (showMarkdown) preloadMarkdownPreview();
     else preloadCodeEditor(file);
   }, [file, showMarkdown]);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!reading) previewFocusLocation.current = null;
-    if (!interactive) return;
-    if (
-      reading &&
-      previewFocusLocation.current !== file &&
-      directory.current?.getClientRects().length === 0 &&
-      canTransferWindowFocus(preview.current, directory.current)
-    ) {
-      previewFocusLocation.current = file;
-      preview.current?.focus({ preventScroll: true });
-    } else if (!reading && returnToDirectory.current) {
-      const selected = directory.current?.querySelector<HTMLButtonElement>(
-        '[aria-current="true"]',
-      );
-      const destination = selected || directory.current;
-      if (canTransferWindowFocus(destination, preview.current)) {
-        returnToDirectory.current = false;
-        destination?.focus({ preventScroll: true });
-      }
-    }
-  }, [reading, file, interactive]);
-
-  useEffect(() => {
-    const surface = directory.current?.parentElement;
-    if (!interactive || !surface) return;
-    let compact = directory.current?.getClientRects().length === 0;
-    const observer = new ResizeObserver(() => {
-      const next = directory.current?.getClientRects().length === 0;
-      if (
-        next &&
-        !compact &&
-        reading &&
-        canTransferWindowFocus(preview.current, directory.current)
-      ) {
-        previewFocusLocation.current = file;
-        preview.current?.focus({ preventScroll: true });
-      }
-      compact = next;
-    });
-    observer.observe(surface);
-    return () => observer.disconnect();
-  }, [interactive, reading, file]);
+  useCompactPaneFocus({
+    interactive: !!interactive,
+    reading,
+    file,
+    directory,
+    preview,
+    returnToDirectory,
+    trackPreviewLocation: true,
+  });
 
   async function download(path: string) {
     if (!mounted.current || !path || downloadPending.current) return;
@@ -175,120 +111,19 @@ export function HostProjectFiles({
 
   return (
     <div className="project-browser">
-      <div className="app-toolbar host-project-toolbar">
-        <div
-          className="project-browser-navigation"
-          role="group"
-          aria-label="Project navigation"
-        >
-          <IconButton
-            icon="up"
-            label="Up"
-            disabled={!folder}
-            onClick={() => navigate(folder.split('/').slice(0, -1).join('/'))}
-          />
-          <IconButton
-            icon="refresh"
-            label="Refresh"
-            onClick={() => setRefresh((value) => value + 1)}
-          />
-        </div>
-        <details className="project-location">
-          <summary className="ns-disclosure" title={folder || 'Project root'}>
-            <strong>Host</strong>
-            <PixelIcon name="folder" size={16} />
-            <span>{folder || 'Project root'}</span>
-            <span className="visually-hidden">Project details</span>
-          </summary>
-          <dl className="info-list">
-            {listingData && (
-              <>
-                <dt>Project name</dt>
-                <dd>{listingData.project.name}</dd>
-              </>
-            )}
-            <dt>Project directory</dt>
-            <dd>
-              <code>{listingData?.project.rootPath || 'Loading project…'}</code>
-            </dd>
-            <dt>Current folder</dt>
-            <dd>
-              <code>{folder || 'Project root'}</code>
-            </dd>
-            <dt>Registered project</dt>
-            <dd>
-              <code>{id}</code>
-            </dd>
-          </dl>
-        </details>
-        <div
-          className="project-browser-actions"
-          role="group"
-          aria-label="Project actions"
-        >
-          <IconButton
-            icon="more"
-            label="More project actions"
-            aria-haspopup="menu"
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              const rect = event.currentTarget.getBoundingClientRect();
-              const path = file;
-              const rootPath = listingData?.project.rootPath;
-              const activeDirectory = rootPath
-                ? folder
-                  ? `${rootPath.replace(/\/+$/, '')}/${folder}`
-                  : rootPath
-                : undefined;
-              desktop.contextMenu(
-                [
-                  ...(activeDirectory
-                    ? [
-                        {
-                          label: 'Open in Terminal',
-                          action: () =>
-                            openTerminalWindow(desktop, activeDirectory),
-                        },
-                        {
-                          label: 'Open in Codex',
-                          action: () =>
-                            openCodexHostFolder(desktop, activeDirectory),
-                        },
-                        {
-                          label: 'Project Workflows',
-                          action: () =>
-                            openWorkflows(desktop, { projectId: id }),
-                        },
-                        { separator: true },
-                      ]
-                    : []),
-                  ...(path
-                    ? [
-                        {
-                          label: downloading ? 'Downloading…' : 'Download',
-                          disabled: downloading,
-                          action: () => void download(path),
-                        },
-                        { separator: true },
-                      ]
-                    : []),
-                  {
-                    label: 'Projects',
-                    action: () => {
-                      if (mounted.current) desktop.openApp('project-files');
-                    },
-                  },
-                ],
-                { x: rect.left, y: rect.bottom },
-                {
-                  title: path.split('/').pop() || 'Project actions',
-                  ownerWindowId: window.id,
-                },
-              );
-            }}
-          />
-        </div>
-      </div>
+      <HostProjectToolbar
+        desktop={desktop}
+        windowId={window.id}
+        projectId={id}
+        project={listingData?.project}
+        folder={folder}
+        file={file}
+        downloading={downloading}
+        mounted={mounted}
+        onNavigateUp={() => navigate(folder.split('/').slice(0, -1).join('/'))}
+        onRefresh={() => setRefresh((value) => value + 1)}
+        onDownload={(path) => void download(path)}
+      />
       {(error || listing.error) && (
         <p className="project-error" role="alert">
           {error || listing.error}
@@ -300,77 +135,29 @@ export function HostProjectFiles({
         </p>
       )}
       <div className={`project-content${reading ? ' is-reading' : ''}`}>
-        <nav
-          className="project-directory"
-          aria-label="Project directory"
-          ref={directory}
-          tabIndex={-1}
-        >
-          <ul>
-            {listingData?.entries.map((entry) => (
-              <li key={entry.path}>
-                <button
-                  className={entry.path === file ? 'is-selected' : ''}
-                  aria-current={entry.path === file ? 'true' : undefined}
-                  title={
-                    entry.kind === 'symlink'
-                      ? `${entry.name} (symlink)`
-                      : entry.name
-                  }
-                  disabled={entry.kind === 'symlink'}
-                  onClick={(event) => {
-                    event.currentTarget.focus({ preventScroll: true });
-                    setError('');
-                    if (entry.kind === 'folder') navigate(entry.path);
-                    else
-                      desktop.updateWindowState(window.id, {
-                        file: entry.path,
-                        reading: true,
-                      });
-                  }}
-                >
-                  <PixelIcon
-                    size={16}
-                    name={entry.kind === 'folder' ? 'folder' : 'document'}
-                  />
-                  <span>
-                    {entry.name}
-                    {entry.kind === 'symlink' && ' (symlink)'}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!listingData && !listing.error && (
-            <p role="status">Loading directory…</p>
-          )}
-          {listingData?.entries.length === 0 && <p>This directory is empty.</p>}
-          <div className="project-pagination">
-            {cursor && (
-              <Button
-                onClick={() =>
-                  desktop.updateWindowState(window.id, { cursor: '' })
-                }
-              >
-                First page
-              </Button>
-            )}
-            {listingData?.nextCursor && (
-              <Button
-                onClick={() =>
-                  desktop.updateWindowState(window.id, {
-                    cursor: listingData.nextCursor!,
-                  })
-                }
-              >
-                Next page
-              </Button>
-            )}
-            {listingData?.truncated && !listingData.nextCursor && (
-              <p>Directory limit reached.</p>
-            )}
-          </div>
-        </nav>
+        <ProjectDirectoryList
+          ariaLabel="Project directory"
+          directoryRef={directory}
+          entries={listingData?.entries}
+          nextCursor={listingData?.nextCursor}
+          truncated={listingData?.truncated}
+          loading={!listingData && !listing.error}
+          file={file}
+          cursor={cursor}
+          showSymlinkTitle
+          onSelectEntry={(entry) => {
+            setError('');
+            if (entry.kind === 'folder') navigate(entry.path);
+            else
+              desktop.updateWindowState(window.id, {
+                file: entry.path,
+                reading: true,
+              });
+          }}
+          onCursorChange={(nextCursor) =>
+            desktop.updateWindowState(window.id, { cursor: nextCursor })
+          }
+        />
         <section
           className={`project-preview host-project-preview${selected && !showMarkdown ? ' project-code-preview' : ''}`}
           aria-label="Project file preview"
@@ -415,11 +202,7 @@ export function HostProjectFiles({
               ) : !selected ? (
                 <p role="status">Loading file…</p>
               ) : showMarkdown ? (
-                <Suspense
-                  fallback={<p role="status">Loading Markdown preview…</p>}
-                >
-                  <MarkdownPreview content={selected.content} />
-                </Suspense>
+                <MarkdownFilePreview content={selected.content} />
               ) : (
                 <CodeEditor
                   documentId={`${id}:${file}`}

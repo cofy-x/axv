@@ -15,7 +15,7 @@ import type {
   VMProjectPreview,
 } from './vm-preview-api';
 import { startPreviewPolling } from './preview-polling';
-import { replaceVMRecoveryRecord } from '../vm-workflow-recovery';
+import { useLockedRecoveryRecord } from '../useLockedRecoveryRecord';
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -45,30 +45,25 @@ export function VMProjectPreviews({
     hostId,
     projectId,
   ]);
-  const [recovery] = useState(() => {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(recoveryKey);
-      const value: unknown = raw === null ? null : JSON.parse(raw);
-      if (raw !== null && !validPendingPreview(value, hostId, projectId))
+  const {
+    pending,
+    retainedRaw,
+    recoveryError,
+    persist: persistRecord,
+    clearRecoveryError,
+  } = useLockedRecoveryRecord<PendingPreviewRegistration>({
+    key: recoveryKey,
+    parse: (raw) => {
+      const value: unknown = JSON.parse(raw);
+      if (!validPendingPreview(value, hostId, projectId))
         throw new Error(
           'The saved preview registration could not be read. Its original record was preserved.',
         );
-      return {
-        raw,
-        value: value as PendingPreviewRegistration | null,
-        error: '',
-      };
-    } catch (error) {
-      return { raw, value: null, error: message(error) };
-    }
+      return value as PendingPreviewRegistration;
+    },
+    onReadError: message,
   });
-  const retainedRaw = useRef(recovery.raw);
-  const [pending, setPending] = useState(recovery.value);
-  const [recoveryError, setRecoveryError] = useState(recovery.error);
-  const [port, setPort] = useState(
-    String(recovery.value?.registration.port || 5173),
-  );
+  const [port, setPort] = useState(String(pending?.registration.port || 5173));
   const [snapshot, setSnapshot] = useState<VMPreviewSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -100,10 +95,7 @@ export function VMProjectPreviews({
   }, []);
 
   async function persist(value: PendingPreviewRegistration | null) {
-    const next = value === null ? null : JSON.stringify(value);
-    await replaceVMRecoveryRecord(recoveryKey, retainedRaw.current, next);
-    retainedRaw.current = next;
-    if (mounted.current) setPending(value);
+    await persistRecord(value, retainedRaw.current);
   }
 
   useEffect(() => {
@@ -224,7 +216,7 @@ export function VMProjectPreviews({
       return;
     try {
       await persist(null);
-      setRecoveryError('');
+      clearRecoveryError();
       setError('');
     } catch (error) {
       setError(message(error));

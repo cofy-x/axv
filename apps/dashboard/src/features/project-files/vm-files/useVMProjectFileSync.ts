@@ -1,24 +1,18 @@
-import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
-import { useEffect, useRef, useState } from 'react';
-import type {
-  Dispatch,
-  MutableRefObject,
-  RefObject,
-  SetStateAction,
-} from 'react';
+import { useEffect, useState } from 'react';
+import type { Dispatch, MutableRefObject, RefObject } from 'react';
 import { APIError } from '../../../shared/api/http';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
 import { canTransferWindowFocus } from '../../../shared/desktop/focus-transfer';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
+import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
+import { useCompactPaneFocus } from '../shared/useCompactPaneFocus';
 import type { VMFileEditorState } from './vm-file-draft';
 import { vmFileBindingError, vmFileTargetKey } from './vm-file-observer';
 import { useVMFileObserver, vmFileSurfaceVisible } from './useVMFileObserver';
 import { createVMFileError } from './useVMProjectFileActions';
-import type {
-  VMProjectFeedback,
-  VMProjectFileError,
-} from './useVMProjectFileActions';
+import type { VMProjectFileError } from './useVMProjectFileActions';
+import type { VMProjectFilesAction } from './vm-project-files-state';
 
 export type VMFileCloseGuard = () => {
   busy: boolean;
@@ -90,10 +84,7 @@ interface UseVMProjectFileSyncOptions {
   inputPending: () => boolean;
   persist: (next: VMFileEditorState | null) => boolean;
   registerFileGuard: RegisterVMFileCloseGuard;
-  setEditor: Dispatch<SetStateAction<VMFileEditorState | null>>;
-  setReading: Dispatch<SetStateAction<boolean>>;
-  setError: Dispatch<SetStateAction<VMProjectFileError | null>>;
-  setFeedback: Dispatch<SetStateAction<VMProjectFeedback | null>>;
+  send: Dispatch<VMProjectFilesAction>;
 }
 
 export function useVMProjectFileSync({
@@ -130,10 +121,7 @@ export function useVMProjectFileSync({
   inputPending,
   persist,
   registerFileGuard,
-  setEditor,
-  setReading,
-  setError,
-  setFeedback,
+  send,
 }: UseVMProjectFileSyncOptions) {
   const [observationNotice, setObservationNotice] =
     useState<ObservationNotice | null>(null);
@@ -218,16 +206,16 @@ export function useVMProjectFileSync({
       }
       setObservationNotice(null);
       if (decision === 'same') return;
-      const next = {
-        path: value.path,
-        text: value.content,
-        saved: value.content,
-        sha256: value.sha256,
-      };
       inputGeneration.current++;
-      setEditor(next);
-      latest.current = { ...latest.current, editor: next, dirty: false };
-      setFeedback({ kind: 'automatic', message: 'Updated from VM.' });
+      send({
+        type: 'applyObservedUpdate',
+        editor: {
+          path: value.path,
+          text: value.content,
+          saved: value.content,
+          sha256: value.sha256,
+        },
+      });
     },
     fail: (failure, captured) => {
       const reconnectRequired =
@@ -263,44 +251,33 @@ export function useVMProjectFileSync({
     )
       return;
     const controller = new AbortController();
-    setReading(true);
-    setError(null);
-    void vmProjectsAPI
-      .read(id, binding, file, controller.signal)
-      .then(
-        (value) => {
-          if (!controller.signal.aborted) {
-            const next = {
+    send({ type: 'startRead' });
+    void vmProjectsAPI.read(id, binding, file, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) {
+          send({
+            type: 'readSucceeded',
+            editor: {
               path: value.path,
               text: value.content,
               saved: value.content,
               sha256: value.sha256,
-            };
-            setEditor(next);
-          }
-        },
-        (failure: unknown) => {
-          if (!controller.signal.aborted)
-            setError(createVMFileError('read', failure));
-        },
-      )
-      .finally(() => {
-        if (!controller.signal.aborted) setReading(false);
-      });
+            },
+          });
+        }
+      },
+      (failure: unknown) => {
+        if (!controller.signal.aborted)
+          send({
+            type: 'readFailed',
+            error: createVMFileError('read', failure),
+          });
+      },
+    );
     return () => {
       controller.abort();
     };
-  }, [
-    id,
-    binding,
-    file,
-    pendingRecovery,
-    readRequest,
-    latest,
-    setEditor,
-    setReading,
-    setError,
-  ]);
+  }, [id, binding, file, pendingRecovery, readRequest, latest, send]);
 
   useEffect(
     () =>
@@ -317,69 +294,29 @@ export function useVMProjectFileSync({
     [registerFileGuard, persist, savingRef, latest, inputPending],
   );
 
-  const wasInteractive = useRef(interactive);
-  useEffect(() => {
-    const returning = interactive && !wasInteractive.current;
-    wasInteractive.current = interactive;
-    if (!interactive) {
-      editorInput.current?.blur();
-      return;
-    }
-    if (
-      returning &&
-      isReading &&
-      latest.current.manualFile === file &&
-      !latest.current.blockedRecovery &&
-      canTransferWindowFocus(preview.current)
-    ) {
-      editorInput.current?.focus();
-      return;
-    }
-    if (
-      isReading &&
-      directory.current?.getClientRects().length === 0 &&
-      canTransferWindowFocus(preview.current, directory.current)
-    )
-      preview.current?.focus({ preventScroll: true });
-    else if (!isReading && returnToDirectory.current) {
-      const selected = directory.current?.querySelector<HTMLButtonElement>(
-        '[aria-current="true"]',
-      );
-      const destination = selected || directory.current;
-      if (canTransferWindowFocus(destination, preview.current)) {
-        returnToDirectory.current = false;
-        destination?.focus({ preventScroll: true });
-      }
-    }
-  }, [
+  useCompactPaneFocus({
     interactive,
+    reading: isReading,
     file,
-    isReading,
-    latest,
-    editorInput,
     directory,
     preview,
     returnToDirectory,
-  ]);
-
-  useEffect(() => {
-    const surface = directory.current?.parentElement;
-    if (!interactive || !surface) return;
-    let compact = directory.current?.getClientRects().length === 0;
-    const observer = new ResizeObserver(() => {
-      const next = directory.current?.getClientRects().length === 0;
+    onInactive: () => {
+      editorInput.current?.blur();
+    },
+    onReturnFocus: () => {
       if (
-        next &&
-        !compact &&
         isReading &&
-        canTransferWindowFocus(preview.current, directory.current)
-      )
-        preview.current?.focus({ preventScroll: true });
-      compact = next;
-    });
-    observer.observe(surface);
-    return () => observer.disconnect();
-  }, [interactive, isReading, directory, preview]);
+        latest.current.manualFile === file &&
+        !latest.current.blockedRecovery &&
+        canTransferWindowFocus(preview.current)
+      ) {
+        editorInput.current?.focus();
+        return true;
+      }
+      return false;
+    },
+  });
 
   return {
     observedTarget,

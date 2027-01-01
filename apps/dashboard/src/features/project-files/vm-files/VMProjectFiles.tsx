@@ -65,11 +65,9 @@ export function VMProjectFiles({
     actions,
     launchers,
     refs,
-    setters,
+    notices,
     selectSection,
     focusContent,
-    inputPending,
-    persist,
     compositionChanged,
   } = controller;
 
@@ -144,7 +142,7 @@ export function VMProjectFiles({
         onNavigateUp={() =>
           void actions.navigate(folder.split('/').slice(0, -1).join('/'))
         }
-        onRefresh={() => setters.setRefresh((value) => value + 1)}
+        onRefresh={actions.refreshListing}
       />
       <div className="vm-project-sections">
         <Tabs
@@ -187,7 +185,6 @@ export function VMProjectFiles({
             desktop={desktop}
             view={{
               windowId: window.id,
-              projectId: id,
               section,
               interactive,
               isReading,
@@ -224,29 +221,30 @@ export function VMProjectFiles({
               directory: refs.directory,
               preview: refs.preview,
               editorInput: refs.editorInput,
-              latest: refs.latest,
-              filesActive: refs.filesActive,
-              navigationGeneration: refs.navigationGeneration,
-              inputGeneration: refs.inputGeneration,
-              returnToDirectory: refs.returnToDirectory,
             }}
             actions={{
-              inputPending,
-              persist,
               focusContent,
-              setPendingRecovery: setters.setPendingRecovery,
-              setBlockedRecovery: setters.setBlockedRecovery,
-              setOriginalBinding: setters.setOriginalBinding,
-              setEditor: setters.setEditor,
-              setManualFile: setters.setManualFile,
-              setReadRequest: setters.setReadRequest,
-              setRefresh: setters.setRefresh,
-              setFeedback: setters.setFeedback,
               navigate: actions.navigate,
               save: actions.save,
               finishEditing: actions.finishEditing,
-              reloadFile: actions.reloadFile,
+              reloadCurrentFile: () => {
+                if (!editor) return;
+                void actions.reloadFile(
+                  binding,
+                  editor.path,
+                  refs.navigationGeneration.current,
+                );
+              },
               reconnectProject: actions.reconnectProject,
+              retryRead: actions.retryRead,
+              refreshListing: actions.refreshListing,
+              restoreDraft: actions.restoreDraft,
+              discardDraft: actions.discardDraft,
+              discardBlockedRecovery: () =>
+                void actions.discardBlockedRecovery(),
+              startEditing: actions.startEditing,
+              backToDirectory: actions.backToDirectory,
+              onEditorChange: actions.handleEditorChange,
               checkFile: sync.checkFile,
               compositionChanged,
             }}
@@ -271,9 +269,9 @@ export function VMProjectFiles({
                   !refs.composingRef.current,
               )
             }
-            onPreviewNoticeChange={setters.setPreviewNotice}
-            onBackupNoticeChange={setters.setBackupNotice}
-            onGitHubNoticeChange={setters.setGitHubNotice}
+            onPreviewNoticeChange={notices.setPreviewNotice}
+            onBackupNoticeChange={notices.setBackupNotice}
+            onGitHubNoticeChange={notices.setGitHubNotice}
           />
         </Tabs>
       </div>

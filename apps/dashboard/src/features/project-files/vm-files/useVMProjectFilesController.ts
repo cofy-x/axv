@@ -1,26 +1,50 @@
-import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import type { DesktopAPI, DesktopWindow } from '@cofy-x/axv-nextstep';
 import { formatErrorMessage } from '../../../shared/api/http';
 import { useResource } from '../../../shared/api/useResource';
 import type { CodeEditorHandle } from '../../../shared/code-editor';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
+import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 import { projectBindingKey } from '../../../shared/domains/projects/vm-project-binding';
 import {
   sameVMProjectVolume,
   vmProjectVolumeScope,
 } from '../../../shared/domains/machines/vm-project-volume';
+import { useStickyListing } from '../shared/useStickyListing';
 import { useVMProjectFileSync } from './useVMProjectFileSync';
 import type { RegisterVMFileCloseGuard } from './useVMProjectFileSync';
 import { useVMProjectFileActions } from './useVMProjectFileActions';
+import type { VMProjectLatestState } from './useVMProjectFileActions';
 import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
 import {
   createInitialVMProjectFilesState,
-  createVMProjectFilesSetters,
+  isVMFileDirty,
   vmProjectFilesReducer,
 } from './vm-project-files-state';
-import { useStickyListing } from '../shared/useStickyListing';
+import type {
+  ToolNotice,
+  VMProjectFilesAction,
+  VMProjectFilesState,
+} from './vm-project-files-state';
+
+function toLatestSnapshot(
+  state: VMProjectFilesState,
+  binding: VMProjectBinding | null,
+): VMProjectLatestState {
+  return {
+    editor: state.editor,
+    manualFile: state.manualFile,
+    binding: state.originalBinding || binding,
+    saving: state.saving,
+    dirty: isVMFileDirty(state.editor),
+    pendingRecovery: state.pendingRecovery,
+    blockedRecovery: state.blockedRecovery,
+    error: state.error,
+    draftError: state.draftError,
+  };
+}
 
 export function useVMProjectFilesController({
   window,
@@ -57,11 +81,23 @@ export function useVMProjectFilesController({
       return { value: null, error: formatErrorMessage(error) };
     }
   });
-  const [vmState, dispatch] = useReducer(
+  const [vmState, rawDispatch] = useReducer(
     vmProjectFilesReducer,
     recovery,
     createInitialVMProjectFilesState,
   );
+  const stateRef = useRef(vmState);
+  const connectionBindingRef = useRef<VMProjectBinding | null>(null);
+  const latest = useRef<VMProjectLatestState>(
+    toLatestSnapshot(vmState, connectionBindingRef.current),
+  );
+  const send = useCallback((action: VMProjectFilesAction) => {
+    const next = vmProjectFilesReducer(stateRef.current, action);
+    stateRef.current = next;
+    latest.current = toLatestSnapshot(next, connectionBindingRef.current);
+    rawDispatch(action);
+  }, []);
+
   const {
     previewNotice,
     backupNotice,
@@ -81,26 +117,7 @@ export function useVMProjectFilesController({
     feedback,
     composing,
   } = vmState;
-  const setters = useMemo(() => createVMProjectFilesSetters(dispatch), []);
-  const {
-    setPreviewNotice,
-    setBackupNotice,
-    setGitHubNotice,
-    setPendingRecovery,
-    setBlockedRecovery,
-    setDraftError,
-    setReconnect,
-    setOriginalBinding,
-    setEditor,
-    setManualFile,
-    setSaving,
-    setReading,
-    setReadRequest,
-    setRefresh,
-    setError,
-    setFeedback,
-    setComposing,
-  } = setters;
+
   const composingRef = useRef(false);
   const invalidObservedBinding = useRef('');
   const folder =
@@ -132,7 +149,11 @@ export function useVMProjectFilesController({
     [id, hostId, machineId, vmProjectVolumeId],
   );
   const connection = useResource(`${hostId}:${id}:${reconnect}`, loadBinding);
-  const binding = originalBinding || connection.data?.binding || null;
+  connectionBindingRef.current = connection.data?.binding || null;
+  const binding = originalBinding || connectionBindingRef.current;
+  stateRef.current = vmState;
+  latest.current = toLatestSnapshot(vmState, connectionBindingRef.current);
+
   const loadDirectory = useCallback(
     (signal: AbortSignal) =>
       binding && !pendingRecovery
@@ -158,30 +179,9 @@ export function useVMProjectFilesController({
     listingResource.data ?? undefined,
   );
   const listing = { ...listingResource, data: listingData };
-  const dirty = !!editor && editor.text !== editor.saved;
+  const dirty = isVMFileDirty(editor);
   const editing = !!editor && manualFile === editor.path;
-  const latest = useRef({
-    editor,
-    manualFile,
-    binding,
-    saving,
-    dirty,
-    pendingRecovery,
-    blockedRecovery,
-    error,
-    draftError,
-  });
-  latest.current = {
-    editor,
-    manualFile,
-    binding,
-    saving,
-    dirty,
-    pendingRecovery,
-    blockedRecovery,
-    error,
-    draftError,
-  };
+
   const mounted = useRef(false);
   const savingRef = useRef(false);
   const navigationGeneration = useRef(0);
@@ -197,9 +197,9 @@ export function useVMProjectFilesController({
     (active: boolean) => {
       composingRef.current = active;
       inputGeneration.current++;
-      setComposing(active);
+      send({ type: 'setComposing', composing: active });
     },
-    [setComposing],
+    [send],
   );
 
   const inputPending = useCallback(
@@ -227,8 +227,6 @@ export function useVMProjectFilesController({
   }
 
   function filesAreVisible() {
-    // Menus and dialogs temporarily block input while their captured actions
-    // still belong here. Window visibility separately excludes hidden bodies.
     return (
       filesVisible.current &&
       !!(
@@ -242,16 +240,18 @@ export function useVMProjectFilesController({
     (next: VMFileEditorState | null, nextBinding = latest.current.binding) => {
       try {
         writeVMFileDraft(recoveryKey, nextBinding, next);
-        setDraftError('');
+        send({ type: 'setDraftError', error: '' });
         return true;
       } catch {
-        setDraftError(
-          'Local draft recovery is unavailable. Keep this tab open and copy unsaved text before leaving.',
-        );
+        send({
+          type: 'setDraftError',
+          error:
+            'Local draft recovery is unavailable. Keep this tab open and copy unsaved text before leaving.',
+        });
         return false;
       }
     },
-    [recoveryKey, setDraftError],
+    [recoveryKey, send],
   );
 
   const sync = useVMProjectFileSync({
@@ -288,10 +288,7 @@ export function useVMProjectFilesController({
     inputPending,
     persist,
     registerFileGuard,
-    setEditor,
-    setReading,
-    setError,
-    setFeedback,
+    send,
   });
 
   const actions = useVMProjectFileActions({
@@ -310,21 +307,13 @@ export function useVMProjectFilesController({
     inputGeneration,
     saveGeneration,
     invalidObservedBinding,
+    returnToDirectory,
     editorInput,
     latest,
     inputPending,
     filesAreVisible,
     persist,
-    setPendingRecovery,
-    setOriginalBinding,
-    setEditor,
-    setManualFile,
-    setSaving,
-    setReadRequest,
-    setRefresh,
-    setReconnect,
-    setError,
-    setFeedback,
+    send,
   });
 
   const project = listing.data?.project || connection.data?.project;
@@ -344,6 +333,26 @@ export function useVMProjectFilesController({
           sync.currentNotice?.kind === 'binding'
         ? 'error'
         : '';
+
+  const setFeedback = useCallback(
+    (next: { kind: 'action'; message: string } | null) =>
+      send({ type: 'setFeedback', feedback: next }),
+    [send],
+  );
+
+  const setPreviewNotice = useCallback(
+    (notice: ToolNotice) => send({ type: 'setPreviewNotice', notice }),
+    [send],
+  );
+  const setBackupNotice = useCallback(
+    (notice: ToolNotice) => send({ type: 'setBackupNotice', notice }),
+    [send],
+  );
+  const setGitHubNotice = useCallback(
+    (notice: '' | 'error' | 'working') =>
+      send({ type: 'setGitHubNotice', notice }),
+    [send],
+  );
 
   const launchers = useVMProjectLaunchers({
     desktop,
@@ -394,28 +403,15 @@ export function useVMProjectFilesController({
       preview,
       editorInput,
       latest,
-      filesActive,
       navigationGeneration,
-      inputGeneration,
-      returnToDirectory,
     },
-    setters: {
+    notices: {
       setPreviewNotice,
       setBackupNotice,
       setGitHubNotice,
-      setPendingRecovery,
-      setBlockedRecovery,
-      setOriginalBinding,
-      setEditor,
-      setManualFile,
-      setReadRequest,
-      setRefresh,
-      setFeedback,
     },
     selectSection,
     focusContent,
-    inputPending,
-    persist,
     compositionChanged,
   };
 }

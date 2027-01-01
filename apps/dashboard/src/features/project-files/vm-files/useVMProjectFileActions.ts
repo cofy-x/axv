@@ -1,12 +1,21 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { APIError } from '../../../shared/api/http';
-import type { CodeEditorHandle } from '../../../shared/code-editor';
-import { downloadDraft } from './download-draft';
-import { nameDialog, runCommand } from '../../../shared/desktop/dialogs';
+import type {
+  CodeEditorChange,
+  CodeEditorHandle,
+} from '../../../shared/code-editor';
+import {
+  confirmDialog,
+  nameDialog,
+  runCommand,
+} from '../../../shared/desktop/dialogs';
 import { vmProjectsAPI } from '../../../shared/domains/projects/vm-api';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
+import { downloadDraft } from './download-draft';
+import { vmFileTargetKey } from './vm-file-observer';
 import type { VMFileDraft, VMFileEditorState } from './vm-file-draft';
+import type { VMProjectFilesAction } from './vm-project-files-state';
 
 export interface VMProjectFeedback {
   kind: 'automatic' | 'action';
@@ -63,6 +72,7 @@ interface UseVMProjectFileActionsOptions {
   inputGeneration: MutableRefObject<number>;
   saveGeneration: MutableRefObject<number>;
   invalidObservedBinding: MutableRefObject<string>;
+  returnToDirectory: MutableRefObject<boolean>;
   editorInput: MutableRefObject<CodeEditorHandle | null>;
   latest: MutableRefObject<VMProjectLatestState>;
   inputPending: () => boolean;
@@ -71,16 +81,7 @@ interface UseVMProjectFileActionsOptions {
     next: VMFileEditorState | null,
     nextBinding?: VMProjectBinding | null,
   ) => boolean;
-  setPendingRecovery: Dispatch<SetStateAction<VMFileDraft | null>>;
-  setOriginalBinding: Dispatch<SetStateAction<VMProjectBinding | null>>;
-  setEditor: Dispatch<SetStateAction<VMFileEditorState | null>>;
-  setManualFile: Dispatch<SetStateAction<string | null>>;
-  setSaving: Dispatch<SetStateAction<boolean>>;
-  setReadRequest: Dispatch<SetStateAction<number>>;
-  setRefresh: Dispatch<SetStateAction<number>>;
-  setReconnect: Dispatch<SetStateAction<number>>;
-  setError: Dispatch<SetStateAction<VMProjectFileError | null>>;
-  setFeedback: Dispatch<SetStateAction<VMProjectFeedback | null>>;
+  send: Dispatch<VMProjectFilesAction>;
 }
 
 export function useVMProjectFileActions({
@@ -99,21 +100,13 @@ export function useVMProjectFileActions({
   inputGeneration,
   saveGeneration,
   invalidObservedBinding,
+  returnToDirectory,
   editorInput,
   latest,
   inputPending,
   filesAreVisible,
   persist,
-  setPendingRecovery,
-  setOriginalBinding,
-  setEditor,
-  setManualFile,
-  setSaving,
-  setReadRequest,
-  setRefresh,
-  setReconnect,
-  setError,
-  setFeedback,
+  send,
 }: UseVMProjectFileActionsOptions) {
   async function discardBefore(action: string, isCurrent = filesAreVisible) {
     if (savingRef.current || inputPending()) return false;
@@ -133,7 +126,7 @@ export function useVMProjectFileActions({
       !persist(null)
     )
       return false;
-    setPendingRecovery(null);
+    send({ type: 'discardRecovery' });
     return true;
   }
 
@@ -150,11 +143,7 @@ export function useVMProjectFileActions({
     }
     if (!(await discardBefore('Opening another location'))) return;
     navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setReadRequest((value) => value + 1);
-    setError(null);
-    setFeedback(null);
+    send({ type: 'resetForNavigation' });
     desktop.updateWindowState(windowId, {
       folder: path,
       file: nextFile,
@@ -200,11 +189,7 @@ export function useVMProjectFileActions({
     )
       return;
     navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setReadRequest((value) => value + 1);
-    setError(null);
-    setFeedback(null);
+    send({ type: 'resetForNavigation' });
     desktop.updateWindowState(windowId, {
       projectSection: 'files',
       folder: parentFolder,
@@ -229,9 +214,7 @@ export function useVMProjectFileActions({
       return;
     savingRef.current = true;
     saveGeneration.current++;
-    setSaving(true);
-    setError(null);
-    setFeedback(null);
+    send({ type: 'startSave' });
     try {
       const value = await vmProjectsAPI.write(
         id,
@@ -241,37 +224,24 @@ export function useVMProjectFileActions({
         snapshot.editor.sha256,
       );
       if (!mounted.current) return;
-      const current = latest.current.editor!;
-      const next = {
-        ...current,
-        saved: snapshot.editor.text,
+      send({
+        type: 'saveSucceeded',
+        savedText: snapshot.editor.text,
         sha256: value.sha256,
-      };
-      setEditor(next);
-      latest.current = {
-        ...latest.current,
-        editor: next,
-        dirty: next.text !== next.saved,
-      };
-      persist(next, snapshot.binding);
-      setFeedback({
-        kind: 'action',
-        message:
-          next.text === next.saved
-            ? 'Saved in VM.'
-            : 'Snapshot saved in VM. Newer typing is unsaved.',
       });
-      setRefresh((value) => value + 1);
+      persist(latest.current.editor, snapshot.binding);
     } catch (error) {
       if (mounted.current)
-        setError({
-          ...createVMFileError('save', error),
-          message: `${errorMessage(error)} Your draft is preserved. Reload or reconnect requires discarding it explicitly.`,
+        send({
+          type: 'saveFailed',
+          error: {
+            ...createVMFileError('save', error),
+            message: `${errorMessage(error)} Your draft is preserved. Reload or reconnect requires discarding it explicitly.`,
+          },
         });
     } finally {
       savingRef.current = false;
       saveGeneration.current++;
-      if (mounted.current) setSaving(false);
     }
   }
 
@@ -325,18 +295,8 @@ export function useVMProjectFileActions({
       !isCurrent()
     )
       return;
-    const current = latest.current.editor!;
-    const next = { ...current, text: current.saved };
     inputGeneration.current++;
-    setEditor(next);
-    setManualFile(null);
-    latest.current = {
-      ...latest.current,
-      editor: next,
-      manualFile: null,
-      dirty: false,
-    };
-    setFeedback(null);
+    send({ type: 'finishEditing' });
     editorInput.current?.blur();
   }
 
@@ -354,11 +314,7 @@ export function useVMProjectFileActions({
     )
       return;
     navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setError(null);
-    setFeedback(null);
-    setReadRequest((value) => value + 1);
+    send({ type: 'resetForReload' });
     desktop.updateWindowState(windowId, { reading: true });
   }
 
@@ -375,13 +331,8 @@ export function useVMProjectFileActions({
     )
       return;
     navigationGeneration.current++;
-    setEditor(null);
-    setManualFile(null);
-    setOriginalBinding(null);
     invalidObservedBinding.current = '';
-    setError(null);
-    setFeedback(null);
-    setReconnect((value) => value + 1);
+    send({ type: 'resetForReconnect' });
   }
 
   async function create(kind: 'file' | 'folder') {
@@ -415,20 +366,24 @@ export function useVMProjectFileActions({
       name === '.' ||
       name === '..'
     ) {
-      setError(
-        createVMFileError('create', 'Enter a single file or folder name.'),
-      );
+      send({
+        type: 'setError',
+        error: createVMFileError(
+          'create',
+          'Enter a single file or folder name.',
+        ),
+      });
       return;
     }
     const path = [folder, name].filter(Boolean).join('/');
     const creation =
       kind === 'file' ? ++fileCreationGeneration.current : undefined;
-    setError(null);
+    send({ type: 'setError', error: null });
     try {
       if (kind === 'folder') await vmProjectsAPI.mkdir(id, target, path);
       else await vmProjectsAPI.write(id, target, path, '', '');
       if (!mounted.current || latest.current.binding !== target) return;
-      setRefresh((value) => value + 1);
+      send({ type: 'bumpRefresh' });
       if (
         kind === 'file' &&
         filesActive.current &&
@@ -441,16 +396,84 @@ export function useVMProjectFileActions({
         !latest.current.blockedRecovery
       ) {
         navigationGeneration.current++;
-        setEditor(null);
-        setManualFile(path);
-        setReadRequest((value) => value + 1);
+        send({ type: 'prepareCreatedFile', path });
         desktop.updateWindowState(windowId, { file: path, reading: true });
+      } else {
+        send({
+          type: 'setFeedback',
+          feedback: { kind: 'action', message: `Created ${path} in VM.` },
+        });
       }
-      setFeedback({ kind: 'action', message: `Created ${path} in VM.` });
     } catch (error) {
       if (mounted.current && latest.current.binding === target)
-        setError(createVMFileError('create', error));
+        send({ type: 'setError', error: createVMFileError('create', error) });
     }
+  }
+
+  function restoreDraft() {
+    const draft = latest.current.pendingRecovery;
+    if (!draft) return;
+    navigationGeneration.current++;
+    send({ type: 'restoreDraft', draft });
+    desktop.updateWindowState(windowId, {
+      file: draft.editor.path,
+      folder: draft.editor.path.split('/').slice(0, -1).join('/'),
+      reading: true,
+    });
+  }
+
+  function discardDraft() {
+    if (persist(null)) send({ type: 'discardRecovery' });
+  }
+
+  async function discardBlockedRecovery() {
+    const confirmed = await confirmDialog(desktop, {
+      title: 'Discard stored recovery?',
+      message:
+        'This removes the unreadable VM project recovery record from this tab. Its contents cannot be recovered by AXV afterward.',
+      confirmLabel: 'Discard',
+    });
+    if (confirmed && persist(null)) send({ type: 'clearBlockedRecovery' });
+  }
+
+  function startEditing() {
+    const current = latest.current.editor;
+    if (!filesActive.current || !current) return;
+    send({ type: 'startEditing', path: current.path });
+    editorInput.current?.focus();
+  }
+
+  function handleEditorChange(text: string, change: CodeEditorChange) {
+    const current = latest.current;
+    if (
+      (!filesActive.current && change.source !== 'composition') ||
+      current.blockedRecovery ||
+      !current.editor ||
+      !current.binding ||
+      current.manualFile !== current.editor.path ||
+      change.documentId !==
+        vmFileTargetKey(id, current.binding, current.editor.path)
+    )
+      return;
+    inputGeneration.current++;
+    send({ type: 'applyEditorChange', text });
+    if (latest.current.editor) persist(latest.current.editor);
+  }
+
+  function backToDirectory(trigger?: HTMLButtonElement | null) {
+    if (!filesActive.current || inputPending()) return;
+    trigger?.focus({ preventScroll: true });
+    navigationGeneration.current++;
+    returnToDirectory.current = true;
+    desktop.updateWindowState(windowId, { reading: false });
+  }
+
+  function retryRead() {
+    send({ type: 'resetForReload' });
+  }
+
+  function refreshListing() {
+    send({ type: 'bumpRefresh' });
   }
 
   return {
@@ -463,5 +486,13 @@ export function useVMProjectFileActions({
     reloadFile,
     reconnectProject,
     create,
+    restoreDraft,
+    discardDraft,
+    discardBlockedRecovery,
+    startEditing,
+    handleEditorChange,
+    backToDirectory,
+    retryRead,
+    refreshListing,
   };
 }

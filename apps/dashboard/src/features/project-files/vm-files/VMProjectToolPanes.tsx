@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { useDraftNamespace } from '../../../shared/drafts/context';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
@@ -41,13 +40,11 @@ interface VMProjectToolPanesProps {
   hasRecovery: boolean;
   saving: boolean;
   onOpenFile: (path: string) => void;
-  onPreviewNoticeChange: Dispatch<
-    SetStateAction<'' | 'recovery' | 'error' | 'working'>
-  >;
-  onBackupNoticeChange: Dispatch<
-    SetStateAction<'' | 'recovery' | 'error' | 'working'>
-  >;
-  onGitHubNoticeChange: Dispatch<SetStateAction<'' | 'error' | 'working'>>;
+  onPreviewNoticeChange: (
+    notice: '' | 'recovery' | 'error' | 'working',
+  ) => void;
+  onBackupNoticeChange: (notice: '' | 'recovery' | 'error' | 'working') => void;
+  onGitHubNoticeChange: (notice: '' | 'error' | 'working') => void;
 }
 
 export function VMProjectToolPanes({

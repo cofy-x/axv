@@ -29,7 +29,7 @@ import {
   acceptInitializationReceipt,
   startInitializationPolling,
 } from './initialization-polling';
-import { replaceVMRecoveryRecord } from '../vm-workflow-recovery';
+import { useLockedRecoveryRecord } from '../useLockedRecoveryRecord';
 import { VMPrivateRepositorySetup } from './VMPrivateRepositorySetup';
 import './project-initialize.css';
 
@@ -65,30 +65,29 @@ export function VMProjectInitialize({
     namespace.databaseId,
     namespace.clientId,
   ]);
-  const [recovery] = useState(() => {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(recoveryKey);
-      const value: unknown = raw === null ? null : JSON.parse(raw);
-      if (raw !== null && !validPendingInitialization(value))
+  const {
+    pending,
+    retainedRaw,
+    recoveryError,
+    persist: persistRecord,
+    clearRecoveryError,
+  } = useLockedRecoveryRecord<PendingInitialization>({
+    key: recoveryKey,
+    parse: (raw) => {
+      const value: unknown = JSON.parse(raw);
+      if (!validPendingInitialization(value))
         throw new Error(
           'The saved project initialization could not be read. Its original browser record was preserved.',
         );
-      return { value: value as PendingInitialization | null, error: '', raw };
-    } catch (error) {
-      return { value: null, error: describe(error), raw };
-    }
+      return value as PendingInitialization;
+    },
+    onReadError: describe,
   });
-  const [pending, setPending] = useState(recovery.value);
-  const retainedRaw = useRef(recovery.raw);
   const busyRef = useRef(false);
-  const [recoveryError, setRecoveryError] = useState(recovery.error);
-  const [directory, setDirectory] = useState(recovery.value?.directory || '');
+  const [directory, setDirectory] = useState(pending?.directory || '');
   const lastAutoDirectory = useRef('');
-  const [repository, setRepository] = useState(
-    recovery.value?.repository || '',
-  );
-  const [name, setName] = useState(recovery.value?.name || '');
+  const [repository, setRepository] = useState(pending?.repository || '');
+  const [name, setName] = useState(pending?.name || '');
   const [result, setResult] = useState<VMTaskResult | null>(null);
   const [project, setProject] = useState<VMProject | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,10 +105,7 @@ export function VMProjectInitialize({
   }, []);
 
   async function persist(value: PendingInitialization) {
-    const next = JSON.stringify(value);
-    await replaceVMRecoveryRecord(recoveryKey, retainedRaw.current, next);
-    retainedRaw.current = next;
-    if (mounted.current) setPending(value);
+    await persistRecord(value, retainedRaw.current);
   }
 
   async function submit(saved?: PendingInitialization) {
@@ -318,10 +314,8 @@ export function VMProjectInitialize({
         throw new Error(
           'The original recovery record changed. Reopen the VM tab in Project Files before dismissing it.',
         );
-      await replaceVMRecoveryRecord(recoveryKey, retainedRaw.current, null);
-      retainedRaw.current = null;
-      setPending(null);
-      setRecoveryError('');
+      await persistRecord(null, retainedRaw.current);
+      clearRecoveryError();
       setResult(null);
       setProject(null);
       setError('');

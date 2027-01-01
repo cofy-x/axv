@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import { createPollingTask } from '../../../shared/api/polling-task';
 import { useDraftNamespace } from '../../../shared/drafts/context';
@@ -11,7 +11,7 @@ import {
   submitBackupAction,
 } from './vm-backup-api';
 import type { BackupAction, BackupRecovery } from './vm-backup-api';
-import { replaceVMRecoveryRecord } from '../vm-workflow-recovery';
+import { useLockedRecoveryRecord } from '../useLockedRecoveryRecord';
 
 type Unscoped<A> = A extends BackupAction
   ? Omit<A, 'hostId' | 'projectId'>
@@ -81,33 +81,23 @@ export function useBackupOperationPolling({
     hostId,
     projectId,
   ]);
-  const [recovery] = useState(() => {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(key);
-      return {
-        pending:
-          raw === null ? null : readBackupRecovery(raw, hostId, projectId),
-        error: '',
-        raw,
-      };
-    } catch {
-      return {
-        pending: null,
-        raw,
-        error:
-          'Backup request recovery could not be read. Review the original operation before clearing this browser’s recovery record.',
-      };
-    }
+  const {
+    pending,
+    raw: receiptRaw,
+    retainedRaw,
+    recoveryError,
+    persist,
+    clearRecoveryError,
+  } = useLockedRecoveryRecord<BackupRecovery>({
+    key,
+    parse: (raw) => readBackupRecovery(raw, hostId, projectId),
+    onReadError: () =>
+      'Backup request recovery could not be read. Review the original operation before clearing this browser’s recovery record.',
+    staleRecordMessage:
+      'Backup recovery changed in another window. Reload to review its current request.',
   });
-  const [error, setError] = useState(recovery.error);
-  const [recoveryBlocked, setRecoveryBlocked] = useState(!!recovery.error);
-  const [{ pending, raw: receiptRaw }, setRecord] = useState({
-    pending: recovery.pending,
-    raw: recovery.raw,
-  });
+  const [error, setError] = useState(recoveryError);
   const [operation, setOperation] = useState<Operation | null>(null);
-  const retainedRaw = useRef(recovery.raw);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -120,20 +110,6 @@ export function useBackupOperationPolling({
   const busyRef = useRef(false);
   const interactiveRef = useRef(interactive);
   interactiveRef.current = interactive;
-  const persist = useCallback(
-    async (next: BackupRecovery | null, expected = retainedRaw.current) => {
-      if (expected !== retainedRaw.current)
-        throw new Error(
-          'Backup recovery changed in another window. Reload to review its current request.',
-        );
-      const raw = next ? JSON.stringify(next) : null;
-      await replaceVMRecoveryRecord(key, expected, raw);
-      retainedRaw.current = raw;
-      if (mounted.current) setRecord({ pending: next, raw });
-      return raw;
-    },
-    [key],
-  );
 
   useEffect(() => {
     if (!interactive || !active || !pending?.operationId) return;
@@ -248,7 +224,7 @@ export function useBackupOperationPolling({
       return;
     try {
       await persist(null, reviewedRaw);
-      setRecoveryBlocked(false);
+      clearRecoveryError();
       setError('');
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -261,7 +237,7 @@ export function useBackupOperationPolling({
     pending,
     operation,
     busy,
-    recoveryBlocked,
+    recoveryBlocked: !!recoveryError,
     feedback,
     action,
     submit,
