@@ -51,6 +51,21 @@ func (s *Store) Project(ctx context.Context, projectID string) (ProjectRef, erro
 	return projectScan(s.db.QueryRowContext(ctx, "SELECT id,kind,name,root_path,root_identity,created_at FROM projects WHERE id=?", projectID))
 }
 
+// DeleteProject unregisters a host project without modifying files on disk.
+func (s *Store) DeleteProject(ctx context.Context, projectID string) (ProjectRef, error) {
+	var p ProjectRef
+	err := sqlitemigrate.WithTransaction(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		p, err = projectScan(tx.QueryRowContext(ctx, "SELECT id,kind,name,root_path,root_identity,created_at FROM projects WHERE id=?", projectID))
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM projects WHERE id=?", projectID)
+		return err
+	})
+	return p, err
+}
+
 // RegisterProject receives a root identity verified by the host-files owner.
 func (s *Store) RegisterProject(ctx context.Context, name, root, identity string) (ProjectRef, error) {
 	if err := validProjectName(name); err != nil {

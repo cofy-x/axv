@@ -138,6 +138,7 @@ export function HostProjectFiles({
         <ProjectDirectoryList
           ariaLabel="Project directory"
           directoryRef={directory}
+          folder={folder}
           entries={listingData?.entries}
           nextCursor={listingData?.nextCursor}
           truncated={listingData?.truncated}
@@ -145,6 +146,7 @@ export function HostProjectFiles({
           file={file}
           cursor={cursor}
           showSymlinkTitle
+          onNavigateFolder={navigate}
           onSelectEntry={(entry) => {
             setError('');
             if (entry.kind === 'folder') navigate(entry.path);

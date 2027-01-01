@@ -50,6 +50,11 @@ export const projectsAPI = {
       method: 'POST',
       body: JSON.stringify({ rootPath }),
     }),
+  delete: (id: string) =>
+    request<{ deleted: boolean; project: Project }>(
+      `/projects/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
   files: (id: string, path: string, cursor = '', signal?: AbortSignal) =>
     request<{
       project: Project;

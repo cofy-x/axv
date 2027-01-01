@@ -167,6 +167,7 @@ export function VMProjectBackups({
         <Field
           label="Name"
           value={name}
+          placeholder="e.g. pre-upgrade"
           disabled={disabled}
           onChange={(e) => setName(e.target.value)}
         />
@@ -177,6 +178,11 @@ export function VMProjectBackups({
           onClick={onRefresh}
         />
       </div>
+      {!name.trim() && !pending && !recoveryBlocked && (
+        <p className="vm-project-backup-hint">
+          Enter a name above to enable backup, restore, or project creation.
+        </p>
+      )}
       {feedback && <p role="status">{feedback}</p>}
       {Array.from(
         new Set(

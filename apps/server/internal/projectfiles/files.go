@@ -150,7 +150,19 @@ func list(root *os.Root, dir, cursor string, limit int) ([]Entry, string, bool, 
 		}
 		filtered = append(filtered, e)
 	}
-	sort.Slice(filtered, func(i, j int) bool { return filtered[i].Name() < filtered[j].Name() })
+	sort.Slice(filtered, func(i, j int) bool {
+		iDir := filtered[i].Type().IsDir()
+		jDir := filtered[j].Type().IsDir()
+		if iDir != jDir {
+			return iDir
+		}
+		iLower := strings.ToLower(filtered[i].Name())
+		jLower := strings.ToLower(filtered[j].Name())
+		if iLower != jLower {
+			return iLower < jLower
+		}
+		return filtered[i].Name() < filtered[j].Name()
+	})
 	if offset > len(filtered) {
 		return nil, "", truncated, problem("invalid_cursor", "The directory changed; refresh its listing.")
 	}

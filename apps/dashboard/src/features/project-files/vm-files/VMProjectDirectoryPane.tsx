@@ -42,6 +42,7 @@ export function VMProjectDirectoryPane({
     <ProjectDirectoryList
       ariaLabel="VM project directory"
       directoryRef={directoryRef}
+      folder={folder}
       entries={listingData?.entries}
       nextCursor={listingData?.nextCursor}
       truncated={listingData?.truncated}
@@ -50,6 +51,7 @@ export function VMProjectDirectoryPane({
       cursor={cursor}
       entryDisabled={!interactive || saving || composing}
       paginationDisabled={!interactive}
+      onNavigateFolder={(path) => onNavigate(path)}
       onSelectEntry={(entry) =>
         onNavigate(
           entry.kind === 'folder' ? entry.path : folder,

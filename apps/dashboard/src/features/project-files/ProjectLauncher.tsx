@@ -18,6 +18,7 @@ export function ProjectLauncher(props: AppWindowProps) {
   const [root, setRoot] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [removingId, setRemovingId] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(() => projectsAPI.list(), []);
   const result = useResource(`projects:${refresh}`, load);
@@ -55,6 +56,30 @@ export function ProjectLauncher(props: AppWindowProps) {
         setError(error instanceof Error ? error.message : String(error));
     } finally {
       if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function removeProject(project: { id: string }, label: string) {
+    if (busy || removingId || !hostInteractive) return;
+    const answer = await desktop.dialog({
+      title: 'Remove host project?',
+      message: `Remove host project “${label}” from AXV? Files on disk remain untouched.`,
+      buttons: [
+        { label: 'Cancel', value: 'cancel', default: true, cancel: true },
+        { label: 'Remove', value: 'remove' },
+      ],
+    });
+    if (answer?.button !== 'remove' || !mounted.current) return;
+    setRemovingId(project.id);
+    setError('');
+    try {
+      await projectsAPI.delete(project.id);
+      if (mounted.current) setRefresh((value) => value + 1);
+    } catch (error) {
+      if (mounted.current)
+        setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (mounted.current) setRemovingId('');
     }
   }
 
@@ -98,8 +123,9 @@ export function ProjectLauncher(props: AppWindowProps) {
                 {projects.map((project) => {
                   const label = projectLabel(project, projects);
                   return (
-                    <li key={project.id}>
+                    <li key={project.id} className="project-list-row">
                       <Button
+                        className="project-list-open"
                         disabled={!hostInteractive}
                         onClick={() =>
                           openHostProject(desktop, {
@@ -110,6 +136,14 @@ export function ProjectLauncher(props: AppWindowProps) {
                       >
                         <strong>{label}</strong>
                         <small>{project.rootPath}</small>
+                      </Button>
+                      <Button
+                        className="project-list-remove"
+                        disabled={!hostInteractive || busy || !!removingId}
+                        aria-label={`Remove ${label}`}
+                        onClick={() => void removeProject(project, label)}
+                      >
+                        {removingId === project.id ? 'Removing…' : 'Remove'}
                       </Button>
                     </li>
                   );

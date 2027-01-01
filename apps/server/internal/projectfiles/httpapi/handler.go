@@ -41,6 +41,7 @@ func Register(mux *http.ServeMux, store *storage.Store) {
 	}
 	register("GET /api/projects", a.projects)
 	register("POST /api/projects", a.registerProject)
+	register("DELETE /api/projects/{id}", a.deleteProject)
 	register("GET /api/projects/{id}/files", a.files)
 	register("GET /api/projects/{id}/file", a.file)
 	register("GET /api/projects/{id}/download", a.download)

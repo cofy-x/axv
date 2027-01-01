@@ -28,6 +28,11 @@ func (a *api) registerProject(w http.ResponseWriter, r *http.Request) {
 	write(w, 201, map[string]any{"project": p})
 }
 
+func (a *api) deleteProject(w http.ResponseWriter, r *http.Request) {
+	p, err := a.service.Delete(r.Context(), r.PathValue("id"))
+	reply(w, map[string]any{"deleted": true, "project": p}, err)
+}
+
 func (a *api) files(w http.ResponseWriter, r *http.Request) {
 	if err := query(r, "path", "cursor", "limit"); err != nil {
 		fail(w, err)

@@ -38,6 +38,56 @@
   background: #e9e9e9;
   border-right: 1px solid var(--ns-border);
 }
+.project-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  background: #dedede;
+  border-bottom: 1px solid var(--ns-mid);
+  font-size: var(--ns-font-size-secondary);
+}
+.project-breadcrumb-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.project-breadcrumbs button {
+  border: 0;
+  background: transparent;
+  padding: 2px 3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.project-breadcrumbs button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.project-breadcrumbs button[aria-current='page'] {
+  font-weight: 600;
+  cursor: default;
+}
+.project-breadcrumbs button:focus-visible {
+  outline: 2px solid var(--ns-focus-ring);
+  outline-offset: -1px;
+}
+.project-directory-filter {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--ns-mid);
+}
+.project-directory-filter input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: var(--ns-font-size-secondary);
+}
+.project-directory > p {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--ns-text-subtle);
+  font-size: var(--ns-font-size-secondary);
+}
 .project-directory ul {
   padding: 0;
   margin: 0;

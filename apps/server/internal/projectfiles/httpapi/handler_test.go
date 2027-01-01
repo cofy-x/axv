@@ -182,7 +182,7 @@ func TestDirectoryPagination(t *testing.T) {
 		Entries []projectfiles.Entry `json:"entries"`
 		Next    string               `json:"nextCursor"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Next != "2" || page.Entries[0].Name != "a.md" || page.Entries[1].Name != "b-dir" || page.Entries[1].Kind != "folder" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Next != "2" || page.Entries[0].Name != "b-dir" || page.Entries[0].Kind != "folder" || page.Entries[1].Name != "a.md" {
 		t.Fatalf("first page %s %v", w.Body.String(), err)
 	}
 	w = f.request("GET", f.base()+"/files?limit=2&cursor="+page.Next, nil)
@@ -190,6 +190,69 @@ func TestDirectoryPagination(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Entries[0].Name != "c.md" || page.Entries[1].Name != "d-link" || page.Entries[1].Kind != "symlink" {
 		t.Fatalf("last page %s %v", w.Body.String(), err)
 	}
+}
+
+func TestFoldersSortFirstCaseInsensitive(t *testing.T) {
+	f := setup(t)
+	for _, dir := range []string{"z-dir", "A-dir"} {
+		if err := os.Mkdir(filepath.Join(f.root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"B.md", "a.md"} {
+		if err := os.WriteFile(filepath.Join(f.root, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := f.request("GET", f.base()+"/files", nil)
+	expect(t, w, 200, "")
+	var listing projectfiles.Listing
+	if err := json.Unmarshal(w.Body.Bytes(), &listing); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"A-dir", "z-dir", "a.md", "B.md"}
+	if len(listing.Entries) != len(want) {
+		t.Fatalf("got %d entries, want %d: %+v", len(listing.Entries), len(want), listing.Entries)
+	}
+	for i, name := range want {
+		if listing.Entries[i].Name != name {
+			t.Fatalf("entry[%d] = %q, want %q (%+v)", i, listing.Entries[i].Name, name, listing.Entries)
+		}
+	}
+}
+
+func TestDeleteHostProject(t *testing.T) {
+	f := setup(t)
+	// Missing Origin is rejected.
+	r := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:7777"+f.base(), nil)
+	r.RemoteAddr = "127.0.0.1:12345"
+	r.Header.Set(httpaccess.DatabaseIdentityHeader, f.databaseID)
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	expect(t, w, 403, "host_forbidden")
+
+	// Wrong database ID is rejected.
+	r = httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:7777"+f.base(), nil)
+	r.RemoteAddr = "127.0.0.1:12345"
+	r.Header.Set("Origin", "http://127.0.0.1:7777")
+	r.Header.Set(httpaccess.DatabaseIdentityHeader, "wrong-db")
+	w = httptest.NewRecorder()
+	f.handler.ServeHTTP(w, r)
+	expect(t, w, 409, "database_changed")
+
+	// Valid delete succeeds without touching files on disk.
+	sentinel := filepath.Join(f.root, "keep.txt")
+	if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w = f.request(http.MethodDelete, f.base(), nil)
+	expect(t, w, 200, "")
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("host project delete modified disk files: %v", err)
+	}
+
+	// Second delete returns not_found.
+	expect(t, f.request(http.MethodDelete, f.base(), nil), 404, "not_found")
 }
 
 func TestDirectoryQueryValidation(t *testing.T) {

@@ -29,6 +29,11 @@
   flex: 1;
 }
 
+.vm-project-backup-hint {
+  color: var(--ns-text-subtle);
+  font-size: var(--ns-font-size-secondary);
+}
+
 .vm-project-backups label,
 .vm-project-backups select {
   min-width: 0;

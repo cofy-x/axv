@@ -11,6 +11,9 @@ export interface VMProjectFileHeaderProps {
   composing: boolean;
   unavailable: boolean;
   interactive: boolean;
+  markdown?: boolean;
+  previewingMarkdown?: boolean;
+  onToggleMarkdownPreview?: () => void;
   onBack: (event: MouseEvent<HTMLButtonElement>) => void;
   onReload: () => void;
   onSave: () => void;
@@ -28,6 +31,9 @@ export function VMProjectFileHeader({
   composing,
   unavailable,
   interactive,
+  markdown = false,
+  previewingMarkdown = false,
+  onToggleMarkdownPreview,
   onBack,
   onReload,
   onSave,
@@ -82,14 +88,28 @@ export function VMProjectFileHeader({
                 </Button>
               </>
             ) : (
-              <Button
-                disabled={
-                  reading || saving || composing || unavailable || !interactive
-                }
-                onClick={onStartEditing}
-              >
-                Edit
-              </Button>
+              <>
+                {markdown && onToggleMarkdownPreview && (
+                  <Button
+                    disabled={!interactive}
+                    onClick={onToggleMarkdownPreview}
+                  >
+                    {previewingMarkdown ? 'Source' : 'Preview'}
+                  </Button>
+                )}
+                <Button
+                  disabled={
+                    reading ||
+                    saving ||
+                    composing ||
+                    unavailable ||
+                    !interactive
+                  }
+                  onClick={onStartEditing}
+                >
+                  Edit
+                </Button>
+              </>
             )}
           </>
         )}

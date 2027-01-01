@@ -8,6 +8,7 @@ import (
 	"path"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/cofy-x/axv/apps/server/internal/guest/protocol"
 )
@@ -139,7 +140,19 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, entry)
 	}
-	sort.Slice(filtered, func(i, j int) bool { return filtered[i].Name() < filtered[j].Name() })
+	sort.Slice(filtered, func(i, j int) bool {
+		iDir := filtered[i].Type().IsDir()
+		jDir := filtered[j].Type().IsDir()
+		if iDir != jDir {
+			return iDir
+		}
+		iLower := strings.ToLower(filtered[i].Name())
+		jLower := strings.ToLower(filtered[j].Name())
+		if iLower != jLower {
+			return iLower < jLower
+		}
+		return filtered[i].Name() < filtered[j].Name()
+	})
 	if offset > len(filtered) {
 		WriteFailure(w, Problem(400, "invalid_cursor", "The directory changed; refresh the listing."))
 		return

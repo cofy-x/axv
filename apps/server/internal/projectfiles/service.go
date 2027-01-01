@@ -124,6 +124,11 @@ func (s *Service) Download(ctx context.Context, projectID, filename string) (str
 	return filepath.Base(name), data, err
 }
 
+// Delete unregisters a host project while leaving files on disk untouched.
+func (s *Service) Delete(ctx context.Context, projectID string) (storage.ProjectRef, error) {
+	return s.store.DeleteProject(ctx, projectID)
+}
+
 // OpenRoot pins the registered directory for consumers that need to stream
 // project evidence without following a replacement at the same path.
 func OpenRoot(project storage.ProjectRef) (*os.Root, error) {

@@ -1,9 +1,15 @@
+import { useEffect, useState } from 'react';
 import type { MouseEvent, RefObject } from 'react';
 import { CodeEditor } from '../../../shared/code-editor';
 import type {
   CodeEditorChange,
   CodeEditorHandle,
 } from '../../../shared/code-editor';
+import { isMarkdownFilename } from '../markdown-filename';
+import {
+  MarkdownFilePreview,
+  preloadMarkdownPreview,
+} from '../shared/MarkdownFilePreview';
 import type { VMFileEditorState } from './vm-file-draft';
 import { VMProjectFileHeader } from './VMProjectFileHeader';
 
@@ -56,6 +62,22 @@ export function VMProjectEditorPane({
   onCompositionChange,
   onEditorChange,
 }: VMProjectEditorPaneProps) {
+  const [markdownPreview, setMarkdownPreview] = useState(false);
+  const activePath = editor && !pendingRecovery ? editor.path : file;
+  const markdown = isMarkdownFilename(activePath);
+  const showMarkdownPreview =
+    !!editor && !pendingRecovery && !editing && markdown && markdownPreview;
+
+  useEffect(() => {
+    setMarkdownPreview(false);
+  }, [activePath, editing]);
+
+  useEffect(() => {
+    if (markdown && !editing && editor && !pendingRecovery) {
+      preloadMarkdownPreview();
+    }
+  }, [markdown, editing, editor, pendingRecovery]);
+
   return (
     <section
       className="project-preview vm-project-editor"
@@ -74,26 +96,36 @@ export function VMProjectEditorPane({
           composing={composing}
           unavailable={unavailable}
           interactive={interactive}
+          markdown={markdown}
+          previewingMarkdown={showMarkdownPreview}
+          onToggleMarkdownPreview={() => setMarkdownPreview((value) => !value)}
           onBack={onBack}
           onReload={onReload}
           onSave={onSave}
           onFinishEditing={onFinishEditing}
-          onStartEditing={onStartEditing}
+          onStartEditing={() => {
+            setMarkdownPreview(false);
+            onStartEditing();
+          }}
         />
       )}
       {editor && !pendingRecovery ? (
-        <CodeEditor
-          ref={editorRef}
-          label="VM project file text"
-          filename={editor.path}
-          documentId={observedTarget}
-          value={editor.text}
-          readOnly={!editing}
-          disabled={!interactive || blockedRecovery}
-          onCompositionChange={onCompositionChange}
-          onChange={onEditorChange}
-          onSave={onSave}
-        />
+        showMarkdownPreview ? (
+          <MarkdownFilePreview content={editor.text} />
+        ) : (
+          <CodeEditor
+            ref={editorRef}
+            label="VM project file text"
+            filename={editor.path}
+            documentId={observedTarget}
+            value={editor.text}
+            readOnly={!editing}
+            disabled={!interactive || blockedRecovery}
+            onCompositionChange={onCompositionChange}
+            onChange={onEditorChange}
+            onSave={onSave}
+          />
+        )
       ) : reading ? (
         <p role="status">Loading file…</p>
       ) : readFailed ? (

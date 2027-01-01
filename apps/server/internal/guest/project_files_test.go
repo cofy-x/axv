@@ -315,7 +315,7 @@ func TestProjectFilesListPaginationAndPrivateStages(t *testing.T) {
 	request := protocol.ProjectFileListRequest{ProjectFileScope: scope, Limit: 2}
 	w := projectFileRequest(t, s, "list", request)
 	var page protocol.ProjectFileListing
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 2 || page.NextCursor != "2" || page.Truncated || page.Entries[0].Name != "a" || page.Entries[1].Path != "b" || page.Entries[1].Kind != "folder" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 2 || page.NextCursor != "2" || page.Truncated || page.Entries[0].Name != "b" || page.Entries[0].Kind != "folder" || page.Entries[1].Path != "a" {
 		t.Fatalf("first page = %s, %v", w.Body, err)
 	}
 	request.Cursor = page.NextCursor
