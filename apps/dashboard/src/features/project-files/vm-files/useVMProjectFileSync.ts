@@ -256,14 +256,14 @@ export function useVMProjectFileSync({
       latest.current.editor?.path === file
     )
       return;
-    let current = true;
+    const controller = new AbortController();
     setReading(true);
     setError(null);
     void vmProjectsAPI
-      .read(id, binding, file)
+      .read(id, binding, file, controller.signal)
       .then(
         (value) => {
-          if (current) {
+          if (!controller.signal.aborted) {
             const next = {
               path: value.path,
               text: value.content,
@@ -274,14 +274,15 @@ export function useVMProjectFileSync({
           }
         },
         (failure: unknown) => {
-          if (current) setError(createVMFileError('read', failure));
+          if (!controller.signal.aborted)
+            setError(createVMFileError('read', failure));
         },
       )
       .finally(() => {
-        if (current) setReading(false);
+        if (!controller.signal.aborted) setReading(false);
       });
     return () => {
-      current = false;
+      controller.abort();
     };
   }, [
     id,

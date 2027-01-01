@@ -262,8 +262,9 @@ export function restoredMachineSpec(
   };
 }
 
-export function projectBackups(hostId: string) {
+export function projectBackups(hostId: string, signal?: AbortSignal) {
   return request<{ backups: ProjectBackup[] }>('/compute/project-backups', {
     headers: computeHostHeaders(hostId),
+    signal,
   });
 }

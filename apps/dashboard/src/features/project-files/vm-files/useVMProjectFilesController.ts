@@ -20,6 +20,7 @@ import {
   createVMProjectFilesSetters,
   vmProjectFilesReducer,
 } from './vm-project-files-state';
+import { useStickyListing } from '../shared/useStickyListing';
 
 export function useVMProjectFilesController({
   window,
@@ -133,23 +134,30 @@ export function useVMProjectFilesController({
   const connection = useResource(`${hostId}:${id}:${reconnect}`, loadBinding);
   const binding = originalBinding || connection.data?.binding || null;
   const loadDirectory = useCallback(
-    () =>
+    (signal: AbortSignal) =>
       binding && !pendingRecovery
-        ? vmProjectsAPI.files(id, binding, folder, cursor)
+        ? vmProjectsAPI.files(id, binding, folder, cursor, signal)
         : Promise.resolve(null),
     [id, binding, folder, cursor, pendingRecovery],
   );
-  const listing = useResource(
-    JSON.stringify([
-      id,
-      folder,
-      cursor,
-      refresh,
-      binding && projectBindingKey(binding),
-      !!pendingRecovery,
-    ]),
+  const listingTarget = JSON.stringify([
+    id,
+    folder,
+    cursor,
+    binding && projectBindingKey(binding),
+    !!pendingRecovery,
+  ]);
+  const listingResource = useResource(
+    JSON.stringify([listingTarget, refresh]),
     loadDirectory,
+    undefined,
+    { keepPreviousData: true },
   );
+  const listingData = useStickyListing(
+    listingTarget,
+    listingResource.data ?? undefined,
+  );
+  const listing = { ...listingResource, data: listingData };
   const dirty = !!editor && editor.text !== editor.saved;
   const editing = !!editor && manualFile === editor.path;
   const latest = useRef({

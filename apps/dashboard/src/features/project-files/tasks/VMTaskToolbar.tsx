@@ -4,6 +4,7 @@ import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 
 interface VMTaskToolbarProps {
   desktop: DesktopAPI;
+  windowId: string;
   mounted: MutableRefObject<boolean>;
   interactive: boolean;
   composing: boolean;
@@ -21,6 +22,7 @@ interface VMTaskToolbarProps {
 
 export function VMTaskToolbar({
   desktop,
+  windowId,
   mounted,
   interactive,
   composing,
@@ -117,7 +119,7 @@ export function VMTaskToolbar({
               },
             ],
             { x: rect.left, y: rect.bottom },
-            { title: 'Task actions' },
+            { title: 'Task actions', ownerWindowId: windowId },
           );
         }}
       />

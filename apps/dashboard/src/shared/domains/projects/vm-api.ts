@@ -84,14 +84,20 @@ export const vmProjectsAPI = {
     read.throwIfAborted();
     return result;
   },
-  files: (id: string, binding: VMProjectBinding, path: string, cursor = '') =>
+  files: (
+    id: string,
+    binding: VMProjectBinding,
+    path: string,
+    cursor = '',
+    signal?: AbortSignal,
+  ) =>
     operation<{
       project: VMProject;
       binding: VMProjectBinding;
       entries: ProjectFile[];
       nextCursor?: string;
       truncated?: boolean;
-    }>(id, binding, 'list', { path, cursor }),
+    }>(id, binding, 'list', { path, cursor }, signal),
   read: (
     id: string,
     binding: VMProjectBinding,

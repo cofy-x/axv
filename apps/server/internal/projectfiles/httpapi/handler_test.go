@@ -165,10 +165,16 @@ func TestProjectFilesHideReservedStagingPaths(t *testing.T) {
 
 func TestDirectoryPagination(t *testing.T) {
 	f := setup(t)
-	for _, name := range []string{"a.md", "b.md", "c.md"} {
+	if err := os.Mkdir(filepath.Join(f.root, "b-dir"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.md", "c.md", ".axv-export-staging"} {
 		if err := os.WriteFile(filepath.Join(f.root, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.Symlink("a.md", filepath.Join(f.root, "d-link")); err != nil {
+		t.Fatal(err)
 	}
 	w := f.request("GET", f.base()+"/files?limit=2", nil)
 	expect(t, w, 200, "")
@@ -176,12 +182,12 @@ func TestDirectoryPagination(t *testing.T) {
 		Entries []projectfiles.Entry `json:"entries"`
 		Next    string               `json:"nextCursor"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Next != "2" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Next != "2" || page.Entries[0].Name != "a.md" || page.Entries[1].Name != "b-dir" || page.Entries[1].Kind != "folder" {
 		t.Fatalf("first page %s %v", w.Body.String(), err)
 	}
 	w = f.request("GET", f.base()+"/files?limit=2&cursor="+page.Next, nil)
 	expect(t, w, 200, "")
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 1 || page.Entries[0].Name != "c.md" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Entries) != 2 || page.Entries[0].Name != "c.md" || page.Entries[1].Name != "d-link" || page.Entries[1].Kind != "symlink" {
 		t.Fatalf("last page %s %v", w.Body.String(), err)
 	}
 }

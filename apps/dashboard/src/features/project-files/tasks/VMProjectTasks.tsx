@@ -207,7 +207,7 @@ export function VMProjectTasks({
   }
 
   useEffect(() => {
-    let current = true;
+    const controller = new AbortController();
     const generation = ++connectionGeneration.current;
     void (async () => {
       try {
@@ -215,18 +215,28 @@ export function VMProjectTasks({
           throw new Error(
             'This project has no recorded host. Reopen it from Projects.',
           );
-        const value = await vmProjectsAPI.binding(projectId, hostId);
-        if (current && generation === connectionGeneration.current) {
+        const value = await vmProjectsAPI.binding(
+          projectId,
+          hostId,
+          controller.signal,
+        );
+        if (
+          !controller.signal.aborted &&
+          generation === connectionGeneration.current
+        ) {
           setProject(value.project);
           setBinding(value.binding);
         }
       } catch (error) {
-        if (current && generation === connectionGeneration.current)
+        if (
+          !controller.signal.aborted &&
+          generation === connectionGeneration.current
+        )
           setConnectionError(describe(error));
       }
     })();
     return () => {
-      current = false;
+      controller.abort();
     };
   }, [projectId, hostId]);
 
@@ -245,6 +255,7 @@ export function VMProjectTasks({
     <div className="vm-project-tasks">
       <VMTaskToolbar
         desktop={desktop}
+        windowId={window.id}
         mounted={mounted}
         interactive={!!interactive}
         composing={composing}

@@ -62,7 +62,10 @@ export function VMProjectLauncher({
       return 'create';
     }
   });
-  const requests = useRef(new RequestIdentity(`${databaseId}:vm-projects`));
+  const requests = useMemo(
+    () => new RequestIdentity(`${databaseId}:vm-projects`),
+    [databaseId],
+  );
   const mounted = useRef(false);
   const latestDesktop = useRef(desktop);
   latestDesktop.current = desktop;
@@ -202,7 +205,7 @@ export function VMProjectLauncher({
         root: targetRoot,
         ...(targetName ? { name: targetName } : {}),
       };
-      const requestId = requests.current.for({
+      const requestId = requests.for({
         hostId: data.hostId,
         ...values,
       });
@@ -215,7 +218,7 @@ export function VMProjectLauncher({
           'The project receipt does not match the original volume.',
         );
       if (!mounted.current) return;
-      if (!requests.current.complete(requestId))
+      if (!requests.complete(requestId))
         setError('Project saved. Its retry identity could not be cleared.');
       refresh();
       if (canOpen.current) open(project);

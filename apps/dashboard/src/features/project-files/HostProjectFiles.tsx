@@ -22,6 +22,7 @@ import {
   openWorkflows,
 } from '../../shared/desktop/app-launchers';
 import { projectFileLocation } from './navigation';
+import { useStickyListing } from './shared/useStickyListing';
 
 function MarkdownPreviewUnavailable() {
   return (
@@ -72,12 +73,17 @@ export function HostProjectFiles({
   const markdown = isMarkdownFilename(file);
   const showMarkdown = markdown && !raw;
   const load = useCallback(
-    () => projectsAPI.files(id, folder, cursor),
+    (signal: AbortSignal) => projectsAPI.files(id, folder, cursor, signal),
     [id, folder, cursor],
   );
-  const listing = useResource(`${id}:${folder}:${cursor}:${refresh}`, load);
+  const listingTarget = `${id}:${folder}:${cursor}`;
+  const listing = useResource(`${listingTarget}:${refresh}`, load, {
+    keepPreviousData: true,
+  });
+  const listingData = useStickyListing(listingTarget, listing.data);
   const read = useCallback(
-    () => (file ? projectsAPI.read(id, file) : Promise.resolve(null)),
+    (signal: AbortSignal) =>
+      file ? projectsAPI.read(id, file, signal) : Promise.resolve(null),
     [id, file],
   );
   const content = useResource(`${id}:${file}:${refresh}`, read);
@@ -89,6 +95,10 @@ export function HostProjectFiles({
       reading: false,
     });
   const selected = content.data;
+
+  useEffect(() => {
+    setRaw(false);
+  }, [file]);
 
   useEffect(() => {
     if (!file) return;
@@ -191,17 +201,15 @@ export function HostProjectFiles({
             <span className="visually-hidden">Project details</span>
           </summary>
           <dl className="info-list">
-            {listing.data && (
+            {listingData && (
               <>
                 <dt>Project name</dt>
-                <dd>{listing.data.project.name}</dd>
+                <dd>{listingData.project.name}</dd>
               </>
             )}
             <dt>Project directory</dt>
             <dd>
-              <code>
-                {listing.data?.project.rootPath || 'Loading project…'}
-              </code>
+              <code>{listingData?.project.rootPath || 'Loading project…'}</code>
             </dd>
             <dt>Current folder</dt>
             <dd>
@@ -226,7 +234,7 @@ export function HostProjectFiles({
               event.currentTarget.focus({ preventScroll: true });
               const rect = event.currentTarget.getBoundingClientRect();
               const path = file;
-              const rootPath = listing.data?.project.rootPath;
+              const rootPath = listingData?.project.rootPath;
               const activeDirectory = rootPath
                 ? folder
                   ? `${rootPath.replace(/\/+$/, '')}/${folder}`
@@ -299,7 +307,7 @@ export function HostProjectFiles({
           tabIndex={-1}
         >
           <ul>
-            {listing.data?.entries.map((entry) => (
+            {listingData?.entries.map((entry) => (
               <li key={entry.path}>
                 <button
                   className={entry.path === file ? 'is-selected' : ''}
@@ -333,12 +341,10 @@ export function HostProjectFiles({
               </li>
             ))}
           </ul>
-          {!listing.data && !listing.error && (
+          {!listingData && !listing.error && (
             <p role="status">Loading directory…</p>
           )}
-          {listing.data?.entries.length === 0 && (
-            <p>This directory is empty.</p>
-          )}
+          {listingData?.entries.length === 0 && <p>This directory is empty.</p>}
           <div className="project-pagination">
             {cursor && (
               <Button
@@ -349,18 +355,18 @@ export function HostProjectFiles({
                 First page
               </Button>
             )}
-            {listing.data?.nextCursor && (
+            {listingData?.nextCursor && (
               <Button
                 onClick={() =>
                   desktop.updateWindowState(window.id, {
-                    cursor: listing.data!.nextCursor!,
+                    cursor: listingData.nextCursor!,
                   })
                 }
               >
                 Next page
               </Button>
             )}
-            {listing.data?.truncated && !listing.data.nextCursor && (
+            {listingData?.truncated && !listingData.nextCursor && (
               <p>Directory limit reached.</p>
             )}
           </div>

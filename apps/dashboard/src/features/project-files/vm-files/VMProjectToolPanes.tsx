@@ -1,9 +1,33 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
+import { useDraftNamespace } from '../../../shared/drafts/context';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
-import { VMProjectBackups } from '../backups/VMProjectBackups';
-import { VMProjectGitHub } from '../integrations/VMProjectGitHub';
-import { VMProjectPreviews } from '../integrations/VMProjectPreviews';
+
+const VMProjectBackups = lazy(() =>
+  import('../backups/VMProjectBackups').then((module) => ({
+    default: module.VMProjectBackups,
+  })),
+);
+const VMProjectGitHub = lazy(() =>
+  import('../integrations/VMProjectGitHub').then((module) => ({
+    default: module.VMProjectGitHub,
+  })),
+);
+const VMProjectPreviews = lazy(() =>
+  import('../integrations/VMProjectPreviews').then((module) => ({
+    default: module.VMProjectPreviews,
+  })),
+);
+
+function hasRecoveryRecord(key: string) {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    // Mount when storage access fails so blocked recovery notices surface.
+    return true;
+  }
+}
 
 interface VMProjectToolPanesProps {
   desktop: DesktopAPI;
@@ -42,6 +66,44 @@ export function VMProjectToolPanes({
   onBackupNoticeChange,
   onGitHubNoticeChange,
 }: VMProjectToolPanesProps) {
+  const { databaseId, clientId } = useDraftNamespace();
+  const [mountedTabs, setMountedTabs] = useState<
+    Record<'previews' | 'backups' | 'github', boolean>
+  >(() => ({
+    previews:
+      section === 'previews' ||
+      hasRecoveryRecord(
+        JSON.stringify([
+          'axv-project-preview',
+          databaseId,
+          clientId,
+          hostId,
+          id,
+        ]),
+      ),
+    backups:
+      section === 'backups' ||
+      hasRecoveryRecord(
+        JSON.stringify([
+          'axv-project-backup-request',
+          databaseId,
+          clientId,
+          hostId,
+          id,
+        ]),
+      ),
+    github: section === 'github',
+  }));
+
+  useEffect(() => {
+    if (section === 'previews' || section === 'backups' || section === 'github')
+      setMountedTabs((current) =>
+        current[section] ? current : { ...current, [section]: true },
+      );
+  }, [section]);
+
+  const visible = windowVisible !== false;
+
   return (
     <>
       <section
@@ -50,15 +112,19 @@ export function VMProjectToolPanes({
         hidden={section !== 'previews'}
         inert={!windowInteractive || section !== 'previews'}
       >
-        <VMProjectPreviews
-          desktop={desktop}
-          projectId={id}
-          hostId={hostId}
-          binding={binding}
-          active={section === 'previews'}
-          interactive={!!windowInteractive && section === 'previews'}
-          onNoticeChange={onPreviewNoticeChange}
-        />
+        {mountedTabs.previews && (
+          <Suspense fallback={<p role="status">Loading previews…</p>}>
+            <VMProjectPreviews
+              desktop={desktop}
+              projectId={id}
+              hostId={hostId}
+              binding={binding}
+              active={section === 'previews' && visible}
+              interactive={!!windowInteractive && section === 'previews'}
+              onNoticeChange={onPreviewNoticeChange}
+            />
+          </Suspense>
+        )}
       </section>
       <section
         className="vm-project-pane vm-project-tool-pane"
@@ -66,15 +132,19 @@ export function VMProjectToolPanes({
         hidden={section !== 'backups'}
         inert={!windowInteractive || section !== 'backups'}
       >
-        <VMProjectBackups
-          projectId={id}
-          hostId={hostId}
-          desktop={desktop}
-          active={section === 'backups'}
-          interactive={!!windowInteractive && section === 'backups'}
-          dirty={dirty || hasRecovery || saving}
-          onNoticeChange={onBackupNoticeChange}
-        />
+        {mountedTabs.backups && (
+          <Suspense fallback={<p role="status">Loading backups…</p>}>
+            <VMProjectBackups
+              projectId={id}
+              hostId={hostId}
+              desktop={desktop}
+              active={section === 'backups' && visible}
+              interactive={!!windowInteractive && section === 'backups'}
+              dirty={dirty || hasRecovery || saving}
+              onNoticeChange={onBackupNoticeChange}
+            />
+          </Suspense>
+        )}
       </section>
       <section
         className="vm-project-pane vm-project-tool-pane"
@@ -82,16 +152,20 @@ export function VMProjectToolPanes({
         hidden={section !== 'github'}
         inert={!windowInteractive || section !== 'github'}
       >
-        <VMProjectGitHub
-          desktop={desktop}
-          projectId={id}
-          hostId={hostId}
-          binding={binding}
-          active={section === 'github' && windowVisible !== false}
-          interactive={!!windowInteractive && section === 'github'}
-          onOpenFile={onOpenFile}
-          onNoticeChange={onGitHubNoticeChange}
-        />
+        {mountedTabs.github && (
+          <Suspense fallback={<p role="status">Loading GitHub…</p>}>
+            <VMProjectGitHub
+              desktop={desktop}
+              projectId={id}
+              hostId={hostId}
+              binding={binding}
+              active={section === 'github' && visible}
+              interactive={!!windowInteractive && section === 'github'}
+              onOpenFile={onOpenFile}
+              onNoticeChange={onGitHubNoticeChange}
+            />
+          </Suspense>
+        )}
       </section>
     </>
   );

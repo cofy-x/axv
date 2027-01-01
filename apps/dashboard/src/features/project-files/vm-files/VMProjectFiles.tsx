@@ -119,6 +119,7 @@ export function VMProjectFiles({
         onOpenMoreMenu={(rect) =>
           openVMProjectMoreMenu({
             desktop,
+            ownerWindowId: window.id,
             rect,
             menuTitle,
             target: refs.latest.current.binding,

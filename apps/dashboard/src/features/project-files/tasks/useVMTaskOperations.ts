@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import type { DesktopAPI } from '@cofy-x/axv-nextstep';
 import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
@@ -47,18 +47,22 @@ export function useVMTaskOperations({
   setFeedback: (message: string) => void;
 }) {
   const [error, setError] = useState('');
-  const [requests] = useState(() =>
-    createVMTaskRequests({
-      hostId,
-      projectId,
-      recoveryKey,
-      isOpen: () => mounted.current,
-      onSend: () => {
-        setError('');
-        setFeedback('');
-      },
-      onError: setError,
-    }),
+  const callbacks = useRef({ mounted, setError, setFeedback });
+  callbacks.current = { mounted, setError, setFeedback };
+  const requests = useMemo(
+    () =>
+      createVMTaskRequests({
+        hostId,
+        projectId,
+        recoveryKey,
+        isOpen: () => callbacks.current.mounted.current,
+        onSend: () => {
+          callbacks.current.setError('');
+          callbacks.current.setFeedback('');
+        },
+        onError: (message) => callbacks.current.setError(message),
+      }),
+    [hostId, projectId, recoveryKey],
   );
   const { command: taskCommand, recovery } = useSyncExternalStore(
     requests.subscribe,

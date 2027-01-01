@@ -62,25 +62,28 @@ export function VMProjectBackups({
     setBackupId,
     setRestoredId,
   });
-  const load = useCallback(async () => {
-    if (!active) return null;
-    const binding = { hostId };
-    const [{ machines }, { volumes }, { projects }, { backups }, info] =
-      await Promise.all([
-        machinesApi.machines(undefined, binding),
-        machinesApi.volumes(undefined, binding),
-        vmProjectsAPI.list(hostId),
-        projectBackups(hostId),
-        machinesApi.info(undefined, binding),
-      ]);
-    return {
-      machines,
-      volumes: volumes as ProjectBackup[],
-      projects,
-      backups,
-      info,
-    };
-  }, [hostId, active]);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      if (!active) return null;
+      const binding = { hostId };
+      const [{ machines }, { volumes }, { projects }, { backups }, info] =
+        await Promise.all([
+          machinesApi.machines(signal, binding),
+          machinesApi.volumes(signal, binding),
+          vmProjectsAPI.list(hostId, signal),
+          projectBackups(hostId, signal),
+          machinesApi.info(signal, binding),
+        ]);
+      return {
+        machines,
+        volumes: volumes as ProjectBackup[],
+        projects,
+        backups,
+        info,
+      };
+    },
+    [hostId, active],
+  );
   const inventory = useResource(
     `${hostId}:${projectId}:backups:${refresh}`,
     load,

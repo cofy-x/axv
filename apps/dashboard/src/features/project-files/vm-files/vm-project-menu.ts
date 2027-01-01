@@ -3,6 +3,7 @@ import type { VMProjectBinding } from '../../../shared/domains/projects/vm-api';
 
 interface OpenVMProjectMoreMenuOptions {
   desktop: DesktopAPI;
+  ownerWindowId: string;
   rect: DOMRect;
   menuTitle: string;
   target: VMProjectBinding | null;
@@ -32,6 +33,7 @@ interface OpenVMProjectMoreMenuOptions {
 
 export function openVMProjectMoreMenu({
   desktop,
+  ownerWindowId,
   rect,
   menuTitle,
   target,
@@ -94,6 +96,6 @@ export function openVMProjectMoreMenu({
       },
     ],
     { x: rect.left, y: rect.bottom },
-    { title: menuTitle },
+    { title: menuTitle, ownerWindowId },
   );
 }

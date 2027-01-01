@@ -139,11 +139,28 @@ func list(root *os.Root, dir, cursor string, limit int) ([]Entry, string, bool, 
 	if truncated {
 		entries = entries[:10000]
 	}
-	items := []Entry{}
+	filtered := make([]os.DirEntry, 0, len(entries))
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".axv-export-") || !utf8.ValidString(e.Name()) {
 			continue
 		}
+		t := e.Type()
+		if !t.IsDir() && t&os.ModeSymlink == 0 && !t.IsRegular() {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	sort.Slice(filtered, func(i, j int) bool { return filtered[i].Name() < filtered[j].Name() })
+	if offset > len(filtered) {
+		return nil, "", truncated, problem("invalid_cursor", "The directory changed; refresh its listing.")
+	}
+	end := min(offset+limit, len(filtered))
+	next := ""
+	if end < len(filtered) {
+		next = strconv.Itoa(end)
+	}
+	items := make([]Entry, 0, end-offset)
+	for _, e := range filtered[offset:end] {
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -158,14 +175,5 @@ func list(root *os.Root, dir, cursor string, limit int) ([]Entry, string, bool, 
 		}
 		items = append(items, Entry{Name: e.Name(), Path: path.Join(dir, e.Name()), Kind: kind, Size: info.Size(), ModifiedAt: info.ModTime().UTC().Format(time.RFC3339Nano)})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	if offset > len(items) {
-		return nil, "", truncated, problem("invalid_cursor", "The directory changed; refresh its listing.")
-	}
-	end := min(offset+limit, len(items))
-	next := ""
-	if end < len(items) {
-		next = strconv.Itoa(end)
-	}
-	return items[offset:end], next, truncated, nil
+	return items, next, truncated, nil
 }

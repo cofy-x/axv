@@ -301,20 +301,26 @@ func TestProjectFilesTextSizeAndEscapedEnvelope(t *testing.T) {
 func TestProjectFilesListPaginationAndPrivateStages(t *testing.T) {
 	s := testProjectFileService(t)
 	scope := projectFileScope(t, s, "")
-	for _, name := range []string{"a", "b", "c", ".axv-project-write-hidden"} {
+	if err := os.Mkdir(filepath.Join(s.config.ProjectRoot, "b"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "c", ".axv-project-write-hidden"} {
 		if err := os.WriteFile(filepath.Join(s.config.ProjectRoot, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := os.Symlink("a", filepath.Join(s.config.ProjectRoot, "d-link")); err != nil {
+		t.Fatal(err)
+	}
 	request := protocol.ProjectFileListRequest{ProjectFileScope: scope, Limit: 2}
 	w := projectFileRequest(t, s, "list", request)
 	var page protocol.ProjectFileListing
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 2 || page.NextCursor != "2" || page.Truncated || page.Entries[0].Name != "a" || page.Entries[1].Path != "b" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 2 || page.NextCursor != "2" || page.Truncated || page.Entries[0].Name != "a" || page.Entries[1].Path != "b" || page.Entries[1].Kind != "folder" {
 		t.Fatalf("first page = %s, %v", w.Body, err)
 	}
 	request.Cursor = page.NextCursor
 	w = projectFileRequest(t, s, "list", request)
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 1 || page.Entries[0].Name != "c" {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 || len(page.Entries) != 2 || page.Entries[0].Name != "c" || page.Entries[1].Name != "d-link" || page.Entries[1].Kind != "symlink" {
 		t.Fatalf("second page = %s, %v", w.Body, err)
 	}
 	for _, limit := range []int{-1, 201} {

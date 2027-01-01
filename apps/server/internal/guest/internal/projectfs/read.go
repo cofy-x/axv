@@ -128,26 +128,33 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 	if result.Truncated {
 		entries = entries[:10000]
 	}
+	filtered := make([]os.DirEntry, 0, len(entries))
 	for _, entry := range entries {
 		if _, err := Relative(entry.Name(), false); err != nil {
 			continue
 		}
+		t := entry.Type()
+		if !t.IsDir() && !t.IsRegular() && t&os.ModeSymlink == 0 {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	sort.Slice(filtered, func(i, j int) bool { return filtered[i].Name() < filtered[j].Name() })
+	if offset > len(filtered) {
+		WriteFailure(w, Problem(400, "invalid_cursor", "The directory changed; refresh the listing."))
+		return
+	}
+	end := min(offset+in.Limit, len(filtered))
+	if end < len(filtered) {
+		result.NextCursor = strconv.Itoa(end)
+	}
+	for _, entry := range filtered[offset:end] {
 		info, err := entry.Info()
 		if err != nil || (!info.IsDir() && !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0) {
 			continue
 		}
 		result.Entries = append(result.Entries, projectEntry(path.Join(in.Path, entry.Name()), info))
 	}
-	sort.Slice(result.Entries, func(i, j int) bool { return result.Entries[i].Name < result.Entries[j].Name })
-	if offset > len(result.Entries) {
-		WriteFailure(w, Problem(400, "invalid_cursor", "The directory changed; refresh the listing."))
-		return
-	}
-	end := min(offset+in.Limit, len(result.Entries))
-	if end < len(result.Entries) {
-		result.NextCursor = strconv.Itoa(end)
-	}
-	result.Entries = result.Entries[offset:end]
 	if err := s.Verify(in.ProjectFileScope, rootInfo); err != nil {
 		WriteFailure(w, err)
 		return
