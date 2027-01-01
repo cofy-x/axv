@@ -60,6 +60,7 @@ type ProjectFileRequest struct {
 	Limit          int            `json:"limit,omitempty"`
 	Content        string         `json:"content,omitempty"`
 	ExpectedSHA256 *string        `json:"expectedSha256,omitempty"`
+	KnownSHA256    string         `json:"knownSha256,omitempty"`
 }
 
 // Empty file contents are significant on writes. Keep them in the JSON when

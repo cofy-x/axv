@@ -198,7 +198,13 @@ export function useVMProjectFileSync({
       };
     },
     read: (captured, signal) =>
-      vmProjectsAPI.read(id, captured.binding, captured.path, signal),
+      vmProjectsAPI.read(
+        id,
+        captured.binding,
+        captured.path,
+        signal,
+        captured.sha256,
+      ),
     receive: (value, decision) => {
       if (decision === 'changed') {
         setObservationNotice({

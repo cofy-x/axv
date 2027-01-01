@@ -56,7 +56,16 @@ export function vmFileObservationDecision(
     !sameProjectBinding(value.binding, captured.binding)
   )
     throw new Error('The file check returned another file or VM environment.');
+  if (value.unchanged) {
+    if (value.sha256 !== current!.sha256)
+      throw new Error(
+        'The file check returned an inconsistent unchanged response.',
+      );
+    return 'same';
+  }
   if (value.sha256 === current!.sha256) return 'same';
+  if (value.content === undefined)
+    throw new Error('The file check returned incomplete file content.');
   return current!.dirty || current!.acceptBlocked ? 'changed' : 'accept';
 }
 

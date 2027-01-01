@@ -99,6 +99,9 @@ func decodeProjectFile(w http.ResponseWriter, r *http.Request, action string, re
 		allowed = append(allowed, "content", "expectedSha256")
 		required = append(required, "content", "expectedSha256")
 	}
+	if action == "read" {
+		allowed = append(allowed, "knownSha256")
+	}
 	if action == "list" {
 		allowed = append(allowed, "cursor", "limit")
 	}

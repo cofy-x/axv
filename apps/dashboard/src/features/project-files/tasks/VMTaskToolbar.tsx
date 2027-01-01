@@ -67,8 +67,9 @@ export function VMTaskToolbar({
         label="More task actions"
         aria-haspopup="menu"
         className="vm-task-more"
-        disabled={!interactive}
         onClick={(event) => {
+          if (!interactive) return;
+          event.currentTarget.focus({ preventScroll: true });
           const rect = event.currentTarget.getBoundingClientRect();
           desktop.contextMenu(
             [

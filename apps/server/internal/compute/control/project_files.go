@@ -185,7 +185,7 @@ func (s *Service) ProjectBinding(ctx context.Context, id, hostID string) (comput
 
 func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compute.ProjectFileRequest) (any, error) {
 	b := req.Binding
-	values := []string{id, req.Path, req.Cursor, req.Content, b.HostID, b.ProjectID, b.VolumeID, b.MachineID, b.BootID, b.InstanceID}
+	values := []string{id, req.Path, req.Cursor, req.Content, req.KnownSHA256, b.HostID, b.ProjectID, b.VolumeID, b.MachineID, b.BootID, b.InstanceID}
 	if req.ExpectedSHA256 != nil {
 		values = append(values, *req.ExpectedSHA256)
 	}
@@ -203,7 +203,7 @@ func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compu
 	if action != "list" && action != "read" && action != "write" && action != "mkdir" {
 		return nil, compute.Problem("invalid_request", "Unknown project-file action.")
 	}
-	if (action != "list" && (req.Cursor != "" || req.Limit != 0)) || (action != "write" && (req.Content != "" || req.ExpectedSHA256 != nil)) || (action == "write" && req.ExpectedSHA256 == nil) {
+	if (action != "list" && (req.Cursor != "" || req.Limit != 0)) || (action != "read" && req.KnownSHA256 != "") || len(req.KnownSHA256) > 128 || (action != "write" && (req.Content != "" || req.ExpectedSHA256 != nil)) || (action == "write" && req.ExpectedSHA256 == nil) {
 		return nil, compute.Problem("invalid_request", "File parameters must match the requested action; writes require an explicit expectedSha256.")
 	}
 	release, err := s.store.AcquireLease(ctx, false, b.VolumeID, b.MachineID)
@@ -240,6 +240,23 @@ func (s *Service) ProjectFiles(ctx context.Context, id, action string, req compu
 		err = projectJSON(ctx, m, driver, action, input, &result.ProjectFile)
 		if err == nil && result.Path != req.Path {
 			err = compute.Problem("guest_identity_mismatch", "The guest returned a different project file.")
+		}
+		if err == nil && action == "read" && req.KnownSHA256 != "" && result.SHA256 == req.KnownSHA256 {
+			return struct {
+				compute.ProjectBindingResult
+				Path       string    `json:"path"`
+				SHA256     string    `json:"sha256"`
+				Size       int64     `json:"size"`
+				ModifiedAt time.Time `json:"modifiedAt"`
+				Unchanged  bool      `json:"unchanged"`
+			}{
+				ProjectBindingResult: base,
+				Path:                 result.Path,
+				SHA256:               result.SHA256,
+				Size:                 result.Size,
+				ModifiedAt:           result.ModifiedAt,
+				Unchanged:            true,
+			}, nil
 		}
 		return result, err
 	case "mkdir":

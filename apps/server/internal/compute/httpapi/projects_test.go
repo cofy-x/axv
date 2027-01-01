@@ -387,3 +387,53 @@ func TestVMProjectGatewayKeepsLocalPeerOriginAndHostBoundaries(t *testing.T) {
 		t.Fatalf("gateway changed persistent project identity: %+v, %v", project, err)
 	}
 }
+
+func TestProjectFileHTTPConditionalRead(t *testing.T) {
+	fixture := newProjectHTTPFixture(t)
+	binding := fixture.registerAndBind(t)
+	handler := Handler(fixture.service.Service)
+	empty := ""
+	writeRes := projectHTTPCall(t, handler, fixture.service.Store.HostID, "POST", "/v1/projects/"+binding.Project.ID+"/files/write", compute.ProjectFileRequest{
+		Binding:        binding.Binding,
+		Path:           "note.txt",
+		Content:        "hello world",
+		ExpectedSHA256: &empty,
+	})
+	if writeRes.Code != 200 {
+		t.Fatalf("write failed: %d %s", writeRes.Code, writeRes.Body)
+	}
+	var written struct {
+		SHA256 string `json:"sha256"`
+	}
+	if err := json.Unmarshal(writeRes.Body.Bytes(), &written); err != nil || written.SHA256 == "" {
+		t.Fatalf("decode write: %v %s", err, writeRes.Body)
+	}
+
+	unchangedRes := projectHTTPCall(t, handler, fixture.service.Store.HostID, "POST", "/v1/projects/"+binding.Project.ID+"/files/read", compute.ProjectFileRequest{
+		Binding:     binding.Binding,
+		Path:        "note.txt",
+		KnownSHA256: written.SHA256,
+	})
+	if unchangedRes.Code != 200 {
+		t.Fatalf("conditional read failed: %d %s", unchangedRes.Code, unchangedRes.Body)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(unchangedRes.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["unchanged"] != true || payload["sha256"] != written.SHA256 {
+		t.Fatalf("expected unchanged response, got %s", unchangedRes.Body)
+	}
+	if _, ok := payload["content"]; ok {
+		t.Fatalf("expected content omitted, got %s", unchangedRes.Body)
+	}
+
+	for _, action := range []string{"list", "mkdir"} {
+		res := projectHTTPCall(t, handler, fixture.service.Store.HostID, "POST", "/v1/projects/"+binding.Project.ID+"/files/"+action, map[string]any{
+			"binding":     binding.Binding,
+			"path":        "note.txt",
+			"knownSha256": written.SHA256,
+		})
+		assertProjectHTTPProblem(t, res, 400, "invalid_request")
+	}
+}

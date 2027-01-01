@@ -76,6 +76,19 @@ describe('VM file observation acceptance', () => {
     expect(
       vmFileObservationDecision(current, current, content(current.sha256)),
     ).toBe('same');
+    expect(
+      vmFileObservationDecision(current, current, {
+        ...content(current.sha256),
+        content: undefined as unknown as string,
+        unchanged: true,
+      }),
+    ).toBe('same');
+    expect(() =>
+      vmFileObservationDecision(current, current, {
+        ...content('different-hash'),
+        unchanged: true,
+      }),
+    ).toThrow('inconsistent unchanged response');
     // The decision has no manual-edit flag: clean Edit can accept a snapshot.
     expect(current.sha256).toBe('original-hash');
   });

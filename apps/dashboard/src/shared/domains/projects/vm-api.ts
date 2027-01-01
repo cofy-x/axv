@@ -25,6 +25,7 @@ export interface VMProjectContent {
   sha256: string;
   size: number;
   modifiedAt: string;
+  unchanged?: boolean;
 }
 
 const base = '/compute/projects';
@@ -103,7 +104,15 @@ export const vmProjectsAPI = {
     binding: VMProjectBinding,
     path: string,
     signal?: AbortSignal,
-  ) => operation<VMProjectContent>(id, binding, 'read', { path }, signal),
+    knownSha256?: string,
+  ) =>
+    operation<VMProjectContent>(
+      id,
+      binding,
+      'read',
+      knownSha256 ? { path, knownSha256 } : { path },
+      signal,
+    ),
   write: (
     id: string,
     binding: VMProjectBinding,

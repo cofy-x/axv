@@ -112,8 +112,9 @@ export function VMProjectToolbar({
           icon="more"
           label="More VM project actions"
           aria-haspopup="menu"
-          disabled={!windowInteractive}
           onClick={(event) => {
+            if (!windowInteractive) return;
+            event.currentTarget.focus({ preventScroll: true });
             onOpenMoreMenu(event.currentTarget.getBoundingClientRect());
           }}
         />

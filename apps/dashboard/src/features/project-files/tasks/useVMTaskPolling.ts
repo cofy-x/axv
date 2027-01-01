@@ -1,16 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPollingTask } from '../../../shared/api/polling-task';
 import type { PollingTaskHandle } from '../../../shared/api/polling-task';
 import {
   currentTaskAttempt,
   readVMTaskLog,
+  taskFinished,
   vmTaskLogPageBytes,
   vmTasksAPI,
 } from '../../../shared/domains/projects/vm-task-api';
 import type { VMTaskResult } from '../../../shared/domains/projects/vm-task-api';
 
 type LogPage = Awaited<ReturnType<typeof readVMTaskLog>>;
+
+const MAX_CACHED_TASK_LOGS = 10;
+
+export function cacheTaskLogPage(
+  current: Record<string, LogPage>,
+  key: string,
+  page: LogPage,
+): Record<string, LogPage> {
+  const next: Record<string, LogPage> = {};
+  for (const [entryKey, value] of Object.entries(current)) {
+    if (entryKey !== key) next[entryKey] = value;
+  }
+  next[key] = page;
+  const keys = Object.keys(next);
+  for (let i = 0; i < keys.length - MAX_CACHED_TASK_LOGS; i++) {
+    delete next[keys[i]];
+  }
+  return next;
+}
 
 interface Selection {
   projectId: string;
@@ -31,16 +51,24 @@ function replaceTask(items: VMTaskResult[], result: VMTaskResult) {
     : [...items, result];
 }
 
+function isAttemptFinalized(
+  attempt: VMTaskResult['attempt'] | undefined,
+): attempt is VMTaskResult['attempt'] {
+  return !!attempt && taskFinished(attempt.status) && attempt.guestFinal;
+}
+
 export function createVMTaskPolling({
   setResults,
   onListLoaded,
   onLog,
+  getLog,
   onError,
   onReceipt,
 }: {
   setResults: Dispatch<SetStateAction<VMTaskResult[]>>;
   onListLoaded: () => void;
   onLog: (key: string, page: LogPage) => void;
+  getLog?: (key: string) => LogPage | undefined;
   onError: (message: string) => void;
   onReceipt: () => void;
 }) {
@@ -58,9 +86,19 @@ export function createVMTaskPolling({
       async read({ signal }) {
         const { tasks } = await vmTasksAPI.list(projectId, hostId, signal);
         signal.throwIfAborted();
-        const detail = selectedId
-          ? await vmTasksAPI.get(projectId, hostId, selectedId, signal)
+        const listed = selectedId
+          ? tasks.find((item) => item.task.id === selectedId)
           : undefined;
+        const listedAttempt = listed
+          ? attemptId
+            ? listed.attempts.find((item) => item.id === attemptId)
+            : currentTaskAttempt(listed)
+          : undefined;
+        const detail = !selectedId
+          ? undefined
+          : isAttemptFinalized(listedAttempt)
+            ? listed
+            : await vmTasksAPI.get(projectId, hostId, selectedId, signal);
         signal.throwIfAborted();
         setResults(detail ? replaceTask(tasks, detail) : tasks);
         onListLoaded();
@@ -76,16 +114,26 @@ export function createVMTaskPolling({
                 : view.follow
                   ? Math.max(0, attempt.cachedBytes - vmTaskLogPageBytes)
                   : view.offset;
-            const page = await readVMTaskLog(
-              projectId,
-              hostId,
-              selectedId,
-              attempt.id,
-              signal,
-              offset,
-            );
-            signal.throwIfAborted();
-            onLog(key, page);
+            const cached = getLog?.(key);
+            const skipLog =
+              isAttemptFinalized(attempt) &&
+              !!cached &&
+              cached.requestedOffset === offset &&
+              cached.logBytes === attempt.logBytes &&
+              (cached.nextOffset >= attempt.cachedBytes ||
+                cached.displayedBytes >= vmTaskLogPageBytes - 3);
+            if (!skipLog) {
+              const page = await readVMTaskLog(
+                projectId,
+                hostId,
+                selectedId,
+                attempt.id,
+                signal,
+                offset,
+              );
+              signal.throwIfAborted();
+              onLog(key, page);
+            }
           }
         }
         onError('');
@@ -119,6 +167,8 @@ export function useVMTaskPolling(
   const [pollError, setPollError] = useState('');
   const [revision, setRevision] = useState(0);
   const [logs, setLogs] = useState<Record<string, LogPage>>({});
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
   const [logView, setLogView] = useState<LogView>({
     key: '',
     offset: 0,
@@ -128,7 +178,9 @@ export function useVMTaskPolling(
     createVMTaskPolling({
       setResults,
       onListLoaded: () => setLoaded(true),
-      onLog: (key, page) => setLogs((current) => ({ ...current, [key]: page })),
+      onLog: (key, page) =>
+        setLogs((current) => cacheTaskLogPage(current, key, page)),
+      getLog: (key) => logsRef.current[key],
       onError: setPollError,
       onReceipt: () => setRevision((v) => v + 1),
     }),

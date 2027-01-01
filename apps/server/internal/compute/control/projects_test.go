@@ -531,3 +531,80 @@ func TestDeleteProjectUnlocksVolumeDeletion(t *testing.T) {
 		t.Fatalf("DeleteVolume after project deletion failed: %v", err)
 	}
 }
+
+func TestProjectFileConditionalReadReturnsUnchangedWhenHashMatches(t *testing.T) {
+	f := newProjectFixture(t)
+	b := f.registered(t)
+	ctx := context.Background()
+	f.mu.Lock()
+	f.file = func(w http.ResponseWriter, r *http.Request) {
+		var in protocol.ProjectFileReadRequest
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&in); err != nil {
+			t.Errorf("guest received unexpected field: %v", err)
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(protocol.ProjectFile{
+			Path:    in.Path,
+			Content: "full body text",
+			SHA256:  "current-hash",
+			Size:    14,
+		})
+	}
+	f.mu.Unlock()
+
+	raw, err := f.service.ProjectFiles(ctx, b.Project.ID, "read", compute.ProjectFileRequest{
+		Binding:     b.Binding,
+		Path:        "README.md",
+		KnownSHA256: "current-hash",
+	})
+	if err != nil {
+		t.Fatalf("conditional read failed: %v", err)
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(data, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["unchanged"] != true || payload["sha256"] != "current-hash" {
+		t.Fatalf("expected unchanged response, got %s", data)
+	}
+	if _, hasContent := payload["content"]; hasContent {
+		t.Fatalf("unchanged response unexpectedly included content: %s", data)
+	}
+
+	raw, err = f.service.ProjectFiles(ctx, b.Project.ID, "read", compute.ProjectFileRequest{
+		Binding:     b.Binding,
+		Path:        "README.md",
+		KnownSHA256: "stale-hash",
+	})
+	if err != nil {
+		t.Fatalf("stale conditional read failed: %v", err)
+	}
+	data, _ = json.Marshal(raw)
+	payload = nil
+	_ = json.Unmarshal(data, &payload)
+	if payload["content"] != "full body text" || payload["unchanged"] != nil {
+		t.Fatalf("expected full body response, got %s", data)
+	}
+
+	empty := ""
+	for _, tc := range []struct {
+		action string
+		req    compute.ProjectFileRequest
+	}{
+		{"write", compute.ProjectFileRequest{Binding: b.Binding, Path: "a.txt", Content: "x", ExpectedSHA256: &empty, KnownSHA256: "h"}},
+		{"list", compute.ProjectFileRequest{Binding: b.Binding, Path: "", KnownSHA256: "h"}},
+		{"mkdir", compute.ProjectFileRequest{Binding: b.Binding, Path: "dir", KnownSHA256: "h"}},
+		{"read", compute.ProjectFileRequest{Binding: b.Binding, Path: "a.txt", KnownSHA256: strings.Repeat("a", 129)}},
+	} {
+		if _, err := f.service.ProjectFiles(ctx, b.Project.ID, tc.action, tc.req); compute.ErrorCode(err) != "invalid_request" {
+			t.Fatalf("%s with invalid knownSha256 returned %v, want invalid_request", tc.action, err)
+		}
+	}
+}
