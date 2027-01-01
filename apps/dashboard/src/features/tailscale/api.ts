@@ -1,8 +1,32 @@
 import { request } from '../../shared/api/http';
-import type { ConnectionInfo, RemoteInfo } from './types';
+import type { ConnectionInfo, LocalRemoteStatus, RemoteInfo } from './types';
 
 export function canAuthorize(info?: Pick<ConnectionInfo, 'local' | 'remote'>) {
   return info?.local === true && info.remote.state === 'needs-login';
+}
+
+export function validateAuthorizationURL(authUrl?: string) {
+  if (!authUrl) return undefined;
+  let url: URL;
+  try {
+    url = new URL(authUrl);
+  } catch {
+    throw new Error(
+      'The authorization address is unavailable. Refresh to retry.',
+    );
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname !== 'login.tailscale.com' ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !/^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]+$/.test(authUrl)
+  )
+    throw new Error(
+      'The authorization address is unavailable. Refresh to retry.',
+    );
+  return url.href;
 }
 
 export function readyURL(info?: ConnectionInfo) {
@@ -41,14 +65,16 @@ export const connectionAPI = {
       signal,
     });
   },
-  async localError(signal?: AbortSignal) {
-    const status = await request<{ state: string; error?: string }>(
-      '/remote/status',
-      { signal, cache: 'no-store' },
-    );
-    return status.state === 'error' || status.state === 'ready'
-      ? status.error
-      : undefined;
+  async localStatus(
+    info: Pick<ConnectionInfo, 'local'>,
+    signal?: AbortSignal,
+  ): Promise<LocalRemoteStatus | undefined> {
+    // Remote viewers must never request the local status endpoint.
+    if (info.local !== true) return undefined;
+    return request<LocalRemoteStatus>('/remote/status', {
+      signal,
+      cache: 'no-store',
+    });
   },
   async authorizationURL(
     info: Pick<ConnectionInfo, 'local' | 'remote'>,
@@ -56,30 +82,9 @@ export const connectionAPI = {
   ) {
     // Remote viewers must never request an enrollment capability.
     if (!canAuthorize(info)) return undefined;
-    const status = await request<{ state: string; authUrl?: string }>(
-      '/remote/status',
-      { signal, cache: 'no-store' },
-    );
-    if (status.state !== 'needs-login' || !status.authUrl) return undefined;
-    let url: URL;
-    try {
-      url = new URL(status.authUrl);
-    } catch {
-      throw new Error(
-        'The authorization address is unavailable. Refresh to retry.',
-      );
-    }
-    if (
-      url.protocol !== 'https:' ||
-      url.hostname !== 'login.tailscale.com' ||
-      url.port ||
-      url.username ||
-      url.password ||
-      !/^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]+$/.test(status.authUrl)
-    )
-      throw new Error(
-        'The authorization address is unavailable. Refresh to retry.',
-      );
-    return url.href;
+    const status = await connectionAPI.localStatus(info, signal);
+    if (!status || status.state !== 'needs-login' || !status.authUrl)
+      return undefined;
+    return validateAuthorizationURL(status.authUrl);
   },
 };

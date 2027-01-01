@@ -68,6 +68,14 @@ export class PollingStore<TSnapshot extends PollingSnapshot, TResult> {
     this.poller.refresh();
   };
 
+  accept = (value: TResult) => {
+    this.publish({
+      ...this.options.toSnapshot(value),
+      error: undefined,
+      loading: false,
+    } as Partial<TSnapshot>);
+  };
+
   private publish(update: Partial<TSnapshot>) {
     this.snapshot = { ...this.snapshot, ...update };
     for (const listener of this.listeners) listener();

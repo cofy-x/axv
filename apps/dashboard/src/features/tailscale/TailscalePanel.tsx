@@ -2,146 +2,53 @@ import { useEffect, useRef, useState } from 'react';
 import './tailscale.css';
 import { Button, IconButton } from '@cofy-x/axv-nextstep';
 import type { AppWindowProps } from '@cofy-x/axv-nextstep';
+import { confirmDialog } from '../../shared/desktop/dialogs';
 import { canAuthorize, connectionAPI, readyURL } from './api';
+import { useLocalRemoteStatus } from './local-status';
 import { useConnectionStatus } from './useConnectionStatus';
-import { connectionPresentation } from './presentation';
-import type { ConnectionSnapshot, RemoteState } from './types';
-
-interface Authorization {
-  loading?: boolean;
-  url?: string;
-  error?: string;
-}
+import { connectionPresentation, connectionSteps } from './presentation';
+import type {
+  ConnectionSnapshot,
+  LocalRemoteSnapshot,
+  RemoteAction,
+} from './types';
 
 interface CopyStatus {
   message: string;
   error: boolean;
 }
 
-type StepStatus = 'done' | 'active' | 'pending';
-
-function connectionSteps(
-  enabled: boolean,
-  state: RemoteState,
-): { id: string; label: string; status: StepStatus }[] {
-  const enableStatus: StepStatus = enabled ? 'done' : 'active';
-  const signedIn =
-    enabled &&
-    (state === 'needs-https' || state === 'ready' || state === 'stopped');
-  const signInStatus: StepStatus = signedIn
-    ? 'done'
-    : enabled && (state === 'starting' || state === 'needs-login')
-      ? 'active'
-      : 'pending';
-  const httpsStatus: StepStatus =
-    state === 'ready' ? 'done' : state === 'needs-https' ? 'active' : 'pending';
-  return [
-    { id: 'enable', label: 'Enable', status: enableStatus },
-    { id: 'signin', label: 'Sign in', status: signInStatus },
-    { id: 'https', label: 'HTTPS', status: httpsStatus },
-  ];
-}
-
-function useAuthorization(
-  local: boolean,
-  eligible: boolean,
-  revision: number,
-  updatedAt?: number,
-) {
-  const [authorization, setAuthorization] = useState<Authorization>({});
-  useEffect(() => {
-    if (!local || !eligible) {
-      setAuthorization({});
-      return;
-    }
-    const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(8000),
-    ]);
-    setAuthorization((previous) => ({
-      ...previous,
-      loading: true,
-      error: undefined,
-    }));
-    void connectionAPI
-      .authorizationURL(
-        {
-          local,
-          remote: { enabled: true, supported: true, state: 'needs-login' },
-        },
-        signal,
-      )
-      .then((url) => {
-        if (!controller.signal.aborted) {
-          signal.throwIfAborted();
-          setAuthorization({ url });
-        }
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setAuthorization({
-            error:
-              error instanceof Error
-                ? error.message
-                : 'Could not load authorization. Refresh to retry.',
-          });
-      });
-    return () => controller.abort();
-  }, [local, eligible, revision, updatedAt]);
-  // Hide enrollment capabilities immediately when the panel loses eligibility.
-  return local && eligible ? authorization : {};
-}
-
-function useLocalError(eligible: boolean, updatedAt?: number) {
-  const [detail, setDetail] = useState('');
-  useEffect(() => {
-    if (!eligible) {
-      setDetail('');
-      return;
-    }
-    const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(8000),
-    ]);
-    void connectionAPI
-      .localError(signal)
-      .then((error) => {
-        if (!signal.aborted) setDetail(error ?? '');
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setDetail(
-            error instanceof Error
-              ? error.message
-              : 'Could not load the error details. Refresh to retry.',
-          );
-      });
-    return () => controller.abort();
-  }, [eligible, updatedAt]);
-  return eligible ? detail : '';
-}
+const changingSummaries: Record<RemoteAction, string> = {
+  enable: 'Starting AXV’s embedded Tailscale node.',
+  retry: 'Restarting AXV’s embedded Tailscale node.',
+  disable: 'Stopping AXV’s embedded Tailscale node.',
+};
 
 export function TailscaleDetails({
   snapshot,
-  authorization = {},
-  changing = false,
+  localStatus = { loading: false },
+  interactive = true,
+  changing,
   copyStatus = { message: '', error: false },
+  diagnosticsOpen = false,
+  onDiagnosticsToggle,
   onSetEnabled,
   onCopy,
 }: {
   snapshot: ConnectionSnapshot;
-  authorization?: Authorization;
-  changing?: boolean;
+  localStatus?: LocalRemoteSnapshot;
+  interactive?: boolean;
+  changing?: RemoteAction;
   copyStatus?: CopyStatus;
+  diagnosticsOpen?: boolean;
+  onDiagnosticsToggle?: (open: boolean) => void;
   onSetEnabled?: (enabled: boolean) => void;
   onCopy: (label: string, value: string) => void;
 }) {
   const { info, error } = snapshot;
-  const status = connectionPresentation(snapshot);
-  const url = !error ? readyURL(info) : undefined;
-  const authorize = !error && !changing && canAuthorize(info);
+  const status = connectionPresentation(snapshot, changing);
+  const url = !error && !changing ? readyURL(info) : undefined;
+  const authorize = interactive && !error && !changing && canAuthorize(info);
   if (!info)
     return (
       <div className="tailscale-card">
@@ -153,9 +60,20 @@ export function TailscaleDetails({
       </div>
     );
   const { remote } = info;
-  const steps = remote.supported
-    ? connectionSteps(remote.enabled, remote.state)
-    : [];
+  const showSteps = !error && remote.supported && info.local;
+  const steps = showSteps ? connectionSteps(remote.enabled, remote.state) : [];
+  const certProvisioning =
+    info.local &&
+    remote.state === 'needs-https' &&
+    localStatus.status?.state === 'needs-https' &&
+    localStatus.status.httpsPhase === 'provisioning';
+  const errorDetail =
+    (info.local && localStatus.localError) ||
+    remote.message ||
+    'Remote access encountered an error.';
+  const readyWarning =
+    (info.local && localStatus.localError) || remote.message || '';
+  const showDiagnostics = info.local && remote.supported;
   return (
     <section
       aria-labelledby="tailscale-axv-title"
@@ -196,48 +114,89 @@ export function TailscaleDetails({
           </ol>
         )}
         <div className="tailscale-summary">
-          {remote.message &&
-            !['disabled', 'starting', 'needs-login', 'needs-https'].includes(
-              remote.state,
-            ) && <p>{remote.message}</p>}
-          {!remote.supported ? (
+          {changing ? (
+            <p>{changingSummaries[changing]}</p>
+          ) : error ? (
+            <p>Refresh to check the current connection state.</p>
+          ) : !remote.supported ? (
             <p>Requires an AXV server running macOS or Linux.</p>
           ) : remote.state === 'disabled' ? (
             <p>Access AXV from your other devices.</p>
-          ) : remote.state === 'stopped' || remote.state === 'error' ? (
-            <p>Retry to reconnect.</p>
-          ) : null}
-          {remote.state === 'needs-https' && (
+          ) : remote.state === 'starting' ? (
+            <p>Starting AXV’s embedded Tailscale node.</p>
+          ) : remote.state === 'needs-login' ? (
+            info.local ? (
+              <div className="tailscale-callout">
+                <p>Sign in with your Tailscale account.</p>
+                {authorize && localStatus.loading && !localStatus.authUrl && (
+                  <p role="status">Loading authorization…</p>
+                )}
+                {authorize && (localStatus.authError || localStatus.error) && (
+                  <p className="app-error" role="alert">
+                    {localStatus.authError || localStatus.error}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p>Tailscale sign-in must be completed on this workstation.</p>
+            )
+          ) : remote.state === 'needs-https' ? (
             <div className="tailscale-callout">
-              <p>
-                Enable MagicDNS and HTTPS certificates in{' '}
-                <a
-                  href="https://login.tailscale.com/admin/dns"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Tailscale DNS settings
-                </a>
-                . AXV continues automatically.
-              </p>
+              {certProvisioning ? (
+                localStatus.localError ? (
+                  <p>
+                    {localStatus.localError}{' '}
+                    <a
+                      href="https://login.tailscale.com/admin/dns"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Tailscale DNS settings
+                    </a>
+                  </p>
+                ) : (
+                  <p>
+                    Requesting a Tailscale HTTPS certificate. AXV continues
+                    automatically.
+                  </p>
+                )
+              ) : (
+                <p>
+                  Enable MagicDNS and HTTPS certificates in{' '}
+                  <a
+                    href="https://login.tailscale.com/admin/dns"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Tailscale DNS settings
+                  </a>
+                  . AXV continues automatically.
+                </p>
+              )}
               <p className="fine-print">
                 The hostname appears in public certificate logs. Access stays
                 private.
               </p>
             </div>
-          )}
-          {remote.state === 'needs-login' && info.local && (
-            <div className="tailscale-callout">
-              <p>Sign in with your Tailscale account.</p>
-              {authorize && authorization.loading && (
-                <p role="status">Loading authorization…</p>
-              )}
-              {authorize && authorization.error && (
-                <p className="app-error" role="alert">
-                  {authorization.error}
-                </p>
-              )}
-            </div>
+          ) : remote.state === 'ready' ? (
+            readyWarning ? (
+              <div className="tailscale-callout" role="status">
+                <p>{readyWarning}</p>
+              </div>
+            ) : null
+          ) : remote.state === 'stopped' ? (
+            <p>
+              {info.local
+                ? 'Remote access is stopped. Retry to reconnect.'
+                : 'Remote access is stopped.'}
+            </p>
+          ) : (
+            <>
+              <div className="tailscale-callout is-error" role="alert">
+                <p>{errorDetail}</p>
+              </div>
+              {info.local && <p>Retry to reconnect.</p>}
+            </>
           )}
         </div>
         {url && (
@@ -252,6 +211,7 @@ export function TailscaleDetails({
                   <IconButton
                     icon="copy"
                     label="Copy HTTPS URL"
+                    disabled={!interactive}
                     onClick={() => onCopy('HTTPS URL', url)}
                   />
                 </div>
@@ -270,10 +230,10 @@ export function TailscaleDetails({
         {info.local && remote.supported && onSetEnabled && (
           <div className="tailscale-controls">
             <div className="tailscale-actions">
-              {authorize && authorization.url && (
+              {authorize && localStatus.authUrl && (
                 <a
                   className="ns-button ns-default tailscale-authorize"
-                  href={authorization.url}
+                  href={localStatus.authUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   referrerPolicy="no-referrer"
@@ -285,7 +245,7 @@ export function TailscaleDetails({
                 (remote.state === 'error' || remote.state === 'stopped') && (
                   <Button
                     primary
-                    disabled={!!error || changing}
+                    disabled={!interactive || !!error || !!changing}
                     onClick={() => onSetEnabled(true)}
                   >
                     Retry
@@ -293,12 +253,11 @@ export function TailscaleDetails({
                 )}
               <Button
                 primary={!remote.enabled}
-                disabled={!!error || changing}
+                disabled={!interactive || !!error || !!changing}
                 onClick={() => onSetEnabled(!remote.enabled)}
               >
                 {remote.enabled ? 'Disable' : 'Enable'}
               </Button>
-              {changing && <span role="status">Saving…</span>}
             </div>
             <p className="fine-print">
               {remote.enabled
@@ -313,9 +272,49 @@ export function TailscaleDetails({
           </p>
         )}
       </div>
-      <details className="tailscale-help">
-        <summary>Connect another device</summary>
-        <div className="tailscale-help-body">
+      {showDiagnostics && (
+        <details
+          className="tailscale-disclosure"
+          open={diagnosticsOpen}
+          onToggle={(event) => onDiagnosticsToggle?.(event.currentTarget.open)}
+        >
+          <summary className="ns-disclosure">Details</summary>
+          <div className="tailscale-disclosure-body">
+            {error ? (
+              <p>Refresh connection status before loading details.</p>
+            ) : localStatus.error && !localStatus.status ? (
+              <p className="app-error" role="alert">
+                {localStatus.error}
+              </p>
+            ) : localStatus.status ? (
+              <>
+                {localStatus.error && (
+                  <p className="app-error" role="alert">
+                    {localStatus.error}
+                  </p>
+                )}
+                <dl className="info-list">
+                  <dt>Hostname</dt>
+                  <dd>{localStatus.status.hostname || 'axv'}</dd>
+                  <dt>Owner user ID</dt>
+                  <dd>
+                    {localStatus.status.ownerUserId || 'Not enrolled yet'}
+                  </dd>
+                  <dt>State</dt>
+                  <dd>{localStatus.status.state}</dd>
+                  <dt>Instance</dt>
+                  <dd>{localStatus.status.instanceId}</dd>
+                </dl>
+              </>
+            ) : (
+              <p role="status">Loading details…</p>
+            )}
+          </div>
+        </details>
+      )}
+      <details className="tailscale-disclosure">
+        <summary className="ns-disclosure">Connect another device</summary>
+        <div className="tailscale-disclosure-body">
           <ol>
             <li>
               <a
@@ -352,46 +351,44 @@ export function TailscalePanel({
   useEffect(() => setTitle(window.id, 'Tailscale'), [setTitle, window.id]);
   const snapshot = useConnectionStatus(interactive);
   const [revision, setRevision] = useState(0);
-  const [changing, setChanging] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [changing, setChanging] = useState<RemoteAction>();
   const [changeError, setChangeError] = useState('');
-  const [copyStatus, setCopyStatus] = useState({ message: '', error: false });
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>({
+    message: '',
+    error: false,
+  });
   const mutation = useRef<AbortController | null>(null);
   const actionPending = useRef(false);
   const latest = useRef({ interactive, snapshot });
   latest.current = { interactive, snapshot };
   useEffect(() => () => mutation.current?.abort(), []);
-  const eligible =
-    interactive && !changing && !snapshot.error && canAuthorize(snapshot.info);
-  const authorization = useAuthorization(
-    snapshot.info?.local === true,
-    eligible,
+  const currentURL = readyURL(snapshot.info);
+  useEffect(() => {
+    setCopyStatus({ message: '', error: false });
+  }, [currentURL]);
+  const localStatus = useLocalRemoteStatus({
+    interactive,
+    info: snapshot.info,
+    changing: !!changing,
+    hasConnectionError: !!snapshot.error,
+    diagnosticsOpen,
     revision,
-    snapshot.updatedAt,
-  );
-  const localError = useLocalError(
-    interactive &&
-      !snapshot.error &&
-      snapshot.info?.local === true &&
-      (snapshot.info.remote.state === 'error' ||
-        (snapshot.info.remote.state === 'ready' &&
-          !!snapshot.info.remote.message)),
-    snapshot.updatedAt,
-  );
+    updatedAt: snapshot.updatedAt,
+  });
   const setEnabled = async (enabled: boolean) => {
     if (actionPending.current) return;
     actionPending.current = true;
     try {
       if (!enabled && snapshot.info?.remote.state === 'ready') {
-        const answer = await desktop.dialog({
+        const confirmed = await confirmDialog(desktop, {
           title: 'Disable remote access?',
           message:
             'Remote browsers will disconnect and their host shells will end. Codex views will detach; Codex runs and VMs will continue. Local work stays open, and node authorization is kept.',
-          buttons: [
-            { label: 'Cancel', value: 'cancel', cancel: true, default: true },
-            { label: 'Disable', value: 'disable' },
-          ],
+          confirmLabel: 'Disable',
+          defaultButton: 'cancel',
         });
-        if (answer?.button !== 'disable') return;
+        if (!confirmed) return;
       }
       const current = latest.current;
       const info = current.snapshot.info;
@@ -402,9 +399,14 @@ export function TailscalePanel({
         !info.remote.supported
       )
         return;
+      const action: RemoteAction = !enabled
+        ? 'disable'
+        : info.remote.enabled
+          ? 'retry'
+          : 'enable';
       const controller = new AbortController();
       mutation.current = controller;
-      setChanging(true);
+      setChanging(action);
       setChangeError('');
       setCopyStatus({ message: '', error: false });
       const signal = AbortSignal.any([
@@ -412,8 +414,11 @@ export function TailscalePanel({
         AbortSignal.timeout(30000),
       ]);
       try {
-        await connectionAPI.setEnabled(info, enabled, signal);
+        const updated = await connectionAPI.setEnabled(info, enabled, signal);
         signal.throwIfAborted();
+        if (!controller.signal.aborted && updated) {
+          latest.current.snapshot.accept({ ...info, remote: updated });
+        }
       } catch (error) {
         if (!controller.signal.aborted)
           setChangeError(
@@ -426,7 +431,7 @@ export function TailscalePanel({
       } finally {
         mutation.current = null;
         if (!controller.signal.aborted) {
-          setChanging(false);
+          setChanging(undefined);
           latest.current.snapshot.refresh();
         }
       }
@@ -458,14 +463,15 @@ export function TailscalePanel({
         <IconButton
           icon="refresh"
           label="Refresh"
-          disabled={snapshot.loading || changing}
+          disabled={!interactive || snapshot.loading || !!changing}
           onClick={() => {
+            setChangeError('');
             snapshot.refresh();
             setRevision((value) => value + 1);
           }}
         />
       </div>
-      <div className="app-pad tailscale-content" aria-busy={changing}>
+      <div className="app-pad tailscale-content" aria-busy={!!changing}>
         {snapshot.error && (
           <p className="app-error" role="alert">
             {snapshot.error}
@@ -476,16 +482,19 @@ export function TailscalePanel({
             Showing previous details. Current connection state is unknown.
           </p>
         )}
-        {(changeError || localError) && (
+        {changeError && (
           <p className="app-error" role="alert">
-            {changeError || localError}
+            {changeError}
           </p>
         )}
         <TailscaleDetails
           snapshot={snapshot}
-          authorization={authorization}
+          localStatus={localStatus}
+          interactive={interactive}
           changing={changing}
           copyStatus={copyStatus}
+          diagnosticsOpen={diagnosticsOpen}
+          onDiagnosticsToggle={setDiagnosticsOpen}
           onSetEnabled={(enabled) => void setEnabled(enabled)}
           onCopy={(label, value) => void copy(label, value)}
         />

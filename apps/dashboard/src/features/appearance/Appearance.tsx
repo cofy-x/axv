@@ -24,6 +24,7 @@ function tailscaleStatusLabel(remote?: { enabled?: boolean; state?: string }) {
   if (remote.state === 'needs-login') return 'Needs sign-in';
   if (remote.state === 'needs-https') return 'Needs HTTPS';
   if (remote.state === 'starting') return 'Starting…';
+  if (remote.state === 'stopped') return 'Stopped';
   return remote.state === 'error' ? 'Needs attention' : 'Enabled';
 }
 

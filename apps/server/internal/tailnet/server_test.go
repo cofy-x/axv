@@ -123,13 +123,23 @@ func certificateFixture(t *testing.T, serial int64, validity ...time.Duration) *
 	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
 }
 
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 func testOptions(t *testing.T) Options {
 	t.Helper()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("embedded tailnet state requires macOS or Linux")
 	}
 	clearCredentials(t)
-	return Options{StateDir: filepath.Join(t.TempDir(), "tailscale"), Hostname: "axv", Handler: func(Endpoint) (http.Handler, func(), error) {
+	return Options{StateDir: filepath.Join(realTempDir(t), "tailscale"), Hostname: "axv", Handler: func(Endpoint) (http.Handler, func(), error) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "AXV") }), func() {}, nil
 	}}
 }
@@ -281,7 +291,10 @@ func TestHTTPSSettingsWaitKeepsOnePersistentNodeUntilReady(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "AXV") }), func() { cleanup.Add(1) }, nil
 	}
 	server := startFake(t, options, node)
-	awaitState(t, server, StateNeedsHTTPS)
+	waiting := awaitState(t, server, StateNeedsHTTPS)
+	if waiting.HTTPSPhase != HTTPSPhaseSettings {
+		t.Fatalf("expected settings phase while awaiting MagicDNS/HTTPS, got %+v", waiting)
+	}
 	if node.closeCalls.Load() != 0 || node.listenCalls.Load() != 0 {
 		t.Fatal("settings wait closed the node or exposed HTTP prematurely")
 	}
@@ -497,6 +510,46 @@ func TestCloseDuringInitialCertificateDoesNotExposeALateCachedResult(t *testing.
 	if node.listenCalls.Load() != 0 || handlers.Load() != 0 || server.Status().State != StateStopped {
 		t.Fatal("a cancelled startup exposed a late HTTPS result")
 	}
+}
+
+func TestInitialCertificateFetchClearsLoginStateImmediately(t *testing.T) {
+	options := testOptions(t)
+	certificate := certificateFixture(t, 1)
+	certStarted, releaseCert := make(chan struct{}), make(chan struct{})
+	node := &fakeBackend{
+		status: validStatus(),
+		cert: func(ctx context.Context, _ string, _ time.Duration) (*tls.Certificate, error) {
+			close(certStarted)
+			select {
+			case <-releaseCert:
+				return certificate, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	}
+	server, err := start(context.Background(), options, func(_ Options, logf func(string, ...any)) backend {
+		node.up = func(context.Context) (*ipnstate.Status, error) {
+			logf("To authenticate: %s", "https://login.tailscale.com/a/example")
+			return validStatus(), nil
+		}
+		return node
+	}, testTiming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	select {
+	case <-certStarted:
+	case <-time.After(time.Second):
+		t.Fatal("initial certificate lookup did not begin")
+	}
+	status := awaitState(t, server, StateNeedsHTTPS)
+	if status.HTTPSPhase != HTTPSPhaseProvisioning || status.AuthURL != "" || status.Error != "" || status.OwnerUserID != "123" {
+		t.Fatalf("expected stale login state cleared during cert fetch, got %+v", status)
+	}
+	close(releaseCert)
+	awaitState(t, server, StateReady)
 }
 
 func TestIdentityMonitorFailureCancelsRemoteRequestsAndDrainsHandler(t *testing.T) {

@@ -69,7 +69,7 @@ func remoteSwitch(t *testing.T, c *remoteController, enabled bool) {
 
 func TestRemoteSwitchPersistsAndDoesNotCreateDefaultNodeState(t *testing.T) {
 	c, nodes, _ := remoteControllerFixture(t)
-	if status := c.Status(); status.Enabled || !status.Supported || status.State != tailnet.StateDisabled {
+	if status := c.Status(); status.Enabled || !status.Supported || status.Hostname != "axv" || status.State != tailnet.StateDisabled {
 		t.Fatalf("default: %+v", status)
 	}
 	remoteSwitch(t, c, false)
@@ -148,8 +148,8 @@ func TestRemoteRetryClosesPreviousNodeAndReadsCurrentIdentitySettings(t *testing
 				return nil
 			}
 			remoteSwitch(t, c, true)
-			if len(*nodes) != 2 || (*nodes)[0].closeCount() != 1 || (*inputs)[1] != (profile.Remote{Enabled: true, Hostname: "axv-office", OwnerUserID: "456"}) {
-				t.Fatalf("retry used a stale identity configuration: %+v", *inputs)
+			if len(*nodes) != 2 || (*nodes)[0].closeCount() != 1 || (*inputs)[1] != (profile.Remote{Enabled: true, Hostname: "axv-office", OwnerUserID: "456"}) || c.Status().Hostname != "axv-office" {
+				t.Fatalf("retry used a stale identity configuration: %+v status=%+v", *inputs, c.Status())
 			}
 			data, _ := os.ReadFile(path)
 			if !strings.Contains(string(data), `"future":"preserve"`) {

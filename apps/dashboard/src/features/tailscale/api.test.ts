@@ -29,9 +29,12 @@ describe('Tailscale connection API', () => {
     expect(headers.has('Content-Type')).toBe(false);
   });
 
-  it('never requests a local enrollment route from a remote viewer or another AXV state', async () => {
+  it('never requests a local status or enrollment route from a remote viewer', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
+    await expect(
+      connectionAPI.localStatus({ local: false }),
+    ).resolves.toBeUndefined();
     for (const candidate of [
       { ...info, local: false },
       { ...info, remote: { ...info.remote, state: 'disabled' as const } },
@@ -41,6 +44,29 @@ describe('Tailscale connection API', () => {
         connectionAPI.authorizationURL(candidate),
       ).resolves.toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fetches local status with no-store only for local callers', async () => {
+    const localPayload = {
+      instanceId: 'inst-1',
+      enabled: true,
+      supported: true,
+      state: 'needs-https',
+      hostname: 'axv-home',
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json(localPayload),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    await expect(
+      connectionAPI.localStatus(info, controller.signal),
+    ).resolves.toEqual(localPayload);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/remote/status', {
+      signal: controller.signal,
+      cache: 'no-store',
+      headers: expect.any(Headers),
+    });
   });
 
   it('saves only an explicit enabled boolean locally and preserves server errors', async () => {

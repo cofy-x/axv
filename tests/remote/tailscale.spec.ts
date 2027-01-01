@@ -8,6 +8,7 @@ import {
   menuItem,
   persistedLayout,
   pinDockApplication,
+  routePath,
   test,
 } from '../helpers/helpers';
 import { showApplicationOnDesktop } from '../helpers/desktop-application-helpers';
@@ -63,11 +64,28 @@ function snapshot(local = true) {
   };
 }
 
-function authorization(state: ReturnType<typeof snapshot>, authUrl?: string) {
+function authorization(
+  state: ReturnType<typeof snapshot>,
+  options?: {
+    authUrl?: string;
+    httpsPhase?: 'settings' | 'provisioning';
+    hostname?: string;
+    ownerUserId?: string;
+    error?: string;
+  },
+) {
   return {
     instanceId: 'tailscale-browser-fixture',
     ...state.remote,
-    ...(authUrl ? { authUrl } : {}),
+    ...(options?.authUrl && state.remote.state === 'needs-login'
+      ? { authUrl: options.authUrl }
+      : {}),
+    ...(options?.httpsPhase && state.remote.state === 'needs-https'
+      ? { httpsPhase: options.httpsPhase }
+      : {}),
+    ...(options?.hostname ? { hostname: options.hostname } : {}),
+    ...(options?.ownerUserId ? { ownerUserId: options.ownerUserId } : {}),
+    ...(options?.error ? { error: options.error } : {}),
   };
 }
 
@@ -90,17 +108,23 @@ test('local Tailscale setup enables the AXV node, authorizes, and disables witho
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) navigation.push(frame.url());
   });
-  await page.route('**/api/connection', (route) => {
+  await routePath(page, '/api/connection', (route) => {
     connectionReads++;
     return route.fulfill({ json: state });
   });
-  await page.route('**/api/remote/status', (route) => {
+  let httpsPhase: 'settings' | 'provisioning' = 'settings';
+  await routePath(page, '/api/remote/status', (route) => {
     enrollmentReads++;
     return route.fulfill({
-      json: authorization(state, 'https://login.tailscale.com/a/example'),
+      json: authorization(state, {
+        authUrl: 'https://login.tailscale.com/a/example',
+        httpsPhase,
+        hostname: 'axv-workstation',
+        ownerUserId: '12345',
+      }),
     });
   });
-  await page.route('**/api/remote', (route) => {
+  await routePath(page, '/api/remote', (route) => {
     expect(route.request().method()).toBe('PUT');
     const { enabled } = route.request().postDataJSON() as { enabled: boolean };
     writes.push(enabled);
@@ -217,6 +241,17 @@ test('local Tailscale setup enables the AXV node, authorizes, and disables witho
       { exact: true },
     ),
   ).toBeVisible();
+  httpsPhase = 'provisioning';
+  await choose(
+    panel(page).getByRole('button', { name: 'Refresh', exact: true }),
+    touch,
+  );
+  await expect(
+    remoteState(page).getByText(
+      'Requesting a Tailscale HTTPS certificate. AXV continues automatically.',
+      { exact: true },
+    ),
+  ).toBeVisible();
   await expect(
     panel(page).getByRole('link', { name: 'Authorize', exact: true }),
   ).toHaveCount(0);
@@ -311,10 +346,10 @@ test('failed Tailscale control stays visible and an enabled error can be retried
   const state = snapshot();
   let failWrite = true;
   const writes: boolean[] = [];
-  await page.route('**/api/connection', (route) =>
+  await routePath(page, '/api/connection', (route) =>
     route.fulfill({ json: state }),
   );
-  await page.route('**/api/remote', (route) => {
+  await routePath(page, '/api/remote', (route) => {
     const { enabled } = route.request().postDataJSON() as { enabled: boolean };
     writes.push(enabled);
     if (failWrite)
@@ -345,8 +380,17 @@ test('failed Tailscale control stays visible and an enabled error can be retried
   Object.assign(state.remote, {
     enabled: true,
     state: 'error',
-    message: 'The remote listener stopped.',
+    message: 'AXV remote access needs attention. Check remote status locally.',
   });
+  await routePath(page, '/api/remote/status', (route) =>
+    route.fulfill({
+      json: authorization(state, {
+        hostname: 'axv-workstation',
+        ownerUserId: '12345',
+        error: 'The remote listener stopped.',
+      }),
+    }),
+  );
   await choose(
     panel(page).getByRole('button', { name: 'Refresh', exact: true }),
     touch,
@@ -355,7 +399,21 @@ test('failed Tailscale control stays visible and an enabled error can be retried
     'Needs attention',
   );
   await expect(
-    panel(page).getByText('The remote listener stopped.', { exact: true }),
+    panel(page).getByText('Check remote status locally.'),
+  ).toHaveCount(0);
+  await expect(
+    panel(page).getByRole('alert').filter({
+      hasText: 'The remote listener stopped.',
+    }),
+  ).toHaveCount(1);
+  await choose(
+    panel(page).locator('summary').filter({ hasText: 'Details' }),
+    touch,
+  );
+  await expect(panel(page).getByText('axv-workstation')).toBeVisible();
+  await expect(panel(page).getByText('12345')).toBeVisible();
+  await expect(
+    panel(page).getByText('tailscale-browser-fixture'),
   ).toBeVisible();
   await expect(
     panel(page).getByRole('button', { name: 'Retry', exact: true }),
@@ -386,13 +444,13 @@ test('connection polling and local authorization belong to the active Tailscale 
   let reads = 0;
   let connectionReads = 0;
   let authUrl = 'https://login.tailscale.com/a/example';
-  await page.route('**/api/connection', (route) => {
+  await routePath(page, '/api/connection', (route) => {
     connectionReads++;
     return route.fulfill({ json: state });
   });
-  await page.route('**/api/remote/status', (route) => {
+  await routePath(page, '/api/remote/status', (route) => {
     reads++;
-    return route.fulfill({ json: authorization(state, authUrl) });
+    return route.fulfill({ json: authorization(state, { authUrl }) });
   });
   await page.reload();
   expect(connectionReads).toBe(0);
@@ -409,6 +467,7 @@ test('connection polling and local authorization belong to the active Tailscale 
   await authorize.focus();
   authUrl = 'https://login.tailscale.com/a/updated';
   await expect(authorize).toHaveAttribute('href', authUrl, { timeout: 9000 });
+  await expect(panel(page).getByText('Loading authorization…')).toHaveCount(0);
   await expect(authorize).toBeFocused();
   await choose(
     panel(page).getByRole('button', { name: /^Miniaturize / }),
@@ -440,7 +499,7 @@ test('unsupported AXV hosts explain availability without offering a control', as
     if (new URL(request.url()).pathname.startsWith('/api/remote'))
       protectedRequests.push(new URL(request.url()).pathname);
   });
-  await page.route('**/api/connection', (route) =>
+  await routePath(page, '/api/connection', (route) =>
     route.fulfill({ json: state }),
   );
   await page.reload();
@@ -452,6 +511,9 @@ test('unsupported AXV hosts explain availability without offering a control', as
     await expect(
       panel(page).getByRole('button', { name, exact: true }),
     ).toHaveCount(0);
+  await expect(
+    panel(page).locator('summary').filter({ hasText: 'Details' }),
+  ).toHaveCount(0);
   expect(protectedRequests).toEqual([]);
 });
 
@@ -474,7 +536,7 @@ test('remote Tailscale viewers can copy the address but cannot control or enroll
         `${request.method()} ${new URL(request.url()).pathname}`,
       );
   });
-  await page.route('**/api/connection', (route) =>
+  await routePath(page, '/api/connection', (route) =>
     route.fulfill({ json: state }),
   );
   await page.reload();
@@ -489,6 +551,9 @@ test('remote Tailscale viewers can copy the address but cannot control or enroll
   ).toHaveCount(1);
   await expect(
     panel(page).getByRole('link', { name: 'Authorize', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    panel(page).locator('summary').filter({ hasText: 'Details' }),
   ).toHaveCount(0);
   for (const name of ['Enable', 'Disable', 'Retry'])
     await expect(
@@ -522,7 +587,7 @@ test('failed polling stops reporting ready and copy errors remain visible', asyn
   const state = snapshot(false);
   Object.assign(state.remote, { enabled: true, state: 'ready', url: address });
   let failed = false;
-  await page.route('**/api/connection', (route) =>
+  await routePath(page, '/api/connection', (route) =>
     failed
       ? route.fulfill({
           status: 503,
@@ -594,7 +659,7 @@ test('Preferences and optional Dock launchers share the Tailscale panel without 
 }, info) => {
   const touch = info.project.use.hasTouch === true;
   let connectionReads = 0;
-  await page.route('**/api/connection', (route) => {
+  await routePath(page, '/api/connection', (route) => {
     connectionReads++;
     return route.fulfill({ json: snapshot() });
   });
@@ -692,7 +757,7 @@ test('desktop Tailscale launcher opens one panel and ignores Delete', async ({
     if (path === '/api/remote' && request.method() !== 'GET')
       remoteWrites.push(`${request.method()} ${path}`);
   });
-  await page.route('**/api/connection', (route) => {
+  await routePath(page, '/api/connection', (route) => {
     connectionReads++;
     return route.fulfill({ json: snapshot() });
   });

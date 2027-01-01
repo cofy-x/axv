@@ -26,7 +26,7 @@ When the desktop is running, `axv remote enable` starts the embedded node immedi
   "remote": {
     "enabled": false,
     "hostname": "axv-workstation",
-    "owner_user_id": 12345
+    "owner_user_id": "12345"
   }
 }
 ```

@@ -7,11 +7,11 @@ const inactiveSubscribe = () => () => {};
 export function usePollingStore<TSnapshot extends PollingSnapshot, TResult>(
   createStore: () => PollingStore<TSnapshot, TResult>,
   active: boolean,
-): [TSnapshot, () => void] {
+): readonly [TSnapshot, () => void, (value: TResult) => void] {
   const [store] = useState(createStore);
   const snapshot = useSyncExternalStore(
     active ? store.subscribe : inactiveSubscribe,
     store.getSnapshot,
   );
-  return [snapshot, store.refresh];
+  return [snapshot, store.refresh, store.accept] as const;
 }

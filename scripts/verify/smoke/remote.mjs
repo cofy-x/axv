@@ -10,6 +10,7 @@ export async function remoteDisabledSmoke(ctx, base) {
     instanceId: runtime.instanceId,
     enabled: false,
     supported: process.platform === 'darwin' || process.platform === 'linux',
+    hostname: 'axv',
     state: 'disabled',
   });
   const home = getCodex()?.env.AXV_HOME || join(dir, 'axv-home');

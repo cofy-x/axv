@@ -28,6 +28,7 @@ type remoteControlError = tailnethttp.ControlError
 type remoteController struct {
 	*transportLifecycle[remoteService, tailnet.Status, profile.Remote]
 	supported bool
+	hostname  string
 	start     remoteStarter
 }
 
@@ -46,6 +47,9 @@ func newRemoteControllerWithStarter(ctx context.Context, home string, supported 
 		},
 		saveEnabled:      profile.SaveRemoteEnabled,
 		startFailedEvent: "remote.unavailable",
+		onSaved: func(settings profile.Remote) {
+			c.hostname = settings.Hostname
+		},
 		isHealthy: func(status tailnet.Status) bool {
 			return status.State != tailnet.StateError && status.State != tailnet.StateStopped
 		},
@@ -91,11 +95,14 @@ func newRemoteControllerWithStarter(ctx context.Context, home string, supported 
 	if err != nil {
 		c.fallback = tailnet.Status{State: tailnet.StateError, Error: "The AXV remote configuration could not be read. Correct the profile and retry."}
 		diagnostics.FromContext(ctx).Error("remote.config_failed", err)
-	} else if settings.Enabled {
-		if supported {
-			c.startService(settings)
-		} else {
-			c.fallback = tailnet.Status{State: tailnet.StateError, Error: "AXV remote access currently requires macOS or Linux."}
+	} else {
+		c.hostname = settings.Hostname
+		if settings.Enabled {
+			if supported {
+				c.startService(settings)
+			} else {
+				c.fallback = tailnet.Status{State: tailnet.StateError, Error: "AXV remote access currently requires macOS or Linux."}
+			}
 		}
 	}
 	return c
@@ -103,7 +110,10 @@ func newRemoteControllerWithStarter(ctx context.Context, home string, supported 
 
 func (c *remoteController) Status() remoteSnapshot {
 	enabled, status, _, _, _, _ := c.currentStatus()
-	return remoteSnapshot{Enabled: enabled, Supported: c.supported, Status: status}
+	c.mu.Lock()
+	hostname := c.hostname
+	c.mu.Unlock()
+	return remoteSnapshot{Enabled: enabled, Supported: c.supported, Hostname: hostname, Status: status}
 }
 
 func (c *remoteController) SetEnabled(ctx context.Context, enabled bool) error {

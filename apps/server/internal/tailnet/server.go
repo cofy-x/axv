@@ -36,14 +36,22 @@ const (
 	StateStopped    State = "stopped"
 )
 
+type HTTPSPhase string
+
+const (
+	HTTPSPhaseSettings     HTTPSPhase = "settings"
+	HTTPSPhaseProvisioning HTTPSPhase = "provisioning"
+)
+
 // Status is for the local control surface. AuthURL is an enrollment capability;
 // callers must not include it in ordinary persisted logs or remote responses.
 type Status struct {
-	State       State  `json:"state"`
-	AuthURL     string `json:"authUrl,omitempty"`
-	URL         string `json:"url,omitempty"`
-	Error       string `json:"error,omitempty"`
-	OwnerUserID string `json:"ownerUserId,omitempty"`
+	State       State      `json:"state"`
+	HTTPSPhase  HTTPSPhase `json:"httpsPhase,omitempty"`
+	AuthURL     string     `json:"authUrl,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	OwnerUserID string     `json:"ownerUserId,omitempty"`
 }
 
 // Endpoint contains the verified server identity and this node's real peer lookup.
@@ -212,6 +220,7 @@ func (s *Server) run(options Options, store *stateStore, factory func(Options, f
 		}
 		return nil
 	}
+	s.publish(Status{State: StateNeedsHTTPS, HTTPSPhase: HTTPSPhaseProvisioning, OwnerUserID: store.identity.UserID})
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	var initialCertificate *tls.Certificate
@@ -225,7 +234,7 @@ func (s *Server) run(options Options, store *stateStore, factory func(Options, f
 		if ctx.Err() != nil {
 			return nil
 		}
-		s.publish(Status{State: StateNeedsHTTPS, OwnerUserID: store.identity.UserID, Error: "Waiting for a valid tailnet HTTPS certificate. Check https://login.tailscale.com/admin/dns."})
+		s.publish(Status{State: StateNeedsHTTPS, HTTPSPhase: HTTPSPhaseProvisioning, OwnerUserID: store.identity.UserID, Error: "Waiting for a valid tailnet HTTPS certificate. Check https://login.tailscale.com/admin/dns."})
 		if err = pause(ctx, limits.poll); err != nil {
 			return nil
 		}
@@ -341,7 +350,7 @@ func (s *Server) waitHTTPS(node backend, status *ipnstate.Status, identity bindi
 		if domain := certificateDomain(status); domain != "" {
 			return domain, nil
 		}
-		s.publish(Status{State: StateNeedsHTTPS, OwnerUserID: identity.UserID, Error: "Enable MagicDNS and HTTPS certificates at https://login.tailscale.com/admin/dns."})
+		s.publish(Status{State: StateNeedsHTTPS, HTTPSPhase: HTTPSPhaseSettings, OwnerUserID: identity.UserID, Error: "Enable MagicDNS and HTTPS certificates at https://login.tailscale.com/admin/dns."})
 		if err := pause(s.ctx, limits.poll); err != nil {
 			return "", err
 		}

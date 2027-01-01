@@ -90,7 +90,7 @@ func TestConnectionSanitizesStatesAndURL(t *testing.T) {
 
 func TestStatusHandlerEnforcesLocalBoundary(t *testing.T) {
 	h := StatusHandler("inst-1", func() Snapshot {
-		return Snapshot{Enabled: true, Supported: true, Status: tailnet.Status{State: tailnet.StateDisabled}}
+		return Snapshot{Enabled: true, Supported: true, Hostname: "axv-box", Status: tailnet.Status{State: tailnet.StateDisabled}}
 	})
 
 	remoteRec := httptest.NewRecorder()
@@ -108,8 +108,21 @@ func TestStatusHandlerEnforcesLocalBoundary(t *testing.T) {
 	if err := json.Unmarshal(localRec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if payload["instanceId"] != "inst-1" {
-		t.Fatalf("unexpected instanceId: %+v", payload)
+	if payload["instanceId"] != "inst-1" || payload["hostname"] != "axv-box" {
+		t.Fatalf("unexpected payload: %+v", payload)
+	}
+
+	emptyHostname := StatusHandler("inst-1", func() Snapshot {
+		return Snapshot{Enabled: true, Supported: true, Status: tailnet.Status{State: tailnet.StateDisabled}}
+	})
+	omittedRec := httptest.NewRecorder()
+	emptyHostname.ServeHTTP(omittedRec, localReq(http.MethodGet, "/api/remote/status", ""))
+	var omitted map[string]any
+	if err := json.Unmarshal(omittedRec.Body.Bytes(), &omitted); err != nil {
+		t.Fatalf("decode omitted hostname response: %v", err)
+	}
+	if _, exists := omitted["hostname"]; exists {
+		t.Fatalf("expected empty hostname to be omitted, got %+v", omitted)
 	}
 }
 

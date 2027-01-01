@@ -15,8 +15,9 @@ import (
 
 // Snapshot describes the local Tailscale remote access configuration and status.
 type Snapshot struct {
-	Enabled   bool `json:"enabled"`
-	Supported bool `json:"supported"`
+	Enabled   bool   `json:"enabled"`
+	Supported bool   `json:"supported"`
+	Hostname  string `json:"hostname,omitempty"`
 	tailnet.Status
 }
 

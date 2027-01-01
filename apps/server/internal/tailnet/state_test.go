@@ -179,7 +179,7 @@ func TestStateRejectsConcurrentWriterAndAmbientEnrollmentCredentials(t *testing.
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "must-not-be-used")
 			fresh := options
-			fresh.StateDir = filepath.Join(t.TempDir(), "not-created")
+			fresh.StateDir = filepath.Join(realTempDir(t), "not-created")
 			if _, otherLock, err := prepareState(fresh); err == nil {
 				otherLock.Close()
 				t.Fatal("ambient enrollment credential was used")

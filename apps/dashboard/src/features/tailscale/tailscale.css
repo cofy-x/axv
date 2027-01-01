@@ -29,7 +29,7 @@
 }
 .tailscale-stale-note {
   margin: 0 0 10px;
-  color: var(--ns-shadow);
+  color: var(--ns-text-secondary);
   font-size: 11px;
 }
 .tailscale-heading {
@@ -150,6 +150,9 @@
   border-left: 3px solid var(--axv-warn-accent);
   background: var(--ns-light);
 }
+.tailscale-callout.is-error {
+  border-left-color: var(--axv-danger-muted);
+}
 .tailscale-callout p {
   margin: 0;
 }
@@ -182,10 +185,7 @@
   flex-shrink: 0;
 }
 .tailscale-authorize {
-  display: inline-flex;
-  align-items: center;
   text-decoration: none;
-  color: inherit;
 }
 .tailscale-copy-status {
   min-height: 18px;
@@ -212,30 +212,38 @@
 .tailscale-remote-note {
   margin: 10px 0 0;
 }
-.tailscale-help {
-  padding: 10px 12px;
+.tailscale-disclosure {
+  padding: 6px 10px;
   border: 1px solid var(--ns-mid);
   background: var(--ns-surface-raised);
   box-shadow: var(--ns-raised);
 }
-.tailscale-help summary {
-  cursor: pointer;
+.tailscale-disclosure > .ns-disclosure {
   font-weight: bold;
 }
-.tailscale-help-body {
-  margin-top: 8px;
-  padding-top: 8px;
+.tailscale-disclosure-body {
+  margin-top: 6px;
+  padding: 8px 4px 4px;
   border-top: 1px solid var(--ns-mid);
 }
-.tailscale-help ol {
+.tailscale-disclosure-body .info-list {
+  margin: 0;
+}
+.tailscale-disclosure-body .app-error {
+  margin: 0 0 8px;
+}
+.tailscale-disclosure-body ol {
   margin: 0 0 10px;
   padding-left: 20px;
 }
-.tailscale-help li + li {
+.tailscale-disclosure-body li + li {
   margin-top: 5px;
 }
-.tailscale-help p {
+.tailscale-disclosure-body p {
   margin: 6px 0 0;
+}
+.tailscale-disclosure-body p:first-child {
+  margin-top: 0;
 }
 @container tailscale (max-width: 320px) {
   .tailscale-steps {
@@ -249,11 +257,5 @@
   .tailscale-content .info-list {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 9px;
-  }
-}
-@media (pointer: coarse) {
-  .tailscale-help summary {
-    min-height: 32px;
-    align-content: center;
   }
 }

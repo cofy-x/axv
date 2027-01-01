@@ -148,4 +148,23 @@ describe('shared read-only connection status', () => {
       error: undefined,
     });
   });
+
+  it('accepts an immediate mutation result and clears any prior error', async () => {
+    const { store, api, subscribe } = harness();
+    subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    api.status.mockRejectedValueOnce(new Error('Temporary failure.'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.getSnapshot().error).toBe('Temporary failure.');
+    const next: ConnectionInfo = {
+      ...info,
+      remote: { ...info.remote, enabled: true, state: 'starting' },
+    };
+    store.accept(next);
+    expect(store.getSnapshot()).toMatchObject({
+      info: next,
+      loading: false,
+      error: undefined,
+    });
+  });
 });
