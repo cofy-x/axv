@@ -1,4 +1,4 @@
-import { useCallback, useReducer, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import type { DesktopAPI, DesktopWindow } from '@cofy-x/axv-nextstep';
 import { formatErrorMessage } from '../../../shared/api/http';
 import { useResource } from '../../../shared/api/useResource';
@@ -19,9 +19,8 @@ import { useVMProjectLaunchers } from './useVMProjectLaunchers';
 import { readVMFileDraft, writeVMFileDraft } from './vm-file-draft';
 import type { VMFileEditorState } from './vm-file-draft';
 import {
-  createInitialVMProjectFilesState,
+  createVMProjectFilesStore,
   isVMFileDirty,
-  vmProjectFilesReducer,
 } from './vm-project-files-state';
 import type {
   ToolNotice,
@@ -81,22 +80,19 @@ export function useVMProjectFilesController({
       return { value: null, error: formatErrorMessage(error) };
     }
   });
-  const [vmState, rawDispatch] = useReducer(
-    vmProjectFilesReducer,
-    recovery,
-    createInitialVMProjectFilesState,
-  );
-  const stateRef = useRef(vmState);
+  const [store] = useState(() => createVMProjectFilesStore(recovery));
+  const vmState = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const connectionBindingRef = useRef<VMProjectBinding | null>(null);
   const latest = useRef<VMProjectLatestState>(
-    toLatestSnapshot(vmState, connectionBindingRef.current),
+    toLatestSnapshot(store.getSnapshot(), connectionBindingRef.current),
   );
-  const send = useCallback((action: VMProjectFilesAction) => {
-    const next = vmProjectFilesReducer(stateRef.current, action);
-    stateRef.current = next;
-    latest.current = toLatestSnapshot(next, connectionBindingRef.current);
-    rawDispatch(action);
-  }, []);
+  const send = useCallback(
+    (action: VMProjectFilesAction) => {
+      const next = store.dispatch(action);
+      latest.current = toLatestSnapshot(next, connectionBindingRef.current);
+    },
+    [store],
+  );
 
   const {
     previewNotice,
@@ -151,8 +147,10 @@ export function useVMProjectFilesController({
   const connection = useResource(`${hostId}:${id}:${reconnect}`, loadBinding);
   connectionBindingRef.current = connection.data?.binding || null;
   const binding = originalBinding || connectionBindingRef.current;
-  stateRef.current = vmState;
-  latest.current = toLatestSnapshot(vmState, connectionBindingRef.current);
+  latest.current = toLatestSnapshot(
+    store.getSnapshot(),
+    connectionBindingRef.current,
+  );
 
   const loadDirectory = useCallback(
     (signal: AbortSignal) =>
@@ -171,8 +169,6 @@ export function useVMProjectFilesController({
   const listingResource = useResource(
     JSON.stringify([listingTarget, refresh]),
     loadDirectory,
-    undefined,
-    { keepPreviousData: true },
   );
   const listingData = useStickyListing(
     listingTarget,

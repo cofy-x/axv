@@ -66,7 +66,11 @@ export function ProjectDirectoryList({
       tabIndex={-1}
     >
       {segments.length > 0 && (
-        <nav className="project-breadcrumbs" aria-label="Folder path">
+        <div
+          className="project-breadcrumbs"
+          role="group"
+          aria-label="Folder path"
+        >
           <button
             type="button"
             disabled={entryDisabled}
@@ -91,7 +95,7 @@ export function ProjectDirectoryList({
               </span>
             );
           })}
-        </nav>
+        </div>
       )}
       {showFilter && (
         <div className="project-directory-filter">
@@ -99,7 +103,7 @@ export function ProjectDirectoryList({
             type="search"
             className="ns-input"
             aria-label="Filter files"
-            placeholder="Filter…"
+            placeholder={cursor || nextCursor ? 'Filter this page…' : 'Filter…'}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />

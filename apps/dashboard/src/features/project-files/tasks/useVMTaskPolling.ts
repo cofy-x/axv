@@ -121,7 +121,7 @@ export function createVMTaskPolling({
               cached.requestedOffset === offset &&
               cached.logBytes === attempt.logBytes &&
               (cached.nextOffset >= attempt.cachedBytes ||
-                cached.displayedBytes >= vmTaskLogPageBytes - 3);
+                cached.nextOffset >= offset + vmTaskLogPageBytes - 3);
             if (!skipLog) {
               const page = await readVMTaskLog(
                 projectId,

@@ -54,9 +54,7 @@ export function HostProjectFiles({
     [id, folder, cursor],
   );
   const listingTarget = `${id}:${folder}:${cursor}`;
-  const listing = useResource(`${listingTarget}:${refresh}`, load, {
-    keepPreviousData: true,
-  });
+  const listing = useResource(`${listingTarget}:${refresh}`, load);
   const listingData = useStickyListing(listingTarget, listing.data);
   const read = useCallback(
     (signal: AbortSignal) =>

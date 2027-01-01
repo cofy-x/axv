@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { VMFileDraft, VMFileEditorState } from './vm-file-draft';
 import {
   createInitialVMProjectFilesState,
+  createVMProjectFilesStore,
   isVMFileDirty,
   vmProjectFilesReducer,
 } from './vm-project-files-state';
@@ -144,5 +145,29 @@ describe('vmProjectFilesReducer', () => {
     expect(state.manualFile).toBe('new.ts');
     expect(state.readRequest).toBe(1);
     expect(state.feedback?.message).toBe('Created new.ts in VM.');
+  });
+
+  test('createVMProjectFilesStore updates snapshots synchronously and skips no-op notifications', () => {
+    const store = createVMProjectFilesStore({ value: null, error: '' });
+    let notifications = 0;
+    const unsubscribe = store.subscribe(() => {
+      notifications++;
+    });
+
+    const next = store.dispatch({
+      type: 'setPreviewNotice',
+      notice: 'recovery',
+    });
+    expect(next.previewNotice).toBe('recovery');
+    expect(store.getSnapshot().previewNotice).toBe('recovery');
+    expect(notifications).toBe(1);
+
+    store.dispatch({ type: 'setPreviewNotice', notice: 'recovery' });
+    expect(notifications).toBe(1);
+
+    unsubscribe();
+    store.dispatch({ type: 'bumpRefresh' });
+    expect(store.getSnapshot().refresh).toBe(1);
+    expect(notifications).toBe(1);
   });
 });

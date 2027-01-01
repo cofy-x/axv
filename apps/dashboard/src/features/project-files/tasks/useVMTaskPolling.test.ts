@@ -184,4 +184,62 @@ describe('createVMTaskPolling', () => {
     expect(cache['t:2']).toBeDefined();
     expect(cache['t:3']).toBeUndefined();
   });
+
+  it('skips re-fetching a finalized full page trimmed by UTF-8 boundaries at both ends', async () => {
+    vi.useFakeTimers();
+    const pageSize = vmTaskApi.vmTaskLogPageBytes;
+    const offset = 1000;
+    const totalBytes = offset + pageSize * 2;
+    const finished = makeTask(
+      'task-utf8',
+      'att-utf8',
+      'succeeded',
+      true,
+      totalBytes,
+    );
+    vi.spyOn(vmTaskApi.vmTasksAPI, 'list').mockResolvedValue({
+      tasks: [finished],
+    });
+    vi.spyOn(vmTaskApi.vmTasksAPI, 'get');
+    const logSpy = vi.spyOn(vmTaskApi, 'readVMTaskLog').mockResolvedValue({
+      text: 'trimmed-utf8-page',
+      requestedOffset: offset,
+      offset: offset + 3,
+      nextOffset: offset + pageSize - 3,
+      displayedBytes: pageSize - 6,
+      logBytes: totalBytes,
+    });
+
+    let cachedLogs: Record<
+      string,
+      Awaited<ReturnType<typeof vmTaskApi.readVMTaskLog>>
+    > = {};
+    const polling = createVMTaskPolling({
+      setResults: vi.fn(),
+      onListLoaded: vi.fn(),
+      onLog: (key, page) => {
+        cachedLogs = cacheTaskLogPage(cachedLogs, key, page);
+      },
+      getLog: (key) => cachedLogs[key],
+      onError: vi.fn(),
+      onReceipt: vi.fn(),
+    });
+
+    const stop = polling.start(
+      {
+        projectId: 'proj-1',
+        hostId: 'host-1',
+        selectedId: 'task-utf8',
+        attemptId: 'att-utf8',
+      },
+      { key: 'task-utf8:att-utf8', offset, follow: false },
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    stop();
+  });
 });

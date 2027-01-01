@@ -96,7 +96,7 @@ export function useBackupOperationPolling({
     staleRecordMessage:
       'Backup recovery changed in another window. Reload to review its current request.',
   });
-  const [error, setError] = useState(recoveryError);
+  const [error, setError] = useState('');
   const [operation, setOperation] = useState<Operation | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -232,7 +232,7 @@ export function useBackupOperationPolling({
   }
 
   return {
-    error,
+    error: error || recoveryError,
     setError,
     pending,
     operation,

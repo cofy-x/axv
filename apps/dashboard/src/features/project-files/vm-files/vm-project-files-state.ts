@@ -256,3 +256,37 @@ export function vmProjectFilesReducer(
       return { ...state, refresh: state.refresh + 1 };
   }
 }
+
+export interface VMProjectFilesStore {
+  getSnapshot: () => VMProjectFilesState;
+  subscribe: (listener: () => void) => () => void;
+  dispatch: (action: VMProjectFilesAction) => VMProjectFilesState;
+}
+
+/**
+ * Single authoritative state store for a VM project file browser window.
+ * Keeps synchronous snapshots immune to concurrent or interrupted renders.
+ */
+export function createVMProjectFilesStore(
+  recovery: VMProjectRecoverySeed,
+): VMProjectFilesStore {
+  let state = createInitialVMProjectFilesState(recovery);
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    dispatch(action) {
+      const next = vmProjectFilesReducer(state, action);
+      if (next !== state) {
+        state = next;
+        for (const listener of listeners) listener();
+      }
+      return state;
+    },
+  };
+}

@@ -64,40 +64,51 @@ export function VMProjectToolPanes({
   onGitHubNoticeChange,
 }: VMProjectToolPanesProps) {
   const { databaseId, clientId } = useDraftNamespace();
+  const previewRecoveryKey = JSON.stringify([
+    'axv-project-preview',
+    databaseId,
+    clientId,
+    hostId,
+    id,
+  ]);
+  const backupRecoveryKey = JSON.stringify([
+    'axv-project-backup-request',
+    databaseId,
+    clientId,
+    hostId,
+    id,
+  ]);
   const [mountedTabs, setMountedTabs] = useState<
     Record<'previews' | 'backups' | 'github', boolean>
   >(() => ({
-    previews:
-      section === 'previews' ||
-      hasRecoveryRecord(
-        JSON.stringify([
-          'axv-project-preview',
-          databaseId,
-          clientId,
-          hostId,
-          id,
-        ]),
-      ),
-    backups:
-      section === 'backups' ||
-      hasRecoveryRecord(
-        JSON.stringify([
-          'axv-project-backup-request',
-          databaseId,
-          clientId,
-          hostId,
-          id,
-        ]),
-      ),
+    previews: section === 'previews' || hasRecoveryRecord(previewRecoveryKey),
+    backups: section === 'backups' || hasRecoveryRecord(backupRecoveryKey),
     github: section === 'github',
   }));
 
   useEffect(() => {
-    if (section === 'previews' || section === 'backups' || section === 'github')
-      setMountedTabs((current) =>
-        current[section] ? current : { ...current, [section]: true },
-      );
-  }, [section]);
+    const needPreviews =
+      section === 'previews' || hasRecoveryRecord(previewRecoveryKey);
+    const needBackups =
+      section === 'backups' || hasRecoveryRecord(backupRecoveryKey);
+    const needGitHub = section === 'github';
+    setMountedTabs((current) => {
+      const nextPreviews = current.previews || needPreviews;
+      const nextBackups = current.backups || needBackups;
+      const nextGitHub = current.github || needGitHub;
+      if (
+        nextPreviews === current.previews &&
+        nextBackups === current.backups &&
+        nextGitHub === current.github
+      )
+        return current;
+      return {
+        previews: nextPreviews,
+        backups: nextBackups,
+        github: nextGitHub,
+      };
+    });
+  }, [section, previewRecoveryKey, backupRecoveryKey]);
 
   const visible = windowVisible !== false;
 
