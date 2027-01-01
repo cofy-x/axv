@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Catalog } from '../../apps/dashboard/src/features/workflows/types';
-import { bounds, choose, expect, test } from '../helpers/helpers';
+import { bounds, choose, expect, routePath, test } from '../helpers/helpers';
 
 test('Cycle reports rework and opens a verified image from the previous handoff', async ({
   page,
@@ -109,10 +109,10 @@ test('Cycle reports rework and opens a verified image from the previous handoff'
       ],
     },
   ];
-  await page.route('**/api/workflows', (route) =>
+  await routePath(page, '/api/workflows', (route) =>
     route.fulfill({ json: { ...catalog, workflows: [workflow] } }),
   );
-  await page.route('**/api/workflows/runs/progress', (route) =>
+  await routePath(page, '/api/workflows/runs/progress', (route) =>
     route.fulfill({
       json: {
         ...latest,
@@ -124,7 +124,7 @@ test('Cycle reports rework and opens a verified image from the previous handoff'
     }),
   );
   // A summary-only update must reach the active attempt without a new run revision.
-  await page.route('**/api/workflows/runs/progress/summary', (route) =>
+  await routePath(page, '/api/workflows/runs/progress/summary', (route) =>
     route.fulfill({
       json: {
         ...latest,

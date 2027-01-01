@@ -23,6 +23,7 @@ import { isTerminal, quantity } from './model';
 import './workflows.css';
 import './cycle.css';
 import './cycle-graph.css';
+import './cycle-handoff.css';
 import './workflows-surface.css';
 import './workflows-empty.css';
 
@@ -37,9 +38,9 @@ function OnboardingCard({
   eyebrow: string;
   title: string;
   description: string;
-  actionLabel: string;
+  actionLabel?: string;
   disabled?: boolean;
-  onAction: () => void;
+  onAction?: () => void;
 }) {
   return (
     <div className="wf-empty-stage">
@@ -48,11 +49,13 @@ function OnboardingCard({
         <span className="wf-eyebrow">{eyebrow}</span>
         <h2>{title}</h2>
         <p>{description}</p>
-        <div className="wf-empty-foot">
-          <Button primary disabled={disabled} onClick={onAction}>
-            {actionLabel}
-          </Button>
-        </div>
+        {actionLabel && onAction && (
+          <div className="wf-empty-foot">
+            <Button primary disabled={disabled} onClick={onAction}>
+              {actionLabel}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -294,20 +297,15 @@ export function Workflows(props: AppWindowProps) {
                       ? 'No workflows yet.'
                       : 'No matching workflows.'}
                   </p>
-                  <Button
-                    primary
-                    className="wf-compact"
-                    disabled={projects.length > 0 && !!catalog.error}
-                    onClick={
-                      projects.length > 0
-                        ? () => setEditor({ projectId: filter || undefined })
-                        : openProjectRegistration
-                    }
-                  >
-                    {projects.length > 0
-                      ? 'New workflow'
-                      : 'Register a project'}
-                  </Button>
+                  {!projects.length && (
+                    <Button
+                      primary
+                      className="wf-compact"
+                      onClick={openProjectRegistration}
+                    >
+                      Register a project
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <ul className="ns-list wf-list" aria-label="Project workflows">
@@ -391,9 +389,6 @@ export function Workflows(props: AppWindowProps) {
                       ? 'Adjust the project filter or Archived toggle, or create a new workflow.'
                       : 'Define an autonomous cycle or import a portable workflow JSON for this project.'
                   }
-                  actionLabel="New workflow"
-                  disabled={!!catalog.error}
-                  onAction={() => setEditor({ projectId: filter || undefined })}
                 />
               ) : (
                 <OnboardingCard

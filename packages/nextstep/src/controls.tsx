@@ -1,4 +1,4 @@
-import { createElement, useId } from 'react';
+import { useId } from 'react';
 import type {
   ButtonHTMLAttributes,
   ComponentPropsWithRef,
@@ -209,9 +209,6 @@ export function Select({
   const select = (
     <span className={`ns-select ${className}`}>
       <select id={selectId} {...props}>
-        <button type="button" aria-hidden="true">
-          {createElement('selectedcontent')}
-        </button>
         {children}
       </select>
       <span aria-hidden="true" className="ns-select-arrows">

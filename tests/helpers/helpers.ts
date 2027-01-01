@@ -29,6 +29,14 @@ export async function choose(target: Locator, touch = false) {
   else await target.click();
 }
 
+export function routePath(
+  page: Page,
+  pathname: string,
+  handler: Parameters<Page['route']>[1],
+) {
+  return page.route((url) => url.pathname === pathname, handler);
+}
+
 export async function actionMenu(
   page: Page,
   window: Locator,

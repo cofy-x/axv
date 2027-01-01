@@ -288,7 +288,11 @@ test('assesses a candidate against selected evidence and tracks the issue on a l
     .getByRole('button', { name: 'Keep my edits on this revision' })
     .click();
   await findings.getByRole('button', { name: 'Save assessment' }).click();
-  await expect(findings.getByText('Confirmed', { exact: true })).toBeVisible();
+  await expect(
+    findings.locator(
+      '.github-review-finding-title .github-review-decision-state',
+    ),
+  ).toHaveText('Confirmed');
   expect(payload).toEqual({
     repository,
     number: 174,

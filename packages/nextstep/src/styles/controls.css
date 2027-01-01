@@ -190,9 +190,6 @@ details[open] > .ns-disclosure::after {
   border-radius: 0;
   box-shadow: var(--ns-raised);
 }
-.ns-select select > button {
-  display: none;
-}
 .ns-select-arrows {
   position: absolute;
   top: 1px;
@@ -225,23 +222,8 @@ details[open] > .ns-disclosure::after {
     appearance: base-select;
   }
   .ns-select select {
-    display: inline-flex;
-    align-items: center;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .ns-select select > button {
-    all: unset;
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-  }
-  .ns-select selectedcontent {
     display: block;
-    flex: 1;
-    min-width: 0;
+    line-height: calc(var(--ns-control-height) - 2px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
